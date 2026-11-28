@@ -7,6 +7,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { createRequire } from 'node:module';
+import { SHIPPED } from './shipped.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
 const ts = createRequire(join(root, 'app/package.json'))('typescript');
@@ -23,6 +24,8 @@ const files = [];
     } else if (/\.(ts|svelte)$/.test(f) && !f.endsWith('.d.ts')) files.push(p);
   }
 })(join(root, 'app/src'));
+// and what ships as written (TypeScript's parser reads JavaScript as well)
+files.push(...SHIPPED.map(f => join(root, f)));
 
 const BRANCH = new Set([
   ts.SyntaxKind.IfStatement,

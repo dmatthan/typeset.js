@@ -12,6 +12,7 @@
 // Prints each breach and exits 1 if there is any.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { versions } from './version.mjs';
+import { SHIPPED } from './shipped.mjs';
 import { join, relative } from 'node:path';
 
 const root = new URL('..', import.meta.url).pathname;
@@ -54,6 +55,7 @@ const sources = [
   ...files(join(root, 'crates'), ['.rs']),
   ...files(join(root, 'src-tauri/src'), ['.rs']),
   ...files(join(root, 'service/src'), ['.ts']),
+  ...SHIPPED.map(f => join(root, f)),
 ];
 for (const f of sources) {
   const text = readFileSync(f, 'utf8');

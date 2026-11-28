@@ -15,6 +15,8 @@ const SHELL = __SHELL__;
 const START = '__START__';
 const APP = 'app-' + VERSION,
   FILES = 'files-' + VERSION;
+// (this file runs as a service worker: its global scope is one)
+const sw = /** @type {ServiceWorkerGlobalScope} */ (/** @type {unknown} */ (self));
 
 // what nearly every visit needs: the interface face, the default book face (the last
 // fallback of every theme), English patterns, the sample book
@@ -28,7 +30,7 @@ const COMMON = [
   '/ui/shadow-cover.png',
 ];
 
-self.addEventListener('install', e => {
+sw.addEventListener('install', e => {
   e.waitUntil(
     Promise.all([
       caches.open(APP).then(c => c.addAll(SHELL)),
@@ -39,8 +41,8 @@ self.addEventListener('install', e => {
 
 // the page names what it fetched before this worker was in charge (the first visit's
 // fonts and patterns), so a book opened then opens offline too
-self.addEventListener('message', e => {
-  const urls = (e.data?.keep ?? [])
+sw.addEventListener('message', e => {
+  const urls = /** @type {string[]} */ (e.data?.keep ?? [])
     .map(u => new URL(u, location.origin))
     .filter(u => u.origin === location.origin && kept(u.pathname));
   e.waitUntil(
@@ -50,15 +52,16 @@ self.addEventListener('message', e => {
   );
 });
 
-self.addEventListener('activate', e => {
+sw.addEventListener('activate', e => {
   e.waitUntil(
     (async () => {
       for (const k of await caches.keys()) if (k !== APP && k !== FILES) await caches.delete(k);
-      await self.clients.claim();
+      await sw.clients.claim();
     })(),
   );
 });
 
+/** @param {string} p */
 const kept = p =>
   p.startsWith('/assets/') ||
   p.startsWith('/fonts/') ||
@@ -68,7 +71,7 @@ const kept = p =>
   p === '/sample.epub' ||
   p.endsWith('.wasm');
 
-self.addEventListener('fetch', e => {
+sw.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);

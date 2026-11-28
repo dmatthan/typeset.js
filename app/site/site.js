@@ -10,7 +10,10 @@
 // - each code block has a button that copies it, and its parts in their colours.
 (() => {
   const forApp = () => /^#(b|open|invite)=/.test(location.hash);
-  const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  // (Safari's own: an app added to the home screen)
+  const installed =
+    matchMedia('(display-mode: standalone)').matches ||
+    /** @type {Navigator & { standalone?: boolean }} */ (navigator).standalone === true;
   if (forApp() || (installed && location.pathname === '/')) {
     location.replace('/read' + location.hash);
     return;
@@ -21,10 +24,13 @@
   });
 
   // the browser's own install (Chrome, Edge), offered when it can be
+  /** Chrome's and Edge's install prompt (not in every browser, nor in the DOM's types)
+   *  @typedef {Event & { prompt(): Promise<void>, userChoice: Promise<unknown> }} InstallPrompt */
+  /** @type {InstallPrompt | null} */
   let deferred = null;
   addEventListener('beforeinstallprompt', e => {
     e.preventDefault();
-    deferred = e;
+    deferred = /** @type {InstallPrompt} */ (e);
     show();
   });
   addEventListener('appinstalled', () => {
@@ -81,15 +87,19 @@
     return null;
   }
 
+  /** @param {SVGElement | null} svg
+   *  @param {string} os */
   function mark(svg, os) {
     if (!svg) return;
-    svg.querySelector('use').setAttribute('href', '#os-' + os);
+    /** @type {SVGUseElement} */ (svg.querySelector('use')).setAttribute('href', '#os-' + os);
     // (an SVG element has no `hidden` property: the attribute itself goes)
     svg.removeAttribute('hidden');
   }
 
   function show() {
-    const $ = id => document.getElementById(id);
+    // (the install section's parts: each is there when its heading is, checked first)
+    /** @param {string} id */
+    const $ = id => /** @type {HTMLElement} */ (document.getElementById(id));
     if (!$('here-h')) return;
     const text = how();
     if (device) $('here-h').textContent = `On this ${WHERE[device]}`;
@@ -101,11 +111,13 @@
     // without the browser's install, the library is where it is done
     $('here-open').classList.toggle('main', !deferred);
     // the desktop app for this computer first
-    const desk = { mac: 'mac', windows: 'windows', linux: 'linux' }[device];
+    const desk = /** @type {Record<string, string | undefined>} */ ({ mac: 'mac', windows: 'windows', linux: 'linux' })[
+      device ?? ''
+    ];
     const mine = desk && document.querySelector(`#downloads [data-os="${desk}"]`);
     if (mine) {
       mine.classList.add('mine');
-      mine.parentElement.prepend(mine);
+      mine.parentElement?.prepend(mine);
     }
   }
 
@@ -119,7 +131,9 @@
   addEventListener(
     'typeset-ready',
     e => {
-      if (e.target.closest?.('.demo')) e.target.goTo({ at: 0.0029 });
+      // (the event comes from a <typeset-book>: one with goTo)
+      const book = /** @type {HTMLElement & { goTo(where: { at: number }): void }} */ (e.target);
+      if (book.closest?.('.demo')) book.goTo({ at: 0.0029 });
     },
     { once: true },
   );
@@ -127,8 +141,12 @@
   // a snippet's parts (tags, attributes, values, commands) in their colours; the text is
   // the same, so what is copied is too
   const TOKENS = /(<\/?)([\w-]+)|([\w-]+)(=)("[^"]*")|(>)|^(npm|npx)\b/gm;
+  /** @param {string} s */
   const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  /** @param {string} cls
+   *  @param {string} s */
   const k = (cls, s) => `<span class="k-${cls}">${esc(s)}</span>`;
+  /** @param {Element} code */
   function colour(code) {
     const t = code.textContent;
     let out = '',
@@ -158,7 +176,7 @@
       b.textContent = 'Copy';
       b.onclick = async () => {
         try {
-          await navigator.clipboard.writeText(pre.querySelector('code').textContent);
+          await navigator.clipboard.writeText(/** @type {HTMLElement} */ (pre.querySelector('code')).textContent);
         } catch {
           return;
         }

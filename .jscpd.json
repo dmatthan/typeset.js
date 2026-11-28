@@ -1,6 +1,6 @@
 {
-  "path": ["app/src", "crates", "src-tauri/src", "service/src"],
-  "format": ["typescript", "svelte", "rust"],
+  "path": ["app/src", "crates", "src-tauri/src", "service/src", "packages/typeset.js/src", "app/sw.js", "app/site"],
+  "format": ["typescript", "svelte", "rust", "javascript"],
   "ignore": ["**/core/pkg/**", "**/target/**"],
   "minTokens": 70,
   "threshold": 0,

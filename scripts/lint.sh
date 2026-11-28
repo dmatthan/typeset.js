@@ -42,6 +42,8 @@ if touched '^app/'; then
 fi
 if touched '^(packages|app)/'; then
   step "typeset.js: its types, as a site uses them";    quiet npx --prefix app tsc --noEmit --strict --skipLibCheck --target es2022 --lib es2022,dom --module esnext --moduleResolution bundler packages/typeset.js/types.check.ts
+  # the package's elements, the service worker and the site's script (scripts/shipped.mjs)
+  step "what ships as written: types";                  quiet npx --prefix app tsc -p app/tsconfig.published.json
 fi
 if touched '^service/'; then
   step "service: types";                                quiet npm --prefix service run -s check
