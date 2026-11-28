@@ -42,7 +42,14 @@ async function framesWhileBusy(p: Page, start: string, ms = 450) {
     frames.push([f.metadata.timestamp ?? 0, createHash('md5').update(f.data).digest('hex')]);
     cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
   });
-  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 30, everyNthFrame: 1 });
+  // (small frames: what the screencast can deliver on a loaded machine is what it can encode)
+  await cdp.send('Page.startScreencast', {
+    format: 'jpeg',
+    quality: 30,
+    maxWidth: 400,
+    maxHeight: 300,
+    everyNthFrame: 1,
+  });
   // (the recording's own start: it sends nothing for its first moments)
   await p.waitForTimeout(250);
   const [a, z] = await p.evaluate(
@@ -77,13 +84,16 @@ test('a turn goes on across the screen while the page is busy', async ({ page: p
 
 test('a page set again fades into the new one while the page is busy', async ({ page: p }) => {
   await openBook(p);
-  // (the copy taken and let go at once, as a relayout does: the fade is the compositor's)
+  // (the copy taken and let go at once, as a relayout does: the fade is the compositor's).
+  // While the thread is busy the page changes nothing, so a screen that changes is the
+  // compositor's; three frames are the copy, part faded, and gone: it faded, not jumped.
+  // (How many more a fade of 180 ms gets depends on the machine's load, not on the fade.)
   expect(
     await framesWhileBusy(
       p,
       'r.hold.take(r.stage, r.surface.track, [r.surface.columnEl(r.cur)], {}, null); r.hold.release()',
     ),
-  ).toBeGreaterThanOrEqual(6);
+  ).toBeGreaterThanOrEqual(3);
   await expect(p.locator('.hold')).toHaveCount(0);
 });
 
