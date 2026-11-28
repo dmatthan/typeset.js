@@ -71,6 +71,7 @@ struct Para {
 
 /// The body's paragraphs: their text (as the importer reads it: deletions and field codes
 /// left out) and where each piece of it stands in the XML.
+#[expect(clippy::too_many_lines, reason = "past the limit until it is split by job (issue #11)")]
 fn paragraphs(xml: &str) -> Vec<Para> {
     let mut out = Vec::new();
     let mut r = Reader::from_str(xml);
@@ -311,6 +312,7 @@ fn esc(s: &str) -> String {
 }
 
 /// The readers' notes, as Word comments in the writer's file.
+#[expect(clippy::too_many_lines, reason = "past the limit until it is split by job (issue #11)")]
 pub fn annotate(docx: &[u8], comments: &[Comment]) -> Result<Annotated, Error> {
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(docx)).map_err(|_| Error::NotWord)?;
     let read = |z: &mut zip::ZipArchive<std::io::Cursor<&[u8]>>, path: &str| -> Option<String> {

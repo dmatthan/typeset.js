@@ -404,6 +404,7 @@ impl Extractor {
         self.absorb(cx);
     }
 
+    #[expect(clippy::too_many_lines, reason = "past the limit until it is split by job (issue #11)")]
     pub(super) fn block(&mut self, e: ElementRef, name: &str, ctx: Ctx) {
         if name == "hr" {
             // a line where its border shows (a browser's own does: centred, the full width),

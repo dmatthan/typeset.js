@@ -38,6 +38,7 @@ fn cp1252(c: u8) -> char {
     if (0x80..0xa0).contains(&c) { HIGH[c as usize - 0x80] } else { c as char }
 }
 
+#[expect(clippy::too_many_lines, reason = "past the limit until it is split by job (issue #11)")]
 pub fn parse(bytes: &[u8], name: &str) -> Result<crate::Book, Error> {
     let raw = decode(bytes).ok_or(Error::Unreadable(
         "it is not a book or a text in a form read here (EPUB, Word, Markdown or plain text)",

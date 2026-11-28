@@ -159,6 +159,7 @@ struct TocEntry {
     label: String,
 }
 
+#[expect(clippy::too_many_lines, reason = "past the limit until it is split by job (issue #11)")]
 pub fn parse(bytes: &[u8]) -> Result<crate::Book, Error> {
     let z = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| Error::Unreadable("it is not a zip archive"))?;
     let mut z = Zip { z };
