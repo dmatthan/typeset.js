@@ -73,6 +73,11 @@ CI runs the fast checks, the crates' tests and each browser suite as jobs side b
 the pull request's `check` passes when all of them have. Every night CI also runs the reader
 in WebKit and `scripts/check.sh --slow`, and opens an issue when either fails.
 
+The press's layout is recorded for three books at two settings (`crates/press/tests/baselines/`):
+a change that moves a line fails `cargo test` with the section and the line. When the change
+is meant, `BLESS=1 cargo test -p typeset-press --test baselines` writes the record again, and
+the diff is reviewed with the code.
+
 What the checks enforce: formatting, layers that import one way, files under 800 lines,
 functions under 30 branches (TypeScript) and 100 lines (Rust), every module opening with
 what it is, no copied or unused code, no type error, no clippy warning, the package's
