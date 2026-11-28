@@ -340,9 +340,7 @@
           <span class="add-l">Add a book</span><span class="add-p" aria-hidden="true">+</span>
         </button>
       {/if}
-      <button class="btn quiet keys-only" onclick={() => (ui.sheet = 'help')} aria-label="Keyboard shortcuts">
-        Keys
-      </button>
+      <button class="btn quiet keys-only" onclick={() => (ui.sheet = 'help')} title="Keyboard shortcuts"> Keys </button>
     </div>
   </header>
   {#if view === 'notebook'}
@@ -390,6 +388,8 @@
               : 'Every book has been opened.'}
       </p>
     {/if}
+    <!-- (each book's name is what its card shows; what A does, said once for them all) -->
+    <p id="book-keys" hidden>A for collections.</p>
     {#each shown as b (b.id)}
       <div class="slot">
         <button
@@ -400,7 +400,7 @@
             e.preventDefault();
             bookSheet(b);
           }}
-          aria-label="{b.title}, {progressOf(b)}. A for collections."
+          aria-describedby="book-keys"
         >
           {#if covers[b.id]}
             <div class="cover img lift small" aria-hidden="true">
@@ -428,9 +428,9 @@
       </div>
     {/each}
     {#if !words.length && (shelf === 'all' || mine)}
-      <button class="book add" onclick={add} aria-label="Add a book from an EPUB, Word, Markdown or text file">
-        <div class="cover" aria-hidden="true">
-          <span class="plus">+</span><span class="c-t">Add a book</span><span class="c-s">
+      <button class="book add" onclick={add}>
+        <div class="cover">
+          <span class="plus" aria-hidden="true">+</span><span class="c-t">Add a book</span><span class="c-s">
             EPUB, Word, Markdown or text
           </span>
         </div>
