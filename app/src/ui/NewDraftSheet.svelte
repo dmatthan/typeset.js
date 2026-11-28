@@ -48,8 +48,8 @@
   </div>
   <div class="acts two">
     <button class="btn" disabled={busy} onclick={later}>Later</button>
-    <button class="btn primary" disabled={busy} data-autofocus onclick={take}
-      >{busy ? 'Opening…' : 'Read the new draft'}</button
-    >
+    <button class="btn primary" disabled={busy} data-autofocus onclick={take}>
+      {busy ? 'Opening…' : 'Read the new draft'}
+    </button>
   </div>
 </Sheet>

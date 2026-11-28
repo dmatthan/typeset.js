@@ -3859,7 +3859,7 @@ test('the whole library backed up and restored into a browser with nothing in it
 
 /** A file out of a zip (a Word document's parts), without a zip library. */
 function unzipPart(zip: Buffer, name: string): string | null {
-  for (let i = 0; i + 30 < zip.length; ) {
+  for (let i = 0; i + 30 < zip.length;) {
     if (zip.readUInt32LE(i) !== 0x04034b50) break;
     const method = zip.readUInt16LE(i + 8),
       size = zip.readUInt32LE(i + 18),

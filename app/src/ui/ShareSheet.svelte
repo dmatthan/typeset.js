@@ -214,16 +214,16 @@
       {#if !canPasskey()}<p class="hint">This browser cannot use passkeys.</p>{/if}
       <div class="check" bind:this={checkEl}></div>
       <div class="acts">
-        <button class="btn primary" disabled={busy || !canPasskey()} onclick={doSignIn}
-          >{busy ? 'Signing in…' : 'Sign in with my passkey'}</button
-        >
+        <button class="btn primary" disabled={busy || !canPasskey()} onclick={doSignIn}>
+          {busy ? 'Signing in…' : 'Sign in with my passkey'}
+        </button>
       </div>
     {:else if !shared}
       <p class="where">Readers’ highlights and notes come back to you. The link lasts 90 days.</p>
       <div class="acts">
-        <button class="btn primary" disabled={busy} onclick={makeLink}
-          >{busy ? 'Sealing and sending…' : 'Make the link'}</button
-        >
+        <button class="btn primary" disabled={busy} onclick={makeLink}>
+          {busy ? 'Sealing and sending…' : 'Make the link'}
+        </button>
       </div>
     {:else}
       <div class="steps">
@@ -253,17 +253,18 @@
       <div class="acts wrap">
         <button class="btn" disabled={busy} onclick={check}>Check for notes</button>
         <button class="btn" disabled={busy} onclick={keep}>Keep it 90 more days</button>
-        <button class="btn" disabled={busy} onclick={doWithdraw}
-          >{confirmWithdraw ? 'Withdraw: press again' : 'Withdraw the link…'}</button
-        >
+        <button class="btn" disabled={busy} onclick={doWithdraw}>
+          {confirmWithdraw ? 'Withdraw: press again' : 'Withdraw the link…'}
+        </button>
       </div>
     {/if}
     {#if why}<p class="why" role="alert">{why}</p>{/if}
     {#if svc.writer}
       <p class="who">
         Signed in as {svc.writer.name}.{#if !vault && canPasskey()}
-          <button class="link-btn" disabled={busy} onclick={keepEverywhere}>Keep my shares on all my devices</button
-          >{/if} <button class="link-btn" disabled={busy} onclick={doSignOut}>Sign out</button>
+          <button class="link-btn" disabled={busy} onclick={keepEverywhere}>
+            Keep my shares on all my devices
+          </button>{/if} <button class="link-btn" disabled={busy} onclick={doSignOut}>Sign out</button>
       </p>
     {/if}
   {:else}
@@ -273,9 +274,9 @@
         <button class="btn" disabled={busy} onclick={sealIt}>{key ? 'Saved again…' : 'Save the sealed book…'}</button>
       </li>
       <li class:off={!key}>
-        <label for="share-where"
-          >Put it where your readers can fetch it (a web address), and give that address here.</label
-        >
+        <label for="share-where">
+          Put it where your readers can fetch it (a web address), and give that address here.
+        </label>
         <input class="field" id="share-where" type="url" placeholder="https://…" bind:value={where} disabled={!key} />
       </li>
       <li class:off={!fileLink}>

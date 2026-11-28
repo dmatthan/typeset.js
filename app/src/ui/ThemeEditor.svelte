@@ -138,8 +138,10 @@
             role="radio"
             aria-checked={d.type.family === f}
             onclick={() => pickFace(f)}
-            style="font-family: {cssFamily(chainOf(t), t.fallback)}">{f}</button
+            style="font-family: {cssFamily(chainOf(t), t.fallback)}"
           >
+            {f}
+          </button>
         {/each}
       </div>
       <!-- (a face installed on this computer, where there are any) -->
@@ -153,9 +155,9 @@
           aria-label="Another font"
           spellcheck="false"
         />
-        <datalist id="families"
-          >{#each installed as f}<option value={f}></option>{/each}</datalist
-        >
+        <datalist id="families">
+          {#each installed as f}<option value={f}></option>{/each}
+        </datalist>
       {/if}
       {#if missing}<p class="hint warn">
           {d.type.family} is not installed here; {d.type.fallback === 'sans' ? 'Inter' : 'Literata'} stands in.
@@ -187,8 +189,10 @@
     onclick={() => {
       importing = !importing;
       importError = '';
-    }}>From a file or an AI’s answer…</button
+    }}
   >
+    From a file or an AI’s answer…
+  </button>
   {#if importing}
     <div class="import">
       <textarea
@@ -196,15 +200,16 @@
         rows="6"
         spellcheck="false"
         placeholder="Paste a theme here: a file’s contents, or an AI’s answer to the brief."
-        aria-label="Theme to import"
-      ></textarea>
+        aria-label="Theme to import"></textarea>
       {#if importError}<p class="err">{importError}</p>{/if}
       <div class="i-acts">
         <button
           class="btn quiet"
           onclick={copyBrief}
-          title="A brief an AI can follow to design a theme you can paste back here">Copy brief</button
+          title="A brief an AI can follow to design a theme you can paste back here"
         >
+          Copy brief
+        </button>
         <button class="btn quiet" onclick={() => fileInput?.click()}>Open a file…</button>
         <button class="btn primary" disabled={!pasted.trim()} onclick={() => useImport(pasted)}>Use this theme</button>
       </div>

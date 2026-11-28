@@ -182,22 +182,22 @@
             </button>
           {:else if back && embedOpts.ui === 'full'}
             {#if 'href' in back}
-              <a class="ibtn" href={back.href} target="_top" aria-label="Back" title="Back"
-                ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" /></svg></a
-              >
+              <a class="ibtn" href={back.href} target="_top" aria-label="Back" title="Back">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" /></svg>
+              </a>
             {:else}
-              <button class="ibtn" onclick={back.go} aria-label="Back" title="Back"
-                ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" /></svg></button
-              >
+              <button class="ibtn" onclick={back.go} aria-label="Back" title="Back">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" /></svg>
+              </button>
             {/if}
           {/if}
         </div>
         <!-- (after a trip, the way back to where the reader was, in the title's place, until
          they read on) -->
         {#if reader.returnTo !== null && embedOpts.ui === 'full'}
-          <button class="return" onclick={() => reader.goBack()} title="Back to where you were (⌫)"
-            >Back to page {reader.returnTo + 1}</button
-          >
+          <button class="return" onclick={() => reader.goBack()} title="Back to where you were (⌫)">
+            Back to page {reader.returnTo + 1}
+          </button>
         {:else}
           <div class="runhead">{ui.title}</div>
         {/if}
@@ -210,9 +210,9 @@
               aria-label="Bookmark this page"
               title="Bookmark this page (B)"
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true"
-                ><path class:on={marked.length > 0} d="M7 4h10v16l-5-4-5 4z" /></svg
-              >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path class:on={marked.length > 0} d="M7 4h10v16l-5-4-5 4z" />
+              </svg>
             </button>
           {/if}
         </div>
@@ -239,11 +239,12 @@
     {#if step}
       <div class="full corner start" class:shown={!away} bind:this={full}>
         <button class="ibtn" onclick={bigger} aria-label={step} title="{step} (F)">
-          {#if ui.place === 'screen'}<svg viewBox="0 0 24 24" aria-hidden="true"
-              ><path d="M4 14h6v6M10 14l-7 7M20 10h-6V4M14 10l7-7" /></svg
-            >
-          {:else}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" /></svg
-            >{/if}
+          {#if ui.place === 'screen'}<svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 14h6v6M10 14l-7 7M20 10h-6V4M14 10l7-7" />
+            </svg>
+          {:else}<svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" />
+            </svg>{/if}
         </button>
       </div>
     {/if}

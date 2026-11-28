@@ -180,25 +180,25 @@
     </button>
     {#if c.ann}
       <button class="act" onclick={copy} aria-label="Copy with reference" title="Copy with reference (C)">
-        <svg viewBox="0 0 24 24" aria-hidden="true"
-          ><rect x="9" y="9" width="10" height="10" rx="2" /><path
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="9" y="9" width="10" height="10" rx="2" /><path
             d="M15 9V6a1 1 0 0 0-1-1H6a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h3"
-          /></svg
-        >
+          />
+        </svg>
       </button>
       <button class="act" onclick={remove} aria-label="Remove highlight" title="Remove highlight (X)">
-        <svg viewBox="0 0 24 24" aria-hidden="true"
-          ><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10.5 11v5M13.5 11v5" /></svg
-        >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10.5 11v5M13.5 11v5" />
+        </svg>
       </button>
     {/if}
     {#if asked}
       <div class="reacts" role="group" aria-label="Tell the writer">
         <span class="rl" aria-hidden="true">For the writer</span>
         {#each REACTIONS as r}
-          <button class="act word" aria-pressed={ann?.react === r} onclick={() => react(r)} title={REACTION_LABEL[r]}
-            >{r[0].toUpperCase() + r.slice(1)}</button
-          >
+          <button class="act word" aria-pressed={ann?.react === r} onclick={() => react(r)} title={REACTION_LABEL[r]}>
+            {r[0].toUpperCase() + r.slice(1)}
+          </button>
         {/each}
       </div>
     {/if}

@@ -157,36 +157,36 @@
     />
   </label>
   <label class="tog">
-    <span
-      ><span class="t-t">Send how far I have read</span><span class="t-m"
-        >Where you are and the furthest you have read, with your notes.</span
-      ></span
-    >
+    <span>
+      <span class="t-t">Send how far I have read</span><span class="t-m">
+        Where you are and the furthest you have read, with your notes.
+      </span>
+    </span>
     <input type="checkbox" bind:checked={far} onchange={setFar} />
   </label>
   {#if online}
     <label class="tog">
-      <span
-        ><span class="t-t">Send new notes by themselves</span><span class="t-m"
-          >When you leave the book, if you added any or read on.</span
-        ></span
-      >
+      <span>
+        <span class="t-t">Send new notes by themselves</span><span class="t-m">
+          When you leave the book, if you added any or read on.
+        </span>
+      </span>
       <input type="checkbox" bind:checked={auto} onchange={setAuto} />
     </label>
     <div class="svc-check" bind:this={check}></div>
     {#if why}<p class="svc-why" role="alert">{why}</p>{/if}
     <div class="acts two">
       <button class="btn" onclick={send} disabled={!name.trim() || !some}>Save as a file</button>
-      <button class="btn primary" disabled={busy || !name.trim() || !some} onclick={sendBack}
-        >{busy ? 'Sending…' : 'Send to the writer'}</button
-      >
+      <button class="btn primary" disabled={busy || !name.trim() || !some} onclick={sendBack}>
+        {busy ? 'Sending…' : 'Send to the writer'}
+      </button>
     </div>
   {:else}
     <div class="acts two">
       <button class="btn" onclick={close}>Not now</button>
-      <button class="btn primary" disabled={!name.trim() || !some} onclick={send}
-        >{canShare ? 'Send…' : 'Save the file'}</button
-      >
+      <button class="btn primary" disabled={!name.trim() || !some} onclick={send}>
+        {canShare ? 'Send…' : 'Save the file'}
+      </button>
     </div>
   {/if}
 </Sheet>

@@ -152,9 +152,9 @@
           >
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d={it.icon} /></svg>
             <span>{it.label}</span>
-            {#if it.checked}<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"
-                ><path d="m5 12.5 4.5 4.5L19 7" /></svg
-              >{/if}
+            {#if it.checked}<svg class="tick" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m5 12.5 4.5 4.5L19 7" />
+              </svg>{/if}
           </button>
         {/each}
       </div>
@@ -169,9 +169,9 @@
     aria-expanded={open}
     title="More"
   >
-    <svg class="dots" viewBox="0 0 24 24" aria-hidden="true"
-      ><circle cx="6" cy="12" r="1.3" /><circle cx="12" cy="12" r="1.3" /><circle cx="18" cy="12" r="1.3" /></svg
-    >
+    <svg class="dots" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="6" cy="12" r="1.3" /><circle cx="12" cy="12" r="1.3" /><circle cx="18" cy="12" r="1.3" />
+    </svg>
   </button>
 </div>
 

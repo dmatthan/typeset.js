@@ -336,13 +336,13 @@
             autocomplete="off"
           />
         </label>
-        <button class="btn add-btn" onclick={add} aria-label="Add a book (O)"
-          ><span class="add-l">Add a book</span><span class="add-p" aria-hidden="true">+</span></button
-        >
+        <button class="btn add-btn" onclick={add} aria-label="Add a book (O)">
+          <span class="add-l">Add a book</span><span class="add-p" aria-hidden="true">+</span>
+        </button>
       {/if}
-      <button class="btn quiet keys-only" onclick={() => (ui.sheet = 'help')} aria-label="Keyboard shortcuts"
-        >Keys</button
-      >
+      <button class="btn quiet keys-only" onclick={() => (ui.sheet = 'help')} aria-label="Keyboard shortcuts">
+        Keys
+      </button>
     </div>
   </header>
   {#if view === 'notebook'}
@@ -356,8 +356,10 @@
           aria-selected={shelf === x.id}
           class:own={!SMART.some(m => m.id === x.id)}
           disabled={words.length > 0}
-          onclick={() => setShelf(x.id)}>{x.name}</button
+          onclick={() => setShelf(x.id)}
         >
+          {x.name}
+        </button>
       {/each}
       {#if mine}
         <span class="sh-acts">
@@ -366,8 +368,10 @@
             onclick={() => {
               renaming = mine.name;
               ui.sheet = 'shelf';
-            }}>Rename or delete…</button
+            }}
           >
+            Rename or delete…
+          </button>
         </span>
       {/if}
     </div>
@@ -417,18 +421,18 @@
           aria-label="Collections and more for {b.title} (A)"
           tabindex="-1"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true"
-            ><circle cx="6" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="18" cy="12" r="1.6" /></svg
-          >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="6" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="18" cy="12" r="1.6" />
+          </svg>
         </button>
       </div>
     {/each}
     {#if !words.length && (shelf === 'all' || mine)}
       <button class="book add" onclick={add} aria-label="Add a book from an EPUB, Word, Markdown or text file">
         <div class="cover" aria-hidden="true">
-          <span class="plus">+</span><span class="c-t">Add a book</span><span class="c-s"
-            >EPUB, Word, Markdown or text</span
-          >
+          <span class="plus">+</span><span class="c-t">Add a book</span><span class="c-s">
+            EPUB, Word, Markdown or text
+          </span>
         </div>
         <span class="meta"><span class="t">&nbsp;</span></span>
       </button>
@@ -496,11 +500,13 @@
     <div class="cols" role="group" aria-label="Collections">
       <h3>Collections</h3>
       {#each shelves.list as c (c.id)}
-        <label class="col-row"
-          ><input type="checkbox" checked={c.books.includes(b.id)} onchange={() => toggleShelf(c.id, b.id)} /><span
-            class="cn">{c.name}</span
-          ></label
-        >
+        <label class="col-row">
+          <input type="checkbox" checked={c.books.includes(b.id)} onchange={() => toggleShelf(c.id, b.id)} /><span
+            class="cn"
+          >
+            {c.name}
+          </span>
+        </label>
       {/each}
       <form
         class="new"
@@ -557,8 +563,10 @@
         onclick={() => {
           ui.sheet = null;
           sheetBook = null;
-        }}>Done</button
+        }}
       >
+        Done
+      </button>
     </div>
   </Sheet>
 {/if}
@@ -626,8 +634,10 @@
           ui.sheet = null;
           setShelf('all');
           toast(`Deleted “${c.name}”.`);
-        }}>Delete the collection</button
+        }}
       >
+        Delete the collection
+      </button>
       <button class="btn primary" onclick={() => (ui.sheet = null)}>Done</button>
     </div>
   </Sheet>
@@ -664,15 +674,19 @@
         onclick={() => {
           ui.sheet = null;
           removing = null;
-        }}>Keep it</button
+        }}
       >
+        Keep it
+      </button>
       <button
         class="btn primary"
         onclick={() => {
           ui.sheet = null;
           remove(b);
-        }}>Remove</button
+        }}
       >
+        Remove
+      </button>
     </div>
   </Sheet>
 {/if}

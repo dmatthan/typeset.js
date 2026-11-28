@@ -87,17 +87,19 @@
     </header>
 
     <div class="tabs" role="tablist" aria-label="Show">
-      <button role="tab" aria-selected={cs.tab === 'contents'} onclick={() => contents.setTab('contents')}
-        >Contents</button
-      >
+      <button role="tab" aria-selected={cs.tab === 'contents'} onclick={() => contents.setTab('contents')}>
+        Contents
+      </button>
       {#if features.highlights}<button
           role="tab"
           aria-selected={cs.tab === 'bookmarks'}
-          onclick={() => contents.setTab('bookmarks')}>Bookmarks</button
-        >{/if}
-      <button role="tab" aria-selected={cs.tab === 'highlights'} onclick={() => contents.setTab('highlights')}
-        >Highlights</button
-      >
+          onclick={() => contents.setTab('bookmarks')}
+        >
+          Bookmarks
+        </button>{/if}
+      <button role="tab" aria-selected={cs.tab === 'highlights'} onclick={() => contents.setTab('highlights')}>
+        Highlights
+      </button>
     </div>
 
     {#if cs.tab === 'contents'}
@@ -142,9 +144,9 @@
         {#if reader.fb?.size}
           <div class="seg" role="group" aria-label="Whose notes">
             <button aria-pressed={whose === 'mine'} onclick={() => (whose = 'mine')}>Mine</button>
-            <button aria-pressed={whose === 'feedback'} onclick={() => (whose = 'feedback')}
-              >Readers’ · {reader.fb.size}</button
-            >
+            <button aria-pressed={whose === 'feedback'} onclick={() => (whose = 'feedback')}>
+              Readers’ · {reader.fb.size}
+            </button>
           </div>
         {/if}
         <input
@@ -175,38 +177,46 @@
                     onclick={() => {
                       reader.marking.unhighlight(it.id);
                       contents.buildNotebook();
-                    }}>Remove</button
+                    }}
                   >
+                    Remove
+                  </button>
                 {:else}
                   <button onclick={() => contents.copy(contents.cite(it.id))}>Copy</button>
                   <button
                     onclick={() => {
                       reader.marking.toggleMark(it.id);
                       contents.buildNotebook();
-                    }}>Unmark</button
+                    }}
                   >
+                    Unmark
+                  </button>
                 {/if}
               </div>
             </article>
           {/each}
           {#if cs.notes.length}
             <footer>
-              <button disabled={!shown.length} onclick={() => contents.copy(contents.markdown(shown))}
-                >Copy as Markdown</button
-              >
+              <button disabled={!shown.length} onclick={() => contents.copy(contents.markdown(shown))}>
+                Copy as Markdown
+              </button>
               <button disabled={!shown.length} onclick={exportMd}>Export…</button>
               <button
                 disabled={!shown.length}
                 onclick={exportAnno}
-                title="W3C Web Annotations, for other annotation tools">As annotations…</button
+                title="W3C Web Annotations, for other annotation tools"
               >
+                As annotations…
+              </button>
               <!-- (sending is the app's: a book on another site's page has no sheet for it) -->
               {#if !embedded}<button
                   onclick={() => {
                     contents.close();
                     ui.sheet = 'send';
-                  }}>Send my notes…</button
-                >{/if}
+                  }}
+                >
+                  Send my notes…
+                </button>{/if}
             </footer>
           {/if}
         {/if}

@@ -65,19 +65,19 @@
   <section class="res" bind:this={list} aria-label="Matches in the books' text" aria-busy={pending}>
     <h2>
       In the text
-      <span class="sum"
-        >{#if pending && !shown.length}Searching…{:else if !shown.length}Nothing found{:else}{total}
+      <span class="sum">
+        {#if pending && !shown.length}Searching…{:else if !shown.length}Nothing found{:else}{total}
           {phrase ? (total === 1 ? 'match' : 'matches') : `paragraph${total === 1 ? '' : 's'} with every word`} in {shown.length}
-          book{shown.length === 1 ? '' : 's'}{/if}</span
-      >
+          book{shown.length === 1 ? '' : 's'}{/if}
+      </span>
     </h2>
     {#each shown as r (r.id)}
       {@const b = titleOf(r.id)!}
       <div class="bk">
         <h3>
-          <span class="bt">{b.title}</span>{#if b.author}<span class="ba">{b.author}</span>{/if}<span class="n"
-            >{r.total}</span
-          >
+          <span class="bt">{b.title}</span>{#if b.author}<span class="ba">{b.author}</span>{/if}<span class="n">
+            {r.total}
+          </span>
         </h3>
         {#each r.hits as h (h.key + ':' + h.s)}
           <button class="hit" onclick={() => open(r, h)}>

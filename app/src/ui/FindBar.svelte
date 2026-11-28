@@ -72,9 +72,9 @@
 
 <div class="find" role="search">
   <div class="field lift r12">
-    <svg class="mag" viewBox="0 0 24 24" aria-hidden="true"
-      ><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></svg
-    >
+    <svg class="mag" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" />
+    </svg>
     <input
       bind:this={input}
       value={f.query}
@@ -97,19 +97,23 @@
         f.prev();
       }}
       disabled={!f.hits.length}
-      aria-label="Previous match (Shift+Enter)"><svg viewBox="0 0 24 24"><path d="m7 14 5-5 5 5" /></svg></button
+      aria-label="Previous match (Shift+Enter)"
     >
+      <svg viewBox="0 0 24 24"><path d="m7 14 5-5 5 5" /></svg>
+    </button>
     <button
       onclick={() => {
         listing = false;
         f.next();
       }}
       disabled={!f.hits.length}
-      aria-label="Next match (Enter)"><svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5" /></svg></button
+      aria-label="Next match (Enter)"
     >
-    <button onclick={close} aria-label="End the search (Esc)"
-      ><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17" /></svg></button
-    >
+      <svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5" /></svg>
+    </button>
+    <button onclick={close} aria-label="End the search (Esc)">
+      <svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17" /></svg>
+    </button>
   </div>
   {#if focused && listing && rows.length}
     <!-- the frame casts the shadow and stays still; the list scrolls inside it -->

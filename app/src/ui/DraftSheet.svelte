@@ -64,9 +64,9 @@
     </p>
   </div>
   <div class="acts">
-    <button class="btn primary" disabled={busy} data-autofocus onclick={() => go(true)}
-      >{busy ? 'Carrying over…' : 'Carry over, and remove the earlier draft'}</button
-    >
+    <button class="btn primary" disabled={busy} data-autofocus onclick={() => go(true)}>
+      {busy ? 'Carrying over…' : 'Carry over, and remove the earlier draft'}
+    </button>
     <button class="btn" disabled={busy} onclick={() => go(false)}>Carry over, keep both</button>
     <button class="btn quiet" disabled={busy} onclick={onclose}>Keep them apart</button>
   </div>
