@@ -276,14 +276,7 @@
         <span class="theirs-acts"><button onclick={() => resolve(c.id)}>Resolve</button></span>
       </div>
     {:else}
-      <button
-        class="sn"
-        data-a={c.id}
-        style={at}
-        transition:fade|global={{ duration: 120 }}
-        onclick={() => open(c)}
-        aria-label="Your note: {c.note}. Press to edit it."
-      >
+      <button class="sn" data-a={c.id} style={at} transition:fade|global={{ duration: 120 }} onclick={() => open(c)}>
         {@render who(c)}<span class="txt">{c.note}</span>
       </button>
     {/if}
