@@ -9,6 +9,8 @@ cd "$(dirname "$0")/.."
 step() { printf '\n== %s\n' "$*"; }
 
 step "cargo test";              cargo test -q
+# the engine across threads, as the desktop app lays books out, against one thread
+step "cargo test: the engine in parallel"; cargo test -q -p typeset-engine --features parallel --lib
 # the desktop app's crate where its system libraries are (Linux: WebKitGTK), said so where not
 if [[ "$(uname)" != Linux ]] || pkg-config --exists webkit2gtk-4.1 2>/dev/null; then
   step "cargo test: the desktop app"; cargo test -q -p volumen

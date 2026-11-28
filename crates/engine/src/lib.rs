@@ -470,16 +470,35 @@ impl Engine {
     }
 }
 
+// The sections laid out one after another (the web build: one thread), or across the
+// machine's threads (the desktop app: `parallel`). The two give the same layout: the test
+// below compares them byte for byte.
+#[cfg(feature = "parallel")]
+use lay_parallel as lay;
 #[cfg(not(feature = "parallel"))]
-fn lay(press: &mut Press, book: &Book, secs: &[u32], p: &Params, hyph: Option<&Patterns>) -> Vec<(u32, SectionLayout)> {
+use lay_serial as lay;
+
+fn lay_serial(
+    press: &mut Press,
+    book: &Book,
+    secs: &[u32],
+    p: &Params,
+    hyph: Option<&Patterns>,
+) -> Vec<(u32, SectionLayout)> {
     secs.iter().map(|&s| (s, press.section(book, s as usize, p, hyph))).collect()
 }
 
 #[cfg(feature = "parallel")]
-fn lay(press: &mut Press, book: &Book, secs: &[u32], p: &Params, hyph: Option<&Patterns>) -> Vec<(u32, SectionLayout)> {
+fn lay_parallel(
+    press: &mut Press,
+    book: &Book,
+    secs: &[u32],
+    p: &Params,
+    hyph: Option<&Patterns>,
+) -> Vec<(u32, SectionLayout)> {
     use rayon::prelude::*;
     if secs.len() < 3 {
-        return secs.iter().map(|&s| (s, press.section(book, s as usize, p, hyph))).collect();
+        return lay_serial(press, book, secs, p, hyph);
     }
     // one press per worker thread; longest sections first so threads finish together
     let tf = press.typeface().clone();
@@ -570,4 +589,47 @@ pub fn annotate_docx(docx: &[u8], comments_json: &str) -> Result<(Vec<u8>, Strin
 /// sample to put online, or a Word or Markdown manuscript as an EPUB (all its chapters).
 pub fn epub_of(bytes: &[u8], name: &str, from: usize, to: usize) -> Result<Vec<u8>, String> {
     typeset_ingest::write::sample(bytes, name, from, to)
+}
+
+#[cfg(all(test, feature = "parallel"))]
+mod tests {
+    use super::*;
+
+    /// A whole book laid out one section after another and across threads, at two settings:
+    /// the same encoded layout, byte for byte.
+    #[test]
+    fn serial_and_parallel_layouts_are_the_same() {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+        let font = |n: &str| std::fs::read(format!("{root}/assets/fonts/{n}")).unwrap();
+        let tf = Typeface::single(vec![font("Literata.ttf"), font("Literata-Italic.ttf")]).unwrap();
+        let hyph = Patterns::new(std::fs::read(format!("{root}/assets/hyph/en.bin")).unwrap());
+        let book =
+            typeset_ingest::any(&std::fs::read(format!("{root}/bench/fixtures/thursday.epub")).unwrap(), "t.epub")
+                .unwrap();
+        let secs: Vec<u32> = (0..book.sections.len() as u32).collect();
+        for (size, measure, rows) in [(19.0, 580.0, 24), (17.0, 330.0, 20)] {
+            let p = Params {
+                typo: Typo::plain(size, false),
+                measure,
+                rows,
+                head_rows: 7,
+                lh: size * 1.5,
+                link_runs: false,
+                justify: true,
+                hyphenate: true,
+            };
+            // (the parallel one returns the sections longest first: in order, for the encoding)
+            let encoded = |mut l: Vec<(u32, SectionLayout)>| {
+                l.sort_by_key(|(s, _)| *s);
+                typeset_press::encode(&l.iter().map(|(s, l)| (*s, l)).collect::<Vec<_>>())
+            };
+            let serial = encoded(lay_serial(&mut Press::new(tf.clone()), &book, &secs, &p, hyph.as_ref()));
+            let parallel = encoded(lay_parallel(&mut Press::new(tf.clone()), &book, &secs, &p, hyph.as_ref()));
+            assert!(!serial.is_empty());
+            assert!(
+                serial == parallel,
+                "at {size} px over {measure} px, the parallel layout differs from the serial one"
+            );
+        }
+    }
 }
