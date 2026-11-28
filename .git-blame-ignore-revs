@@ -3,3 +3,6 @@
 
 # build(repo): adopt rustfmt and Prettier, and check formatting (#47)
 1b721bebc37295d3a9efee02b5aea8d4877c0aa6
+
+# build(deps): update Prettier and its Svelte plugin, and reformat (#76)
+6b24ba673faa0b1a1cddc63d1339e6a333e90584
