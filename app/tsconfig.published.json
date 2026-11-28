@@ -1,0 +1,18 @@
+{
+  // The JavaScript that ships as written, checked as the app's TypeScript is: the package's
+  // elements (copied into every site's reader), the service worker and the site's script.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable", "WebWorker"],
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": true,
+    "noUnusedLocals": true,
+    "skipLibCheck": true,
+    "types": []
+  },
+  "include": ["sw.js", "sw.d.ts", "site/**/*.js", "../packages/typeset.js/src/**/*.js"]
+}

@@ -54,6 +54,7 @@
 // its own to copy, and the reader is not one)
 const EMBED = 'embed.html';
 let reader = new URL(EMBED, import.meta.url);
+/** @param {string} path */
 export function serveFrom(path) {
   reader = new URL(EMBED, new URL(path.replace(/\/?$/, '/'), location.href));
 }
@@ -90,14 +91,26 @@ class TypesetBook extends HTMLElement {
 
   constructor() {
     super();
-    this.attachShadow({ mode: 'open' }).innerHTML =
-      `<style>${css}</style><iframe allow="fullscreen; clipboard-write"></iframe>`;
-    this.frame = this.shadowRoot.querySelector('iframe');
+    const root = this.attachShadow({ mode: 'open' });
+    root.innerHTML = `<style>${css}</style><iframe allow="fullscreen; clipboard-write"></iframe>`;
+    this.frame = /** @type {HTMLIFrameElement} */ (root.querySelector('iframe'));
     this.ready = false;
     // where the book is: in its box, or filling the page's window
     this.place = 'box';
+    // the reader's paper, as it last said it
+    this.paper = '';
+    /** while the book fills the window: the page's theme-colors and background, as they were
+     *  @type {{ metas: [HTMLMetaElement, string | null][], root: string } | null} */
+    this.tinted = null;
+    /** while the frame fills the window: the page's overflow and scroll, as they were
+     *  @type {{ overflow: string, x: number, y: number } | undefined} */
+    this.held = undefined;
+    /** a book opened over the page (`open()`): what takes it away once it is back in its box
+     *  @type {(() => void) | null} */
+    this.closing = null;
     this.onPop = () => this.collapse(true);
     // what is sent only from the reader's own frame and origin, in this version, is heard
+    /** @param {MessageEvent} e */
     this.onMessage = e => {
       if (e.source !== this.frame.contentWindow || e.origin !== reader.origin) return;
       const d = e.data;
@@ -131,7 +144,10 @@ class TypesetBook extends HTMLElement {
     if (this.place === 'window') return;
     this.place = 'window';
     this.fill(true);
-    const metas = [...document.querySelectorAll('meta[name="theme-color"]')].map(m => [m, m.content]);
+    /** @type {[HTMLMetaElement, string | null][]} */
+    const metas = [
+      .../** @type {NodeListOf<HTMLMetaElement>} */ (document.querySelectorAll('meta[name="theme-color"]')),
+    ].map(m => [m, m.content]);
     if (!metas.length) {
       const m = document.createElement('meta');
       m.name = 'theme-color';
@@ -152,12 +168,14 @@ class TypesetBook extends HTMLElement {
     this.place = 'box';
     removeEventListener('popstate', this.onPop);
     this.fill(false);
-    for (const [m, c] of this.tinted.metas) {
-      if (c === null) m.remove();
-      else m.content = c;
+    if (this.tinted) {
+      for (const [m, c] of this.tinted.metas) {
+        if (c === null) m.remove();
+        else m.content = c;
+      }
+      document.documentElement.style.backgroundColor = this.tinted.root;
+      this.tinted = null;
     }
-    document.documentElement.style.backgroundColor = this.tinted.root;
-    this.tinted = null;
     if (!byHistory && history.state?.typeset === 'place') history.back();
     this.told();
     this.closing?.();
@@ -165,7 +183,8 @@ class TypesetBook extends HTMLElement {
 
   /** The reader's paper, as it says it (and again with each theme): the frame painted with
    *  it; a book over the page shown from then, never before (Safari takes its bars' colour
-   *  from a fixed element as it is shown, not again), and the reader focused. */
+   *  from a fixed element as it is shown, not again), and the reader focused.
+   *  @param {string} paper */
   papered(paper) {
     this.paper = paper;
     this.style.setProperty('--paper', paper);
@@ -191,7 +210,8 @@ class TypesetBook extends HTMLElement {
   }
 
   /** The page's window filled with the frame, the page behind held still; and given back as
-   *  it was. */
+   *  it was.
+   *  @param {boolean} on */
   fill(on) {
     this.toggleAttribute('full', on);
     const s = document.documentElement.style;
@@ -205,19 +225,23 @@ class TypesetBook extends HTMLElement {
     }
   }
 
-  /** Goes to a chapter ({ chapter: 3 }, counted from 1) or a place ({ at: 0.5 }). */
+  /** Goes to a chapter ({ chapter: 3 }, counted from 1) or a place ({ at: 0.5 }).
+   *  @param {{ chapter: number } | { at: number }} where */
   goTo(where) {
     this.send({ type: 'goto', ...where });
   }
 
-  /** A theme by name, or one made with Volumen (its exported JSON, as an object). */
+  /** A theme by name, or one made with Volumen (its exported JSON, as an object).
+   *  @param {string | { format: 'typeset-theme/1', [k: string]: unknown }} theme */
   setTheme(theme) {
     this.send({ type: 'theme', theme });
   }
 
+  /** @param {{ type: string, [k: string]: unknown }} command */
   send(command) {
     if (!this.ready) throw new Error('The book is not open yet: wait for typeset-ready.');
-    this.frame.contentWindow.postMessage({ typeset: PROTOCOL, ...command }, reader.origin);
+    // (ready: the reader's frame has said so, from its window)
+    /** @type {Window} */ (this.frame.contentWindow).postMessage({ typeset: PROTOCOL, ...command }, reader.origin);
   }
 
   connectedCallback() {
@@ -274,9 +298,14 @@ class TypesetBook extends HTMLElement {
 }
 
 /** A colour as it is painted, as #rrggbb (any CSS colour; null for none or a transparent
- *  one). */
+ *  one).
+ *  @param {string} colour
+ *  @returns {string | null} */
 function painted(colour) {
-  const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  // (a new canvas's 2d context: there is one)
+  const c = /** @type {CanvasRenderingContext2D} */ (
+    document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+  );
   c.fillStyle = 'rgba(0, 0, 0, 0)';
   c.fillStyle = colour;
   c.fillRect(0, 0, 1, 1);
@@ -284,7 +313,8 @@ function painted(colour) {
   return a < 255 ? null : '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
 }
 /** The colour behind an element: the nearest that is not transparent, else the page's own
- *  canvas (white unless the page says otherwise). */
+ *  canvas (white unless the page says otherwise).
+ *  @param {Element} el */
 function behind(el) {
   for (let e = el.parentElement; e; e = e.parentElement) {
     const hex = painted(getComputedStyle(e).backgroundColor);
@@ -294,13 +324,20 @@ function behind(el) {
 }
 
 /** An EPUB's cover, as an object URL, or null: read through the zip's directory, its
- *  container and package file, by ranges where the host allows them. */
+ *  container and package file, by ranges where the host allows them.
+ *  @param {string} src
+ *  @returns {Promise<string | null>} */
 async function epubCover(src) {
   const MAX = 4 << 20;
   const head = await fetch(src, { method: 'HEAD' }).catch(() => null);
-  let total = +(head?.ok && head.headers.get('content-length')) || 0,
-    whole = null;
-  // bytes start..end (inclusive) of the file
+  let total = Number(head?.ok && head.headers.get('content-length')) || 0;
+  /** the file, when the host sent it whole
+   *  @type {Uint8Array<ArrayBuffer> | null} */
+  let whole = null;
+  /** bytes start..end (inclusive) of the file
+   *  @param {number} start
+   *  @param {number} end
+   *  @returns {Promise<Uint8Array<ArrayBuffer>>} */
   const bytes = async (start, end) => {
     if (whole) return whole.subarray(start, end + 1);
     const r = await fetch(src, { headers: { Range: `bytes=${start}-${end}` } });
@@ -315,9 +352,14 @@ async function epubCover(src) {
   };
   if (!total) {
     await bytes(0, 0);
-    total ||= whole?.length || 0;
+    // (`bytes` may have set it: the type as declared, not as narrowed before the call)
+    total ||= /** @type {Uint8Array<ArrayBuffer> | null} */ (whole)?.length || 0;
   }
   if (!total) return null;
+  /** a little-endian number of `n` bytes at `o`
+   *  @param {Uint8Array} b
+   *  @param {number} o
+   *  @param {2 | 4} n */
   const le = (b, o, n) =>
     n === 2 ? b[o] | (b[o + 1] << 8) : (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16)) + b[o + 3] * 0x1000000;
   // the end of the central directory, within the last 64 KB
@@ -330,6 +372,7 @@ async function epubCover(src) {
     cdAt = le(tail, e + 16, 4);
   const cd =
     cdAt >= tailAt ? tail.subarray(cdAt - tailAt, cdAt - tailAt + cdSize) : await bytes(cdAt, cdAt + cdSize - 1);
+  /** @type {Map<string, { method: number, size: number, at: number }>} */
   const entries = new Map();
   const dec = new TextDecoder();
   for (let o = 0; o + 46 <= cd.length && le(cd, o, 4) === 0x02014b50;) {
@@ -343,6 +386,7 @@ async function epubCover(src) {
     });
     o += 46 + n + x + c;
   }
+  /** @param {string} name */
   const read = async name => {
     const en = entries.get(name);
     if (!en || en.size > MAX) return null;
@@ -355,6 +399,7 @@ async function epubCover(src) {
       await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer(),
     );
   };
+  /** @param {string} name */
   const xml = async name => {
     const b = await read(name);
     return b && new DOMParser().parseFromString(dec.decode(b), 'application/xml');
@@ -375,10 +420,13 @@ async function epubCover(src) {
         /cover/i.test((i.getAttribute('id') || '') + (i.getAttribute('href') || '')),
     );
   if (!item) return null;
-  const path = decodeURIComponent(new URL(item.getAttribute('href'), 'z:/' + opfPath).pathname.slice(1));
+  const path = decodeURIComponent(new URL(item.getAttribute('href') ?? '', 'z:/' + opfPath).pathname.slice(1));
   const img = await read(path);
   return img && URL.createObjectURL(new Blob([img], { type: item.getAttribute('media-type') || 'image/jpeg' }));
 }
+
+/** A book on a shelf, as the list names it.
+ *  @typedef {{ title?: string, author?: string, src: string, cover?: string }} Book */
 
 /** A book's cover as a shelf or a <typeset-open> shows it: its picture, or its title on a
  *  plain board. */
@@ -387,17 +435,25 @@ const COVER = `.c { box-sizing: border-box; width: 100%; aspect-ratio: 2 / 3; bo
 class TypesetLibrary extends HTMLElement {
   constructor() {
     super();
-    this.attachShadow({ mode: 'open' });
+    this.root = this.attachShadow({ mode: 'open' });
+    /** @type {Book[]} */
+    this.books = [];
+    /** each EPUB's own cover, by its address: read once, when its tile comes into view
+     *  @type {Map<string, Promise<string | null>>} */
+    this.covers = new Map();
+    /** @type {IntersectionObserver | undefined} */
+    this.seen = undefined;
   }
 
   async connectedCallback() {
     const src = this.getAttribute('src');
     if (!src) return;
+    /** @type {Book[] | { books?: Book[] }} */
     let books = [];
     try {
       books = await (await fetch(new URL(src, document.baseURI))).json();
     } catch {
-      this.shadowRoot.textContent = 'The list of books could not be read.';
+      this.root.textContent = 'The list of books could not be read.';
       return;
     }
     this.books = Array.isArray(books) ? books : (books.books ?? []);
@@ -405,22 +461,23 @@ class TypesetLibrary extends HTMLElement {
   }
 
   shelf() {
-    const r = this.shadowRoot;
+    const r = this.root;
     // an EPUB's own cover, read when its tile comes into view (once per book)
-    this.covers ??= new Map();
     this.seen?.disconnect();
-    this.seen = new IntersectionObserver(
+    const seen = (this.seen = new IntersectionObserver(
       es => {
-        for (const { isIntersecting, target: c } of es) {
+        for (const { isIntersecting, target } of es) {
           if (!isIntersecting) continue;
-          this.seen.unobserve(c);
+          seen.unobserve(target);
+          // (a tile is observed with its book: below)
+          const c = /** @type {HTMLElement & { book: Book }} */ (target);
           const src = new URL(c.book.src, document.baseURI).href;
           if (!this.covers.has(src))
             this.covers.set(
               src,
               epubCover(src).catch(() => null),
             );
-          this.covers.get(src).then(u => {
+          this.covers.get(src)?.then(u => {
             if (u) {
               c.style.backgroundImage = `url("${u}")`;
               c.textContent = '';
@@ -430,7 +487,7 @@ class TypesetLibrary extends HTMLElement {
         }
       },
       { rootMargin: '200px' },
-    );
+    ));
     r.innerHTML = `<style>
       :host { display: block; font: inherit; color: inherit; }
       .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 28px 20px; padding: 0; margin: 0; list-style: none; }
@@ -440,7 +497,7 @@ class TypesetLibrary extends HTMLElement {
       .t { font-weight: 600; line-height: 1.3; }
       .a { opacity: .7; font-size: .9em; }
     </style><ul class="shelf"></ul>`;
-    const ul = r.querySelector('.shelf');
+    const ul = /** @type {HTMLUListElement} */ (r.querySelector('.shelf'));
     for (const b of this.books) {
       const li = document.createElement('li');
       const btn = document.createElement('button');
@@ -449,7 +506,7 @@ class TypesetLibrary extends HTMLElement {
       if (b.cover) c.style.backgroundImage = `url("${new URL(b.cover, document.baseURI).href.replace(/"/g, '%22')}")`;
       else {
         c.textContent = b.title ?? '';
-        if (/\.epub([?#]|$)/i.test(b.src ?? '')) this.seen.observe(Object.assign(c, { book: b }));
+        if (/\.epub([?#]|$)/i.test(b.src ?? '')) seen.observe(Object.assign(c, { book: b }));
       }
       const t = Object.assign(document.createElement('span'), { className: 't', textContent: b.title ?? '' });
       const a = Object.assign(document.createElement('span'), { className: 'a', textContent: b.author ?? '' });
@@ -460,8 +517,9 @@ class TypesetLibrary extends HTMLElement {
     }
   }
 
+  /** @param {Book} b */
   open(b) {
-    const r = this.shadowRoot;
+    const r = this.root;
     r.innerHTML = `<style>
       :host { display: block; }
       .back { all: unset; cursor: pointer; display: inline-block; margin: 0 0 12px; font: inherit; text-decoration: underline; text-underline-offset: .2em; }
@@ -473,16 +531,19 @@ class TypesetLibrary extends HTMLElement {
     for (const k of ['theme', 'remember', 'ui', 'off'])
       if (this.hasAttribute(k)) book.setAttribute(k, this.getAttribute(k) || '');
     r.append(book);
-    r.querySelector('.back').onclick = () => this.shelf();
+    /** @type {HTMLButtonElement} */ (r.querySelector('.back')).onclick = () => this.shelf();
   }
 }
 
 /** A book opened over the whole window, from `attrs` as <typeset-book> takes them (named as
  *  written or in camelCase: `endHref`): a book expanded at once, its box nowhere, so that
  *  closing it (the reader's × Close, Escape, the browser's Back) takes it away, the page as
- *  it was, the focus where it was. Returns the <typeset-book> and how to close it. */
+ *  it was, the focus where it was. Returns the <typeset-book> and how to close it.
+ *  @param {Record<string, unknown>} [attrs]
+ *  @param {() => void} [onclose]
+ *  @returns {{ book: TypesetBook, close: () => void }} */
 export function open(attrs = {}, onclose) {
-  const book = document.createElement('typeset-book');
+  const book = /** @type {TypesetBook} */ (document.createElement('typeset-book'));
   for (const [k, v] of Object.entries(attrs))
     if (v != null && v !== false)
       book.setAttribute(
@@ -490,7 +551,7 @@ export function open(attrs = {}, onclose) {
         v === true ? '' : String(v),
       );
   book.setAttribute('open', '');
-  const focus = document.activeElement;
+  const focus = /** @type {HTMLElement | null} */ (document.activeElement);
   document.body.append(book);
   book.closing = () => {
     book.closing = null;
@@ -505,7 +566,11 @@ export function open(attrs = {}, onclose) {
 class TypesetOpen extends HTMLElement {
   constructor() {
     super();
-    this.attachShadow({ mode: 'open' }).innerHTML = `<style>
+    /** the book while it is open, and how to close it
+     *  @type {{ book: TypesetBook, close: () => void } | null} */
+    this.opened = null;
+    this.root = this.attachShadow({ mode: 'open' });
+    this.root.innerHTML = `<style>
       :host { display: inline-block; }
       .cover { all: unset; box-sizing: border-box; display: block; width: 160px; cursor: pointer; }
       .cover:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; border-radius: 4px; }
@@ -528,8 +593,8 @@ class TypesetOpen extends HTMLElement {
   connectedCallback() {
     const title = this.getAttribute('title'),
       src = this.getAttribute('src');
-    const cover = this.shadowRoot.querySelector('.cover'),
-      c = this.shadowRoot.querySelector('.c');
+    const cover = /** @type {HTMLButtonElement} */ (this.root.querySelector('.cover')),
+      c = /** @type {HTMLElement} */ (this.root.querySelector('.c'));
     cover.setAttribute('aria-label', title ? `Read ${title}` : 'Read the book');
     c.textContent = title ?? '';
     const own = this.getAttribute('cover');
@@ -553,10 +618,12 @@ class TypesetOpen extends HTMLElement {
 
   open() {
     if (this.opened || !this.getAttribute('src')) return;
+    /** @type {Record<string, string | true>} */
     const attrs = {};
     for (const k of ['src', 'chapters', 'theme', 'paper', 'end-href', 'end-label', 'remember', 'ui', 'off', 'title'])
       if (this.hasAttribute(k)) attrs[k] = this.getAttribute(k) || true;
-    attrs.src = new URL(attrs.src, document.baseURI).href;
+    // (its src is not empty: above)
+    attrs.src = new URL(/** @type {string} */ (attrs.src), document.baseURI).href;
     this.opened = open(attrs, () => {
       this.opened = null;
       this.dispatchEvent(new CustomEvent('typeset-close', { bubbles: true }));
