@@ -122,6 +122,7 @@ pub(crate) fn spans_with(b: &typeset_model::Block, add: u8, link_runs: bool) -> 
 }
 
 /// Sets one section's paragraphs into lines (no columns yet).
+#[expect(clippy::too_many_lines, reason = "past the limit until it is split by job (issue #11)")]
 fn set_paras(
     m: &mut Measurer,
     mono: &mut Mono,

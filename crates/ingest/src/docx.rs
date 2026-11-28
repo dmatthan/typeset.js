@@ -206,6 +206,7 @@ impl Walk<'_> {
     }
 
     /// Paragraphs inside `xml`; in a notes part, grouped by note id.
+    #[expect(clippy::too_many_lines, reason = "past the limit until it is split by job (issue #11)")]
     fn paragraphs(&mut self, xml: &str, notes_part: bool) -> Vec<(Option<String>, Para)> {
         let mut out = Vec::new();
         let mut r = Reader::from_str(xml);

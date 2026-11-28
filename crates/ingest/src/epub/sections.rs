@@ -3,6 +3,7 @@ use super::*;
 
 /// Turns found sections into chapters: headings become labels and titles, title pages,
 /// contents lists and part-only sections are folded away.
+#[expect(clippy::too_many_lines, reason = "past the limit until it is split by job (issue #11)")]
 pub(super) fn shape_sections(raw: Vec<RawSection>, meta: &Meta) -> Vec<Section> {
     let norm = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
     let (nt, na) = (norm(&meta.title), norm(&meta.author));

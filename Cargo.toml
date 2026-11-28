@@ -47,8 +47,11 @@ opt-level = 3
 
 # clippy as a gate (scripts/lint.sh, -D warnings), less three lints this code disagrees
 # with: wide tuple types are named where they are used, index loops that read two
-# arrays in step stay index loops, and Engine has no meaningful Default
+# arrays in step stay index loops, and Engine has no meaningful Default. And one more
+# than its defaults: no function past clippy's 100 lines (those past it now say so, each
+# with `#[expect]`, until it is split; a split one under it fails until its mark goes)
 [workspace.lints.clippy]
 type_complexity = "allow"
 needless_range_loop = "allow"
 new_without_default = "allow"
+too_many_lines = "warn"

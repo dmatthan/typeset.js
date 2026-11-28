@@ -11,6 +11,7 @@ use crate::shape::Measurer;
 /// the maxima fit the measure they are used, else the room between minima and maxima is
 /// shared out, else the minima are scaled down and words break. Every cell is set by the
 /// breaker in its column's width, ragged, so a table obeys the same rules as text.
+#[expect(clippy::too_many_lines, reason = "past the limit until it is split by job (issue #11)")]
 pub(crate) fn set_table(
     m: &mut Measurer,
     b: &typeset_model::Block,

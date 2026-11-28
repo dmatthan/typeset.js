@@ -351,6 +351,7 @@ fn quit_now(app: tauri::AppHandle) {
     app.exit(0);
 }
 
+#[expect(clippy::too_many_lines, reason = "past the limit until it is split by job (issue #11)")]
 fn main() {
     #[cfg(target_os = "linux")]
     desktop::webkit_workarounds();

@@ -73,10 +73,10 @@ CI runs the fast checks, the crates' tests and each browser suite as jobs side b
 the pull request's `check` passes when all of them have. Every night CI also runs the reader
 in WebKit and `scripts/check.sh --slow`, and opens an issue when either fails.
 
-What the checks enforce: formatting, layers that import one way, files under 800 lines, functions
-under 30 branches, every module opening with what it is, no copied or unused code, no
-type error, no clippy warning, the package's download size. A failing check is fixed,
-not skipped: never commit with `--no-verify`.
+What the checks enforce: formatting, layers that import one way, files under 800 lines,
+functions under 30 branches (TypeScript) and 100 lines (Rust), every module opening with
+what it is, no copied or unused code, no type error, no clippy warning, the package's
+download size. A failing check is fixed, not skipped: never commit with `--no-verify`.
 
 ## Finding your way
 

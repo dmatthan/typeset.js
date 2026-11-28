@@ -55,6 +55,7 @@ fn block(b: TextBuilder, kind: Kind, key: u64) -> Block {
     blk
 }
 
+#[expect(clippy::too_many_lines, reason = "past the limit until it is split by job (issue #11)")]
 pub(crate) fn assemble(source: &[u8], name: &str, mut doc: Doc) -> Result<crate::Book, Error> {
     // the title: a heading of level 0, or a single highest heading before any text
     let levels: Vec<u8> =

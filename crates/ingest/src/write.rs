@@ -138,6 +138,7 @@ aside { font-size: .9em; margin-top: 1em; }
 ";
 
 /// The book as an EPUB 3 file.
+#[expect(clippy::too_many_lines, reason = "past the limit until it is split by job (issue #11)")]
 pub fn epub(book: &Book) -> Result<Vec<u8>, String> {
     let lang = if book.meta.lang.is_empty() { "en" } else { book.meta.lang.as_str() };
     let mut files: Vec<(String, Vec<u8>)> = Vec::new();

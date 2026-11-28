@@ -178,6 +178,7 @@ impl<'a> Anchorer<'a> {
         Some(&self.book.sections[s].blocks[b].text)
     }
 
+    #[expect(clippy::too_many_lines, reason = "past the limit until it is split by job (issue #11)")]
     pub fn place(&self, a: &Anchor) -> Placed {
         let key = u64::from_str_radix(&a.key, 16).ok();
         let hex = |k: u64| format!("{k:016x}");

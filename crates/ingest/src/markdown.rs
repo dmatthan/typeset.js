@@ -8,6 +8,7 @@ use crate::doc::{Doc, Para, assemble};
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use typeset_model::{Meta, TextBuilder, style};
 
+#[expect(clippy::too_many_lines, reason = "past the limit until it is split by job (issue #11)")]
 pub fn parse(bytes: &[u8], name: &str) -> Result<crate::Book, Error> {
     let src = crate::text::decode(bytes).ok_or(Error::Unreadable("it is not text"))?.replace("\r\n", "\n");
     let mut meta = Meta::default();
