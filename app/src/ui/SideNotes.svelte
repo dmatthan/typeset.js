@@ -247,9 +247,9 @@
 {/if}
 {#snippet who(c: Card)}
   <span class="who">
-    <span class="av" style={c.reader ? `--t: var(--r${c.rc})` : `--t: var(--hs${c.color})`} aria-hidden="true"
-      >{initial(c)}</span
-    >
+    <span class="av" style={c.reader ? `--t: var(--r${c.rc})` : `--t: var(--hs${c.color})`} aria-hidden="true">
+      {initial(c)}
+    </span>
     <span class="nm">{c.who}</span>
     <span class="dt">{when(c.at)}</span>
   </span>

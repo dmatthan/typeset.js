@@ -88,8 +88,10 @@
           class:sure={confirming === r.id}
           onclick={() => remove(r.id)}
           onblur={() => confirming === r.id && (confirming = '')}
-          aria-label="Remove {r.name}’s notes">{confirming === r.id ? 'Remove' : '×'}</button
+          aria-label="Remove {r.name}’s notes"
         >
+          {confirming === r.id ? 'Remove' : '×'}
+        </button>
       </span>
     {/each}
   </div>
@@ -144,9 +146,9 @@
           <span class="v" style="--rc:var(--r{v.colour})">
             <span class="nm">{v.reader}</span>
             {#if v.react}<span class="t re">{REACTION_LABEL[v.react]}</span>{/if}
-            {#if v.note}<span class="t">{v.note}</span>{:else if kindLabel[v.kind]}<span class="t k"
-                >{kindLabel[v.kind]}</span
-              >{:else if !v.react}<span class="t k">Highlighted</span>{/if}
+            {#if v.note}<span class="t">{v.note}</span>{:else if kindLabel[v.kind]}<span class="t k">
+                {kindLabel[v.kind]}
+              </span>{:else if !v.react}<span class="t k">Highlighted</span>{/if}
             {#if v.was}<span class="was">on earlier words: “{v.was}”</span>{/if}
           </span>
         {/each}

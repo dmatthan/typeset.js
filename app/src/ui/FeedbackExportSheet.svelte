@@ -101,18 +101,18 @@
     {#if source && kind(source.name)}
       <button class="way" disabled={busy || !notes} onclick={() => into(source!)}>
         <span class="t">Into {source.name}</span>
-        <span class="m"
-          >{kind(source.name) === 'docx'
+        <span class="m">
+          {kind(source.name) === 'docx'
             ? 'Your Word file, each note a comment by its reader on its words. Word, Google Docs, LibreOffice, Pages and Scrivener read these.'
-            : 'Your Markdown, each note in CriticMarkup on its words.'}</span
-        >
+            : 'Your Markdown, each note in CriticMarkup on its words.'}
+        </span>
       </button>
     {/if}
     <button class="way" disabled={busy || !notes} onclick={() => other?.click()}>
       <span class="t">Into another version…</span>
-      <span class="m"
-        >A Word or Markdown file of this book, a later draft too: each note is found there by its words.</span
-      >
+      <span class="m">
+        A Word or Markdown file of this book, a later draft too: each note is found there by its words.
+      </span>
     </button>
     <button class="way" disabled={busy || !notes} onclick={report}>
       <span class="t">A report</span>
@@ -124,10 +124,9 @@
     </button>
   </div>
   <label class="tog">
-    <span
-      ><span class="t-t">Open passages only</span><span class="t-m">Leave out those marked done or won’t change.</span
-      ></span
-    >
+    <span>
+      <span class="t-t">Open passages only</span><span class="t-m">Leave out those marked done or won’t change.</span>
+    </span>
     <input type="checkbox" bind:checked={open} />
   </label>
   <input type="file" accept=".docx,.md,.markdown,.txt" hidden bind:this={other} onchange={pickOther} />

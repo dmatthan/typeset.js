@@ -224,10 +224,9 @@
 
 {#snippet slider(label: string, k: keyof typeof R, value: string)}
   <label class="row sl">
-    <span class="lbl"
-      >{label}{#if optionChanged(theme, k)}<span class="dot" title="Changed from {theme.name}’s design"
-        ></span>{/if}</span
-    >
+    <span class="lbl">
+      {label}{#if optionChanged(theme, k)}<span class="dot" title="Changed from {theme.name}’s design"></span>{/if}
+    </span>
     <input
       type="range"
       min={R[k][0]}
@@ -248,9 +247,9 @@
     onclick={flip}
     title={keyName ? `${label} (${keyName})` : label}
   >
-    <span class="lbl"
-      >{label}{#if changed}<span class="dot"></span>{/if}</span
-    >
+    <span class="lbl">
+      {label}{#if changed}<span class="dot"></span>{/if}
+    </span>
     <span class="sw" aria-hidden="true"></span>
   </button>
 {/snippet}
@@ -261,8 +260,10 @@
         role="radio"
         aria-checked={cur === it.v}
         onclick={() => pick(it.v)}
-        title={it.k ? `${it.t} (${it.k})` : it.t}>{it.t}</button
+        title={it.k ? `${it.t} (${it.k})` : it.t}
       >
+        {it.t}
+      </button>
     {/each}
   </div>
 {/snippet}
@@ -277,14 +278,18 @@
             onclick={() => setSize(-1)}
             aria-label="Smaller type"
             title="Smaller type (−)"
-            disabled={size <= SIZES[0]}><span class="a1">A</span></button
+            disabled={size <= SIZES[0]}
           >
+            <span class="a1">A</span>
+          </button>
           <button
             onclick={() => setSize(1)}
             aria-label="Larger type"
             title="Larger type (+)"
-            disabled={size >= SIZES[SIZES.length - 1]}><span class="a2">A</span></button
+            disabled={size >= SIZES[SIZES.length - 1]}
           >
+            <span class="a2">A</span>
+          </button>
         </div>
         <div class="themes" class:in={facesIn} role="radiogroup" aria-label="Theme">
           {#each allThemes() as t (t.id)}
@@ -322,13 +327,13 @@
             </div>
           {/if}
           <button class="row nav" onclick={() => go('style')} title="Style (C)">
-            <span class="lbl"
-              >Style{#if anyOptionChanged(theme)}<span class="dot" title="Changed from {theme.name}’s design"
-                ></span>{/if}</span
-            >
-            <span class="sum"
-              >Font, spacing, margins <svg class="chev" viewBox="0 0 24 24"><path d="m10 7 5 5-5 5" /></svg></span
-            >
+            <span class="lbl">
+              Style{#if anyOptionChanged(theme)}<span class="dot" title="Changed from {theme.name}’s design"
+                ></span>{/if}
+            </span>
+            <span class="sum">
+              Font, spacing, margins <svg class="chev" viewBox="0 0 24 24"><path d="m10 7 5 5-5 5" /></svg>
+            </span>
           </button>
           {#if touchUI()}
             <button class="row nav" onclick={() => (ui.sheet = 'help')}>
@@ -339,9 +344,9 @@
         </div>
       {:else}
         <header class="ph sub">
-          <button class="back" data-first onclick={() => go('main')} aria-label="Back" title="Back (Esc)"
-            ><svg viewBox="0 0 24 24"><path d="m14 7-5 5 5 5" /></svg></button
-          >
+          <button class="back" data-first onclick={() => go('main')} aria-label="Back" title="Back (Esc)">
+            <svg viewBox="0 0 24 24"><path d="m14 7-5 5 5 5" /></svg>
+          </button>
           <h2>Style</h2>
           <button
             class="txt"
@@ -350,8 +355,10 @@
               resetOptions(theme);
               relayout();
             }}
-            title="Back to {theme.name}’s design (0)">Reset</button
+            title="Back to {theme.name}’s design (0)"
           >
+            Reset
+          </button>
         </header>
         <div class="faces" role="radiogroup" aria-label="Font">
           {#each faces as f (f.family)}

@@ -135,9 +135,9 @@
                 {:else}
                   {#each alternatives(keys) as alt, i}
                     {#if i}<span class="or" aria-label="or">/</span>{/if}
-                    {#each alt as k}{#if k.length === 2}<kbd>{k[0]}</kbd><span class="to" aria-label="to">–</span><kbd
-                          >{k[1]}</kbd
-                        >{:else}<kbd>{k[0]}</kbd>{/if}{/each}
+                    {#each alt as k}{#if k.length === 2}<kbd>{k[0]}</kbd><span class="to" aria-label="to">–</span><kbd>
+                          {k[1]}
+                        </kbd>{:else}<kbd>{k[0]}</kbd>{/if}{/each}
                   {/each}
                 {/if}
               </dt>

@@ -332,7 +332,7 @@ async function epubCover(src) {
     cdAt >= tailAt ? tail.subarray(cdAt - tailAt, cdAt - tailAt + cdSize) : await bytes(cdAt, cdAt + cdSize - 1);
   const entries = new Map();
   const dec = new TextDecoder();
-  for (let o = 0; o + 46 <= cd.length && le(cd, o, 4) === 0x02014b50; ) {
+  for (let o = 0; o + 46 <= cd.length && le(cd, o, 4) === 0x02014b50;) {
     const n = le(cd, o + 28, 2),
       x = le(cd, o + 30, 2),
       c = le(cd, o + 32, 2);

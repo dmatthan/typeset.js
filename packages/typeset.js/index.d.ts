@@ -3,13 +3,7 @@
 
 /** A bundled theme's name, or a theme as Volumen exports one. */
 export type Theme =
-  | 'book'
-  | 'slate'
-  | 'linen'
-  | 'clear'
-  | 'warm'
-  | 'open'
-  | { format: 'typeset-theme/1'; [k: string]: unknown };
+  'book' | 'slate' | 'linen' | 'clear' | 'warm' | 'open' | { format: 'typeset-theme/1'; [k: string]: unknown };
 
 /** What a book is opened with: <typeset-book>'s attributes, in camelCase or as written. */
 export interface BookOptions {

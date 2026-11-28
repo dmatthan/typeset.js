@@ -73,8 +73,9 @@
 <div class="progress" class:shown={shown || dragging} bind:this={el}>
   <!-- (nothing until the book has pages: a place in nothing means nothing) -->
   {#if pages}
-    {#each mids as x, i}{#if page + i <= pages}<span class="pn" style:left="{x}px" aria-hidden="true">{page + i}</span
-        >{/if}{/each}
+    {#each mids as x, i}{#if page + i <= pages}<span class="pn" style:left="{x}px" aria-hidden="true">
+          {page + i}
+        </span>{/if}{/each}
     <!-- (the line in the grip, the hand's room around it: a press on either is the grip's) -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="grip" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={cancel}>

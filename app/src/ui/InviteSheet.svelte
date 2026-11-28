@@ -88,8 +88,8 @@
   {/if}
   <div class="acts two">
     <button class="btn" onclick={close}>Not now</button>
-    <button class="btn primary" disabled={busy || !name.trim() || !canPasskey()} onclick={accept}
-      >{busy ? 'Making the passkey…' : 'Make my passkey'}</button
-    >
+    <button class="btn primary" disabled={busy || !name.trim() || !canPasskey()} onclick={accept}>
+      {busy ? 'Making the passkey…' : 'Make my passkey'}
+    </button>
   </div>
 </Sheet>
