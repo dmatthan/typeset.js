@@ -55,9 +55,47 @@ fn block(b: TextBuilder, kind: Kind, key: u64) -> Block {
     blk
 }
 
-#[expect(clippy::too_many_lines, reason = "past the limit until it is split by job (issue #11)")]
 pub(crate) fn assemble(source: &[u8], name: &str, mut doc: Doc) -> Result<crate::Book, Error> {
-    // the title: a heading of level 0, or a single highest heading before any text
+    take_title(&mut doc, name);
+    headings_as_text(&mut doc.paras);
+    // chapters are the highest headings left; deeper ones are headings within them
+    let chap = doc.paras.iter().filter_map(|p| if let Para::Heading(l, _) = p { Some(*l) } else { None }).min();
+    let mut sections = chapters(doc.paras, chap, fnv64(name.as_bytes()));
+    trim_breaks(&mut sections);
+    sections.retain(|s| !s.blocks.is_empty());
+    // a manuscript with no headings: parts of about 2,600 words, as plain text
+    if sections.len() == 1 && chap.is_none() {
+        let all: Vec<Block> = sections.drain(..).flat_map(|s| s.blocks).collect();
+        let long = all.iter().map(|b| typeset_model::words(&b.text)).sum::<usize>() > 5000;
+        sections = crate::parts(all, long);
+    }
+    if sections.is_empty() {
+        return Err(Error::Empty);
+    }
+    for s in &mut sections {
+        if s.kind == SectionKind::Chapter
+            && let Some(b) = s.blocks.iter_mut().find(|b| b.kind == Kind::P)
+        {
+            typeset_model::apply_lead_in(b);
+        }
+    }
+    let notes = doc
+        .notes
+        .into_iter()
+        .map(|(label, b)| {
+            let (text, runs) = b.finish();
+            Note { label, text, runs, at: None }
+        })
+        .collect();
+    let mut book = finish_book(source, doc.meta, sections);
+    book.notes = notes;
+    Ok(book)
+}
+
+/// The document's title, taken out of its text: a heading of level 0, or a single highest
+/// heading before any text (where the file names none, it is the title; else the file's
+/// name). And English, where it names no language.
+fn take_title(doc: &mut Doc, name: &str) {
     let levels: Vec<u8> =
         doc.paras.iter().filter_map(|p| if let Para::Heading(l, _) = p { Some(*l) } else { None }).collect();
     let top = levels.iter().copied().filter(|&l| l > 0).min();
@@ -88,29 +126,44 @@ pub(crate) fn assemble(source: &[u8], name: &str, mut doc: Doc) -> Result<crate:
     if doc.meta.lang.is_empty() {
         doc.meta.lang = "en".into();
     }
-    // a document of headings only (every line styled "Title" or "Heading 1") is its
-    // headings, read as text: as chapters they would all be empty
-    if !doc.paras.iter().any(|p| match p {
+}
+
+/// A document of headings only (every line styled "Title" or "Heading 1") is its
+/// headings, read as text: as chapters they would all be empty.
+fn headings_as_text(paras: &mut [Para]) {
+    if !paras.iter().any(|p| match p {
         Para::P(b) | Para::Quote(b) | Para::Item(b) => !b.is_empty(),
         Para::Pre(t) => !t.trim().is_empty(),
         _ => false,
     }) {
-        for p in &mut doc.paras {
+        for p in paras {
             if let Para::Heading(_, b) = p {
                 *p = Para::P(std::mem::take(b));
             }
         }
     }
-    // chapters are the highest headings left; deeper ones are headings within them
-    let chap = doc.paras.iter().filter_map(|p| if let Para::Heading(l, _) = p { Some(*l) } else { None }).min();
-    let file = fnv64(name.as_bytes());
+}
+
+/// The paragraphs as chapters: each heading of level `chap` starts one, text before the
+/// first an opening of its own; empty paragraphs go. Block keys from the file's (`file`)
+/// and each block's place.
+fn chapters(paras: Vec<Para>, chap: Option<u8>, file: u64) -> Vec<Section> {
     let mut ord = 0u64;
     let mut key = || {
         ord += 1;
         file ^ ord.wrapping_mul(0x9e3779b97f4a7c15)
     };
+    let section = |kind: SectionKind, label: String, num: String, title: String| Section {
+        kind,
+        part: String::new(),
+        label,
+        num,
+        title,
+        blocks: Vec::new(),
+        head: None,
+    };
     let mut sections: Vec<Section> = Vec::new();
-    for p in doc.paras {
+    for p in paras {
         if let Para::Heading(l, b) = &p
             && Some(*l) == chap
         {
@@ -118,28 +171,14 @@ pub(crate) fn assemble(source: &[u8], name: &str, mut doc: Doc) -> Result<crate:
             let h = heads::parse(&t);
             let n = sections.iter().filter(|s| s.kind == SectionKind::Chapter).count() + 1;
             let (label, title) = if h.label.is_empty() { (String::new(), heads::tidy(&t)) } else { (h.label, h.title) };
-            sections.push(Section {
-                kind: SectionKind::Chapter,
-                part: String::new(),
-                label,
-                num: if h.num.is_empty() { n.to_string() } else { h.num },
-                title,
-                blocks: Vec::new(),
-                head: None,
-            });
+            let num = if h.num.is_empty() { n.to_string() } else { h.num };
+            sections.push(section(SectionKind::Chapter, label, num, title));
             continue;
         }
         if sections.is_empty() {
             // text before the first chapter: an opening section of its own
-            sections.push(Section {
-                kind: if chap.is_some() { SectionKind::Front } else { SectionKind::Chapter },
-                part: String::new(),
-                label: String::new(),
-                num: "1".into(),
-                title: String::new(),
-                blocks: Vec::new(),
-                head: None,
-            });
+            let kind = if chap.is_some() { SectionKind::Front } else { SectionKind::Chapter };
+            sections.push(section(kind, String::new(), "1".into(), String::new()));
         }
         let blk = match p {
             Para::Heading(_, b) => block(b, Kind::H, key()),
@@ -155,8 +194,12 @@ pub(crate) fn assemble(source: &[u8], name: &str, mut doc: Doc) -> Result<crate:
         }
         sections.last_mut().unwrap().blocks.push(blk);
     }
-    for s in &mut sections {
-        // no break at a chapter's edges
+    sections
+}
+
+/// No break at a chapter's edges.
+fn trim_breaks(sections: &mut [Section]) {
+    for s in sections {
         while s.blocks.first().is_some_and(|b| b.kind == Kind::Break) {
             s.blocks.remove(0);
         }
@@ -164,32 +207,4 @@ pub(crate) fn assemble(source: &[u8], name: &str, mut doc: Doc) -> Result<crate:
             s.blocks.pop();
         }
     }
-    sections.retain(|s| !s.blocks.is_empty());
-    // a manuscript with no headings: parts of about 2,600 words, as plain text
-    if sections.len() == 1 && chap.is_none() {
-        let all: Vec<Block> = sections.drain(..).flat_map(|s| s.blocks).collect();
-        let long = all.iter().map(|b| typeset_model::words(&b.text)).sum::<usize>() > 5000;
-        sections = crate::parts(all, long);
-    }
-    if sections.is_empty() {
-        return Err(Error::Empty);
-    }
-    for s in &mut sections {
-        if s.kind == SectionKind::Chapter
-            && let Some(b) = s.blocks.iter_mut().find(|b| b.kind == Kind::P)
-        {
-            typeset_model::apply_lead_in(b);
-        }
-    }
-    let notes = doc
-        .notes
-        .into_iter()
-        .map(|(label, b)| {
-            let (text, runs) = b.finish();
-            Note { label, text, runs, at: None }
-        })
-        .collect();
-    let mut book = finish_book(source, doc.meta, sections);
-    book.notes = notes;
-    Ok(book)
 }
