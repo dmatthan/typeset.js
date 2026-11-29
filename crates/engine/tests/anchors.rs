@@ -1,4 +1,4 @@
-//! Notes carried to a revised draft. A corpus book is revised by rule — paragraphs added,
+//! Notes carried to a revised draft. A real book (`bench/fixtures/`) is revised by rule — paragraphs added,
 //! deleted, moved, reworded — with block keys assigned as the importer assigns them (by
 //! place, so everything after an edit gets a new key), and notes made on the first draft
 //! are placed on the second. The revision knows where each note belongs; a note put on
@@ -6,10 +6,9 @@
 use typeset_engine::anchor::{Anchor, Anchorer, How, pos_of};
 use typeset_model::Book;
 
-fn book(name: &str) -> Option<Book> {
-    let p = format!("{}/../../corpus/{name}", env!("CARGO_MANIFEST_DIR"));
-    let bytes = std::fs::read(&p).ok()?;
-    Some(typeset_ingest::any(&bytes, &p).unwrap())
+fn book(name: &str) -> Book {
+    let p = format!("{}/../../bench/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
+    typeset_ingest::any(&std::fs::read(&p).unwrap(), &p).unwrap()
 }
 
 /// Keys by place, as the importer gives them: a section's file and the block's ordinal.
@@ -184,8 +183,8 @@ fn notes(v1: &Book) -> Vec<(usize, usize, Anchor, std::ops::Range<usize>)> {
     out
 }
 
-fn run(name: &str, seed: u64) -> Option<[usize; 10]> {
-    let mut v1 = book(name)?;
+fn run(name: &str, seed: u64) -> [usize; 10] {
+    let mut v1 = book(name);
     rekey(&mut v1);
     let (v2, truth, touched) = revise(&v1, seed);
     let anchors = notes(&v1);
@@ -276,13 +275,13 @@ fn run(name: &str, seed: u64) -> Option<[usize; 10]> {
         "{name}: {} notes; kept {} right, {} wrong; reworded {} carried, {} lost, {} misplaced, {} with their words gone; deleted {} lost, {} placed; {} ms",
         c[8], c[0], c[1], c[2], c[3], c[4], c[9], c[5], c[6], c[7]
     );
-    Some(c)
+    c
 }
 
 #[test]
 fn notes_carry_to_a_revised_draft() {
     for (name, seed) in [("thursday.epub", 1), ("thursday.epub", 2), ("beagle.epub", 3), ("middlemarch.epub", 4)] {
-        let Some(c) = run(name, seed) else { continue };
+        let c = run(name, seed);
         // every note whose words survived lands on them
         assert_eq!(c[1], 0, "{name}: kept text misplaced");
         // nothing is put on the wrong words
@@ -300,7 +299,7 @@ fn notes_carry_to_a_revised_draft() {
 #[test]
 fn notes_follow_paragraphs_split_joined_and_chapters_reordered() {
     for name in ["thursday.epub", "middlemarch.epub"] {
-        let Some(mut v1) = book(name) else { continue };
+        let mut v1 = book(name);
         rekey(&mut v1);
         let anchors = notes(&v1);
         let mut v2 = v1.clone();
@@ -378,7 +377,7 @@ fn notes_follow_paragraphs_split_joined_and_chapters_reordered() {
 /// and its place in the book choose among them.
 #[test]
 fn a_short_note_on_common_words_finds_its_own_occurrence() {
-    let Some(mut v1) = book("thursday.epub") else { return };
+    let mut v1 = book("thursday.epub");
     rekey(&mut v1);
     let phrase = "said Syme";
     // every occurrence, and a note on each
