@@ -17,6 +17,7 @@ use typeset_model::{
 mod blocks;
 mod images;
 mod links;
+mod package;
 mod sections;
 mod xhtml;
 
@@ -159,7 +160,6 @@ struct TocEntry {
     label: String,
 }
 
-#[expect(clippy::too_many_lines, reason = "past the limit until it is split by job (issue #11)")]
 pub fn parse(bytes: &[u8]) -> Result<crate::Book, Error> {
     let z = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| Error::Unreadable("it is not a zip archive"))?;
     let mut z = Zip { z };
@@ -175,102 +175,31 @@ pub fn parse(bytes: &[u8]) -> Result<crate::Book, Error> {
         .ok_or(Error::Unreadable("its container names no package file"))?;
     let opf_src = z.text(&opf_path).ok_or(Error::Unreadable("its package file is missing"))?;
     let opf = Html::parse_document(&opf_src);
+    let meta = package::meta(&opf);
+    let manifest = package::manifest(&opf, &opf_path);
+    let spine = package::spine(&opf, &manifest);
+    let toc = package::toc(&mut z, &opf, &manifest, &spine);
+    let mut ex = extract(&mut z, &spine, &toc);
+    let raw = std::mem::take(&mut ex.sections);
+    let mut sections = shape_sections(raw, &meta);
+    if sections.is_empty() {
+        return Err(Error::Empty);
+    }
+    let images = load_images(&mut z, &ex.images, &ex.rich, &mut sections);
+    let notes = resolve_links(&mut sections, &mut ex);
+    let cover = package::cover(&mut z, &opf, &manifest);
+    let mut book = finish_book(bytes, meta, sections);
+    book.cover = cover;
+    book.notes = notes;
+    book.images = images;
+    book.leading = ex.leading();
+    Ok(book)
+}
 
-    let meta_of = |n: &str| elements(&opf, n).map(text_of).find(|t| !t.is_empty()).unwrap_or_default();
-    let mut meta = Meta {
-        title: meta_of("dc:title"),
-        author: meta_of("dc:creator"),
-        year: meta_of("dc:date").chars().take(4).collect(),
-        lang: meta_of("dc:language"),
-        subtitle: String::new(),
-    };
-    if meta.lang.is_empty() {
-        meta.lang = "en".into();
-    }
-    if let Some((t, sub)) =
-        meta.title.split_once(" / ").or_else(|| meta.title.split_once(": ")).or_else(|| meta.title.split_once("; "))
-        && !t.is_empty()
-        && sub.len() < 80
-    {
-        let (t, sub) = (t.to_string(), sub.to_string());
-        meta.title = t;
-        meta.subtitle = sub;
-    }
-
-    struct Item {
-        href: String,
-        media: String,
-        props: String,
-    }
-    let mut manifest: HashMap<String, Item> = HashMap::new();
-    for e in elements(&opf, "item") {
-        if let (Some(id), Some(href)) = (e.attr("id"), e.attr("href")) {
-            manifest.insert(
-                id.to_string(),
-                Item {
-                    href: resolve(&opf_path, href),
-                    media: e.attr("media-type").unwrap_or("").to_string(),
-                    props: e.attr("properties").unwrap_or("").to_string(),
-                },
-            );
-        }
-    }
-    let spine: Vec<String> = elements(&opf, "itemref")
-        .filter(|e| e.attr("linear") != Some("no"))
-        .filter_map(|e| e.attr("idref"))
-        .filter_map(|id| manifest.get(id))
-        .filter(|m| m.media.contains("html") || m.media.contains("xml"))
-        .map(|m| m.href.clone())
-        .collect();
-
-    // table of contents: EPUB 3 nav, else NCX
-    let mut toc: Vec<TocEntry> = Vec::new();
-    if let Some(nav) = manifest.values().find(|m| m.props.split_whitespace().any(|p| p == "nav"))
-        && let Some(src) = z.text(&nav.href)
-    {
-        let d = Html::parse_document(&expand_self_closing(&src));
-        let navs: Vec<ElementRef> = elements(&d, "nav").collect();
-        let toc_nav = navs
-            .iter()
-            .find(|n| n.attr("epub:type").or_else(|| n.attr("type")).unwrap_or("").contains("toc"))
-            .or(navs.first());
-        if let Some(n) = toc_nav {
-            for a in n.descendent_elements().filter(|e| e.value().name() == "a") {
-                if let Some(href) = a.attr("href") {
-                    let (f, frag) = split_href(href);
-                    toc.push(TocEntry { file: resolve(&nav.href, f), frag, label: text_of(a) });
-                }
-            }
-        }
-    }
-    if toc.is_empty() {
-        let ncx = elements(&opf, "spine")
-            .find_map(|e| e.attr("toc"))
-            .and_then(|id| manifest.get(id))
-            .map(|m| m.href.clone())
-            .or_else(|| manifest.values().find(|m| m.media == "application/x-dtbncx+xml").map(|m| m.href.clone()));
-        if let Some(p) = ncx
-            && let Some(src) = z.text(&p)
-        {
-            let d = Html::parse_document(&src);
-            for np in elements(&d, "navpoint") {
-                let label =
-                    np.descendent_elements().find(|e| e.value().name() == "text").map(text_of).unwrap_or_default();
-                if let Some(src) =
-                    np.descendent_elements().find(|e| e.value().name() == "content").and_then(|e| e.attr("src"))
-                {
-                    let (f, frag) = split_href(src);
-                    toc.push(TocEntry { file: resolve(&p, f), frag, label });
-                }
-            }
-        }
-    }
-    // keep only entries that point into the spine, the first one per target (the sections
-    // come in the spine's order, each file's entries with it)
-    let in_spine: HashSet<&str> = spine.iter().map(String::as_str).collect();
-    let mut seen = HashSet::new();
-    toc.retain(|t| in_spine.contains(t.file.as_str()) && seen.insert((t.file.clone(), t.frag.clone())));
-
+/// The spine's documents walked in order into sections, each with the publisher's styles
+/// it links and holds, and starting the sections its table of contents entries name (each
+/// document one of its own when the book has no table of contents).
+fn extract(z: &mut Zip, spine: &[String], toc: &[TocEntry]) -> Extractor {
     let mut ex = Extractor::default();
     let toc_by_file: HashMap<&str, Vec<&TocEntry>> = toc.iter().fold(HashMap::new(), |mut m, t| {
         m.entry(t.file.as_str()).or_default().push(t);
@@ -278,7 +207,7 @@ pub fn parse(bytes: &[u8]) -> Result<crate::Book, Error> {
     });
     let mut sheets: HashMap<String, css::Sheet> = HashMap::new();
     let mut raw_sheets: HashMap<String, Vec<(String, String)>> = HashMap::new();
-    for path in &spine {
+    for path in spine {
         let Some(src) = z.text(path) else { continue };
         let doc = Html::parse_document(&expand_self_closing(&src));
         // the publisher's styles, as far as they hide text or style it (css.rs): the
@@ -326,8 +255,7 @@ pub fn parse(bytes: &[u8]) -> Result<crate::Book, Error> {
                 .filter_map(ElementRef::wrap)
                 .find(|e| matches!(e.value().name(), "section" | "article"))
                 .is_some_and(|e| matter_of(&e));
-        let entries = toc_by_file.get(path.as_str());
-        if let Some(es) = entries {
+        if let Some(es) = toc_by_file.get(path.as_str()) {
             for e in es {
                 match &e.frag {
                     Some(f) => {
@@ -343,30 +271,7 @@ pub fn parse(bytes: &[u8]) -> Result<crate::Book, Error> {
         ex.flush_para(Ctx::default());
     }
     css::set(HashMap::new());
-    let raw = std::mem::take(&mut ex.sections);
-    let mut sections = shape_sections(raw, &meta);
-    if sections.is_empty() {
-        return Err(Error::Empty);
-    }
-    let images = load_images(&mut z, &ex.images, &ex.rich, &mut sections);
-    let notes = resolve_links(&mut sections, &mut ex);
-    // the cover: an item marked cover-image (EPUB 3), else the one <meta name="cover"> names
-    let cover_item = manifest.values().find(|m| m.props.split_whitespace().any(|p| p == "cover-image")).or_else(|| {
-        elements(&opf, "meta")
-            .find(|e| e.attr("name") == Some("cover"))
-            .and_then(|e| e.attr("content"))
-            .and_then(|id| manifest.get(id))
-    });
-    let cover = cover_item
-        .filter(|m| m.media.starts_with("image/") && !m.media.contains("svg"))
-        .and_then(|m| z.bytes(&m.href).map(|b| typeset_model::Cover { mime: m.media.clone(), bytes: b }))
-        .filter(|c| c.bytes.len() < 8_000_000);
-    let mut book = finish_book(bytes, meta, sections);
-    book.cover = cover;
-    book.notes = notes;
-    book.images = images;
-    book.leading = ex.leading();
-    Ok(book)
+    ex
 }
 
 fn split_href(h: &str) -> (&str, Option<String>) {
