@@ -1,7 +1,7 @@
 # Every night, what is too slow or too unsteady for each pull request: the reader in Safari's
 # engine (Playwright's WebKit, which loses a fresh page's first load now and then: a test is
-# tried three times), and every gate with the CPU slowed 4× (scripts/check.sh --slow), where
-# what depends on timing fails. A test that fails here for a known reason is marked
+# tried three times), every gate with the CPU slowed 4× (scripts/check.sh --slow), where
+# what depends on timing fails, and the importers' fuzzing ten times as long as CI's. A test that fails here for a known reason is marked
 # `test.fixme` with its issue. A failed night opens an issue, or adds to the open one.
 name: Nightly
 
@@ -45,9 +45,17 @@ jobs:
         uses: actions/upload-artifact@v7
         with: { name: test-results-slow, path: app/test-results, retention-days: 14 }
 
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: cargo run -q -p typeset-ingest --example fuzz -- 3000 bench/fixtures/*.epub bench/fixtures/manuscript.docx bench/fixtures/manuscript.md
+
   report:
     if: failure()
-    needs: [webkit, slow]
+    needs: [webkit, slow, fuzz]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -57,7 +65,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          RESULTS: "webkit: ${{ needs.webkit.result }}, slow: ${{ needs.slow.result }}"
+          RESULTS: "webkit: ${{ needs.webkit.result }}, slow: ${{ needs.slow.result }}, fuzz: ${{ needs.fuzz.result }}"
         run: |
           title="repo: the nightly run failed"
           open=$(gh issue list --state open --label kind/ci --search "\"$title\" in:title" --json number -q '.[0].number')

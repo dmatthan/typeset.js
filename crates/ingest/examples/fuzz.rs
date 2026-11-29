@@ -1,5 +1,8 @@
 //! Feeds the importers damaged copies of real files (cut short, bytes changed, runs of bytes
-//! dropped or overwritten) and reports every panic: a bad file must give an error, never a crash.
+//! dropped or overwritten) and reports every panic: a bad file must give an error, never a
+//! crash. Exits 1 if it finds one. The damage is the same every run (a fixed seed), so a
+//! panic found once is found again. CI runs it on every change (the rust job), and longer
+//! every night.
 //!
 //!     cargo run -p typeset-ingest --example fuzz -- [rounds] file...
 //!
@@ -79,5 +82,7 @@ fn main() {
     }
     if found.is_empty() {
         println!("no panics");
+    } else {
+        std::process::exit(1);
     }
 }

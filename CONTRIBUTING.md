@@ -64,7 +64,7 @@ skips; locally, `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
 
 ```sh
 scripts/lint.sh            # the fast checks, as the commit hook runs them
-scripts/check.sh           # lint, crates, browser tests, the press (CI also runs Firefox)
+scripts/check.sh           # lint, crates, browser tests, the press (CI also runs Firefox, and fuzzes the importers)
 npm --prefix app test      # the browser tests alone
 cargo test                 # the crates alone
 ```
