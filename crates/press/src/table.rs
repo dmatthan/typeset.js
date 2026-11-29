@@ -1,62 +1,106 @@
 //! A table set on the press's rows: one paragraph per table row, its columns sized as a
 //! browser sizes a table's, each cell broken by the same line breaker as the text.
 
-use crate::brk::break_lines;
+use crate::brk::{Line, break_lines};
 use crate::fill::{PLine, Para, Params, flag, spans_with};
 use crate::hyph::Patterns;
 use crate::shape::Measurer;
+use typeset_model::Block;
+use typeset_model::js::U16Cursor;
 
 /// A table, as one paragraph per table row. Columns are sized as browsers size tables:
 /// each column wants room for its widest word (min) and for its cells unbroken (max); if
 /// the maxima fit the measure they are used, else the room between minima and maxima is
 /// shared out, else the minima are scaled down and words break. Every cell is set by the
 /// breaker in its column's width, ragged, so a table obeys the same rules as text.
-#[expect(clippy::too_many_lines, reason = "past the limit until it is split by job (issue #11)")]
-pub(crate) fn set_table(
-    m: &mut Measurer,
-    b: &typeset_model::Block,
-    bi: u32,
-    p: &Params,
-    lang: Option<&Patterns>,
-) -> Vec<Para> {
+pub(crate) fn set_table(m: &mut Measurer, b: &Block, bi: u32, p: &Params, lang: Option<&Patterns>) -> Vec<Para> {
     let shape = b.table.clone().unwrap_or_default();
-    let em = p.typo.size;
     let spans = spans_with(b, 0, p.link_runs);
-    // the cells: (row, first column, span, byte start, byte end)
-    let mut cells: Vec<(u32, u32, u32, usize, usize)> = Vec::new();
-    let mut k = 0usize;
-    let mut at = 0usize;
+    let cells = cells(b, &shape.spans);
+    let n = shape.cols.max(cells.iter().map(|c| c.col + c.span).max().unwrap_or(1)) as usize;
+    let t = Table { b, bi, spans: &spans, cells: &cells, n, lang };
+    let (gutter, bounds, mut small) = t.fit(m, p);
+    let sized = small.as_ref().map(|sm| (sm.size * 16.0) as u16);
+    let m: &mut Measurer = match small.as_mut() {
+        Some(sm) => sm,
+        None => m,
+    };
+    let avail = (p.measure - gutter * t.gaps()).max(n as f32);
+    let widths = widths(bounds, avail, m.size, gutter, n);
+    t.rows(m, p, &widths, gutter, sized, shape.header_rows)
+}
+
+/// A cell: its row, its first column and how many it spans, its bytes in the block's text.
+#[derive(Clone, Copy)]
+struct Cell {
+    row: u32,
+    col: u32,
+    span: u32,
+    s: usize,
+    e: usize,
+}
+
+/// The cells of a table's text: rows a line each, cells parted by tabs, each spanning the
+/// columns its shape says (one by default).
+fn cells(b: &Block, spans: &[u8]) -> Vec<Cell> {
+    let mut cells = Vec::new();
+    let (mut k, mut at) = (0usize, 0usize);
     for (ri, row) in b.text.split('\n').enumerate() {
-        let mut col = 0u32;
-        let mut a = at;
+        let (mut col, mut a) = (0u32, at);
         for cell in row.split('\t') {
-            let span = shape.spans.get(k).copied().unwrap_or(1).max(1) as u32;
-            cells.push((ri as u32, col, span, a, a + cell.len()));
+            let span = spans.get(k).copied().unwrap_or(1).max(1) as u32;
+            cells.push(Cell { row: ri as u32, col, span, s: a, e: a + cell.len() });
             col += span;
             k += 1;
             a += cell.len() + 1;
         }
         at += row.len() + 1;
     }
-    let n = shape.cols.max(cells.iter().map(|c| c.1 + c.2).max().unwrap_or(1)) as usize;
-    // Each column's least width (its widest word, or with `hyph` its widest syllable run
-    // with its hyphen) and most (its widest line as written, forced breaks kept), from
-    // the cells one column wide; spanning cells widen theirs afterwards.
-    let bounds = |m: &mut Measurer, hyph: bool, cells: &[(u32, u32, u32, usize, usize)]| {
-        let sp = crate::brk::Spans { spans: &spans };
-        let (mut lo, mut hi) = (vec![0f32; n], vec![0f32; n]);
-        let mut span_need: Vec<(usize, usize, f32, f32)> = Vec::new();
-        for &(_, c, span, s, e) in cells {
+    cells
+}
+
+/// What the columns need: each column's least width and most, from the cells one column
+/// wide; and what each spanning cell needs of its columns (first, end, least, most).
+struct Bounds {
+    lo: Vec<f32>,
+    hi: Vec<f32>,
+    spanning: Vec<(usize, usize, f32, f32)>,
+}
+
+/// What setting a table reads throughout.
+struct Table<'a> {
+    b: &'a Block,
+    bi: u32,
+    spans: &'a [(usize, usize, u8)],
+    cells: &'a [Cell],
+    n: usize,
+    lang: Option<&'a Patterns>,
+}
+
+impl Table<'_> {
+    /// The gaps between columns: one fewer than the columns.
+    fn gaps(&self) -> f32 {
+        (self.n as f32 - 1.0).max(0.0)
+    }
+
+    /// Each column's least width (its widest word, or with `hyph` its widest syllable run
+    /// with its hyphen) and most (its widest line as written, forced breaks kept), from the
+    /// cells one column wide; spanning cells widen theirs afterwards.
+    fn bounds(&self, m: &mut Measurer, hyph: bool) -> Bounds {
+        let (text, n) = (&self.b.text, self.n);
+        let sp = crate::brk::Spans { spans: self.spans };
+        let mut out = Bounds { lo: vec![0f32; n], hi: vec![0f32; n], spanning: Vec::new() };
+        for &Cell { col: c, span, s, e, .. } in self.cells {
             if e <= s {
                 continue;
             }
             let (mut widest, mut longest) = (0f32, 0f32);
             let mut ls = s;
-            for line in b.text[s..e].split('\u{2028}') {
-                longest = longest.max(sp.width(m, &b.text, ls, ls + line.len()));
+            for line in text[s..e].split('\u{2028}') {
+                longest = longest.max(sp.width(m, text, ls, ls + line.len()));
                 let mut ws = ls;
                 for w in line.split(' ') {
-                    let cuts = match lang {
+                    let cuts = match self.lang {
                         Some(l) if hyph && sp.single_style(ws, ws + w.len()).is_some() => {
                             crate::brk::syllable_cuts(w, l)
                         }
@@ -65,7 +109,7 @@ pub(crate) fn set_table(
                     let mut a = 0;
                     for (i, c) in cuts.iter().copied().chain(std::iter::once(w.len())).enumerate() {
                         let hyphen = if i < cuts.len() { m.hyphen } else { 0.0 };
-                        widest = widest.max(sp.width(m, &b.text, ws + a, ws + c) + hyphen);
+                        widest = widest.max(sp.width(m, text, ws + a, ws + c) + hyphen);
                         a = c;
                     }
                     ws += w.len() + 1;
@@ -73,64 +117,193 @@ pub(crate) fn set_table(
                 ls += line.len() + '\u{2028}'.len_utf8();
             }
             if span == 1 {
-                lo[c as usize] = lo[c as usize].max(widest);
-                hi[c as usize] = hi[c as usize].max(longest);
+                out.lo[c as usize] = out.lo[c as usize].max(widest);
+                out.hi[c as usize] = out.hi[c as usize].max(longest);
             } else {
-                span_need.push((c as usize, (c + span) as usize, widest, longest));
+                out.spanning.push((c as usize, (c + span) as usize, widest, longest));
             }
         }
-        (lo, hi, span_need)
-    };
-    // the gap between columns: an em, down to half of one if that lets whole words fit
-    let gaps = (n as f32 - 1.0).max(0.0);
-    let gutter_for = |least: f32, size: f32| -> Option<f32> {
-        if least + size * gaps <= p.measure {
+        out
+    }
+
+    /// The gap between columns at `size` for columns `least` wide in all: an em, down to
+    /// half of one if that lets whole words fit; none if even that does not.
+    fn gutter(&self, least: f32, size: f32, measure: f32) -> Option<f32> {
+        let gaps = self.gaps();
+        if least + size * gaps <= measure {
             Some(size)
-        } else if least + size * 0.5 * gaps <= p.measure {
-            Some(if gaps > 0.0 { (p.measure - least) / gaps } else { size })
+        } else if least + size * 0.5 * gaps <= measure {
+            Some(if gaps > 0.0 { (measure - least) / gaps } else { size })
         } else {
             None
         }
-    };
-    // The largest size, a whole px at a time down to 0.75 em, at which the table fits
-    // with its words whole; hyphenated, once already set a little smaller (0.85 em) and
-    // the hyphens then let it stay larger; past all that, words break where they must.
-    let (mut lo, mut hi, mut span_need) = bounds(m, false, &cells);
-    let mut small: Option<Measurer> = None;
-    let gutter;
-    let least: f32 = lo.iter().sum();
-    match gutter_for(least, em) {
-        Some(g) => gutter = g,
-        None => {
-            let floor = (em * 0.75).ceil();
-            let hyph_from = (em * 0.85).floor();
-            let mut size = (em - 1.0).floor().max(floor);
-            loop {
-                let mut sm = m.at_size(size);
-                let (l, h, sn) = bounds(&mut sm, false, &cells);
-                let mut got = gutter_for(l.iter().sum(), size).map(|g| (g, l, h, sn));
-                if got.is_none() && (size <= hyph_from || size <= floor) {
-                    let (l, h, sn) = bounds(&mut sm, true, &cells);
-                    // at the last size, words break where they must, between half-em gutters
-                    let g = gutter_for(l.iter().sum(), size).or((size <= floor).then_some(size * 0.5));
-                    got = g.map(|g| (g, l, h, sn));
-                }
-                if let Some((g, l, h, sn)) = got {
-                    (gutter, lo, hi, span_need) = (g, l, h, sn);
-                    small = Some(sm);
-                    break;
-                }
-                size = (size - 1.0).max(floor);
+    }
+
+    /// The largest size, a whole px at a time down to 0.75 em, at which the table fits with
+    /// its words whole; hyphenated, once already set a little smaller (0.85 em) and the
+    /// hyphens then let it stay larger; past all that, words break where they must. Its
+    /// gutter, its columns' bounds, and its measurer if not the text's own size.
+    fn fit(&self, m: &mut Measurer, p: &Params) -> (f32, Bounds, Option<Measurer>) {
+        let em = p.typo.size;
+        let bounds = self.bounds(m, false);
+        if let Some(g) = self.gutter(bounds.lo.iter().sum(), em, p.measure) {
+            return (g, bounds, None);
+        }
+        let floor = (em * 0.75).ceil();
+        let hyph_from = (em * 0.85).floor();
+        let mut size = (em - 1.0).floor().max(floor);
+        loop {
+            let mut sm = m.at_size(size);
+            let whole = self.bounds(&mut sm, false);
+            let mut got = self.gutter(whole.lo.iter().sum(), size, p.measure).map(|g| (g, whole));
+            if got.is_none() && (size <= hyph_from || size <= floor) {
+                let hyphenated = self.bounds(&mut sm, true);
+                // at the last size, words break where they must, between half-em gutters
+                let g =
+                    self.gutter(hyphenated.lo.iter().sum(), size, p.measure).or((size <= floor).then_some(size * 0.5));
+                got = g.map(|g| (g, hyphenated));
             }
+            if let Some((g, bounds)) = got {
+                return (g, bounds, Some(sm));
+            }
+            size = (size - 1.0).max(floor);
         }
     }
-    let sized = small.as_ref().map(|sm| (sm.size * 16.0) as u16);
-    let m: &mut Measurer = match small.as_mut() {
-        Some(sm) => sm,
-        None => m,
-    };
-    let em = m.size;
-    let avail = (p.measure - gutter * gaps).max(n as f32);
+
+    /// Each table row as a paragraph, kept whole (and with the next while a header row).
+    fn rows(
+        &self,
+        m: &mut Measurer,
+        p: &Params,
+        widths: &[f32],
+        gutter: f32,
+        sized: Option<u16>,
+        header_rows: u32,
+    ) -> Vec<Para> {
+        let n = self.n;
+        let mut x = vec![0f32; n + 1];
+        for i in 0..n {
+            x[i + 1] = x[i] + widths[i] + gutter;
+        }
+        let table_w = (x[n] - gutter).min(p.measure);
+        let mut cur = U16Cursor::new(&self.b.text);
+        let nrows = self.cells.iter().map(|c| c.row).max().map(|r| r + 1).unwrap_or(0);
+        (0..nrows)
+            .map(|r| {
+                let set = self.cell_lines(m, r, p, widths, &x, gutter);
+                let lines = self.grid(r, &set, &mut cur, table_w, sized);
+                Para { lines, space_before: 0, space_after: 0, keep_with_next: r < header_rows, whole: true }
+            })
+            .collect()
+    }
+
+    /// Each cell of row `r` broken in its columns' width: its place, width, lines and the
+    /// byte its text starts at.
+    fn cell_lines(
+        &self,
+        m: &mut Measurer,
+        r: u32,
+        p: &Params,
+        widths: &[f32],
+        x: &[f32],
+        gutter: f32,
+    ) -> Vec<(f32, f32, Vec<Line>, usize)> {
+        let (em, n) = (m.size, self.n);
+        let mut set = Vec::new();
+        for &Cell { col: c, span, s, e, .. } in self.cells.iter().filter(|c| c.row == r) {
+            let (c, span) = (c as usize, span as usize);
+            // summed, not subtracted from positions: a word exactly as wide as its column
+            // must not come out a hair wider than it
+            let end = (c + span).min(n);
+            let w = (widths[c..end].iter().sum::<f32>() + gutter * (end - c - 1) as f32).max(em).min(p.measure - x[c]);
+            let cell_spans: Vec<(usize, usize, u8)> = self
+                .spans
+                .iter()
+                .filter(|&&(a, z, _)| z > s && a < e)
+                .map(|&(a, z, st)| (a.max(s) - s, z.min(e) - s, st))
+                .collect();
+            let sh = crate::brk::Shape { first: w, rest: w, justify: false, hyphenate: w < em * 14.0 };
+            let lines = if e > s {
+                break_lines(m, &self.b.text[s..e], &cell_spans, &sh, if sh.hyphenate { self.lang } else { None })
+            } else {
+                Vec::new()
+            };
+            set.push((x[c], w, lines, s));
+        }
+        set
+    }
+
+    /// A table row's lines laid out row by row of the grid: a rule above it (not the first),
+    /// then each grid row's cells side by side, the first starting the row.
+    fn grid(
+        &self,
+        r: u32,
+        set: &[(f32, f32, Vec<Line>, usize)],
+        cur: &mut U16Cursor,
+        table_w: f32,
+        sized: Option<u16>,
+    ) -> Vec<PLine> {
+        let bare = |x: f32, avail: f32, flags: u16| PLine {
+            col: 0,
+            row: 0,
+            block: self.bi,
+            s: 0,
+            e: 0,
+            x,
+            avail,
+            natural: 0.0,
+            spaces: 0,
+            flags,
+        };
+        let mut lines = Vec::new();
+        let height = set.iter().map(|c| c.2.len()).max().unwrap_or(0).max(1);
+        for line in 0..height {
+            let mut grid_row: Vec<PLine> = Vec::new();
+            if line == 0 && r > 0 {
+                grid_row.push(bare(0.0, table_w, flag::RULE));
+            }
+            for (cx, w, cell, base) in set {
+                if let Some(l) = cell.get(line) {
+                    let s = cur.at(base + l.s as usize);
+                    let e = cur.at(base + l.e as usize);
+                    let mut f = if l.hyph { flag::CELL | flag::HYPH } else { flag::CELL };
+                    if sized.is_some() {
+                        f |= flag::SIZED;
+                    }
+                    grid_row.push(PLine {
+                        col: 0,
+                        row: 0,
+                        block: self.bi,
+                        s,
+                        e,
+                        x: *cx,
+                        avail: *w,
+                        natural: l.natural,
+                        spaces: sized.unwrap_or(l.spaces),
+                        flags: f,
+                    });
+                }
+            }
+            // a grid row with no cell text in it still takes its row
+            if grid_row.is_empty() {
+                grid_row.push(bare(0.0, 0.0, flag::CELL));
+            }
+            for (j, mut pl) in grid_row.into_iter().enumerate() {
+                if j > 0 {
+                    pl.flags |= flag::SAME_ROW;
+                }
+                lines.push(pl);
+            }
+        }
+        lines
+    }
+}
+
+/// The columns' widths in `avail`: their most if that fits, else shared between least and
+/// most, else their least scaled down; each at least an em; then a spanning cell wider than
+/// its columns takes what room the table has left, spread over them, narrowest spans first.
+fn widths(bounds: Bounds, avail: f32, em: f32, gutter: f32, n: usize) -> Vec<f32> {
+    let Bounds { lo, hi, mut spanning } = bounds;
     let (sl, sh): (f32, f32) = (lo.iter().sum(), hi.iter().sum());
     let mut widths: Vec<f32> = if sh <= avail {
         hi.clone()
@@ -146,10 +319,8 @@ pub(crate) fn set_table(
     for w in widths.iter_mut() {
         *w = w.max(em);
     }
-    // a spanning cell wider than its columns takes what room the table has left, spread
-    // over them, narrowest spans first
-    span_need.sort_by_key(|s| s.1 - s.0);
-    for &(c, e, _, longest) in &span_need {
+    spanning.sort_by_key(|s| s.1 - s.0);
+    for &(c, e, _, longest) in &spanning {
         let e = e.min(n);
         let have: f32 = widths[c..e].iter().sum::<f32>() + gutter * (e - c - 1) as f32;
         let slack = avail - widths.iter().sum::<f32>();
@@ -161,105 +332,5 @@ pub(crate) fn set_table(
             }
         }
     }
-    let mut x = vec![0f32; n + 1];
-    for i in 0..n {
-        x[i + 1] = x[i] + widths[i] + gutter;
-    }
-    let table_w = (x[n] - gutter).min(p.measure);
-    let mut cur = typeset_model::js::U16Cursor::new(&b.text);
-    let mut out: Vec<Para> = Vec::new();
-    let nrows = cells.iter().map(|c| c.0).max().map(|r| r + 1).unwrap_or(0);
-    for r in 0..nrows {
-        // each cell's lines, then the row's lines laid out row by row of the grid
-        let mut set: Vec<(f32, f32, Vec<crate::brk::Line>, usize)> = Vec::new();
-        for &(_, c, span, s, e) in cells.iter().filter(|c| c.0 == r) {
-            let (c, span) = (c as usize, span as usize);
-            // summed, not subtracted from positions: a word exactly as wide as its column
-            // must not come out a hair wider than it
-            let end = (c + span).min(n);
-            let w = (widths[c..end].iter().sum::<f32>() + gutter * (end - c - 1) as f32).max(em).min(p.measure - x[c]);
-            let cell_spans: Vec<(usize, usize, u8)> = spans
-                .iter()
-                .filter(|&&(a, z, _)| z > s && a < e)
-                .map(|&(a, z, st)| (a.max(s) - s, z.min(e) - s, st))
-                .collect();
-            let sh = crate::brk::Shape { first: w, rest: w, justify: false, hyphenate: w < em * 14.0 };
-            let lines = if e > s {
-                break_lines(m, &b.text[s..e], &cell_spans, &sh, if sh.hyphenate { lang } else { None })
-            } else {
-                Vec::new()
-            };
-            set.push((x[c], w, lines, s));
-        }
-        let height = set.iter().map(|c| c.2.len()).max().unwrap_or(0).max(1);
-        let mut para = Para {
-            lines: Vec::new(),
-            space_before: 0,
-            space_after: 0,
-            keep_with_next: r < shape.header_rows,
-            whole: true,
-        };
-        for line in 0..height {
-            let mut grid_row: Vec<PLine> = Vec::new();
-            if line == 0 && r > 0 {
-                grid_row.push(PLine {
-                    col: 0,
-                    row: 0,
-                    block: bi,
-                    s: 0,
-                    e: 0,
-                    x: 0.0,
-                    avail: table_w,
-                    natural: 0.0,
-                    spaces: 0,
-                    flags: flag::RULE,
-                });
-            }
-            for (cx, w, lines, base) in &set {
-                if let Some(l) = lines.get(line) {
-                    let s = cur.at(base + l.s as usize);
-                    let e = cur.at(base + l.e as usize);
-                    let mut f = if l.hyph { flag::CELL | flag::HYPH } else { flag::CELL };
-                    if sized.is_some() {
-                        f |= flag::SIZED;
-                    }
-                    grid_row.push(PLine {
-                        col: 0,
-                        row: 0,
-                        block: bi,
-                        s,
-                        e,
-                        x: *cx,
-                        avail: *w,
-                        natural: l.natural,
-                        spaces: sized.unwrap_or(l.spaces),
-                        flags: f,
-                    });
-                }
-            }
-            // a grid row with no cell text in it still takes its row
-            if grid_row.is_empty() {
-                grid_row.push(PLine {
-                    col: 0,
-                    row: 0,
-                    block: bi,
-                    s: 0,
-                    e: 0,
-                    x: 0.0,
-                    avail: 0.0,
-                    natural: 0.0,
-                    spaces: 0,
-                    flags: flag::CELL,
-                });
-            }
-            for (j, mut pl) in grid_row.into_iter().enumerate() {
-                if j > 0 {
-                    pl.flags |= flag::SAME_ROW;
-                }
-                para.lines.push(pl);
-            }
-        }
-        out.push(para);
-    }
-    out
+    widths
 }
