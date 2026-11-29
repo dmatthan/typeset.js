@@ -6,7 +6,7 @@
 //!
 //!   BLESS=1 cargo test -p typeset-press --test baselines
 use std::fmt::Write;
-use typeset_model::Book;
+use typeset_model::{Block, Book, Kind, Rule, Section, SectionKind, Setting};
 use typeset_press::hyph::Patterns;
 use typeset_press::{Params, Press, SectionLayout, Typeface, Typo};
 
@@ -15,6 +15,52 @@ const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 /// The books: a novel's first sections (prose: paragraphs, dialogue, a chapter's head),
 /// and two made to hold the rest (verse, lists, quotations, code; tables).
 const BOOKS: [(&str, usize); 3] = [("thursday.epub", 4), ("rich.epub", usize::MAX), ("tables.epub", usize::MAX)];
+
+/// A book made to hold, a block each, the kinds the fixtures do not: heads, quotations,
+/// list items, signatures, breaks (the reader's mark, and a rule), and paragraphs a book sets
+/// itself (indented, spaced, ragged).
+fn every_kind() -> Book {
+    let long = "A paragraph long enough to be broken over several lines at either measure, and to be \
+        hyphenated somewhere in its course, unremarkably and indistinguishably.";
+    let block = |kind: Kind, text: &str| Block::new(0, kind, text.into(), vec![]);
+    let set = |indent: f32, above: f32, ragged: bool| Block {
+        set: Some(Setting { indent, above, ragged }),
+        ..block(Kind::P, long)
+    };
+    let blocks = vec![
+        block(Kind::H, "A head long enough that it wraps on the narrower of the two measures"),
+        block(Kind::P, long),
+        block(Kind::P, long),
+        block(Kind::Q, long),
+        block(Kind::Li, long),
+        block(Kind::Li, "A short item"),
+        block(Kind::Break, ""),
+        block(Kind::P, long),
+        Block { rule: Some(Rule { width: 0.4, align: 1 }), ..block(Kind::Break, "") },
+        Block { rule: Some(Rule { width: 0.25, align: 2 }), ..block(Kind::Break, "") },
+        set(2.0, 1.2, false),
+        set(0.0, 0.0, true),
+        block(Kind::Sign, "The Undersigned, Somewhere"),
+    ];
+    let section = Section {
+        kind: SectionKind::Front,
+        part: String::new(),
+        label: String::new(),
+        num: String::new(),
+        title: String::new(),
+        blocks,
+        head: None,
+    };
+    Book {
+        id: "kinds".into(),
+        meta: Default::default(),
+        sections: vec![section],
+        notes: vec![],
+        images: vec![],
+        leading: None,
+        cover: None,
+    }
+}
 
 /// A wide page and a phone's: size, measure, rows.
 const SETTINGS: [(&str, f32, f32, u32); 2] = [("wide", 19.0, 580.0, 24), ("narrow", 17.0, 330.0, 20)];
@@ -66,8 +112,9 @@ fn books_set_as_recorded() {
     let (mut press, hyph) = press();
     let bless = std::env::var_os("BLESS").is_some();
     let mut failed = Vec::new();
-    for (file, upto) in BOOKS {
-        let book = typeset_ingest::any(&std::fs::read(format!("{ROOT}/bench/fixtures/{file}")).unwrap(), file).unwrap();
+    let read = |file: &str| typeset_ingest::any(&std::fs::read(format!("{ROOT}/bench/fixtures/{file}")).unwrap(), file);
+    let books = BOOKS.iter().map(|&(file, upto)| (file, read(file).unwrap(), upto));
+    for (file, book, upto) in books.chain([("kinds", every_kind(), usize::MAX)]) {
         for (name, size, measure, rows) in SETTINGS {
             let p = params(size, measure, rows);
             let now: String = (0..book.sections.len().min(upto))
