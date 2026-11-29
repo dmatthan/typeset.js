@@ -1,0 +1,19 @@
+{
+  "size": 19,
+  "measure": 580,
+  "rows": 24,
+  "headRows": 7,
+  "lh": 28.5,
+  "justify": true,
+  "hyphenate": true,
+  "round": false,
+  "appUnits": false,
+  "font": ["Literata"],
+  "wght": 400,
+  "bold": 650,
+  "ls": 0,
+  "ws": 0.5,
+  "axes": [["opsz", 12]],
+  "spaceKern": 2,
+  "linkRuns": false
+}
