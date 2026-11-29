@@ -351,65 +351,14 @@ fn quit_now(app: tauri::AppHandle) {
     app.exit(0);
 }
 
-#[expect(clippy::too_many_lines, reason = "past the limit until it is split by job (issue #11)")]
 fn main() {
     #[cfg(target_os = "linux")]
     desktop::webkit_workarounds();
     catch_panics();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .setup(|app| {
-            let mut dir = app.path().app_data_dir()?;
-            // the self-test never touches the reader's own library and state
-            if dev::selftest_mode() {
-                dir.push("selftest");
-            }
-            let store = Store::open(&dir)?;
-            let mut engine = Engine::new();
-            for (code, bytes) in PATTERNS {
-                engine.add_patterns(code, bytes.to_vec())?;
-            }
-            for (fam, files) in BUNDLED {
-                for f in *files {
-                    engine.add_font(fam, f.to_vec())?;
-                }
-            }
-            let indexer = Mutex::new(start_indexer(dir.clone()));
-            let state = App {
-                engine: Mutex::new(engine),
-                store: Mutex::new(store),
-                indexer,
-                sysfonts: Mutex::new(None),
-                loaded: Mutex::new(Default::default()),
-                picked: Mutex::new(None),
-            };
-            desktop::watch_desktop(app.handle().clone());
-            // the sample book on first run
-            if state.store.held().library().unwrap_or_default().is_empty() {
-                add(&state, SAMPLE, "sample.epub", true).ok();
-            }
-            app.manage(state);
-            Ok(())
-        })
-        // a book's images, at volimg://localhost/<book>/<index>: the webview loads and
-        // caches them like any file
-        .register_asynchronous_uri_scheme_protocol("volimg", |ctx, request, responder| {
-            let app = ctx.app_handle().clone();
-            let path = request.uri().path().trim_start_matches('/').to_string();
-            std::thread::spawn(move || {
-                let state = app.state::<App>();
-                let (book, idx) = path.split_once('/').unwrap_or(("", ""));
-                let found = idx.parse::<u32>().ok().and_then(|i| state.store.held().image(book, i).ok().flatten());
-                let res = match found {
-                    Some((mime, bytes)) => tauri::http::Response::builder()
-                        .header("Content-Type", mime)
-                        .header("Cache-Control", "max-age=31536000, immutable")
-                        .body(bytes),
-                    None => tauri::http::Response::builder().status(404).body(Vec::new()),
-                };
-                responder.respond(res.unwrap());
-            });
-        })
+        .setup(setup)
+        .register_asynchronous_uri_scheme_protocol("volimg", serve_image)
         .invoke_handler(tauri::generate_handler![
             import_bytes,
             open_book,
@@ -448,22 +397,83 @@ fn main() {
             dev::dev_zoom,
             dev::dev_log,
         ])
-        .on_window_event(|window, event| {
-            // closing goes through the frontend, which saves and releases its GL context
-            // first; if it does not answer within two seconds the app exits anyway
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                use tauri::Emitter;
-                api.prevent_close();
-                let _ = window.emit("typeset://closing", ());
-                let app = window.app_handle().clone();
-                std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_secs(2));
-                    quit_now(app);
-                });
-            }
-        })
+        .on_window_event(on_close)
         .run(tauri::generate_context!())
         .expect("error while running the app");
+}
+
+/// The app's state, made at start: its store (the self-test's apart from the reader's own
+/// library), the engine with its patterns and bundled faces, the search indexer; the sample
+/// book on first run.
+fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let mut dir = app.path().app_data_dir()?;
+    if dev::selftest_mode() {
+        dir.push("selftest");
+    }
+    let store = Store::open(&dir)?;
+    let mut engine = Engine::new();
+    for (code, bytes) in PATTERNS {
+        engine.add_patterns(code, bytes.to_vec())?;
+    }
+    for (fam, files) in BUNDLED {
+        for f in *files {
+            engine.add_font(fam, f.to_vec())?;
+        }
+    }
+    let indexer = Mutex::new(start_indexer(dir.clone()));
+    let state = App {
+        engine: Mutex::new(engine),
+        store: Mutex::new(store),
+        indexer,
+        sysfonts: Mutex::new(None),
+        loaded: Mutex::new(Default::default()),
+        picked: Mutex::new(None),
+    };
+    desktop::watch_desktop(app.handle().clone());
+    if state.store.held().library().unwrap_or_default().is_empty() {
+        add(&state, SAMPLE, "sample.epub", true).ok();
+    }
+    app.manage(state);
+    Ok(())
+}
+
+/// A book's images, at volimg://localhost/<book>/<index>: the webview loads and caches them
+/// like any file.
+fn serve_image(
+    ctx: tauri::UriSchemeContext<'_, tauri::Wry>,
+    request: tauri::http::Request<Vec<u8>>,
+    responder: tauri::UriSchemeResponder,
+) {
+    let app = ctx.app_handle().clone();
+    let path = request.uri().path().trim_start_matches('/').to_string();
+    std::thread::spawn(move || {
+        let state = app.state::<App>();
+        let (book, idx) = path.split_once('/').unwrap_or(("", ""));
+        let found = idx.parse::<u32>().ok().and_then(|i| state.store.held().image(book, i).ok().flatten());
+        let res = match found {
+            Some((mime, bytes)) => tauri::http::Response::builder()
+                .header("Content-Type", mime)
+                .header("Cache-Control", "max-age=31536000, immutable")
+                .body(bytes),
+            None => tauri::http::Response::builder().status(404).body(Vec::new()),
+        };
+        responder.respond(res.unwrap());
+    });
+}
+
+/// Closing goes through the frontend, which saves and releases its GL context first; if it
+/// does not answer within two seconds the app exits anyway.
+fn on_close(window: &tauri::Window, event: &tauri::WindowEvent) {
+    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+        use tauri::Emitter;
+        api.prevent_close();
+        let _ = window.emit("typeset://closing", ());
+        let app = window.app_handle().clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            quit_now(app);
+        });
+    }
 }
 
 #[cfg(test)]
