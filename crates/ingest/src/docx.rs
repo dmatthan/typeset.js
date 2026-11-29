@@ -186,6 +186,27 @@ fn kind_of(s: &Style, direct_outline: Option<u8>) -> (Option<u8>, bool, bool) {
     (level, n.contains("quot") || n == "block text", s.list || n.starts_with("list"))
 }
 
+/// What reading a part's paragraphs keeps: the paragraphs so far (each with the note it is
+/// in, in a notes part), the note, paragraph and run being read and their properties, and
+/// whether the text now is deleted, a field's code, or text at all.
+#[derive(Default)]
+struct Reading {
+    out: Vec<(Option<String>, Para)>,
+    note_id: Option<String>,
+    skip_note: bool,
+    b: Option<TextBuilder>,
+    pstyle: Option<String>,
+    outline: Option<u8>,
+    list: bool,
+    in_ppr: bool,
+    rstyle: Option<String>,
+    direct: RunProps,
+    in_rpr: bool,
+    deleted: usize,
+    field_code: bool,
+    in_text: bool,
+}
+
 /// Paragraphs of a part of the document (the body, the footnotes): each with its style
 /// and text; footnote references become linked markers.
 struct Walk<'s> {
@@ -206,106 +227,18 @@ impl Walk<'_> {
     }
 
     /// Paragraphs inside `xml`; in a notes part, grouped by note id.
-    #[expect(clippy::too_many_lines, reason = "past the limit until it is split by job (issue #11)")]
     fn paragraphs(&mut self, xml: &str, notes_part: bool) -> Vec<(Option<String>, Para)> {
-        let mut out = Vec::new();
         let mut r = Reader::from_str(xml);
-        let mut note_id: Option<String> = None;
-        let mut skip_note = false;
-        // the paragraph being read
-        let mut b: Option<TextBuilder> = None;
-        let mut pstyle: Option<String> = None;
-        let mut outline: Option<u8> = None;
-        let mut list = false;
-        let mut in_ppr = false;
-        // the run being read
-        let mut rstyle: Option<String> = None;
-        let mut direct = RunProps::default();
-        let mut in_rpr = false;
-        // deletions and field codes are skipped
-        let mut deleted = 0usize;
-        let mut field_code = false;
-        let mut in_text = false;
+        let mut st = Reading::default();
         loop {
-            let ev = r.read_event();
-            let (start, empty) = match &ev {
-                Ok(Event::Start(_)) => (true, false),
-                Ok(Event::Empty(_)) => (true, true),
-                _ => (false, false),
-            };
-            match &ev {
-                Ok(Event::Start(e)) | Ok(Event::Empty(e)) if start => {
-                    let n = local(e.name().as_ref()).to_string();
-                    match n.as_str() {
-                        "footnote" | "endnote" if notes_part => {
-                            note_id = attr(e, "id");
-                            skip_note = attr(e, "type").is_some_and(|t| t != "normal");
-                        }
-                        "p" if !empty => {
-                            b = Some(TextBuilder::new());
-                            pstyle = None;
-                            outline = None;
-                            list = false;
-                        }
-                        "pPr" if !empty => in_ppr = true,
-                        "pStyle" if in_ppr => pstyle = attr(e, "val"),
-                        "outlineLvl" if in_ppr => outline = attr(e, "val").and_then(|v| v.parse().ok()),
-                        "numPr" if in_ppr => list = true,
-                        "r" if !empty => {
-                            rstyle = None;
-                            direct = RunProps::default();
-                        }
-                        "rPr" if !empty && !in_ppr => in_rpr = true,
-                        "rStyle" if in_rpr => rstyle = attr(e, "val"),
-                        "i" | "iCs" if in_rpr && n == "i" => direct.i = Some(toggle(e)),
-                        "b" if in_rpr => direct.b = Some(toggle(e)),
-                        "smallCaps" if in_rpr => direct.sc = Some(toggle(e)),
-                        "vertAlign" if in_rpr => {
-                            direct.va = attr(e, "val").map(|v| {
-                                if v == "superscript" {
-                                    1
-                                } else if v == "subscript" {
-                                    2
-                                } else {
-                                    0
-                                }
-                            })
-                        }
-                        "del" | "moveFrom" if !empty => deleted += 1,
-                        "fldChar" => match attr(e, "fldCharType").as_deref() {
-                            Some("begin") => field_code = true,
-                            Some("separate") | Some("end") => field_code = false,
-                            _ => {}
-                        },
-                        "t" if !empty => in_text = true,
-                        "tab" if !in_ppr => self.push(&mut b, " ", &pstyle, &rstyle, direct, deleted, field_code),
-                        "br" | "cr" => {
-                            if !matches!(attr(e, "type").as_deref(), Some("page") | Some("column"))
-                                && deleted == 0
-                                && let Some(b) = b.as_mut()
-                            {
-                                b.newline();
-                            }
-                        }
-                        "noBreakHyphen" => self.push(&mut b, "\u{2011}", &pstyle, &rstyle, direct, deleted, field_code),
-                        "footnoteReference" | "endnoteReference" if deleted == 0 => {
-                            if let Some(id) = attr(e, "id") {
-                                let i = self.note_index(n == "endnoteReference", id);
-                                if let Some(b) = b.as_mut() {
-                                    b.begin_link(format!("n:{i}"));
-                                    b.push(&(i + 1).to_string(), style::SUP);
-                                    b.end_link();
-                                }
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-                Ok(Event::Text(t)) if in_text && deleted == 0 && !field_code => {
+            match &r.read_event() {
+                Ok(Event::Start(e)) => self.open(&mut st, e, false, notes_part),
+                Ok(Event::Empty(e)) => self.open(&mut st, e, true, notes_part),
+                Ok(Event::Text(t)) if st.in_text && st.deleted == 0 && !st.field_code => {
                     let s = t.xml10_content().into_owned();
-                    self.push(&mut b, &s, &pstyle, &rstyle, direct, deleted, field_code);
+                    self.push(&mut st, &s);
                 }
-                Ok(Event::GeneralRef(g)) if in_text && deleted == 0 && !field_code => {
+                Ok(Event::GeneralRef(g)) if st.in_text && st.deleted == 0 && !st.field_code => {
                     // an entity in the text (&amp; and friends)
                     let name: &str = g;
                     let s = match name {
@@ -316,56 +249,124 @@ impl Walk<'_> {
                         "apos" => "'",
                         _ => "",
                     };
-                    self.push(&mut b, s, &pstyle, &rstyle, direct, deleted, field_code);
+                    self.push(&mut st, s);
                 }
-                Ok(Event::End(e)) => match local(e.name().as_ref()) {
-                    "t" => in_text = false,
-                    "pPr" => in_ppr = false,
-                    "rPr" => in_rpr = false,
-                    "del" | "moveFrom" => deleted = deleted.saturating_sub(1),
-                    "p" => {
-                        if let Some(tb) = b.take() {
-                            if notes_part && skip_note {
-                                continue;
-                            }
-                            let st = pstyle.as_deref().map(|s| resolved(self.styles, s)).unwrap_or_default();
-                            let (level, quote, item) = kind_of(&st, outline);
-                            let para = match level {
-                                Some(l) if !tb.is_empty() && !notes_part => Para::Heading(l, tb),
-                                _ if quote => Para::Quote(tb),
-                                _ if item || list => Para::Item(tb),
-                                _ => Para::P(tb),
-                            };
-                            out.push((note_id.clone(), para));
-                        }
-                    }
-                    _ => {}
-                },
+                Ok(Event::End(e)) => self.close(&mut st, local(e.name().as_ref()), notes_part),
                 Ok(Event::Eof) | Err(_) => break,
                 _ => {}
             }
         }
-        out
+        st.out
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn push(
-        &self,
-        b: &mut Option<TextBuilder>,
-        s: &str,
-        pstyle: &Option<String>,
-        rstyle: &Option<String>,
-        direct: RunProps,
-        deleted: usize,
-        field_code: bool,
-    ) {
-        if deleted > 0 || field_code || s.is_empty() {
+    /// An element opened (or `empty`, opened and closed at once): a note, a paragraph, a
+    /// run, their properties, a deletion, a field, text, a tab, a break, a note's marker.
+    fn open(&mut self, st: &mut Reading, e: &BytesStart, empty: bool, notes_part: bool) {
+        let n = local(e.name().as_ref()).to_string();
+        match n.as_str() {
+            "footnote" | "endnote" if notes_part => {
+                st.note_id = attr(e, "id");
+                st.skip_note = attr(e, "type").is_some_and(|t| t != "normal");
+            }
+            "p" if !empty => {
+                st.b = Some(TextBuilder::new());
+                st.pstyle = None;
+                st.outline = None;
+                st.list = false;
+            }
+            "pPr" if !empty => st.in_ppr = true,
+            "pStyle" if st.in_ppr => st.pstyle = attr(e, "val"),
+            "outlineLvl" if st.in_ppr => st.outline = attr(e, "val").and_then(|v| v.parse().ok()),
+            "numPr" if st.in_ppr => st.list = true,
+            "r" if !empty => {
+                st.rstyle = None;
+                st.direct = RunProps::default();
+            }
+            "rPr" if !empty && !st.in_ppr => st.in_rpr = true,
+            "rStyle" if st.in_rpr => st.rstyle = attr(e, "val"),
+            "i" | "iCs" if st.in_rpr && n == "i" => st.direct.i = Some(toggle(e)),
+            "b" if st.in_rpr => st.direct.b = Some(toggle(e)),
+            "smallCaps" if st.in_rpr => st.direct.sc = Some(toggle(e)),
+            "vertAlign" if st.in_rpr => {
+                st.direct.va = attr(e, "val").map(|v| {
+                    if v == "superscript" {
+                        1
+                    } else if v == "subscript" {
+                        2
+                    } else {
+                        0
+                    }
+                })
+            }
+            "del" | "moveFrom" if !empty => st.deleted += 1,
+            "fldChar" => match attr(e, "fldCharType").as_deref() {
+                Some("begin") => st.field_code = true,
+                Some("separate") | Some("end") => st.field_code = false,
+                _ => {}
+            },
+            "t" if !empty => st.in_text = true,
+            "tab" if !st.in_ppr => self.push(st, " "),
+            "br" | "cr" => {
+                if !matches!(attr(e, "type").as_deref(), Some("page") | Some("column"))
+                    && st.deleted == 0
+                    && let Some(b) = st.b.as_mut()
+                {
+                    b.newline();
+                }
+            }
+            "noBreakHyphen" => self.push(st, "\u{2011}"),
+            "footnoteReference" | "endnoteReference" if st.deleted == 0 => {
+                if let Some(id) = attr(e, "id") {
+                    let i = self.note_index(n == "endnoteReference", id);
+                    if let Some(b) = st.b.as_mut() {
+                        b.begin_link(format!("n:{i}"));
+                        b.push(&(i + 1).to_string(), style::SUP);
+                        b.end_link();
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// An element closed: text, properties, a deletion; a paragraph, as what its style says
+    /// it is (a heading, a quotation, a list item, a paragraph; a note's never a heading).
+    fn close(&mut self, st: &mut Reading, name: &str, notes_part: bool) {
+        match name {
+            "t" => st.in_text = false,
+            "pPr" => st.in_ppr = false,
+            "rPr" => st.in_rpr = false,
+            "del" | "moveFrom" => st.deleted = st.deleted.saturating_sub(1),
+            "p" => {
+                if let Some(tb) = st.b.take() {
+                    if notes_part && st.skip_note {
+                        return;
+                    }
+                    let style = st.pstyle.as_deref().map(|s| resolved(self.styles, s)).unwrap_or_default();
+                    let (level, quote, item) = kind_of(&style, st.outline);
+                    let para = match level {
+                        Some(l) if !tb.is_empty() && !notes_part => Para::Heading(l, tb),
+                        _ if quote => Para::Quote(tb),
+                        _ if item || st.list => Para::Item(tb),
+                        _ => Para::P(tb),
+                    };
+                    st.out.push((st.note_id.clone(), para));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Text into the paragraph being read, in its paragraph's, run's and its own direct
+    /// styles (nothing of a deletion or a field code).
+    fn push(&self, st: &mut Reading, s: &str) {
+        if st.deleted > 0 || st.field_code || s.is_empty() {
             return;
         }
-        let Some(b) = b.as_mut() else { return };
-        let p = pstyle.as_deref().map(|s| props(&resolved(self.styles, s))).unwrap_or_default();
-        let r = rstyle.as_deref().map(|s| props(&resolved(self.styles, s))).unwrap_or_default();
-        b.push(s, p.over(r).over(direct).style());
+        let Some(b) = st.b.as_mut() else { return };
+        let p = st.pstyle.as_deref().map(|s| props(&resolved(self.styles, s))).unwrap_or_default();
+        let r = st.rstyle.as_deref().map(|s| props(&resolved(self.styles, s))).unwrap_or_default();
+        b.push(s, p.over(r).over(st.direct).style());
     }
 }
 
