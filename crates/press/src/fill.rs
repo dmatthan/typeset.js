@@ -6,7 +6,7 @@ use crate::brk::{Shape, break_lines};
 use crate::hyph::Patterns;
 use crate::shape::{Measurer, Mono, Typo};
 use typeset_model::js::U16Cursor;
-use typeset_model::{Image, Kind, Section, style};
+use typeset_model::{Block, Image, Kind, Section, style};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Params {
@@ -121,8 +121,121 @@ pub(crate) fn spans_with(b: &typeset_model::Block, add: u8, link_runs: bool) -> 
     out
 }
 
+/// Lines from the line breaker placed in a block: at `x.0` the first, `x.1` the rest, their
+/// UTF-16 range from `base` in its text, with `flags` (the first marked as the block's start,
+/// a bullet only on it).
+fn place_lines(
+    lines: Vec<crate::brk::Line>,
+    text: &str,
+    base: usize,
+    x: (f32, f32),
+    flags: u16,
+    block: u32,
+    measure: f32,
+) -> impl Iterator<Item = PLine> {
+    let mut cur = U16Cursor::new(text);
+    lines.into_iter().enumerate().map(move |(i, l)| {
+        let x = if i == 0 { x.0 } else { x.1 };
+        let mut f = flags;
+        if l.justify {
+            f |= flag::JUSTIFY;
+        }
+        if l.hyph {
+            f |= flag::HYPH;
+        }
+        if i == 0 && base == 0 {
+            f |= flag::FIRST;
+        } else {
+            f &= !flag::BULLET;
+        }
+        let (s, e) = (cur.at(base + l.s as usize), cur.at(base + l.e as usize));
+        PLine { col: 0, row: 0, block, s, e, x, avail: measure - x, natural: l.natural, spaces: l.spaces, flags: f }
+    })
+}
+
+/// A line that holds no text: an image's further rows, a break's, a rule.
+fn bare(block: u32, x: f32, avail: f32, flags: u16) -> PLine {
+    PLine { col: 0, row: 0, block, s: 0, e: 0, x, avail, natural: 0.0, spaces: 0, flags }
+}
+
+/// An image fitted to the measure and to a column, rounded up to whole rows, centred: its
+/// first row holds it (its size, and the rows it spans), the rest are kept for it.
+fn set_image(b: &Block, bi: u32, images: &[Image], p: &Params) -> Para {
+    let rows = p.rows.max(4);
+    let (iw, ih) = b
+        .image
+        .and_then(|i| images.get(i as usize))
+        .filter(|i| i.w > 0 && i.h > 0)
+        .map(|i| (i.w as f32, i.h as f32))
+        .unwrap_or((p.measure, p.measure * 0.6));
+    let mut w = iw.min(p.measure);
+    let mut h = w * ih / iw;
+    let max_h = (rows - 1) as f32 * p.lh;
+    if h > max_h {
+        h = max_h;
+        w = h * iw / ih;
+    }
+    let span = ((h / p.lh).ceil() as u32).clamp(1, rows - 1);
+    let first = PLine {
+        col: 0,
+        row: 0,
+        block: bi,
+        s: 0,
+        e: 0,
+        x: ((p.measure - w) / 2.0).max(0.0),
+        avail: w,
+        natural: h,
+        spaces: span as u16,
+        flags: flag::IMAGE | flag::FIRST,
+    };
+    let lines = std::iter::once(first).chain((1..span).map(|_| bare(bi, 0.0, p.measure, flag::IMAGE_ROW))).collect();
+    Para { lines, space_before: 1, space_after: 1, keep_with_next: false, whole: true }
+}
+
+/// A break: two rows, the reader's mark on the first, or the rule its book draws between
+/// them (at its width and place, drawn as a table's rule is, at the second's top).
+fn set_break(b: &Block, bi: u32, p: &Params) -> Para {
+    let lines = match b.rule {
+        Some(r) => {
+            let w = (r.width * p.measure).round();
+            let x = match r.align {
+                1 => ((p.measure - w) / 2.0).round(),
+                2 => p.measure - w,
+                _ => 0.0,
+            };
+            vec![bare(bi, 0.0, p.measure, flag::BREAK), bare(bi, x, w, flag::RULE)]
+        }
+        None => vec![
+            bare(bi, 0.0, p.measure, flag::BREAK | flag::CENTER | flag::FIRST),
+            bare(bi, 0.0, p.measure, flag::BREAK),
+        ],
+    };
+    Para { lines, space_before: 0, space_after: 0, keep_with_next: false, whole: true }
+}
+
+/// Verse: each of its lines broken on its own, ragged and unhyphenated, indented, and hung
+/// further where it wraps.
+fn set_verse(m: &mut Measurer, b: &Block, bi: u32, p: &Params) -> Para {
+    let em = p.typo.size;
+    let (x1, x2) = (EM_VERSE * em, (EM_VERSE + EM_VERSE_HANG) * em);
+    let sh = Shape { first: p.measure - x1, rest: p.measure - x2, justify: false, hyphenate: false };
+    let spans = spans_with(b, 0, p.link_runs);
+    let mut lines = Vec::new();
+    let mut base = 0usize;
+    for line in b.text.split('\n') {
+        let local: Vec<(usize, usize, u8)> = spans
+            .iter()
+            .filter(|&&(s, e, _)| e > base && s < base + line.len())
+            .map(|&(s, e, st)| (s.max(base) - base, e.min(base + line.len()) - base, st))
+            .collect();
+        let broken = break_lines(m, line, &local, &sh, None);
+        lines.extend(place_lines(broken, &b.text, base, (x1, x2), flag::VERSE, bi, p.measure));
+        base += line.len() + 1;
+    }
+    Para { lines, space_before: 1, space_after: 1, keep_with_next: false, whole: false }
+}
+
 /// Sets one section's paragraphs into lines (no columns yet).
-#[expect(clippy::too_many_lines, reason = "past the limit until it is split by job (issue #11)")]
 fn set_paras(
     m: &mut Measurer,
     mono: &mut Mono,
@@ -133,157 +246,25 @@ fn set_paras(
 ) -> Vec<Para> {
     let em = p.typo.size;
     let mut out: Vec<Para> = Vec::with_capacity(sec.blocks.len());
+    // (the house's indent: none after a head, a break or anything but a paragraph, or at the start)
     let mut no_indent = true;
     for (bi, b) in sec.blocks.iter().enumerate() {
         let bi = bi as u32;
-        let mut para = Para { lines: Vec::new(), space_before: 0, space_after: 0, keep_with_next: false, whole: false };
-        let mk = |lines: Vec<crate::brk::Line>,
-                  text: &str,
-                  base: usize,
-                  x_first: f32,
-                  x_rest: f32,
-                  flags: u16,
-                  out: &mut Vec<PLine>| {
-            let mut cur = U16Cursor::new(text);
-            for (i, l) in lines.iter().enumerate() {
-                let x = if i == 0 { x_first } else { x_rest };
-                let mut f = flags;
-                if l.justify {
-                    f |= flag::JUSTIFY;
-                }
-                if l.hyph {
-                    f |= flag::HYPH;
-                }
-                if i == 0 && base == 0 {
-                    f |= flag::FIRST;
-                } else {
-                    f &= !flag::BULLET;
-                }
-                let s = cur.at(base + l.s as usize);
-                let e = cur.at(base + l.e as usize);
-                out.push(PLine {
-                    col: 0,
-                    row: 0,
-                    block: bi,
-                    s,
-                    e,
-                    x,
-                    avail: p.measure - x,
-                    natural: l.natural,
-                    spaces: l.spaces,
-                    flags: f,
-                });
+        // a block of text broken over the measure, at `x` (first line, the rest)
+        let text = |m: &mut Measurer, add: u8, x: (f32, f32), sh: (bool, bool), lang: Option<&Patterns>, flags: u16| {
+            let (justify, hyphenate) = sh;
+            let sh = Shape { first: p.measure - x.0, rest: p.measure - x.1, justify, hyphenate };
+            let lines = break_lines(m, &b.text, &spans_with(b, add, p.link_runs), &sh, lang);
+            Para {
+                lines: place_lines(lines, &b.text, 0, x, flags, bi, p.measure).collect(),
+                space_before: 0,
+                space_after: 0,
+                keep_with_next: false,
+                whole: false,
             }
         };
-        match b.kind {
-            Kind::Pre => {
-                // the largest size, up to 0.82 of the text's, at which the longest line fits
-                // the measure (the face's advance is 0.6 em); below 0.55, lines wrap instead
-                let longest = b.text.split('\n').map(|l| l.chars().count()).max().unwrap_or(1).max(1) as f32;
-                let fit = p.measure / (longest * 0.6) * 0.99;
-                let size = (((em * 0.82).min(fit) * 4.0).floor() / 4.0).max((em * 0.55 * 4.0).ceil() / 4.0);
-                let wide = |t: &str, mono: &mut Mono, m: &mut Measurer| {
-                    mono.width(size, p.typo.round, p.typo.app_units, t).unwrap_or_else(|| m.width(t, 0) * size / em)
-                };
-                let mut cur = U16Cursor::new(&b.text);
-                let mut at = 0usize;
-                // a line still too wide wraps at its last space that fits (or, with none,
-                // where it must), and goes on hung two characters in
-                let hang = mono.width(size, p.typo.round, p.typo.app_units, "  ").unwrap_or(size * 1.2);
-                for line in b.text.split('\n') {
-                    let mut start = at;
-                    let end = at + line.len();
-                    let mut x = 0.0;
-                    loop {
-                        let room = p.measure - x;
-                        // the longest piece from `start` that fits, counted in characters: a
-                        // piece only widens as it grows, so its length is searched for from
-                        // the face's advance, outward and then by halves (a line many times the
-                        // measure costs a few measurements, not one per character)
-                        let rest = &b.text[start..end];
-                        let chars = rest.chars().count();
-                        let end_of = |n: usize| rest.char_indices().nth(n).map_or(end, |(i, _)| start + i);
-                        let fits = |n: usize, mono: &mut Mono, m: &mut Measurer| {
-                            wide(&b.text[start..end_of(n)], mono, m) <= room
-                        };
-                        // `lo` characters fit, `hi` do not
-                        let (mut lo, mut hi) = (0, chars + 1);
-                        let mut step = 1;
-                        let guess = ((room / (size * 0.6)) as usize).clamp(1, chars.max(1));
-                        if fits(guess, mono, m) {
-                            lo = guess;
-                            while lo < chars {
-                                let n = (lo + step).min(chars);
-                                if !fits(n, mono, m) {
-                                    hi = n;
-                                    break;
-                                }
-                                lo = n;
-                                step *= 2;
-                            }
-                        } else {
-                            hi = guess;
-                            while hi > step {
-                                let n = hi - step;
-                                if fits(n, mono, m) {
-                                    lo = n;
-                                    break;
-                                }
-                                hi = n;
-                                step *= 2;
-                            }
-                        }
-                        while lo + 1 < hi {
-                            let mid = (lo + hi) / 2;
-                            if fits(mid, mono, m) {
-                                lo = mid;
-                            } else {
-                                hi = mid;
-                            }
-                        }
-                        let mut stop = end_of(lo);
-                        if stop == start {
-                            stop = end.min(start + b.text[start..].chars().next().map(char::len_utf8).unwrap_or(0));
-                        }
-                        let mut next = stop;
-                        if stop < end {
-                            if let Some(sp) = b.text[start..=stop]
-                                .rfind(' ')
-                                .map(|i| start + i)
-                                .filter(|&i| !b.text[start..i].trim_start().is_empty())
-                            {
-                                stop = b.text[start..sp].trim_end_matches(' ').len() + start;
-                                next = sp;
-                            }
-                            next += b.text[next..end].len() - b.text[next..end].trim_start_matches(' ').len();
-                        }
-                        let w = if stop > start { wide(&b.text[start..stop], mono, m) } else { 0.0 };
-                        let f = if start == 0 { flag::SIZED | flag::FIRST } else { flag::SIZED };
-                        para.lines.push(PLine {
-                            col: 0,
-                            row: 0,
-                            block: bi,
-                            s: cur.at(start),
-                            e: cur.at(stop),
-                            x,
-                            avail: room,
-                            natural: w,
-                            spaces: (size * 16.0) as u16,
-                            flags: f,
-                        });
-                        if next >= end {
-                            break;
-                        }
-                        start = next;
-                        x = hang;
-                    }
-                    at = end + 1;
-                }
-                para.whole = true;
-                para.space_before = 1;
-                para.space_after = 1;
-                no_indent = true;
-            }
+        let mut para = match b.kind {
+            Kind::Pre => crate::pre::set_pre(m, mono, b, bi, p),
             Kind::Table => {
                 let mut rows = crate::table::set_table(m, b, bi, p, lang);
                 if let Some(first) = rows.first_mut() {
@@ -296,116 +277,14 @@ fn set_paras(
                 no_indent = true;
                 continue;
             }
-            Kind::Image => {
-                // fitted to the measure and to a column, rounded up to whole rows, centred
-                let rows = p.rows.max(4);
-                let (iw, ih) = b
-                    .image
-                    .and_then(|i| images.get(i as usize))
-                    .filter(|i| i.w > 0 && i.h > 0)
-                    .map(|i| (i.w as f32, i.h as f32))
-                    .unwrap_or((p.measure, p.measure * 0.6));
-                let mut w = iw.min(p.measure);
-                let mut h = w * ih / iw;
-                let max_h = (rows - 1) as f32 * p.lh;
-                if h > max_h {
-                    h = max_h;
-                    w = h * iw / ih;
-                }
-                let span = ((h / p.lh).ceil() as u32).clamp(1, rows - 1);
-                para.lines.push(PLine {
-                    col: 0,
-                    row: 0,
-                    block: bi,
-                    s: 0,
-                    e: 0,
-                    x: ((p.measure - w) / 2.0).max(0.0),
-                    avail: w,
-                    natural: h,
-                    spaces: span as u16,
-                    flags: flag::IMAGE | flag::FIRST,
-                });
-                for _ in 1..span {
-                    para.lines.push(PLine {
-                        col: 0,
-                        row: 0,
-                        block: bi,
-                        s: 0,
-                        e: 0,
-                        x: 0.0,
-                        avail: p.measure,
-                        natural: 0.0,
-                        spaces: 0,
-                        flags: flag::IMAGE_ROW,
-                    });
-                }
-                para.whole = true;
-                para.space_before = 1;
-                para.space_after = 1;
-                no_indent = true;
-            }
-            // two rows: the reader's mark on the first, or the rule its book draws between them
-            // (at its width and place, drawn as a table's rule is, at the second's top)
-            Kind::Break => {
-                let line = |x: f32, avail: f32, flags: u16| PLine {
-                    col: 0,
-                    row: 0,
-                    block: bi,
-                    s: 0,
-                    e: 0,
-                    x,
-                    avail,
-                    natural: 0.0,
-                    spaces: 0,
-                    flags,
-                };
-                match b.rule {
-                    Some(r) => {
-                        let w = (r.width * p.measure).round();
-                        let x = match r.align {
-                            1 => ((p.measure - w) / 2.0).round(),
-                            2 => p.measure - w,
-                            _ => 0.0,
-                        };
-                        para.lines.push(line(0.0, p.measure, flag::BREAK));
-                        para.lines.push(line(x, w, flag::RULE));
-                    }
-                    None => {
-                        para.lines.push(line(0.0, p.measure, flag::BREAK | flag::CENTER | flag::FIRST));
-                        para.lines.push(line(0.0, p.measure, flag::BREAK));
-                    }
-                }
-                para.whole = true;
-                no_indent = true;
-            }
-            Kind::Verse => {
-                let (x1, x2) = (EM_VERSE * em, (EM_VERSE + EM_VERSE_HANG) * em);
-                let sh = Shape { first: p.measure - x1, rest: p.measure - x2, justify: false, hyphenate: false };
-                let spans = spans_with(b, 0, p.link_runs);
-                let mut base = 0usize;
-                for line in b.text.split('\n') {
-                    let local: Vec<(usize, usize, u8)> = spans
-                        .iter()
-                        .filter(|&&(s, e, _)| e > base && s < base + line.len())
-                        .map(|&(s, e, st)| (s.max(base) - base, e.min(base + line.len()) - base, st))
-                        .collect();
-                    let lines = break_lines(m, line, &local, &sh, None);
-                    mk(lines, &b.text, base, x1, x2, flag::VERSE, &mut para.lines);
-                    base += line.len() + 1;
-                }
-                // every verse line counts as the start of its block for indenting purposes
-                para.space_before = 1;
-                para.space_after = 1;
-                no_indent = true;
-            }
-            Kind::H => {
-                let sh = Shape { first: p.measure, rest: p.measure, justify: false, hyphenate: false };
-                let lines = break_lines(m, &b.text, &spans_with(b, style::BOLD, p.link_runs), &sh, None);
-                mk(lines, &b.text, 0, 0.0, 0.0, flag::HEAD, &mut para.lines);
-                para.space_before = 1;
-                para.keep_with_next = true;
-                no_indent = true;
-            }
+            Kind::Image => set_image(b, bi, images, p),
+            Kind::Break => set_break(b, bi, p),
+            Kind::Verse => set_verse(m, b, bi, p),
+            Kind::H => Para {
+                space_before: 1,
+                keep_with_next: true,
+                ..text(m, style::BOLD, (0.0, 0.0), (false, false), None, flag::HEAD)
+            },
             Kind::Attrib | Kind::Sign | Kind::Center => {
                 let (add, f) = match b.kind {
                     Kind::Attrib => (0, flag::RIGHT),
@@ -413,36 +292,29 @@ fn set_paras(
                     // (centred as the publisher centred it; italic only where its text is)
                     _ => (0, flag::CENTER),
                 };
-                let sh = Shape { first: p.measure, rest: p.measure, justify: false, hyphenate: false };
-                let lines = break_lines(m, &b.text, &spans_with(b, add, p.link_runs), &sh, None);
-                mk(lines, &b.text, 0, 0.0, 0.0, f, &mut para.lines);
-                if b.kind == Kind::Center {
-                    para.space_before = 1;
-                    para.space_after = 1;
-                }
-                no_indent = true;
+                let spaced = u32::from(b.kind == Kind::Center);
+                Para { space_before: spaced, space_after: spaced, ..text(m, add, (0.0, 0.0), (false, false), None, f) }
             }
             Kind::P | Kind::Q | Kind::Li => {
                 // (a paragraph its book sets ragged apart from a justified text stays so)
                 let justify = p.justify && !b.set.is_some_and(|s| s.ragged);
+                let mut above = 0;
                 let (x1, x2, f) = match (b.kind, b.set) {
                     (Kind::Q, _) => (EM_QUOTE * em, EM_QUOTE * em, flag::QUOTE),
                     (Kind::Li, _) => (EM_INDENT * em, EM_INDENT * em, flag::BULLET),
                     // a paragraph as its book sets it: its indent, and its space above in
                     // whole rows (half a row or more is one)
                     (_, Some(s)) => {
-                        para.space_before = para.space_before.max((s.above * em / p.lh).round() as u32);
+                        above = (s.above * em / p.lh).round() as u32;
                         (s.indent * em, 0.0, 0)
                     }
                     // the house's: indented unless it follows a head, a break or the start
                     _ => (if no_indent { 0.0 } else { EM_INDENT * em }, 0.0, 0),
                 };
-                let sh = Shape { first: p.measure - x1, rest: p.measure - x2, justify, hyphenate: p.hyphenate };
-                let lines = break_lines(m, &b.text, &spans_with(b, 0, p.link_runs), &sh, lang);
-                mk(lines, &b.text, 0, x1, x2, f, &mut para.lines);
-                no_indent = b.kind != Kind::P;
+                Para { space_before: above, ..text(m, 0, (x1, x2), (justify, p.hyphenate), lang, f) }
             }
-        }
+        };
+        no_indent = b.kind != Kind::P;
         // attribution belongs with its verse: move the verse's space after past it
         if b.kind == Kind::Attrib
             && let Some(prev) = out.last_mut()
