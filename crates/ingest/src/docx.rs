@@ -79,7 +79,8 @@ fn toggle(e: &BytesStart) -> bool {
     !matches!(attr(e, "val").as_deref(), Some("0") | Some("false") | Some("off") | Some("none"))
 }
 
-fn read(z: &mut zip::ZipArchive<std::io::Cursor<&[u8]>>, path: &str) -> Option<String> {
+/// A part of the file, as text.
+pub(crate) fn read(z: &mut zip::ZipArchive<std::io::Cursor<&[u8]>>, path: &str) -> Option<String> {
     let mut f = z.by_name(path).ok()?;
     let mut s = String::new();
     f.read_to_string(&mut s).ok()?;
