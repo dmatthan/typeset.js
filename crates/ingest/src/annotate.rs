@@ -7,10 +7,10 @@
 //! one the readers read. A note not found is said so, never guessed. Only the body is
 //! annotated (`word/document.xml`); the file is otherwise copied as it was.
 
-use crate::docx::local;
+use crate::docx::{local, read};
 use quick_xml::events::Event;
 use quick_xml::reader::Reader;
-use std::io::{Read, Write};
+use std::io::Write;
 
 /// A note to place: the words, a little either side, who made it, what it says.
 #[derive(Debug, Clone, Default)]
@@ -71,41 +71,15 @@ struct Para {
 
 /// The body's paragraphs: their text (as the importer reads it: deletions and field codes
 /// left out) and where each piece of it stands in the XML.
-#[expect(clippy::too_many_lines, reason = "past the limit until it is split by job (issue #11)")]
 fn paragraphs(xml: &str) -> Vec<Para> {
-    let mut out = Vec::new();
     let mut r = Reader::from_str(xml);
-    let mut para: Option<Para> = None;
-    let mut run_start = 0usize;
-    let mut rpr = String::new();
-    let mut rpr_start: Option<usize> = None;
-    let mut t_tag = (0usize, 0usize);
-    let mut in_t = false;
-    let mut deleted = 0usize;
-    let mut field_code = false;
-    let mut open_pieces: Vec<usize> = Vec::new();
-    let mut in_ppr = false;
+    let mut sc = Scan::default();
     loop {
         let before = r.buffer_position() as usize;
         let ev = r.read_event();
         let after = r.buffer_position() as usize;
         match ev {
-            Ok(Event::Start(e)) => match local(e.name().as_ref()) {
-                "p" => para = Some(Para { text: Vec::new(), pieces: Vec::new() }),
-                "r" => {
-                    run_start = before;
-                    rpr.clear();
-                    open_pieces.clear();
-                }
-                "pPr" => in_ppr = true,
-                "rPr" if !in_ppr => rpr_start = Some(before),
-                "t" => {
-                    in_t = true;
-                    t_tag = (before, after);
-                }
-                "del" | "moveFrom" => deleted += 1,
-                _ => {}
-            },
+            Ok(Event::Start(e)) => sc.start(local(e.name().as_ref()), before, after),
             Ok(Event::Empty(e)) => match local(e.name().as_ref()) {
                 "fldChar" => {
                     let kind = e
@@ -114,102 +88,157 @@ fn paragraphs(xml: &str) -> Vec<Para> {
                         .find(|a| local(a.key.as_ref()) == "fldCharType")
                         .map(|a| a.value.into_owned());
                     match kind.as_deref() {
-                        Some("begin") => field_code = true,
-                        Some("separate") | Some("end") => field_code = false,
+                        Some("begin") => sc.field_code = true,
+                        Some("separate") | Some("end") => sc.field_code = false,
                         _ => {}
                     }
                 }
                 // (as the importer reads them: a tab or a line break is a space)
-                "tab" | "br" | "cr" if deleted == 0 && !field_code && !in_ppr => {
-                    if let Some(p) = para.as_mut() {
-                        p.text.push(' ');
-                    }
-                }
-                "noBreakHyphen" if deleted == 0 && !field_code => {
-                    if let Some(p) = para.as_mut() {
-                        p.text.push('-');
-                    }
-                }
+                "tab" | "br" | "cr" if sc.deleted == 0 && !sc.field_code && !sc.in_ppr => sc.push_char(' '),
+                "noBreakHyphen" if sc.deleted == 0 && !sc.field_code => sc.push_char('-'),
                 _ => {}
             },
-            Ok(Event::End(e)) => match local(e.name().as_ref()) {
-                "pPr" => in_ppr = false,
-                "rPr" => {
-                    if let Some(s) = rpr_start.take() {
-                        rpr = xml[s..after].to_string();
-                    }
-                }
-                "t" => in_t = false,
-                "r" => {
-                    if let Some(p) = para.as_mut() {
-                        for &i in &open_pieces {
-                            p.pieces[i].run.1 = after;
-                        }
-                    }
-                    open_pieces.clear();
-                }
-                "del" | "moveFrom" => deleted = deleted.saturating_sub(1),
-                "p" => {
-                    if let Some(p) = para.take() {
-                        out.push(p);
-                    }
-                }
-                _ => {}
-            },
-            Ok(Event::Text(t)) if in_t && deleted == 0 && !field_code => {
-                if let Some(p) = para.as_mut() {
-                    let s = t.xml10_content().into_owned();
-                    let from = p.text.len();
-                    p.text.extend(s.chars());
-                    open_pieces.push(p.pieces.len());
-                    p.pieces.push(Piece {
-                        from,
-                        to: p.text.len(),
-                        content: (before, after),
-                        tag: t_tag,
-                        run: (run_start, after),
-                        rpr: rpr.clone(),
-                    });
-                }
+            Ok(Event::End(e)) => sc.end(local(e.name().as_ref()), &xml[..after]),
+            Ok(Event::Text(t)) if sc.in_t && sc.deleted == 0 && !sc.field_code => {
+                sc.text(&t.xml10_content(), before, after);
             }
-            Ok(Event::GeneralRef(g)) if in_t && deleted == 0 && !field_code => {
-                // an entity inside the text: part of the piece before it (or its own)
-                if let Some(p) = para.as_mut() {
-                    let name: &str = &g;
-                    let c = match name {
-                        "amp" => '&',
-                        "lt" => '<',
-                        "gt" => '>',
-                        "quot" => '"',
-                        "apos" => '\'',
-                        _ => '\u{FFFD}',
-                    };
-                    let from = p.text.len();
-                    p.text.push(c);
-                    match p.pieces.last_mut() {
-                        Some(last) if last.content.1 == before && last.tag == t_tag => {
-                            last.to = p.text.len();
-                            last.content.1 = after;
-                        }
-                        _ => {
-                            open_pieces.push(p.pieces.len());
-                            p.pieces.push(Piece {
-                                from,
-                                to: p.text.len(),
-                                content: (before, after),
-                                tag: t_tag,
-                                run: (run_start, after),
-                                rpr: rpr.clone(),
-                            });
-                        }
-                    }
-                }
+            Ok(Event::GeneralRef(g)) if sc.in_t && sc.deleted == 0 && !sc.field_code => {
+                let name: &str = &g;
+                let c = match name {
+                    "amp" => '&',
+                    "lt" => '<',
+                    "gt" => '>',
+                    "quot" => '"',
+                    "apos" => '\'',
+                    _ => '\u{FFFD}',
+                };
+                sc.entity(c, before, after);
             }
             Ok(Event::Eof) | Err(_) => break,
             _ => {}
         }
     }
-    out
+    sc.out
+}
+
+/// What scanning the body keeps: the paragraphs so far, the one being read, the run and
+/// `<w:t>` it is in (where they begin, the run's properties as written), and whether the
+/// text now is deleted or a field's code.
+#[derive(Default)]
+struct Scan {
+    out: Vec<Para>,
+    para: Option<Para>,
+    run_start: usize,
+    rpr: String,
+    rpr_start: Option<usize>,
+    t_tag: (usize, usize),
+    in_t: bool,
+    deleted: usize,
+    field_code: bool,
+    /// the pieces of the run being read: their run ends where it does
+    open_pieces: Vec<usize>,
+    in_ppr: bool,
+}
+
+impl Scan {
+    fn start(&mut self, name: &str, before: usize, after: usize) {
+        match name {
+            "p" => self.para = Some(Para { text: Vec::new(), pieces: Vec::new() }),
+            "r" => {
+                self.run_start = before;
+                self.rpr.clear();
+                self.open_pieces.clear();
+            }
+            "pPr" => self.in_ppr = true,
+            "rPr" if !self.in_ppr => self.rpr_start = Some(before),
+            "t" => {
+                self.in_t = true;
+                self.t_tag = (before, after);
+            }
+            "del" | "moveFrom" => self.deleted += 1,
+            _ => {}
+        }
+    }
+
+    /// An element closed, the XML read up to its end (`upto`).
+    fn end(&mut self, name: &str, upto: &str) {
+        let after = upto.len();
+        match name {
+            "pPr" => self.in_ppr = false,
+            "rPr" => {
+                if let Some(s) = self.rpr_start.take() {
+                    self.rpr = upto[s..].to_string();
+                }
+            }
+            "t" => self.in_t = false,
+            "r" => {
+                if let Some(p) = self.para.as_mut() {
+                    for &i in &self.open_pieces {
+                        p.pieces[i].run.1 = after;
+                    }
+                }
+                self.open_pieces.clear();
+            }
+            "del" | "moveFrom" => self.deleted = self.deleted.saturating_sub(1),
+            "p" => {
+                if let Some(p) = self.para.take() {
+                    self.out.push(p);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// A character the file writes as an element (a tab, a break, a hyphen): in the text,
+    /// in no piece.
+    fn push_char(&mut self, c: char) {
+        if let Some(p) = self.para.as_mut() {
+            p.text.push(c);
+        }
+    }
+
+    /// A `<w:t>`'s text, bytes `before..after` of the XML: a piece of its own.
+    fn text(&mut self, s: &str, before: usize, after: usize) {
+        if let Some(p) = self.para.as_mut() {
+            let from = p.text.len();
+            p.text.extend(s.chars());
+            let to = p.text.len();
+            self.open_pieces.push(p.pieces.len());
+            p.pieces.push(Piece {
+                from,
+                to,
+                content: (before, after),
+                tag: self.t_tag,
+                run: (self.run_start, after),
+                rpr: self.rpr.clone(),
+            });
+        }
+    }
+
+    /// An entity inside the text: part of the piece before it (or its own).
+    fn entity(&mut self, c: char, before: usize, after: usize) {
+        let Some(p) = self.para.as_mut() else { return };
+        let from = p.text.len();
+        p.text.push(c);
+        let to = p.text.len();
+        match p.pieces.last_mut() {
+            Some(last) if last.content.1 == before && last.tag == self.t_tag => {
+                last.to = to;
+                last.content.1 = after;
+            }
+            _ => {
+                self.open_pieces.push(p.pieces.len());
+                p.pieces.push(Piece {
+                    from,
+                    to,
+                    content: (before, after),
+                    tag: self.t_tag,
+                    run: (self.run_start, after),
+                    rpr: self.rpr.clone(),
+                });
+            }
+        }
+    }
 }
 
 /// A character's form for finding words again: quotes, dashes and spaces as plain ones.
@@ -312,40 +341,60 @@ fn esc(s: &str) -> String {
 }
 
 /// The readers' notes, as Word comments in the writer's file.
-#[expect(clippy::too_many_lines, reason = "past the limit until it is split by job (issue #11)")]
 pub fn annotate(docx: &[u8], comments: &[Comment]) -> Result<Annotated, Error> {
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(docx)).map_err(|_| Error::NotWord)?;
-    let read = |z: &mut zip::ZipArchive<std::io::Cursor<&[u8]>>, path: &str| -> Option<String> {
-        let mut f = z.by_name(path).ok()?;
-        let mut s = String::new();
-        f.read_to_string(&mut s).ok()?;
-        Some(s)
-    };
     let doc = read(&mut z, "word/document.xml").ok_or(Error::NotWord)?;
     let rels = read(&mut z, "word/_rels/document.xml.rels").ok_or(Error::Damaged("no relationships".into()))?;
     let types = read(&mut z, "[Content_Types].xml").ok_or(Error::Damaged("no content types".into()))?;
     let existing = read(&mut z, "word/comments.xml");
-    // ids after any comments the file has already
-    let first_id = existing.as_deref().map_or(0, |x| {
+    let first_id = next_id(existing.as_deref());
+    let paras = paragraphs(&doc);
+    let m = marks(&doc, &paras, comments, first_id);
+    let out = marked(&doc, m.edits, m.preserve);
+    let comments_xml = comments_part(comments, &m.placed, first_id, existing.as_deref());
+    let (rels, types) = linked(rels, types);
+    let bytes = rezip(
+        &mut z,
+        &[
+            ("word/document.xml", out.as_str()),
+            ("word/_rels/document.xml.rels", rels.as_str()),
+            ("[Content_Types].xml", types.as_str()),
+            ("word/comments.xml", comments_xml.as_str()),
+        ],
+    )?;
+    Ok(Annotated { bytes, placed: m.placed.len(), unplaced: m.unplaced })
+}
+
+/// The first comment id after any the file has already.
+fn next_id(existing: Option<&str>) -> i64 {
+    existing.map_or(0, |x| {
         x.match_indices("w:id=\"")
             .filter_map(|(i, m)| x[i + m.len()..].split('"').next()?.parse::<i64>().ok())
             .max()
             .map_or(0, |m| m + 1)
-    });
+    })
+}
 
-    let paras = paragraphs(&doc);
-    // every place a mark goes: (byte, order, text); a mark inside a piece's text splits
-    // its run there (the same properties on both sides)
-    let mut edits: Vec<(usize, u8, String)> = Vec::new();
-    let mut preserve: Vec<(usize, usize)> = Vec::new();
-    let mut placed = Vec::new();
-    let mut unplaced = Vec::new();
+/// Where the comments' marks go, and which comments were placed and which not.
+struct Marks {
+    /// every place a mark goes: (byte, order, text)
+    edits: Vec<(usize, u8, String)>,
+    /// the `<w:t>` tags that must keep their spaces, a run being split inside them
+    preserve: Vec<(usize, usize)>,
+    placed: Vec<usize>,
+    unplaced: Vec<usize>,
+}
+
+/// Each comment found again and its range marked: its start and end at the edge of a run,
+/// or inside a piece's text, which splits its run there (the same properties on both sides).
+fn marks(doc: &str, paras: &[Para], comments: &[Comment], first_id: i64) -> Marks {
+    let mut m = Marks { edits: Vec::new(), preserve: Vec::new(), placed: Vec::new(), unplaced: Vec::new() };
     for (i, c) in comments.iter().enumerate() {
-        let Some((pi, s, e)) = locate(&paras, c) else {
-            unplaced.push(i);
+        let Some((pi, s, e)) = locate(paras, c) else {
+            m.unplaced.push(i);
             continue;
         };
-        let id = first_id + placed.len() as i64;
+        let id = first_id + m.placed.len() as i64;
         let p = &paras[pi];
         let start = format!("<w:commentRangeStart w:id=\"{id}\"/>");
         let end = format!("<w:commentRangeEnd w:id=\"{id}\"/><w:r><w:commentReference w:id=\"{id}\"/></w:r>");
@@ -361,31 +410,38 @@ pub fn annotate(docx: &[u8], comments: &[Comment]) -> Result<Annotated, Error> {
             let order = if is_start { 1 } else { 0 };
             if (is_start && ch <= x.from) || (!is_start && ch >= x.to) {
                 // at a run's edge: before its run, or after it
-                edits.push((if is_start { x.run.0 } else { x.run.1 }, order, mark));
+                m.edits.push((if is_start { x.run.0 } else { x.run.1 }, order, mark));
             } else {
-                let at = byte_at(&doc, x, ch);
-                edits.push((at, order, format!("</w:t></w:r>{mark}<w:r>{}<w:t xml:space=\"preserve\">", x.rpr)));
-                preserve.push(x.tag);
+                let at = byte_at(doc, x, ch);
+                m.edits.push((at, order, format!("</w:t></w:r>{mark}<w:r>{}<w:t xml:space=\"preserve\">", x.rpr)));
+                m.preserve.push(x.tag);
             }
         }
-        placed.push(i);
+        m.placed.push(i);
     }
+    m
+}
 
-    // the document with its marks (from the end, so earlier offsets hold)
-    let mut out = doc.clone();
+/// The document with its marks, put in from the end so earlier offsets hold (at one place:
+/// ends before starts, as written; a tag's rewrite is its own range).
+fn marked(doc: &str, edits: Vec<(usize, u8, String)>, mut preserve: Vec<(usize, usize)>) -> String {
+    let mut out = doc.to_string();
     preserve.sort();
     preserve.dedup();
     let mut all: Vec<(usize, usize, u8, String)> = edits.into_iter().map(|(at, o, s)| (at, at, o, s)).collect();
     for (a, b) in preserve {
         all.push((a, b, 2, "<w:t xml:space=\"preserve\">".into()));
     }
-    // (at one place: ends before starts, as written; a tag's rewrite is its own range)
     all.sort_by(|x, y| y.0.cmp(&x.0).then(y.2.cmp(&x.2)));
     for (a, b, _, s) in all {
         out.replace_range(a..b, &s);
     }
+    out
+}
 
-    // the comments
+/// The comments part: the file's own comments, if it has any, and the placed ones after
+/// them, each with its reader's name, initials and date, a paragraph a line.
+fn comments_part(comments: &[Comment], placed: &[usize], first_id: i64, existing: Option<&str>) -> String {
     let mut body = String::new();
     for (n, &i) in placed.iter().enumerate() {
         let c = &comments[i];
@@ -402,12 +458,17 @@ pub fn annotate(docx: &[u8], comments: &[Comment]) -> Result<Annotated, Error> {
         }
         body.push_str("</w:comment>");
     }
-    let comments_xml = match &existing {
+    match existing {
         Some(x) if x.contains("</w:comments>") => x.replacen("</w:comments>", &format!("{body}</w:comments>"), 1),
         _ => format!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<w:comments xmlns:w=\"{W}\">{body}</w:comments>"
         ),
-    };
+    }
+}
+
+/// The document's relationships and the file's content types, each naming the comments
+/// part unless it does already.
+fn linked(rels: String, types: String) -> (String, String) {
     let rels = if rels.contains(REL_COMMENTS) {
         rels
     } else {
@@ -422,43 +483,35 @@ pub fn annotate(docx: &[u8], comments: &[Comment]) -> Result<Annotated, Error> {
             1,
         )
     };
+    (rels, types)
+}
 
-    // the file again: every part as it was, these four as they are now
+/// The file again: every part as it was, those `now` names as they are now (one it did not
+/// have, the comments, at the end).
+fn rezip(z: &mut zip::ZipArchive<std::io::Cursor<&[u8]>>, now: &[(&str, &str)]) -> Result<Vec<u8>, Error> {
+    let damaged = |e: &dyn std::fmt::Display| Error::Damaged(e.to_string());
     let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-    let mut wrote_comments = false;
+    let mut wrote = vec![false; now.len()];
     for i in 0..z.len() {
-        let name = z
-            .by_index(i)
-            .map_err(|e| Error::Damaged(e.to_string()))?
-            .name()
-            .map_err(|e| Error::Damaged(e.to_string()))?
-            .to_string();
-        let replacement = match name.as_str() {
-            "word/document.xml" => Some(out.as_str()),
-            "word/_rels/document.xml.rels" => Some(rels.as_str()),
-            "[Content_Types].xml" => Some(types.as_str()),
-            "word/comments.xml" => {
-                wrote_comments = true;
-                Some(comments_xml.as_str())
-            }
-            _ => None,
-        };
-        match replacement {
-            Some(s) => {
-                w.start_file(name, opts).map_err(|e| Error::Damaged(e.to_string()))?;
-                w.write_all(s.as_bytes()).map_err(|e| Error::Damaged(e.to_string()))?;
+        let name = z.by_index(i).map_err(|e| damaged(&e))?.name().map_err(|e| damaged(&e))?.to_string();
+        match now.iter().position(|(n, _)| *n == name) {
+            Some(k) => {
+                wrote[k] = true;
+                w.start_file(name, opts).map_err(|e| damaged(&e))?;
+                w.write_all(now[k].1.as_bytes()).map_err(|e| damaged(&e))?;
             }
             None => {
-                let f = z.by_index_raw(i).map_err(|e| Error::Damaged(e.to_string()))?;
-                w.raw_copy_file(f).map_err(|e| Error::Damaged(e.to_string()))?;
+                let f = z.by_index_raw(i).map_err(|e| damaged(&e))?;
+                w.raw_copy_file(f).map_err(|e| damaged(&e))?;
             }
         }
     }
-    if !wrote_comments {
-        w.start_file("word/comments.xml", opts).map_err(|e| Error::Damaged(e.to_string()))?;
-        w.write_all(comments_xml.as_bytes()).map_err(|e| Error::Damaged(e.to_string()))?;
+    for (k, (name, s)) in now.iter().enumerate() {
+        if !wrote[k] {
+            w.start_file(*name, opts).map_err(|e| damaged(&e))?;
+            w.write_all(s.as_bytes()).map_err(|e| damaged(&e))?;
+        }
     }
-    let bytes = w.finish().map_err(|e| Error::Damaged(e.to_string()))?.into_inner();
-    Ok(Annotated { bytes, placed: placed.len(), unplaced })
+    Ok(w.finish().map_err(|e| damaged(&e))?.into_inner())
 }
