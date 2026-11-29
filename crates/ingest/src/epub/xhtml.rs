@@ -404,65 +404,17 @@ impl Extractor {
         self.absorb(cx);
     }
 
-    #[expect(clippy::too_many_lines, reason = "past the limit until it is split by job (issue #11)")]
+    /// A block element, by what it is: a rule, a heading, verse, a container of blocks
+    /// (walked into), or a block of text.
     pub(super) fn block(&mut self, e: ElementRef, name: &str, ctx: Ctx) {
         if name == "hr" {
-            // a line where its border shows (a browser's own does: centred, the full width),
-            // its width and place as the book gives them; none, the reader's own break
-            let p = css::of(&e);
-            if self.push(Kind::Break, TextBuilder::new()).is_some() && p.border.unwrap_or(true) {
-                let rule = typeset_model::Rule {
-                    width: p.width.unwrap_or(1.0).clamp(0.05, 1.0),
-                    align: u8::from(p.centred.unwrap_or(true)),
-                };
-                self.sections.last_mut().unwrap().blocks.last_mut().unwrap().block.rule = Some(rule);
-            }
-            return;
+            return self.rule(e);
         }
         if name.strip_prefix('h').and_then(|d| d.parse::<u8>().ok()).is_some() || (ctx.hgroup && name == "p") {
-            // (what the elements around it say flows into it, as a browser's would: a
-            // group's small capitals into its subtitle)
-            let inherited = e
-                .ancestors()
-                .filter_map(ElementRef::wrap)
-                .take_while(|a| a.value().name() != "body")
-                .collect::<Vec<_>>()
-                .iter()
-                .rev()
-                .fold(0, |st, a| css::apply(st, css::of(a)));
-            let mut b = TextBuilder::new();
-            self.collect(e, &mut b, inherited);
-            if self.push(Kind::H, b).is_some() {
-                let m = head_metrics(&e);
-                self.below = m.below;
-                self.sections.last_mut().unwrap().blocks.last_mut().unwrap().head = Some(m);
-            }
-            self.flush_para(ctx);
-            return;
+            return self.heading(e, ctx);
         }
         if is_verse(&e) {
-            // stanza containers: recurse so each stanza is its own block
-            if e.child_elements().any(|c| is_verse(&c) && BLOCK.contains(&c.value().name())) {
-                self.walk(e, ctx);
-                return;
-            }
-            let mut b = TextBuilder::new();
-            self.collect(e, &mut b, 0);
-            let (text, runs) = b.finish();
-            // a last line that starts with a dash is the attribution
-            let (lines, attrib) = match text.rfind('\n') {
-                Some(i) if text[i + 1..].trim_start().starts_with(['—', '-']) => (i, Some(i + 1)),
-                _ => (text.len(), None),
-            };
-            let mut v = TextBuilder::new();
-            push_slice(&mut v, &text, &runs, 0, lines);
-            self.push(Kind::Verse, v);
-            if let Some(a) = attrib {
-                let mut t = TextBuilder::new();
-                push_slice(&mut t, &text, &runs, a, text.len());
-                self.push(Kind::Attrib, t);
-            }
-            return;
+            return self.verse(e, ctx);
         }
         let has_block_child = e.child_elements().any(|c| {
             let n = c.value().name().to_ascii_lowercase();
@@ -475,60 +427,109 @@ impl Extractor {
             self.flush_para(c);
             return;
         }
+        self.text(e, name, ctx);
+    }
+
+    /// A line where its border shows (a browser's own does: centred, the full width), its
+    /// width and place as the book gives them; none, the reader's own break.
+    fn rule(&mut self, e: ElementRef) {
+        let p = css::of(&e);
+        if self.push(Kind::Break, TextBuilder::new()).is_some() && p.border.unwrap_or(true) {
+            let rule = typeset_model::Rule {
+                width: p.width.unwrap_or(1.0).clamp(0.05, 1.0),
+                align: u8::from(p.centred.unwrap_or(true)),
+            };
+            self.sections.last_mut().unwrap().blocks.last_mut().unwrap().block.rule = Some(rule);
+        }
+    }
+
+    /// A heading, with its size and the space around it as the book sets them (what the
+    /// elements around it say flows into it, as a browser's would: a group's small capitals
+    /// into its subtitle).
+    fn heading(&mut self, e: ElementRef, ctx: Ctx) {
+        let inherited = e
+            .ancestors()
+            .filter_map(ElementRef::wrap)
+            .take_while(|a| a.value().name() != "body")
+            .collect::<Vec<_>>()
+            .iter()
+            .rev()
+            .fold(0, |st, a| css::apply(st, css::of(a)));
+        let mut b = TextBuilder::new();
+        self.collect(e, &mut b, inherited);
+        if self.push(Kind::H, b).is_some() {
+            let m = head_metrics(&e);
+            self.below = m.below;
+            self.sections.last_mut().unwrap().blocks.last_mut().unwrap().head = Some(m);
+        }
+        self.flush_para(ctx);
+    }
+
+    /// Verse: a stanza container walked into, so each stanza is its own block; a stanza's
+    /// last line that starts with a dash is its attribution.
+    fn verse(&mut self, e: ElementRef, ctx: Ctx) {
+        if e.child_elements().any(|c| is_verse(&c) && BLOCK.contains(&c.value().name())) {
+            self.walk(e, ctx);
+            return;
+        }
         let mut b = TextBuilder::new();
         self.collect(e, &mut b, 0);
-        // the publisher's alignment where a style sheet gives it, else what the class says
-        let align = css::of(&e).align;
-        let kind = if name == "li" {
-            Kind::Li
-        } else if ctx.quote || name == "blockquote" {
-            Kind::Q
-        } else if align == Some(1)
-            || (align.is_none() && e.value().classes().any(|c| c.contains("center") || c.contains("centre")))
-        {
-            Kind::Center
-        } else if align == Some(2) {
-            Kind::Attrib
-        } else if align.is_none()
-            && e.value().classes().any(|c| c.contains("right") || c.contains("signature") || c.contains("sign"))
-        {
-            Kind::Sign
-        } else {
-            Kind::P
+        let (text, runs) = b.finish();
+        let (lines, attrib) = match text.rfind('\n') {
+            Some(i) if text[i + 1..].trim_start().starts_with(['—', '-']) => (i, Some(i + 1)),
+            _ => (text.len(), None),
         };
+        let mut v = TextBuilder::new();
+        push_slice(&mut v, &text, &runs, 0, lines);
+        self.push(Kind::Verse, v);
+        if let Some(a) = attrib {
+            let mut t = TextBuilder::new();
+            push_slice(&mut t, &text, &runs, a, text.len());
+            self.push(Kind::Attrib, t);
+        }
+    }
+
+    /// A block of text: a list item, a quotation, centred or right-aligned text, a signature,
+    /// or a paragraph as its book sets it; and the space it leaves below.
+    fn text(&mut self, e: ElementRef, name: &str, ctx: Ctx) {
+        let mut b = TextBuilder::new();
+        self.collect(e, &mut b, 0);
+        let kind = kind_of(e, name, ctx);
         let pushed = self.push(kind, b).is_some();
-        // a paragraph as its book sets it: its indent (inherited, the nearest that says; the
-        // browser's none) and the space above (its top margin, the browser's 1 em, meeting
-        // the bottom one of the block before)
         let p = css::of(&e);
         if pushed && kind == Kind::P {
-            let indent = std::iter::once(e)
-                .chain(e.ancestors().filter_map(ElementRef::wrap))
-                .find_map(|a| css::of(&a).indent)
-                .unwrap_or(0.0);
-            let above = p.margin_top.unwrap_or(1.0).max(self.below);
-            let block = &mut self.sections.last_mut().unwrap().blocks.last_mut().unwrap().block;
-            // set ragged where the book sets it at the start apart from a justified text (its
-            // body's, the text's own: which a theme decides)
-            let aligned = |from: ElementRef| {
-                std::iter::once(from)
-                    .chain(from.ancestors().filter_map(ElementRef::wrap))
-                    .find_map(|a| css::of(&a).align)
-            };
-            let body = e.ancestors().filter_map(ElementRef::wrap).find(|a| a.value().name() == "body");
-            let ragged = aligned(e) == Some(3) && body.is_some_and(|b| aligned(b) == Some(0));
-            block.set = Some(typeset_model::Setting { indent, above, ragged });
-            // (line-height inherited too, from as far as the root)
-            let leading = std::iter::once(e)
-                .chain(e.ancestors().filter_map(ElementRef::wrap))
-                .find_map(|a| css::of(&a).leading)
-                .unwrap_or(0.0);
-            *self.leadings.entry((leading * 100.0).round() as u32).or_default() += block.text.len();
+            self.setting(e, &p);
         }
         if pushed {
             self.below = p.margin_bottom.unwrap_or(if name == "p" { 1.0 } else { 0.0 });
         }
         self.flush_para(ctx);
+    }
+
+    /// The paragraph just pushed, as its book sets it: its indent (inherited, the nearest
+    /// that says; the browser's none), the space above (its top margin, the browser's 1 em,
+    /// meeting the bottom one of the block before), ragged where the book sets it at the
+    /// start apart from a justified text (its body's, the text's own: which a theme
+    /// decides); and its line height counted toward the book's.
+    fn setting(&mut self, e: ElementRef, p: &css::Props) {
+        let indent = std::iter::once(e)
+            .chain(e.ancestors().filter_map(ElementRef::wrap))
+            .find_map(|a| css::of(&a).indent)
+            .unwrap_or(0.0);
+        let above = p.margin_top.unwrap_or(1.0).max(self.below);
+        let block = &mut self.sections.last_mut().unwrap().blocks.last_mut().unwrap().block;
+        let aligned = |from: ElementRef| {
+            std::iter::once(from).chain(from.ancestors().filter_map(ElementRef::wrap)).find_map(|a| css::of(&a).align)
+        };
+        let body = e.ancestors().filter_map(ElementRef::wrap).find(|a| a.value().name() == "body");
+        let ragged = aligned(e) == Some(3) && body.is_some_and(|b| aligned(b) == Some(0));
+        block.set = Some(typeset_model::Setting { indent, above, ragged });
+        // (line-height inherited too, from as far as the root)
+        let leading = std::iter::once(e)
+            .chain(e.ancestors().filter_map(ElementRef::wrap))
+            .find_map(|a| css::of(&a).leading)
+            .unwrap_or(0.0);
+        *self.leadings.entry((leading * 100.0).round() as u32).or_default() += block.text.len();
     }
 }
 
@@ -700,5 +701,28 @@ pub(super) fn inline(e: ElementRef, b: &mut TextBuilder, st: u8, cx: &mut Inl) {
             }
             _ => {}
         }
+    }
+}
+
+/// What a block of text is: the publisher's alignment where a style sheet gives it, else
+/// what its class says.
+fn kind_of(e: ElementRef, name: &str, ctx: Ctx) -> Kind {
+    let align = css::of(&e).align;
+    if name == "li" {
+        Kind::Li
+    } else if ctx.quote || name == "blockquote" {
+        Kind::Q
+    } else if align == Some(1)
+        || (align.is_none() && e.value().classes().any(|c| c.contains("center") || c.contains("centre")))
+    {
+        Kind::Center
+    } else if align == Some(2) {
+        Kind::Attrib
+    } else if align.is_none()
+        && e.value().classes().any(|c| c.contains("right") || c.contains("signature") || c.contains("sign"))
+    {
+        Kind::Sign
+    } else {
+        Kind::P
     }
 }
