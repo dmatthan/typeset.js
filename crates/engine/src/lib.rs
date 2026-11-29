@@ -16,44 +16,36 @@ pub const IMPORTER_VERSION: u32 = typeset_ingest::VERSION;
 use typeset_press::hyph::Patterns;
 use typeset_press::{Family, Press, SectionLayout, Typeface, Typo};
 
-/// What the reader asks a layout for: the page geometry and the theme's type.
+/// What the reader asks a layout for: the page geometry and the theme's type. Every field,
+/// as `LayoutParams` sends it (app/src/core/types.ts): one missing, or one this does not
+/// know, is an error, not a default (tests/layout_params.rs holds the two to one record).
 #[derive(serde::Deserialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Request {
     pub size: f32,
     pub measure: f32,
     pub rows: u32,
     pub head_rows: u32,
     /// Row height, px (images are fitted to whole rows).
-    #[serde(default)]
     pub lh: f32,
     pub justify: bool,
     pub hyphenate: bool,
     pub round: bool,
     /// Glyph advances rounded to 1/60 px (Firefox; see `Typo::app_units`).
-    #[serde(default)]
     pub app_units: bool,
     /// Families in fallback order; unknown ones are skipped, and none at all means
     /// the default.
-    #[serde(default)]
     pub font: Vec<String>,
-    #[serde(default = "body")]
     pub wght: f32,
-    #[serde(default = "bold")]
     pub bold: f32,
     /// Letter spacing and extra word spacing, px.
-    #[serde(default)]
     pub ls: f32,
-    #[serde(default)]
     pub ws: f32,
     /// Further axis settings, e.g. `["SOFT", 50]`.
-    #[serde(default)]
     pub axes: Vec<(String, f32)>,
     /// How the renderer kerns around word spaces (see `Typo::space_kern`).
-    #[serde(default)]
     pub space_kern: u8,
     /// The renderer shapes each inline element on its own (see `Params::link_runs`).
-    #[serde(default)]
     pub link_runs: bool,
 }
 

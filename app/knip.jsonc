@@ -4,7 +4,9 @@
     "src/selftest.ts",
     "sw.js",
     "site/site.js",
-    "tests/**/*.ts"
+    "tests/**/*.ts",
+    // checks the type checker alone reads (a type held to another side's record)
+    "src/**/*.check.ts"
   ],
   "project": [
     "src/**/*.{ts,svelte}",

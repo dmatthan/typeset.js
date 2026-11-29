@@ -90,7 +90,7 @@ export interface LayoutParams {
   /** Glyph advances rounded to whole px (webviews without subpixel positioning). */
   round: boolean;
   /** Glyph advances rounded to 1/60 px (Firefox lays text out in such units). */
-  appUnits?: boolean;
+  appUnits: boolean;
   /** Families in fallback order. */
   font: string[];
   /** Weights of body text and bold. */
