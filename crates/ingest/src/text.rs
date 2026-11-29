@@ -38,12 +38,35 @@ fn cp1252(c: u8) -> char {
     if (0x80..0xa0).contains(&c) { HIGH[c as usize - 0x80] } else { c as char }
 }
 
-#[expect(clippy::too_many_lines, reason = "past the limit until it is split by job (issue #11)")]
 pub fn parse(bytes: &[u8], name: &str) -> Result<crate::Book, Error> {
     let raw = decode(bytes).ok_or(Error::Unreadable(
         "it is not a book or a text in a form read here (EPUB, Word, Markdown or plain text)",
     ))?;
     let raw = raw.replace("\r\n", "\n").replace('\r', "\n");
+    let (meta, text) = header(&raw, name);
+    let paras = paragraphs(text);
+    let mut sections = chapters(&paras, fnv64(name.as_bytes()));
+    sections.retain(|s| !s.blocks.is_empty());
+    // one long unbroken text: cut it into parts of about 2,600 words
+    if sections.len() < 2 && paras.len() > 60 {
+        let all: Vec<Block> = sections.drain(..).flat_map(|s| s.blocks).collect();
+        sections = crate::parts(all, true);
+    }
+    if sections.is_empty() {
+        return Err(Error::Empty);
+    }
+    for s in &mut sections {
+        if let Some(b) = s.blocks.iter_mut().find(|b| b.kind == Kind::P) {
+            typeset_model::apply_lead_in(b);
+        }
+    }
+    Ok(finish_book(bytes, meta, sections))
+}
+
+/// The text's metadata (a "Title:" and "Author:" in its first lines; else the title from
+/// the file's name), and the text itself: between Gutenberg's start and end markers, where
+/// it has them.
+fn header<'a>(raw: &'a str, name: &str) -> (Meta, &'a str) {
     let mut meta = Meta { lang: "en".into(), ..Meta::default() };
     for l in raw.lines().take(80) {
         if let Some(t) = l.strip_prefix("Title:") {
@@ -52,7 +75,7 @@ pub fn parse(bytes: &[u8], name: &str) -> Result<crate::Book, Error> {
             meta.author = a.trim().to_string();
         }
     }
-    let mut text: &str = &raw;
+    let mut text: &str = raw;
     if let Some(s) = find_marker(text, "*** START OF") {
         text = &text[s..];
         text = text.split_once('\n').map(|x| x.1).unwrap_or("");
@@ -65,7 +88,12 @@ pub fn parse(bytes: &[u8], name: &str) -> Result<crate::Book, Error> {
         let stem = stem.trim_end_matches(".txt").trim_end_matches(".text");
         meta.title = stem.replace(['_', '-'], " ");
     }
+    (meta, text)
+}
 
+/// The text's paragraphs: parted by blank lines, their lines joined; in a text with
+/// hardly a blank line, one a line. A bare "Title: … Author: …" header is metadata, not text.
+fn paragraphs(text: &str) -> Vec<String> {
     let lines: Vec<&str> = text.lines().collect();
     let blank = lines.iter().filter(|l| l.trim().is_empty()).count() as f32 / lines.len().max(1) as f32;
     let mut paras: Vec<String> = Vec::new();
@@ -84,20 +112,27 @@ pub fn parse(bytes: &[u8], name: &str) -> Result<crate::Book, Error> {
             }
         }
     }
-
-    // a bare "Title: … Author: …" header is metadata, not text
     paras.retain(|p| !(p.starts_with("Title:") || p.starts_with("Author:")));
-    let is_head = |p: &str| {
-        p.len() < 70 && {
-            let h = heads::parse(p);
-            !h.label.is_empty()
-                || (!h.num.is_empty() && h.title.is_empty())
-                || (p.chars().any(|c| c.is_uppercase())
-                    && !p.chars().any(|c| c.is_lowercase())
-                    && p.chars().filter(|c| c.is_uppercase()).count() >= 3)
-        }
-    };
-    let file = fnv64(name.as_bytes());
+    paras
+}
+
+/// A paragraph that is a chapter's head: short, and a head by its words ("CHAPTER IV",
+/// "IV." alone), or in capitals.
+fn is_head(p: &str) -> bool {
+    p.len() < 70 && {
+        let h = heads::parse(p);
+        !h.label.is_empty()
+            || (!h.num.is_empty() && h.title.is_empty())
+            || (p.chars().any(|c| c.is_uppercase())
+                && !p.chars().any(|c| c.is_lowercase())
+                && p.chars().filter(|c| c.is_uppercase()).count() >= 3)
+    }
+}
+
+/// The paragraphs as chapters: each head starts one (a number alone taking the short line
+/// after it as its title), the text before the first an "Opening"; a line of asterisks is
+/// a break. Block keys from the file's (`file`) and each block's place.
+fn chapters(paras: &[String], file: u64) -> Vec<Section> {
     let mut ord = 0u64;
     let mut block = |kind: Kind, s: &str| {
         ord += 1;
@@ -105,6 +140,15 @@ pub fn parse(bytes: &[u8], name: &str) -> Result<crate::Book, Error> {
         push_marked(&mut b, &smart_quotes(s));
         let (t, r) = b.finish();
         Block::new(file ^ ord.wrapping_mul(0x9e3779b97f4a7c15), kind, t, r)
+    };
+    let chapter = |label: String, num: String, title: String| Section {
+        kind: SectionKind::Chapter,
+        part: String::new(),
+        label,
+        num,
+        title,
+        blocks: Vec::new(),
+        head: None,
     };
     let mut sections: Vec<Section> = Vec::new();
     let mut i = 0;
@@ -122,49 +166,19 @@ pub fn parse(bytes: &[u8], name: &str) -> Result<crate::Book, Error> {
                 i += 1;
             }
             let n = sections.len() + 1;
-            sections.push(Section {
-                kind: SectionKind::Chapter,
-                part: String::new(),
-                label: h.label,
-                num: if h.num.is_empty() { n.to_string() } else { h.num },
-                title: h.title,
-                blocks: Vec::new(),
-                head: None,
-            });
+            sections.push(chapter(h.label, if h.num.is_empty() { n.to_string() } else { h.num }, h.title));
             i += 1;
             continue;
         }
         if sections.is_empty() {
-            sections.push(Section {
-                kind: SectionKind::Chapter,
-                part: String::new(),
-                label: String::new(),
-                num: "1".into(),
-                title: "Opening".into(),
-                blocks: Vec::new(),
-                head: None,
-            });
+            sections.push(chapter(String::new(), "1".into(), "Opening".into()));
         }
         let kind = if p.trim().chars().all(|c| c == '*' || c.is_whitespace()) { Kind::Break } else { Kind::P };
         let b = if kind == Kind::Break { Block::new(0, Kind::Break, String::new(), vec![]) } else { block(Kind::P, p) };
         sections.last_mut().unwrap().blocks.push(b);
         i += 1;
     }
-    sections.retain(|s| !s.blocks.is_empty());
-    // one long unbroken text: cut it into parts of about 2,600 words
-    if sections.len() < 2 && paras.len() > 60 {
-        let all: Vec<Block> = sections.drain(..).flat_map(|s| s.blocks).collect();
-        sections = crate::parts(all, true);
-    }
-    if sections.is_empty() {
-        return Err(Error::Empty);
-    }
-    for s in &mut sections {
-        if let Some(b) = s.blocks.iter_mut().find(|b| b.kind == Kind::P) {
-            typeset_model::apply_lead_in(b);
-        }
-    }
-    Ok(finish_book(bytes, meta, sections))
+    sections
 }
 
 fn find_marker(t: &str, m: &str) -> Option<usize> {
