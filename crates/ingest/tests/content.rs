@@ -1,10 +1,9 @@
-//! Notes, links and images on real books (skipped when the corpus is absent).
+//! Notes, links and images on real books (`bench/fixtures/`: public-domain editions).
 use typeset_model::Target;
 
-fn book(name: &str) -> Option<typeset_model::Book> {
-    let p = format!("{}/../../corpus/{name}", env!("CARGO_MANIFEST_DIR"));
-    let bytes = std::fs::read(&p).ok()?;
-    Some(typeset_ingest::any(&bytes, &p).unwrap())
+fn book(name: &str) -> typeset_model::Book {
+    let p = format!("{}/../../bench/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
+    typeset_ingest::any(&std::fs::read(&p).unwrap(), &p).unwrap()
 }
 
 fn refs(b: &typeset_model::Book) -> usize {
@@ -13,7 +12,7 @@ fn refs(b: &typeset_model::Book) -> usize {
 
 #[test]
 fn epub3_endnotes() {
-    let Some(b) = book("artofwar.epub") else { return };
+    let b = book("artofwar.epub");
     assert!(b.notes.len() > 780, "{}", b.notes.len());
     assert!(refs(&b) > 800);
     assert_eq!(b.notes[0].text, "Published at Paris in 1782.");
@@ -22,7 +21,7 @@ fn epub3_endnotes() {
 
 #[test]
 fn gutenberg_footnotes_with_return_links() {
-    let Some(b) = book("gibbon1.epub") else { return };
+    let b = book("gibbon1.epub");
     assert!(b.notes.len() > 1600, "{}", b.notes.len());
     let n = &b.notes[0];
     assert_eq!(n.label, "101");
@@ -44,7 +43,7 @@ fn gutenberg_footnotes_with_return_links() {
 
 #[test]
 fn images_and_figures() {
-    let Some(b) = book("beagle.epub") else { return };
+    let b = book("beagle.epub");
     assert!(b.images.len() >= 20, "{}", b.images.len());
     // Gutenberg's "enlarge" buttons and numeric descriptions are gone
     assert!(b.images.iter().all(|i| i.w >= 24 && (i.alt.is_empty() || !i.alt.chars().all(|c| c.is_ascii_digit()))));
@@ -55,7 +54,7 @@ fn images_and_figures() {
 #[test]
 fn saved_books_round_trip_with_their_notes_and_links() {
     // (earlier releases' saved forms: typeset_model's own tests, `earlier`)
-    let Some(b) = book("artofwar.epub") else { return };
+    let b = book("artofwar.epub");
     let saved = b.save().unwrap();
     let back = typeset_model::Book::restore(&saved).unwrap();
     assert_eq!(back.notes.len(), b.notes.len());
@@ -64,7 +63,7 @@ fn saved_books_round_trip_with_their_notes_and_links() {
 
 #[test]
 fn tables_keep_rows_cells_and_breaks_within_cells() {
-    let Some(b) = book("artofwar.epub") else { return };
+    let b = book("artofwar.epub");
     let t = b
         .sections
         .iter()
@@ -85,7 +84,7 @@ fn tables_keep_rows_cells_and_breaks_within_cells() {
 
 #[test]
 fn preformatted_text_keeps_its_lines_and_columns() {
-    let Some(b) = book("beagle.epub") else { return };
+    let b = book("beagle.epub");
     let pre: Vec<&typeset_model::Block> =
         b.sections.iter().flat_map(|s| &s.blocks).filter(|b| b.kind == typeset_model::Kind::Pre).collect();
     assert_eq!(pre.len(), 3);
