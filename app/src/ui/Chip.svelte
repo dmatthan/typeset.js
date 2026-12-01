@@ -10,7 +10,7 @@
    *  across, over no text. The system's hugs the selection, so it is never there. A
    *  highlight a finger taps has its menu there too, the one place a phone's menu is. */
   const GAP = 12,
-    M = 10;
+    EDGE = 10;
   type Band = [number, number];
   function place(
     c: { x: number; y: number; b?: number; finger?: boolean },
@@ -24,11 +24,11 @@
       clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
     if (c.finger) {
       const [s, e] = c.y - bands.top[1] >= bands.foot[0] - b ? bands.top : bands.foot;
-      return { left: clamp((W - w) / 2, M, W - M - w), top: clamp((s + e - h) / 2, 0, H - h) };
+      return { left: clamp((W - w) / 2, EDGE, W - EDGE - w), top: clamp((s + e - h) / 2, 0, H - h) };
     }
     let top = c.y - GAP - h;
-    if (top < M + 44) top = b + GAP;
-    return { left: clamp(c.x - w / 2, M, W - M - w), top: clamp(top, M, H - M - h) };
+    if (top < EDGE + 44) top = b + GAP;
+    return { left: clamp(c.x - w / 2, EDGE, W - EDGE - w), top: clamp(top, EDGE, H - EDGE - h) };
   }
 </script>
 
