@@ -148,7 +148,6 @@ impl Engine {
         self.0.book_json(id)
     }
 
-    /// Exact and rounded widths of each probe string, flattened.
     /// Find in book: `[total, phrase, (sec, block, s, e, near) × hits]`.
     pub fn find(&mut self, id: &str, query: &str, limit: usize) -> Option<Vec<u32>> {
         self.0.find(id, query, limit)
@@ -167,6 +166,7 @@ impl Engine {
         self.0.summary(id).and_then(|s| serde_json::to_string(&s).ok())
     }
 
+    /// Exact and rounded widths of each probe string, flattened.
     /// `request` is the layout request as JSON.
     pub fn probe(&mut self, request: &str, texts: Vec<String>) -> Result<Vec<f32>, JsError> {
         let r: Request = serde_json::from_str(request).map_err(|e| JsError::new(&e.to_string()))?;
