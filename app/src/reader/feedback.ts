@@ -16,8 +16,12 @@ export const FORMAT = 'typeset-notes/1';
 
 /** One note as it travels: where it is (as `NoteAnchor`), what it is, what it says. A
  *  marked paragraph is anchored to its opening words; a bookmark to its page's (one's
- *  own, put back with one's notes; dropped from another reader's: `Feedback.add`). */
+ *  own, put back with one's notes; dropped from another reader's: `Feedback.add`). A
+ *  highlight over several paragraphs has them all in `anchors`, in reading order, and the
+ *  first at the top as well: what a reader that knows only one sees (the version stays
+ *  `/1`, which every reader opens). */
 export interface FileNote extends NoteAnchor {
+  anchors?: NoteAnchor[];
   id: string;
   kind: 'highlight' | 'mark' | 'bookmark';
   color?: number;
@@ -48,6 +52,17 @@ export interface Progress {
   done: boolean;
 }
 
+/** Where a note is: each of its paragraphs (one, unless `anchors` says more). */
+export const anchorsOf = (n: NoteAnchor & { anchors?: NoteAnchor[] }): NoteAnchor[] => n.anchors ?? [n];
+/** A note's words: each of its paragraphs' a blank line apart. */
+export const passageOf = (n: NoteAnchor & { anchors?: NoteAnchor[] }) =>
+  anchorsOf(n)
+    .map(a => a.quote)
+    .join('\n\n');
+
+/** The most paragraphs one note is read over (a file is another's making). */
+const MAX_ANCHORS = 200;
+
 /** The opening words of a block, as an anchor for something that belongs to all of it. */
 function opening(b: { key: string; t: string }, pos: number | undefined): NoteAnchor {
   const e = Math.min(b.t.length, 120);
@@ -61,16 +76,12 @@ export function fileNotes(book: BookData, ann: Annotation[], marks: Iterable<str
   const notes: FileNote[] = [];
   for (const a of ann) {
     if (a.lost) continue;
+    const at = a.ranges.map(r => ({ ...r, pos: r.pos ?? posOf(r.key) }));
     notes.push({
       id: a.id,
       kind: 'highlight',
-      key: a.key,
-      s: a.s,
-      e: a.e,
-      quote: a.quote,
-      prefix: a.prefix,
-      suffix: a.suffix,
-      pos: a.pos ?? posOf(a.key),
+      ...at[0],
+      anchors: at.length > 1 ? at : undefined,
       color: a.color,
       note: a.note || undefined,
       react: a.react,
@@ -158,13 +169,24 @@ function checked(v: any): NotesFile | string {
       ? 'These notes come from a newer version of the app.'
       : 'This is not a notes file.';
   if (!v.book?.id || !v.from?.id || !Array.isArray(v.notes)) return 'This notes file is incomplete.';
-  const ok = (n: any) =>
-    n &&
-    typeof n.key === 'string' &&
-    typeof n.quote === 'string' &&
-    Number.isFinite(n.s) &&
-    Number.isFinite(n.e) &&
-    ['highlight', 'mark', 'bookmark'].includes(n.kind);
+  const placed = (a: any) =>
+    a && typeof a.key === 'string' && typeof a.quote === 'string' && Number.isFinite(a.s) && Number.isFinite(a.e);
+  const ok = (n: any) => placed(n) && ['highlight', 'mark', 'bookmark'].includes(n.kind);
+  // (a note's paragraphs, each only what an anchor holds; any not as it should be, and the
+  // note is read on its first alone, as a reader that knows only one would)
+  const str = (x: unknown) => (typeof x === 'string' ? x : '');
+  const anchors = (v: unknown): NoteAnchor[] | undefined =>
+    Array.isArray(v) && v.length > 1 && v.length <= MAX_ANCHORS && v.every(placed)
+      ? v.map(a => ({
+          key: a.key,
+          s: a.s,
+          e: a.e,
+          quote: a.quote,
+          prefix: str(a.prefix),
+          suffix: str(a.suffix),
+          pos: Number.isFinite(a.pos) ? a.pos : undefined,
+        }))
+      : undefined;
   const share = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0);
   const pr =
     v.progress && typeof v.progress === 'object'
@@ -177,8 +199,12 @@ function checked(v: any): NotesFile | string {
       : undefined;
   // (each note's own fields as they should be, else left out: the file is another's
   // making, and its notes go into the page)
-  const note = (n: FileNote): FileNote => ({
-    ...n,
+  const note = (n: FileNote): FileNote => {
+    const as = n.kind === 'highlight' ? anchors(n.anchors) : undefined;
+    // (the top is the first paragraph: from `anchors`, where both are given)
+    return { ...n, ...as?.[0], anchors: as, ...fields(n) };
+  };
+  const fields = (n: FileNote) => ({
     id: String(n.id ?? '').slice(0, 80),
     color: Number.isInteger(n.color) && n.color! >= 1 && n.color! <= 4 ? n.color : undefined,
     note: typeof n.note === 'string' ? n.note : undefined,
@@ -219,7 +245,9 @@ export class Feedback {
   readers: Record<string, FbReader>;
   /** Readers not shown just now. */
   hidden = new Set<string>();
-  private byKey = new Map<string, { r: string; n: FbNote }[]>();
+  /** Each block's notes, one entry for each of a note's paragraphs (`a`: the one in this
+   *  block; `first`: it is the note's first, where its dot is). */
+  private byKey = new Map<string, { r: string; n: FbNote; a: NoteAnchor; first: boolean }[]>();
   /** Notes on a passage the writer has settled (done, or won't change): off the page and
    *  out of the notes beside it, kept in the readers' list. */
   private settled = new Set<string>();
@@ -283,9 +311,11 @@ export class Feedback {
       if (this.hidden.has(r)) continue;
       for (const n of rd.notes) {
         if (n.lost || this.settled.has(r + '|' + n.id)) continue;
-        let a = this.byKey.get(n.key);
-        if (!a) this.byKey.set(n.key, (a = []));
-        a.push({ r, n });
+        anchorsOf(n).forEach((a, i) => {
+          let at = this.byKey.get(a.key);
+          if (!at) this.byKey.set(a.key, (at = []));
+          at.push({ r, n, a, first: i === 0 });
+        });
       }
     }
   }
@@ -301,7 +331,7 @@ export class Feedback {
     this.readers[f.from.id] = {
       name: f.from.name || 'A reader',
       sent: f.sent,
-      notes: forWriter(f).map(n => ({ ...n })),
+      notes: forWriter(f).map(n => ({ ...n, anchors: n.anchors?.map(a => ({ ...a })) })),
       progress: f.progress,
     };
     this.save();
@@ -318,31 +348,54 @@ export class Feedback {
     this.index();
   }
 
-  /** Places every note not on its words (made on another version, or newly arrived). */
+  /** Places every note not on its words (made on another version, or newly arrived): each
+   *  of its paragraphs; those not found are let go, and the note is lost only when none is. */
   async place(core: Core) {
-    const off: FbNote[] = [];
+    const off: { n: FbNote; a: NoteAnchor }[] = [];
     for (const rd of Object.values(this.readers))
-      for (const n of rd.notes) {
-        const h = this.keyIndex.get(n.key);
-        const b = h && this.book.sections[h[0]].blocks[h[1]];
-        if (!b || b.t.slice(n.s, n.e) !== n.quote) off.push(n);
-      }
+      for (const n of rd.notes)
+        for (const a of anchorsOf(n)) {
+          const h = this.keyIndex.get(a.key);
+          const b = h && this.book.sections[h[0]].blocks[h[1]];
+          if (!b || b.t.slice(a.s, a.e) !== a.quote) off.push({ n, a });
+        }
     if (off.length) {
       const placed = await core.place(
         this.book.id,
-        off.map(n => ({ key: n.key, s: n.s, e: n.e, quote: n.quote, prefix: n.prefix, suffix: n.suffix, pos: n.pos })),
+        off.map(({ a }) => ({
+          key: a.key,
+          s: a.s,
+          e: a.e,
+          quote: a.quote,
+          prefix: a.prefix,
+          suffix: a.suffix,
+          pos: a.pos,
+        })),
       );
-      off.forEach((n, i) => {
+      const gone = new Set<NoteAnchor>();
+      // (each note's words before any of its paragraphs moves; kept as it was if one changed)
+      const before = new Map(off.map(({ n }) => [n, passageOf(n)]));
+      const changed = new Set<FbNote>();
+      off.forEach(({ n, a }, i) => {
         const p = placed[i];
         const h = p && p.how !== 'lost' ? this.keyIndex.get(p.key) : undefined;
         if (!p || !h) {
-          n.lost = true;
+          gone.add(a);
           return;
         }
         const t = this.book.sections[h[0]].blocks[h[1]].t;
-        if (p.how === 'changed' && !n.was) n.was = n.quote;
-        Object.assign(n, { key: p.key, s: p.s, e: p.e, quote: t.slice(p.s, p.e), lost: false });
+        if (p.how === 'changed') changed.add(n);
+        Object.assign(a, { key: p.key, s: p.s, e: p.e, quote: t.slice(p.s, p.e) });
       });
+      for (const n of new Set(off.map(x => x.n))) {
+        const kept = anchorsOf(n).filter(a => !gone.has(a));
+        if (changed.has(n) && !n.was) n.was = before.get(n);
+        n.lost = !kept.length;
+        if (!kept.length) continue;
+        // (the top is the first paragraph still found)
+        n.anchors = kept.length > 1 ? kept : undefined;
+        Object.assign(n, { key: kept[0].key, s: kept[0].s, e: kept[0].e, quote: kept[0].quote });
+      }
     }
     for (const rd of Object.values(this.readers)) for (const n of rd.notes) n.sec = this.keyIndex.get(n.key)?.[0];
     this.save();
@@ -353,11 +406,11 @@ export class Feedback {
   segments(key: string): { s: number; e: number; colours: number[]; ids: string[] }[] {
     const ns = this.byKey.get(key)?.filter(x => x.n.kind === 'highlight');
     if (!ns?.length) return [];
-    const cuts = [...new Set(ns.flatMap(x => [x.n.s, x.n.e]))].sort((a, b) => a - b);
+    const cuts = [...new Set(ns.flatMap(x => [x.a.s, x.a.e]))].sort((a, b) => a - b);
     const out: { s: number; e: number; colours: number[]; ids: string[] }[] = [];
     for (let i = 0; i + 1 < cuts.length; i++) {
       const [s, e] = [cuts[i], cuts[i + 1]];
-      const on = ns.filter(x => x.n.s <= s && x.n.e >= e);
+      const on = ns.filter(x => x.a.s <= s && x.a.e >= e);
       if (!on.length) continue;
       const colours = [...new Set(on.map(x => this.colourOf(x.r)))];
       out.push({ s, e, colours, ids: on.map(x => x.r + '|' + x.n.id) });
@@ -365,15 +418,16 @@ export class Feedback {
     return out;
   }
 
-  /** Notes with something written, in a block: for the gutter's dots and their cards. */
+  /** Notes with something written that begin in a block: for the gutter's dots and their
+   *  cards (a note over several paragraphs has its dot at its first). */
   written(key: string) {
-    return (this.byKey.get(key) ?? []).filter(x => x.n.note && x.n.kind === 'highlight');
+    return (this.byKey.get(key) ?? []).filter(x => x.first && x.n.note && x.n.kind === 'highlight');
   }
   /** Where every readers' note on the page is (those with words: each has a card). */
   writtenAt(): { key: string; off: number }[] {
     const out: { key: string; off: number }[] = [];
     for (const [key, xs] of this.byKey)
-      for (const x of xs) if (x.n.note && x.n.kind === 'highlight') out.push({ key, off: x.n.s });
+      for (const x of xs) if (x.first && x.n.note && x.n.kind === 'highlight') out.push({ key, off: x.a.s });
     return out;
   }
   /** Paragraphs readers marked, in a block. */
@@ -411,18 +465,21 @@ export class Feedback {
     return this.gathered().map(g => ({ ...g, st: this.status[this.passageId(g)] as 'done' | 'wont' | undefined }));
   }
 
-  /** Everything, gathered by passage in reading order: notes on overlapping words of one
-   *  block are one entry with every reader's voice. */
+  /** Everything, gathered by passage in reading order: notes on overlapping words are one
+   *  entry with every reader's voice (a note over several paragraphs joins any it overlaps
+   *  in one of them). A passage is known by where it begins (`key`, `s`); `quote` is all
+   *  its words. */
   gathered() {
     const all: { r: string; n: FbNote }[] = [];
     // (a note not on this version's words, or not yet placed on them, is on no passage)
     for (const [r, rd] of Object.entries(this.readers))
-      if (!this.hidden.has(r)) for (const n of rd.notes) if (!n.lost && this.keyIndex.has(n.key)) all.push({ r, n });
-    const pos = (x: { n: FbNote }) => {
-      const h = this.keyIndex.get(x.n.key);
-      return h ? readingOrder(h[0], h[1], x.n.s) : Infinity;
+      if (!this.hidden.has(r))
+        for (const n of rd.notes) if (!n.lost && anchorsOf(n).every(a => this.keyIndex.has(a.key))) all.push({ r, n });
+    const at = (a: { key: string; s: number }) => {
+      const h = this.keyIndex.get(a.key);
+      return h ? readingOrder(h[0], h[1], a.s) : Infinity;
     };
-    all.sort((a, b) => pos(a) - pos(b));
+    all.sort((a, b) => at(a.n) - at(b.n));
     const groups: {
       key: string;
       sec: number;
@@ -430,6 +487,7 @@ export class Feedback {
       s: number;
       e: number;
       quote: string;
+      ranges: { key: string; s: number; e: number }[];
       voices: {
         reader: string;
         colour: number;
@@ -441,10 +499,9 @@ export class Feedback {
         n: FbNote;
       }[];
     }[] = [];
+    const over = (a: { key: string; s: number; e: number }, b: { key: string; s: number; e: number }) =>
+      a.key === b.key && a.s < b.e && b.s < a.e;
     for (const x of all) {
-      const h = this.keyIndex.get(x.n.key)!;
-      const t = this.book.sections[h[0]].blocks[h[1]].t;
-      const last = groups[groups.length - 1];
       const voice = {
         reader: this.readers[x.r].name,
         colour: this.colourOf(x.r),
@@ -455,22 +512,29 @@ export class Feedback {
         rid: x.r,
         n: x.n,
       };
-      if (last && last.key === x.n.key && x.n.s < last.e) {
-        last.voices.push(voice);
-        last.e = Math.max(last.e, x.n.e);
-        last.quote = t.slice(last.s, last.e);
-      } else {
-        groups.push({
-          key: x.n.key,
-          sec: h[0],
-          where: chapTitle(this.book, h[0]),
-          s: x.n.s,
-          e: x.n.e,
-          quote: t.slice(x.n.s, x.n.e),
-          voices: [voice],
-        });
+      const rs = anchorsOf(x.n).map(({ key, s, e }) => ({ key, s, e }));
+      const g = groups.find(g => rs.some(a => g.ranges.some(b => over(a, b))));
+      if (!g) {
+        const h = this.keyIndex.get(rs[0].key)!;
+        groups.push({ ...rs[0], sec: h[0], where: chapTitle(this.book, h[0]), quote: '', ranges: rs, voices: [voice] });
+        continue;
       }
+      g.voices.push(voice);
+      for (const a of rs) {
+        const b = g.ranges.find(b => over(a, b));
+        if (b) [b.s, b.e] = [Math.min(a.s, b.s), Math.max(a.e, b.e)];
+        else g.ranges.push(a);
+      }
+      g.ranges.sort((a, b) => at(a) - at(b));
+      Object.assign(g, { key: g.ranges[0].key, s: g.ranges[0].s, e: g.ranges[0].e });
     }
+    for (const g of groups)
+      g.quote = g.ranges
+        .map(r => {
+          const h = this.keyIndex.get(r.key)!;
+          return this.book.sections[h[0]].blocks[h[1]].t.slice(r.s, r.e);
+        })
+        .join('\n\n');
     return groups;
   }
 }

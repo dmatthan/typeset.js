@@ -1271,7 +1271,7 @@ test('a mouse selects as in any document: the menu above, 2 highlights it, acros
   await p.keyboard.press('2');
   await expect(p.locator('.chip-pop')).toHaveCount(0);
   const ann = await p.evaluate(() =>
-    (window as any).__typeset.reader.ann.list.map((a: any) => ({ quote: a.quote, color: a.color })),
+    (window as any).__typeset.reader.ann.list.map((a: any) => ({ quote: a.ranges[0].quote, color: a.color })),
   );
   // (a highlight takes whole words: a word cut short at either end is taken whole)
   expect(ann).toHaveLength(1);
@@ -1340,7 +1340,7 @@ test('a drag selects; 2 highlights it, whole words; N adds a note; the notebook 
   await expect(p.locator('.chip-pop')).toBeVisible();
   await p.keyboard.press('2');
   // the highlight takes the words the drag began and ended in, whole
-  const quote = await p.evaluate(() => (window as any).__typeset.reader.ann.list[0].quote as string);
+  const quote = await p.evaluate(() => (window as any).__typeset.reader.ann.list[0].ranges[0].quote as string);
   expect(quote).toMatch(/^[\p{L}“‘]/u);
   expect(quote).toMatch(/[\p{L}’”.,;:!?]$/u);
   expect(quote.length).toBeGreaterThan(8);
@@ -1358,7 +1358,7 @@ test('a drag selects; 2 highlights it, whole words; N adds a note; the notebook 
   await p.keyboard.press('h');
   await p.keyboard.press('Escape');
   const all = await p.evaluate(() =>
-    (window as any).__typeset.reader.ann.list.map((a: any) => ({ len: a.e - a.s, note: a.note })),
+    (window as any).__typeset.reader.ann.list.map((a: any) => ({ len: a.ranges[0].e - a.ranges[0].s, note: a.note })),
   );
   expect(all.length).toBe(1);
   expect(all[0].len).toBeGreaterThan(500);
@@ -2207,7 +2207,7 @@ test("the library notebook lists every book's entries, filters, and opens a book
   await expect.poll(() => p.evaluate(() => (window as any).__typeset.reader.ann.list.length)).toBe(1);
   const want = await p.evaluate(() => {
     const r = (window as any).__typeset.reader,
-      a = r.ann.list[0];
+      a = r.ann.list[0].ranges[0];
     return { key: a.key, quote: a.quote as string, col: r.strip.resolve({ key: a.key, off: a.s }) };
   });
   // read on, so the place the book keeps is not the entry's
@@ -2254,7 +2254,7 @@ test("a highlight's menu covers none of the highlight, whichever of its lines is
       sec = r.strip.itemAt(r.cur).sec,
       b = r.book.sections[sec].blocks[+ln.dataset.b!],
       s0 = +ln.dataset.s!;
-    const a = r.ann.add(b.key, s0, Math.min(b.t.length, s0 + 160), 2, '');
+    const a = r.ann.add([{ key: b.key, s: s0, e: Math.min(b.t.length, s0 + 160) }], 2, '');
     r.marking.refreshSection(sec);
     return a.id ?? a;
   });
@@ -2301,7 +2301,7 @@ test('notes beside their lines: a dot in the gutter, ; shows them all, hover sho
       const ln = lines[i],
         b = blocks[+ln.dataset.b!],
         s0 = +ln.dataset.s!;
-      r.ann.add(b.key, s0, Math.min(b.t.length, s0 + 30), 1, note);
+      r.ann.add([{ key: b.key, s: s0, e: Math.min(b.t.length, s0 + 30) }], 1, note);
     }
     r.marking.refreshSection(sec);
   });
@@ -2365,7 +2365,7 @@ async function twoNotes(p: Page) {
       const ln = lines[i],
         b = blocks[+ln.dataset.b!],
         s0 = +ln.dataset.s!;
-      r.ann.add(b.key, s0, Math.min(b.t.length, s0 + 30), 1, note);
+      r.ann.add([{ key: b.key, s: s0, e: Math.min(b.t.length, s0 + 30) }], 1, note);
     }
     r.marking.refreshSection(sec);
   });
@@ -2464,7 +2464,7 @@ test("with the rail, the bar keeps over it, its buttons seen and pressed; the ra
     const r = (window as any).__typeset.reader,
       sec = r.strip.itemAt(r.cur).sec + 3,
       b = r.book.sections[sec].blocks.find((x: any) => x.t.length > 80);
-    r.ann.add(b.key, 0, 40, 2, 'Further on.');
+    r.ann.add([{ key: b.key, s: 0, e: 40 }], 2, 'Further on.');
     r.marking.refreshSection(sec);
   });
   await p.keyboard.press(';');
@@ -2701,7 +2701,7 @@ test('notes find their words again when the text has moved; notes whose words ar
   await p.keyboard.press('Escape');
   await expect.poll(() => p.evaluate(() => (window as any).__typeset.reader.ann.list.length)).toBe(1);
   const before = await p.evaluate(() => {
-    const a = (window as any).__typeset.reader.ann.list[0];
+    const a = (window as any).__typeset.reader.ann.list[0].ranges[0];
     return { key: a.key, s: a.s, e: a.e, id: (window as any).__typeset.reader.book.id };
   });
   // as a later draft would have it: the note's key is another paragraph's, its offsets
@@ -2710,7 +2710,9 @@ test('notes find their words again when the text has moved; notes whose words ar
     const r = (window as any).__typeset.reader,
       blocks = r.book.sections.flatMap((s: any) => s.blocks);
     const other = blocks.find((x: any) => x.key !== b.key && x.t.length > 200).key;
-    const list = r.ann.list.map((a: any) => ({ ...a, key: other, s: a.s + 7, e: a.e + 7 }));
+    // (kept as a highlight was before one could run over paragraphs, its one range at its
+    // top: as a device, a backup or a draft carried on may still have it)
+    const list = r.ann.list.map(({ ranges: [x], ...a }: any) => ({ ...a, ...x, key: other, s: x.s + 7, e: x.e + 7 }));
     list.push({
       ...list[0],
       id: 'gone',
@@ -2721,9 +2723,8 @@ test('notes find their words again when the text has moved; notes whose words ar
       e: 10,
       note: 'lost',
     });
-    r.ann.list = list;
-    r.ann.save();
     r.close();
+    (window as any).__typeset.kv.set('ann.' + b.id, list);
   }, before);
   await p.locator('.book[data-id]').first().click();
   await p.waitForFunction(() => {
@@ -2733,9 +2734,9 @@ test('notes find their words again when the text has moved; notes whose words ar
   const after = await p.evaluate(() =>
     (window as any).__typeset.reader.ann.list.map((a: any) => ({
       id: a.id,
-      key: a.key,
-      s: a.s,
-      e: a.e,
+      key: a.ranges[0].key,
+      s: a.ranges[0].s,
+      e: a.ranges[0].e,
       lost: !!a.lost,
     })),
   );
@@ -2768,7 +2769,7 @@ test('a reader sends notes, the writer sees them in place: underlined, dotted, g
     const ln = lines[3],
       b = blocks[+ln.dataset.b!],
       s0 = +ln.dataset.s!;
-    const a = r.ann.add(b.key, s0, s0 + 30, 2, 'This slowed me down — too much at once.');
+    const a = r.ann.add([{ key: b.key, s: s0, e: s0 + 30 }], 2, 'This slowed me down — too much at once.');
     r.ann.update(a.id, { react: 'slow' });
     // (another paragraph on the page, whatever the size sets on it: two passages)
     const other = lines.findLast(l => l.dataset.b !== ln.dataset.b)!;
@@ -3025,14 +3026,15 @@ test('notes exported as Markdown read cleanly and go back on the book exactly; a
   const made = await p.evaluate(() => {
     const r = (window as any).__typeset.reader;
     const bl = r.book.sections[3].blocks.filter((b: any) => b.t.length > 200);
-    r.ann.add(bl[0].key, 10, 120, 2, 'A note here');
-    r.ann.add(bl[2].key, 0, 200, 1, '');
-    r.ann.add(bl[4].key, 30, 90, 4, '# not a heading\n\n> nor a quote');
+    r.ann.add([{ key: bl[0].key, s: 10, e: 120 }], 2, 'A note here');
+    r.ann.add([{ key: bl[2].key, s: 0, e: 200 }], 1, '');
+    r.ann.add([{ key: bl[4].key, s: 30, e: 90 }], 4, '# not a heading\n\n> nor a quote');
     r.marking.toggleMark(r.book.sections[4].blocks[3].key);
     const m = (window as any).__typeset.contents;
     const md = m.markdown(r.marking.notebook().map((e: any) => ({ ...e, k: r.strip.resolve(e.at) })));
     const ann = r.ann.list
-      .map((a: any) => ({ key: a.key, s: a.s, e: a.e, color: a.color, note: a.note }))
+      .map((a: any) => ({ ...a.ranges[0], color: a.color, note: a.note }))
+      .map(({ key, s, e, color, note }: any) => ({ key, s, e, color, note }))
       .sort((a: any, b: any) => a.key.localeCompare(b.key) || a.s - b.s);
     return {
       md,
@@ -3066,7 +3068,8 @@ test('notes exported as Markdown read cleanly and go back on the book exactly; a
     const r = (window as any).__typeset.reader;
     return {
       ann: r.ann.list
-        .map((a: any) => ({ key: a.key, s: a.s, e: a.e, color: a.color, note: a.note }))
+        .map((a: any) => ({ ...a.ranges[0], color: a.color, note: a.note }))
+        .map(({ key, s, e, color, note }: any) => ({ key, s, e, color, note }))
         .sort((a: any, b: any) => a.key.localeCompare(b.key) || a.s - b.s),
       marks: [...r.marks],
     };
@@ -3114,7 +3117,7 @@ test('copying works where the page has no clipboard access (a phone over plain h
   await p.evaluate(() => {
     const r = (window as any).__typeset.reader;
     const b = r.book.sections[3].blocks.find((x: any) => x.t.length > 200);
-    r.ann.add(b.key, 0, 60, 1, 'Kept');
+    r.ann.add([{ key: b.key, s: 0, e: 60 }], 1, 'Kept');
   });
   await p.keyboard.press('m');
   await expect(p.locator('.contents')).toBeVisible();
@@ -3500,7 +3503,7 @@ test('one’s own notes edited on another device: the newer edit is kept', async
   const md = await p.evaluate(() => {
     const r = (window as any).__typeset.reader,
       b = r.book.sections[3].blocks.find((x: any) => x.t.length > 120);
-    r.ann.add(b.key, 0, 40, 1, 'First thought.');
+    r.ann.add([{ key: b.key, s: 0, e: 40 }], 1, 'First thought.');
     return (window as any).__typeset.contents.markdown(
       r.marking.notebook().map((e: any) => ({ ...e, k: r.strip.resolve(e.at) })),
     );
@@ -3526,8 +3529,8 @@ test('notes Markdown damaged any which way gives a message, never an error', asy
   const out = await p.evaluate(async () => {
     const r = (window as any).__typeset.reader,
       b = r.book.sections[3].blocks.filter((x: any) => x.t.length > 120);
-    r.ann.add(b[0].key, 0, 40, 1, 'A note\n\n# with a heading-like line');
-    r.ann.add(b[1].key, 10, 60, 2, '');
+    r.ann.add([{ key: b[0].key, s: 0, e: 40 }], 1, 'A note\n\n# with a heading-like line');
+    r.ann.add([{ key: b[1].key, s: 10, e: 60 }], 2, '');
     r.marking.toggleMark(b[2].key);
     const md: string = (window as any).__typeset.contents.markdown(
       r.marking.notebook().map((e: any) => ({ ...e, k: r.strip.resolve(e.at) })),
@@ -3572,7 +3575,7 @@ test('a book read by an earlier importer is read again from its kept file; place
   const before = await p.evaluate(() => {
     const r = (window as any).__typeset.reader,
       b = r.book.sections[3].blocks.filter((x: any) => x.t.length > 120);
-    r.ann.add(b[0].key, 0, 40, 2, 'Kept across readings.');
+    r.ann.add([{ key: b[0].key, s: 0, e: 40 }], 2, 'Kept across readings.');
     r.marking.toggleMark(b[1].key);
     r.flush();
     return { id: r.book.id, pos: (window as any).__typeset.kv.get('pos.' + r.book.id, null), marks: [...r.marks] };
@@ -3685,10 +3688,10 @@ test('notes as W3C Web Annotations: exported, read back exactly; another tool’
   const made = await p.evaluate(() => {
     const r = (window as any).__typeset.reader,
       b = r.book.sections[3].blocks.filter((x: any) => x.t.length > 120);
-    r.ann.add(b[0].key, 0, 40, 2, 'Worth keeping.');
-    r.ann.add(b[1].key, 10, 70, 4, '');
+    r.ann.add([{ key: b[0].key, s: 0, e: 40 }], 2, 'Worth keeping.');
+    r.ann.add([{ key: b[1].key, s: 10, e: 70 }], 4, '');
     return {
-      ann: r.ann.list.map((a: any) => [a.key, a.s, a.e, a.color, a.note]),
+      ann: r.ann.list.map(({ ranges: [x], color, note }: any) => [x.key, x.s, x.e, color, note]),
       quote: b[2].t.slice(20, 80),
       prefix: b[2].t.slice(0, 20),
       suffix: b[2].t.slice(80, 112),
@@ -3720,7 +3723,13 @@ test('notes as W3C Web Annotations: exported, read back exactly; another tool’
   );
   expect(
     await p.evaluate(() =>
-      (window as any).__typeset.reader.ann.list.map((a: any) => [a.key, a.s, a.e, a.color, a.note]),
+      (window as any).__typeset.reader.ann.list.map(({ ranges: [x], color, note }: any) => [
+        x.key,
+        x.s,
+        x.e,
+        color,
+        note,
+      ]),
     ),
   ).toEqual(made.ann);
   // another tool's annotation: only the words and what is around them
@@ -3800,7 +3809,7 @@ test('the whole library backed up and restored into a browser with nothing in it
     const v = (window as any).__typeset,
       r = v.reader,
       b = r.book.sections[3].blocks.find((x: any) => x.t.length > 120);
-    r.ann.add(b.key, 0, 40, 3, 'Backed up with the book.');
+    r.ann.add([{ key: b.key, s: 0, e: 40 }], 3, 'Backed up with the book.');
     v.settings.step = 6;
     v.kv.set('settings', { step: 6 });
     v.kv.set('me', { id: 'reader-one', name: 'Ann' });
@@ -3989,7 +3998,7 @@ test("a new draft of a book takes its notes, readers' feedback and decisions wit
       bs = r.book.sections[0].blocks;
     const lantern = bs.find((b: any) => b.t.startsWith('The lantern')),
       sums = bs.find((b: any) => b.t.startsWith('She wrote'));
-    r.ann.add(lantern.key, 4, 11, 1, 'Mine');
+    r.ann.add([{ key: lantern.key, s: 4, e: 11 }], 1, 'Mine');
     const n = (b: any, s: number, e: number, said: string, id: string) => ({
       id,
       kind: 'highlight',
@@ -4035,7 +4044,7 @@ test("a new draft of a book takes its notes, readers' feedback and decisions wit
   });
   const got = await p.evaluate(() => {
     const r = (window as any).__typeset.reader;
-    return { fb: r.fb.list()[0], mine: r.ann.list.map((a: any) => [a.quote, a.note]) };
+    return { fb: r.fb.list()[0], mine: r.ann.list.map((a: any) => [a.ranges[0].quote, a.note]) };
   });
   expect(got.fb).toMatchObject({ name: 'Ann', count: 1, lost: 1 });
   expect(got.mine).toEqual([['lantern', 'Mine']]);
@@ -4109,7 +4118,7 @@ test("a book removed takes everything kept about it: place, highlights, notes, r
   await p.evaluate(async () => {
     const r = (window as any).__typeset.reader,
       b = r.book.sections[0].blocks.find((x: any) => x.t.length > 40);
-    r.ann.add(b.key, 0, 12, 1, 'Mine');
+    r.ann.add([{ key: b.key, s: 0, e: 12 }], 1, 'Mine');
     r.marking.toggleMark(b.key);
     await r.receiveNotes(
       JSON.stringify({

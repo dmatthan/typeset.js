@@ -4,6 +4,7 @@
   import type { Reader } from '../reader/reader.svelte';
   import { ui } from '../state.svelte';
   import { chapTitle } from '../reader/render';
+  import { quoteOf } from '../reader/annotations';
 
   let { reader }: { reader: Reader } = $props();
   // svelte-ignore state_referenced_locally
@@ -14,7 +15,7 @@
     ta?.focus();
   });
   // svelte-ignore state_referenced_locally
-  const where = a ? chapTitle(reader.book!, reader.strip!.keyIndex.get(a.key)?.[0] ?? 0) : '';
+  const where = a ? chapTitle(reader.book!, reader.strip!.keyIndex.get(a.ranges[0].key)?.[0] ?? 0) : '';
 
   function done() {
     if (a) reader.marking.setNote(a.id, text.trim());
@@ -39,7 +40,7 @@
     <p class="eyebrow">{where}</p>
     <h2>Note</h2>
   </div>
-  {#if a}<blockquote class="q">“{a.quote}”</blockquote>{/if}
+  {#if a}<blockquote class="q">“{quoteOf(a)}”</blockquote>{/if}
   <textarea bind:this={ta} bind:value={text} onkeydown={keys} rows="5" placeholder="Add a note" aria-label="Your note"
   ></textarea>
   <div class="acts two">
@@ -52,6 +53,8 @@
   /* the passage, quoted: the book's face, quiet, no fill or rule */
   .q {
     margin: 0;
+    /* (a passage over several paragraphs: a blank line between them) */
+    white-space: pre-line;
     font: italic 400 var(--t-m) / 1.5 var(--f-book);
     color: var(--ink-2);
     max-height: 9em;

@@ -1,6 +1,6 @@
 /** Find in book: the query, its hits and the one in view, marked on the page. */
 import type { Reader } from './reader.svelte';
-import type { Annotation } from './annotations';
+import type { Piece } from './annotations';
 import { chapName } from './render';
 
 /** One match, at a UTF-16 range of a block. */
@@ -23,7 +23,7 @@ export class Finder {
   phrase = $state(true);
   cur = $state(-1);
   /** Hits per block key, for the renderer. */
-  private byKey = new Map<string, Annotation[]>();
+  private byKey = new Map<string, Piece[]>();
   private seq = 0;
   private t = 0;
 
@@ -87,19 +87,7 @@ export class Finder {
     hits.forEach((h, i) => {
       let arr = this.byKey.get(h.key);
       if (!arr) this.byKey.set(h.key, (arr = []));
-      arr.push({
-        id: 'f' + i,
-        key: h.key,
-        s: h.s,
-        e: h.e,
-        quote: '',
-        prefix: '',
-        suffix: '',
-        color: 5,
-        note: '',
-        created: 0,
-        updated: 0,
-      });
+      arr.push({ id: 'f' + i, s: h.s, e: h.e, color: 5, note: '', first: true, last: true });
     });
     // the current hit: the first at or after the page in view
     const here = r.cur;
@@ -114,7 +102,7 @@ export class Finder {
   }
 
   /** Marks for one block: the hits in it, the current one stronger. */
-  of(key: string): Annotation[] | undefined {
+  of(key: string): Piece[] | undefined {
     return this.byKey.get(key);
   }
   private paintCur() {

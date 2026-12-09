@@ -1,9 +1,9 @@
 /** A book's notebook: its highlights, notes and marked paragraphs in reading order, as the
  *  contents and the library's notebook list them. */
 import type { BookData } from '../core/types';
-import type { Annotation } from './annotations';
+import { quoteOf, type Annotation } from './annotations';
 import type { Anchor } from './strip';
-import { fileNotes, FORMAT, type FileNote } from './feedback';
+import { fileNotes, FORMAT, passageOf, type FileNote } from './feedback';
 import { me } from '../core/identity';
 import type { MdBook } from './notesmd';
 import { chapTitle } from './render';
@@ -47,18 +47,20 @@ export function notebookOf(
   const files = new Map(fileNotes(book, ann, marks, keyIndex).map(f => [f.id, f]));
   for (const a of ann) {
     if (a.lost) continue;
-    const hit = keyIndex.get(a.key);
+    // (a highlight over several blocks is listed where it begins)
+    const first = a.ranges[0],
+      hit = keyIndex.get(first.key);
     if (!hit) continue;
     out.push({
       kind: 'ann',
       id: a.id,
       sec: hit[0],
       where: chapTitle(book, hit[0]),
-      quote: a.quote.replace(/\n/g, ' / '),
+      quote: quoteOf(a),
       note: a.note,
       color: a.color,
-      at: { key: a.key, off: a.s },
-      order: readingOrder(hit[0], hit[1], a.s),
+      at: { key: first.key, off: first.s },
+      order: readingOrder(hit[0], hit[1], first.s),
       file: files.get(a.id),
     });
   }
@@ -134,7 +136,8 @@ export function markdownOf(book: { id: string; title: string; author: string }, 
       created: 0,
       updated: 0,
     };
-    return { where: it.where, shown: it.kind === 'ann' ? file.quote : shown, file };
+    // (a highlight: all its words, each paragraph's a blank line apart)
+    return { where: it.where, shown: it.kind === 'ann' ? passageOf(file) : shown, file };
   });
   return { file: { format: FORMAT, book, from: { id: m.id, name: m.name }, sent: Date.now() }, entries };
 }

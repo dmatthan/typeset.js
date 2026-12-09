@@ -673,7 +673,7 @@ export class Reader {
     const strip = this.strip;
     if (!strip) return [];
     const at = [
-      ...(this.ann?.list ?? []).filter(a => a.note).map(a => ({ key: a.key, off: a.s })),
+      ...(this.ann?.list ?? []).filter(a => a.note && !a.lost).map(a => ({ key: a.ranges[0].key, off: a.ranges[0].s })),
       ...(this.fb?.writtenAt() ?? []),
     ];
     return at.map(a => strip.resolve(a)).sort((a, b) => a - b);

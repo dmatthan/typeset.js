@@ -65,21 +65,21 @@ export class Marking {
     this.digestSoon();
   }
 
-  /** Highlights a selection (one annotation per block it covers). Returns the first. */
+  /** Highlights a selection: one highlight, however many blocks it covers. Returns it. */
   highlight(sel: Sel, color = 1, note = ''): string | null {
     const book = this.r.book!,
       ann = this.r.ann!;
-    let first: string | null = null;
-    const touched = new Set<number>();
-    for (const { s, b, from, to } of spans(book, sel)) {
-      const blk = book.sections[s].blocks[b];
-      if (!blk.t) continue;
-      const a = ann.add(blk.key, from, to, color, first ? '' : note);
-      if (a && !first) first = a.id;
-      touched.add(s);
-    }
-    for (const s of touched) this.refreshSection(s);
-    return first;
+    const parts = [...spans(book, sel)]
+      .map(({ s, b, from, to }) => ({
+        key: book.sections[s].blocks[b].key,
+        s: from,
+        e: to,
+        t: book.sections[s].blocks[b].t,
+      }))
+      .filter(x => x.t);
+    const a = ann.add(parts, color, note);
+    if (a) for (const s of ann.sections(a)) this.refreshSection(s);
+    return a?.id ?? null;
   }
 
   recolor(id: string, color: number) {
@@ -103,11 +103,11 @@ export class Marking {
   unhighlight(id: string) {
     const a = this.r.ann!.list.find(x => x.id === id);
     this.r.ann!.remove(id);
-    if (a) this.refreshSection(this.r.strip!.keyIndex.get(a.key)?.[0] ?? -1);
+    if (a) for (const s of this.r.ann!.sections(a)) this.refreshSection(s);
   }
   private refreshAnn(id: string) {
     const a = this.r.ann!.list.find(x => x.id === id);
-    if (a) this.refreshSection(this.r.strip!.keyIndex.get(a.key)?.[0] ?? -1);
+    if (a) for (const s of this.r.ann!.sections(a)) this.refreshSection(s);
   }
 
   /** The quote of a selection, for copying. */

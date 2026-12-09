@@ -122,7 +122,7 @@ test("a phone: the selection is the system's, and stays; our menu is in the read
   const sel = await select(p, 8);
   await menu.getByRole('button', { name: 'Highlight colour 2' }).tap();
   await expect(menu).toHaveCount(0);
-  expect(await p.evaluate(() => (window as any).__typeset.reader.ann.list.map((a: any) => a.quote))).toEqual([
+  expect(await p.evaluate(() => (window as any).__typeset.reader.ann.list.map((a: any) => a.ranges[0].quote))).toEqual([
     sel.text,
   ]);
   await select(p, 4);
@@ -151,7 +151,7 @@ test('a phone: a highlight tapped has its menu in one row, in a band, over none 
     const ln = lns.slice(Math.floor(lns.length / 2)).find(l => blocks[+l.dataset.b!].t.length - +l.dataset.s! >= 120)!;
     const b = blocks[+ln.dataset.b!],
       s0 = +ln.dataset.s!;
-    const a = r.ann.add(b.key, s0, s0 + 120, 3, 'A thought.');
+    const a = r.ann.add([{ key: b.key, s: s0, e: s0 + 120 }], 3, 'A thought.');
     r.marking.refreshSection(sec);
     return a.id ?? a;
   });

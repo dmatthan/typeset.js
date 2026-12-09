@@ -1,10 +1,13 @@
 /* Notes as W3C Web Annotations (https://www.w3.org/TR/annotation-model/), for other tools:
  * an AnnotationCollection whose items each target the book by a TextQuoteSelector (the
  * words, and the words either side), which any tool can place, and a selector of our own
- * with the block and offsets, which this app places exactly. Read back, a collection from
- * here or from another tool becomes a notes file: what it does not say (the block) is
- * found by the words (engine/src/anchor.rs). */
+ * with the block and offsets, which this app places exactly. A note over several
+ * paragraphs has a target for each (the model's selectors on one target all select the
+ * same words, of which a tool takes one). Read back, a collection from here or from
+ * another tool becomes a notes file: what it does not say (the block) is found by the
+ * words (engine/src/anchor.rs). */
 import { FORMAT, type FileNote, type NotesFile } from './feedback';
+import type { NoteAnchor } from '../core/types';
 
 const BOOK = 'urn:typeset:book:';
 const OURS = 'urn:typeset:block';
@@ -29,16 +32,20 @@ export function toWebAnno(f: NotesFile): object {
         ...(n.note
           ? { body: { type: 'TextualBody', value: n.note, format: 'text/plain', purpose: 'commenting' } }
           : {}),
-        target: {
-          source: BOOK + f.book.id,
-          selector: [
-            { type: 'TextQuoteSelector', exact: n.quote, prefix: n.prefix || undefined, suffix: n.suffix || undefined },
-            { type: OURS, block: n.key, start: n.s, end: n.e, kind: n.kind, colour: n.color, position: n.pos },
-          ],
-        },
+        target: n.anchors ? n.anchors.map(a => target(a, n)) : target(n, n),
       })),
     },
   };
+
+  function target(a: NoteAnchor, n: FileNote) {
+    return {
+      source: BOOK + f.book.id,
+      selector: [
+        { type: 'TextQuoteSelector', exact: a.quote, prefix: a.prefix || undefined, suffix: a.suffix || undefined },
+        { type: OURS, block: a.key, start: a.s, end: a.e, kind: n.kind, colour: n.color, position: a.pos },
+      ],
+    };
+  }
 }
 
 /** Whether a text is a Web Annotation collection (or a single annotation, or a list). */
@@ -57,18 +64,43 @@ const time = (x: unknown) => Date.parse(str(x)) || 0;
  *  passage (a quote) to place. Ours carry their block and offsets too; another tool's, the
  *  words alone, which find it. */
 function noteOf(a: any, n: number): { note: FileNote; source: string } | null {
-  const target = list(a?.target)[0],
-    sels = list(target?.selector);
+  // (each target with words to place, on the book the first names: a paragraph of the note)
+  const targets = list(a?.target)
+    .map(placeOf)
+    .filter(x => !!x);
+  if (!targets.length) return null;
+  const source = targets[0].source,
+    on = targets.filter(t => t.source === source),
+    { ours } = on[0],
+    anchors = on.map(t => t.at);
+  const body = Array.isArray(a.body) ? a.body.find((b: any) => b?.type === 'TextualBody') : a.body;
+  return {
+    source,
+    note: {
+      id: String(a.id ?? '').replace(/^urn:typeset:note:/, '') || `w:${n}:${anchors[0].quote.slice(0, 24)}`,
+      kind: ours.kind === 'mark' ? 'mark' : 'highlight',
+      ...anchors[0],
+      anchors: anchors.length > 1 && ours.kind !== 'mark' ? anchors : undefined,
+      color: num(ours.colour),
+      note: str(body?.value) || undefined,
+      created: time(a.created),
+      updated: time(a.modified) || time(a.created),
+    },
+  };
+}
+
+/** One target: the book it names, its words and where they are (ours say), or null if it
+ *  has no words to place. */
+function placeOf(target: any): { source: string; ours: any; at: NoteAnchor } | null {
+  const sels = list(target?.selector);
   const quote = sels.find(x => x?.type === 'TextQuoteSelector'),
     exact = str(quote?.exact);
   if (!exact) return null;
   const ours = sels.find(x => x?.type === OURS) ?? {};
-  const body = Array.isArray(a.body) ? a.body.find((b: any) => b?.type === 'TextualBody') : a.body;
   return {
     source: str(target?.source),
-    note: {
-      id: String(a.id ?? '').replace(/^urn:typeset:note:/, '') || `w:${n}:${exact.slice(0, 24)}`,
-      kind: ours.kind === 'mark' ? 'mark' : 'highlight',
+    ours,
+    at: {
       key: str(ours.block),
       s: num(ours.start) ?? 0,
       e: num(ours.end) ?? exact.length,
@@ -76,10 +108,6 @@ function noteOf(a: any, n: number): { note: FileNote; source: string } | null {
       prefix: str(quote.prefix),
       suffix: str(quote.suffix),
       pos: num(ours.position),
-      color: num(ours.colour),
-      note: str(body?.value) || undefined,
-      created: time(a.created),
-      updated: time(a.modified) || time(a.created),
     },
   };
 }

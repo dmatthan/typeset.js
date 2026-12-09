@@ -39,7 +39,7 @@
   import { chapName } from '../reader/render';
   import { insets } from '../reader/geometry';
   import { unselect } from '../reader/selection';
-  import { REACTIONS, REACTION_LABEL, type Reaction } from '../reader/annotations';
+  import { REACTIONS, REACTION_LABEL, quoteOf, type Reaction } from '../reader/annotations';
   import { kv } from '../core/kv';
 
   let { reader }: { reader: Reader } = $props();
@@ -75,10 +75,10 @@
   async function copy() {
     if (!ann) return;
     const book = reader.book!,
-      sec = reader.strip!.keyIndex.get(ann.key)?.[0] ?? 0;
+      sec = reader.strip!.keyIndex.get(ann.ranges[0].key)?.[0] ?? 0;
     toast(
       (await copyText(
-        `“${ann.quote}”\n— ${book.author ? book.author + ', ' : ''}${book.title}, ${chapName(book, sec)}`,
+        `“${quoteOf(ann)}”\n— ${book.author ? book.author + ', ' : ''}${book.title}, ${chapName(book, sec)}`,
       ))
         ? 'Copied with reference'
         : 'This browser would not copy.',

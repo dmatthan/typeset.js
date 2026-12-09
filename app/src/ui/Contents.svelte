@@ -421,6 +421,8 @@
     background: none;
     padding: 0;
     text-align: left;
+    /* (a highlight over several paragraphs: a blank line between them) */
+    white-space: pre-line;
     cursor: pointer;
     font: italic 400 var(--t-s) / 1.45 var(--f-book);
     color: var(--ink-2);
