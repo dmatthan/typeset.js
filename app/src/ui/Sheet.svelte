@@ -20,6 +20,10 @@
   } = $props();
   let sheet: HTMLElement;
   let shown = $state(false);
+  /** A press begun beside the sheet: only that puts it away (a touch screen's click for the
+   *  tap that opened the sheet comes after it is there, onto the backdrop, and must not close
+   *  it again). */
+  let pressed = false;
   const prev = document.activeElement as HTMLElement | null;
 
   onMount(() => {
@@ -64,7 +68,15 @@
 </script>
 
 <div class="wrap" class:in={shown}>
-  <div class="back" onclick={onclose} aria-hidden="true"></div>
+  <div
+    class="back"
+    onpointerdown={() => (pressed = true)}
+    onclick={() => {
+      if (pressed) onclose();
+      pressed = false;
+    }}
+    aria-hidden="true"
+  ></div>
   <div
     class="sheet lift"
     class:wide

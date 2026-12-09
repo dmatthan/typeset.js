@@ -291,6 +291,38 @@ test("a phone: a picture tapped opens large and stays (the tap's own click does 
   await expect(p.locator('.lb')).toHaveCount(0);
 });
 
+test("a phone: a link tapped asks first and the question stays (the tap's own click does not close it)", async ({
+  page: p,
+}) => {
+  await p.goto('/');
+  await p.locator('.book[data-id]').first().waitFor();
+  const md =
+    '---\ntitle: Linked\n---\n\n# One\n\nThe rest of the story is in [the archive](https://example.org/archive), which goes on for some time.\n';
+  await p.setInputFiles('input[type=file]', { name: 'linked.md', mimeType: 'text/markdown', buffer: Buffer.from(md) });
+  await p.locator('.book[data-id]', { hasText: 'Linked' }).tap();
+  await p.waitForFunction(() => {
+    const r = (window as any).__typeset.reader;
+    return r.reading && r.strip && r.strip.layouts.size === r.book.sections.length;
+  });
+  await p.evaluate(() => {
+    const r = (window as any).__typeset.reader;
+    r.jump(r.strip.secStart[0]);
+  });
+  await settled(p);
+  const clicked = p.evaluate(
+    () => new Promise<void>(r => addEventListener('click', () => r(), { capture: true, once: true })),
+  );
+  await p.locator('.col a.ur').first().tap();
+  await clicked;
+  await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const ask = p.getByRole('dialog', { name: 'Open this link' });
+  await expect(ask).toBeVisible();
+  await expect(ask).toContainText('https://example.org/archive');
+  // answered by a tap, as on a desktop
+  await ask.getByRole('button', { name: 'Cancel' }).tap();
+  await expect(ask).toHaveCount(0);
+});
+
 test('a phone: taps at the edges turn, the middle shows the bar, a swipe turns; no key hints', async ({ page: p }) => {
   await open(p);
   const M = await p.evaluate(() => {
