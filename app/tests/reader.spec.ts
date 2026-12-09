@@ -1,6 +1,6 @@
 import { type Page } from '@playwright/test';
 import { access } from './audit';
-import { test, expect, SAMPLE, openFile, firstCol, settled } from './fixtures';
+import { test, expect, SAMPLE, openFile, firstCol, settled, savedName } from './fixtures';
 import { inflateRawSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
 
@@ -2786,7 +2786,7 @@ test('a reader sends notes, the writer sees them in place: underlined, dotted, g
     p.waitForEvent('download'),
     sheet.getByRole('button', { name: /Save the file/ }).click(),
   ]);
-  expect(dl.suggestedFilename()).toMatch(/notes from Anna\.vnotes$/);
+  expect(savedName(dl)).toMatch(/notes from Anna\.vnotes$/);
   const text = await (await dl.createReadStream()).toArray().then(c => Buffer.concat(c).toString());
   expect(JSON.parse(text)).toMatchObject({
     format: 'typeset-notes/1',
@@ -3756,7 +3756,7 @@ test('a book shared as a link: sealed by the writer, opened by a reader who has 
     p.waitForEvent('download'),
     p.getByRole('button', { name: 'Save the sealed book…' }).click(),
   ]);
-  expect(dl.suggestedFilename()).toMatch(/\.vbook$/);
+  expect(savedName(dl)).toMatch(/\.vbook$/);
   const sealed = await (await dl.createReadStream()).toArray().then(c => Buffer.concat(c));
   expect(sealed.subarray(0, 4).toString()).toBe('TSB1');
   expect(sealed.includes(Buffer.from('Wide tables'))).toBe(false);
@@ -3814,7 +3814,7 @@ test('the whole library backed up and restored into a browser with nothing in it
     p.waitForEvent('download'),
     p.getByRole('button', { name: 'Back up the library…' }).click(),
   ]);
-  expect(dl.suggestedFilename()).toMatch(/^Volumen library .*\.vbackup$/);
+  expect(savedName(dl)).toMatch(/^Volumen library .*\.vbackup$/);
   let file = await (await dl.createReadStream()).toArray().then(c => Buffer.concat(c));
   // what belongs to this device's sign-in is not in it; and one that says otherwise is not believed
   expect(file.subarray(0, 5).toString()).toBe('TSBK1');
@@ -3930,7 +3930,7 @@ test("readers' feedback goes out to the writer's own files: Word comments, Criti
     const take = async (label: RegExp, key: string) => {
       const [dl] = await Promise.all([p.waitForEvent('download'), sheet.getByRole('button', { name: label }).click()]);
       const bytes = await (await dl.createReadStream()).toArray().then(c => Buffer.concat(c));
-      out[key] = { name: dl.suggestedFilename(), text: bytes.toString(), bytes };
+      out[key] = { name: savedName(dl), text: bytes.toString(), bytes };
       if (await sheet.isVisible().catch(() => false)) return;
       await p.getByRole('button', { name: 'Export…' }).click();
     };
@@ -4169,7 +4169,7 @@ test('a sample of some chapters saved as an EPUB holds only those, and reads bac
     p.waitForEvent('download'),
     sheet.getByRole('button', { name: 'Save the sample' }).click(),
   ]);
-  expect(dl.suggestedFilename()).toBe('The Lantern Keeper — chapter 1.epub');
+  expect(savedName(dl)).toBe('The Lantern Keeper — chapter 1.epub');
   const epub = await (await dl.createReadStream()).toArray().then(c => Buffer.concat(c));
   expect(epub.subarray(30, 38).toString()).toBe('mimetype');
   // read back: one chapter, the first
