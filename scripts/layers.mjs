@@ -26,7 +26,10 @@ export function lines(text, spec) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const root = new URL('..', import.meta.url).pathname;
-  const { modules, summary } = JSON.parse(readFileSync(0, 'utf8'));
+  // (stdin read as a stream: Node 26.13 reading a pipe whole at once can corrupt its heap)
+  let json = '';
+  for await (const chunk of process.stdin) json += chunk;
+  const { modules, summary } = JSON.parse(json);
   if (!summary.totalCruised) {
     console.error('dependency-cruiser read no modules: is the path right?');
     process.exit(1);
