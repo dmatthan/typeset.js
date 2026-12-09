@@ -1,8 +1,11 @@
 /** Window-level actions that differ between the desktop app and a browser tab. */
-import { PACKAGE } from './root';
 
-/** In the desktop app (never the package's reader, whose build then leaves the desktop's code out). */
-export const isTauri = !PACKAGE && typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+/** In the desktop app; never in the package's reader, whose build then leaves the desktop's
+ *  code out. (The build's flag as a condition, not `!PACKAGE &&`: the bundler folds this
+ *  form to `false` and drops the imports behind it; the other it keeps.) */
+export const isTauri = import.meta.env.TYPESET_PACKAGE
+  ? false
+  : typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
 /** A browser tab saves a file by following a link to it. */
 function download(blob: Blob, name: string) {
