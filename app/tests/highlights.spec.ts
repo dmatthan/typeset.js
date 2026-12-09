@@ -220,3 +220,156 @@ test('a highlight over three paragraphs takes in those it covers: their notes ke
   expect(a.ranges[0].slice(1)).toEqual([0, expect.any(Number)]);
   expect(a.ranges[2]).toEqual([got.want[2][0], 0, got.thirdEnd]);
 });
+
+test('on another draft each paragraph of a highlight is found again: one gone leaves the rest; all gone, it is lost', async ({
+  page: p,
+}) => {
+  await openSample(p);
+  const made = await p.evaluate(() => {
+    const r = (window as any).__typeset.reader,
+      bs = r.book.sections[3].blocks;
+    const i = bs.findIndex((b: any, i: number) => b.t.length > 80 && bs[i + 1]?.t.length > 80);
+    const a = r.ann.add(
+      [
+        { key: bs[i].key, s: 0, e: 40 },
+        { key: bs[i + 1].key, s: 0, e: 40 },
+      ],
+      2,
+      'Across two.',
+    );
+    return { id: r.book.id, first: a.ranges[0] };
+  });
+  /** The highlight as stored, with `gone` of its paragraphs' words replaced by words that
+   *  are nowhere in the book; then the book opened again. */
+  const reopen = async (gone: number[]) => {
+    await p.evaluate(
+      ({ id, gone }) => {
+        const t = (window as any).__typeset,
+          r = t.reader;
+        r.close();
+        const list = t.kv.get('ann.' + id, []);
+        for (const k of gone)
+          Object.assign(list[0].ranges[k], {
+            key: 'nowhere' + k,
+            quote: 'words that were never in this book at all',
+            prefix: 'nothing ',
+            suffix: ' nowhere',
+          });
+        t.kv.set('ann.' + id, list);
+      },
+      { id: made.id, gone },
+    );
+    await p.locator('.book[data-id]').first().click();
+    await p.waitForFunction(() => {
+      const r = (window as any).__typeset.reader;
+      return r.strip && r.strip.layouts.size === r.book.sections.length;
+    });
+    return p.evaluate(() =>
+      (window as any).__typeset.reader.ann.list.map((a: any) => ({
+        lost: !!a.lost,
+        note: a.note,
+        ranges: a.ranges.map((x: any) => [x.key, x.s, x.e]),
+      })),
+    );
+  };
+  expect(await reopen([1])).toEqual([
+    { lost: false, note: 'Across two.', ranges: [[made.first.key, made.first.s, made.first.e]] },
+  ]);
+  const [all] = await reopen([0]);
+  expect(all.lost).toBe(true);
+  expect(all.note).toBe('Across two.');
+});
+
+test('a highlight over two paragraphs goes out whole and comes back as one: as Markdown, as Web Annotations', async ({
+  page: p,
+}) => {
+  await openSample(p);
+  const made = await p.evaluate(() => {
+    const t = (window as any).__typeset,
+      r = t.reader,
+      bs = r.book.sections[3].blocks;
+    const i = bs.findIndex((b: any, i: number) => b.t.length > 80 && bs[i + 1]?.t.length > 80);
+    const a = r.ann.add(
+      [
+        { key: bs[i].key, s: 40, e: bs[i].t.length },
+        { key: bs[i + 1].key, s: 0, e: 30 },
+      ],
+      2,
+      'Both of them.',
+    );
+    return {
+      md: t.contents.markdown(r.marking.notebook().map((e: any) => ({ ...e, k: r.strip.resolve(e.at) }))),
+      ranges: a.ranges.map((x: any) => [x.key, x.s, x.e]),
+      words: a.ranges.map((x: any) => x.quote),
+    };
+  });
+  const back = async (text: string) => {
+    await p.evaluate(() => {
+      const r = (window as any).__typeset.reader;
+      r.ann.remove(r.ann.list[0].id);
+    });
+    expect(await p.evaluate(t => (window as any).__typeset.reader.receiveNotes(t), text)).toMatch(
+      /^1 of your notes put back/,
+    );
+    return p.evaluate(() =>
+      (window as any).__typeset.reader.ann.list.map((a: any) => ({
+        ranges: a.ranges.map((x: any) => [x.key, x.s, x.e]),
+        note: a.note,
+      })),
+    );
+  };
+  // Markdown: both paragraphs quoted, a quoted blank line between; read back, one highlight
+  const lines: string[] = made.md.split('\n');
+  const [one, two] = made.words.map((w: string) =>
+    lines.findIndex(l => l.startsWith('> ') && w.startsWith(l.slice(2, 22))),
+  );
+  expect(one).toBeGreaterThan(0);
+  expect(two).toBeGreaterThan(one);
+  expect(lines.slice(one + 1, two)).toContain('>');
+  expect(await back(made.md)).toEqual([{ ranges: made.ranges, note: 'Both of them.' }]);
+  // Web Annotations: a target for each paragraph; read back, the same
+  await p.keyboard.press('m');
+  await p.getByRole('tab', { name: 'Highlights' }).click();
+  const [dl] = await Promise.all([
+    p.waitForEvent('download'),
+    p.getByRole('button', { name: 'As annotations…' }).click(),
+  ]);
+  const text = await (await dl.createReadStream()).toArray().then(c => Buffer.concat(c).toString());
+  const target = JSON.parse(text).first.items[0].target;
+  expect(target.map((t: any) => t.selector[0].exact)).toEqual(made.words);
+  await p.keyboard.press('Escape');
+  expect(await back(text)).toEqual([{ ranges: made.ranges, note: 'Both of them.' }]);
+});
+
+test("another tool's annotation with two targets is one note, over both", async ({ page: p }) => {
+  await openSample(p);
+  const { keys } = await twoParagraphs(p);
+  const words = await p.evaluate(keys => {
+    const r = (window as any).__typeset.reader;
+    const t = (k: string) => r.book.sections.flatMap((s: any) => s.blocks).find((b: any) => b.key === k).t;
+    // (as a tool gives them: the words, and some either side)
+    const at = (x: string, s: number, e: number) => ({
+      exact: x.slice(s, e),
+      prefix: x.slice(Math.max(0, s - 20), s),
+      suffix: x.slice(e, e + 20),
+    });
+    return [at(t(keys[0]), 40, 90), at(t(keys[1]), 0, 30)];
+  }, keys);
+  const theirs = JSON.stringify({
+    '@context': 'http://www.w3.org/ns/anno.jsonld',
+    type: 'Annotation',
+    id: 'https://example.org/anno/1',
+    creator: { id: 'https://example.org/people/bo', name: 'Bo' },
+    body: { type: 'TextualBody', value: 'These two belong together.' },
+    target: words.map(w => ({
+      source: 'https://example.org/book',
+      selector: { type: 'TextQuoteSelector', ...w },
+    })),
+  });
+  expect(await p.evaluate(t => (window as any).__typeset.reader.receiveNotes(t), theirs)).toMatch(/Bo: 1 placed/);
+  const got = await p.evaluate(keys => {
+    const f = (window as any).__typeset.reader.fb;
+    return { count: f.list()[0].count, segs: keys.map((k: string) => f.segments(k).length) };
+  }, keys);
+  expect(got).toEqual({ count: 1, segs: [1, 1] });
+});

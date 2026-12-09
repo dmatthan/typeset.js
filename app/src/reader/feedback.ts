@@ -55,7 +55,7 @@ export interface Progress {
 /** Where a note is: each of its paragraphs (one, unless `anchors` says more). */
 export const anchorsOf = (n: NoteAnchor & { anchors?: NoteAnchor[] }): NoteAnchor[] => n.anchors ?? [n];
 /** A note's words: each of its paragraphs' a blank line apart. */
-export const quoteOf = (n: NoteAnchor & { anchors?: NoteAnchor[] }) =>
+export const passageOf = (n: NoteAnchor & { anchors?: NoteAnchor[] }) =>
   anchorsOf(n)
     .map(a => a.quote)
     .join('\n\n');
@@ -374,7 +374,7 @@ export class Feedback {
       );
       const gone = new Set<NoteAnchor>();
       // (each note's words before any of its paragraphs moves; kept as it was if one changed)
-      const before = new Map(off.map(({ n }) => [n, quoteOf(n)]));
+      const before = new Map(off.map(({ n }) => [n, passageOf(n)]));
       const changed = new Set<FbNote>();
       off.forEach(({ n, a }, i) => {
         const p = placed[i];

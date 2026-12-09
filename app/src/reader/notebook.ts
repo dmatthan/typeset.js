@@ -3,7 +3,7 @@
 import type { BookData } from '../core/types';
 import { quoteOf, type Annotation } from './annotations';
 import type { Anchor } from './strip';
-import { fileNotes, FORMAT, type FileNote } from './feedback';
+import { fileNotes, FORMAT, passageOf, type FileNote } from './feedback';
 import { me } from '../core/identity';
 import type { MdBook } from './notesmd';
 import { chapTitle } from './render';
@@ -136,7 +136,8 @@ export function markdownOf(book: { id: string; title: string; author: string }, 
       created: 0,
       updated: 0,
     };
-    return { where: it.where, shown: it.kind === 'ann' ? file.quote : shown, file };
+    // (a highlight: all its words, each paragraph's a blank line apart)
+    return { where: it.where, shown: it.kind === 'ann' ? passageOf(file) : shown, file };
   });
   return { file: { format: FORMAT, book, from: { id: m.id, name: m.name }, sent: Date.now() }, entries };
 }

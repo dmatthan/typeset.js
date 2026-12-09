@@ -7,6 +7,7 @@ import { copyText } from '../core/clipboard';
 import { BlockKind } from '../core/types';
 import { ui, toast } from '../state.svelte';
 import { openingOf } from './bookmarks.svelte';
+import { passageOf } from './feedback';
 import { markdownOf, type NoteEntry } from './notebook';
 import { notesMarkdown } from './notesmd';
 import type { Reader } from './reader.svelte';
@@ -155,7 +156,7 @@ export class Contents {
   /** One highlight to paste anywhere: its words, where they are from, the note. */
   citeEntry(it: NoteItem): string {
     const book = this.r.book!;
-    const words = it.file?.quote ?? it.quote.replace(/ \/ /g, '\n');
+    const words = it.file ? passageOf(it.file) : it.quote.replace(/ \/ /g, '\n');
     return `“${words}”\n— ${book.author ? book.author + ', ' : ''}${book.title}, ${it.where.replace(/\s+·\s+/g, ': ')}${it.note ? '\n\n' + it.note : ''}`;
   }
 
