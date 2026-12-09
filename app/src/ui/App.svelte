@@ -126,7 +126,13 @@
   let shown = 0,
     popped = 0,
     unwinding = 0;
-  $effect(() => {
+  /** History brought to the layers open. Not while a step back the app asked for is still to
+   *  land: the browser takes it from where history stood when asked, so an entry added
+   *  meanwhile would be stepped over, and the next close would go back out of the app (a
+   *  new draft read: its sheet and the book closed, the book opened again at once). The
+   *  step's popstate brings history up to date. */
+  function sync() {
+    if (unwinding > 0) return;
     const n = layers();
     if (n > shown) for (let i = shown; i < n; i++) history.pushState({ vol: i + 1 }, '');
     else if (n < shown) {
@@ -140,10 +146,15 @@
       }
     }
     shown = n;
+  }
+  $effect(() => {
+    layers();
+    sync();
   });
   addEventListener('popstate', () => {
     if (unwinding > 0) {
       unwinding--;
+      sync();
       return;
     }
     if (!layers()) return;
