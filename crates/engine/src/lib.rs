@@ -323,8 +323,6 @@ impl Engine {
         self.books.get(id).and_then(|b| b.cover.as_ref())
     }
 
-    /// An image found at import (only until the book is saved and restored: the shells
-    /// store image bytes themselves).
     /// The sizes the reader measured for images it draws itself (rich blocks): CSS px at
     /// their natural width. Layouts made with the old sizes are dropped.
     pub fn set_image_sizes(&mut self, id: &str, sizes: &[(u32, u32, u32)]) -> bool {
@@ -338,6 +336,8 @@ impl Engine {
         true
     }
 
+    /// An image found at import (only until the book is saved and restored: the shells
+    /// store image bytes themselves).
     pub fn image(&self, id: &str, idx: usize) -> Option<&typeset_model::Image> {
         self.books.get(id).and_then(|b| b.images.get(idx)).filter(|i| !i.bytes.is_empty())
     }
@@ -573,7 +573,7 @@ pub fn annotate_docx(docx: &[u8], comments_json: &str) -> Result<(Vec<u8>, Strin
         })
         .collect();
     let a = typeset_ingest::annotate::annotate(docx, &cs).map_err(|e| e.to_string())?;
-    let report = format!("{{\"placed\":{},\"unplaced\":{:?}}}", a.placed, a.unplaced);
+    let report = serde_json::json!({ "placed": a.placed, "unplaced": a.unplaced }).to_string();
     Ok((a.bytes, report))
 }
 
@@ -581,6 +581,21 @@ pub fn annotate_docx(docx: &[u8], comments_json: &str) -> Result<(Vec<u8>, Strin
 /// sample to put online, or a Word or Markdown manuscript as an EPUB (all its chapters).
 pub fn epub_of(bytes: &[u8], name: &str, from: usize, to: usize) -> Result<Vec<u8>, String> {
     typeset_ingest::write::sample(bytes, name, from, to)
+}
+
+#[cfg(test)]
+mod report_tests {
+    use super::*;
+
+    #[test]
+    fn annotate_docx_report_is_valid_json() {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+        let docx = std::fs::read(format!("{root}/bench/fixtures/manuscript.docx")).unwrap();
+        let comments = r#"[{"quote":"__nonexistent_quote__","author":"A","text":"Note"}]"#;
+        let (_bytes, report) = annotate_docx(&docx, comments).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&report).unwrap();
+        assert_eq!(parsed, serde_json::json!({ "placed": 0, "unplaced": [0] }));
+    }
 }
 
 #[cfg(all(test, feature = "parallel"))]

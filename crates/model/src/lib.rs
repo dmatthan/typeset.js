@@ -79,8 +79,6 @@ pub struct Link {
     pub to: Target,
 }
 
-/// Saved books start with this tag and a format number; the first format had neither.
-/// 2 added notes, links and images; 3 tables.
 /// `%xx` escapes (a URL's path, a header) as the text they stand for; anything that is
 /// not an escape, or not two hex digits, is kept as it is.
 pub fn percent_decode(s: &str) -> String {
@@ -104,6 +102,8 @@ pub fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// Saved books start with this tag and a format number; the first format had neither.
+/// 2 added notes, links and images; 3 tables.
 pub const SAVE_MAGIC: &[u8; 4] = b"VOL\x05";
 const SAVE_MAGIC_V3: &[u8; 4] = b"VOL\x03";
 
