@@ -14,5 +14,5 @@
     "skipLibCheck": true,
     "types": []
   },
-  "include": ["sw.js", "sw.d.ts", "site/**/*.js", "../packages/typeset.js/src/**/*.js"]
+  "include": ["sw.js", "sw.globals.d.ts", "site/**/*.js", "../packages/typeset.js/src/**/*.js"]
 }

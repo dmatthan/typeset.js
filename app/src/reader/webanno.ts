@@ -93,22 +93,27 @@ export function fromWebAnno(text: string, book?: { id: string; title: string; au
   } catch {
     return 'These annotations are damaged.';
   }
-  const items: any[] = Array.isArray(v) ? v : v?.type === 'Annotation' ? [v] : (v?.first?.items ?? v?.items ?? []);
+  const items = itemsOf(v);
   const read = items.map(noteOf).filter(x => !!x);
   if (!read.length) return 'These annotations have no passages this app can place.';
   const source = read.find(x => x.source)?.source ?? '';
   const id = source.startsWith(BOOK) ? source.slice(BOOK.length) : book?.id;
   if (!id) return 'These annotations do not say which book they are for: open the book and drop them on it.';
-  const creator = list(v?.creator)[0] ?? items[0]?.creator;
-  const from = {
-    id: String(creator?.id ?? 'web-annotations').replace(/^urn:typeset:reader:/, ''),
-    name: String(creator?.name ?? creator?.nickname ?? 'Annotations').slice(0, 60),
-  };
   return {
     format: FORMAT,
     book: { id, title: String(v?.label ?? book?.title ?? ''), author: book?.author ?? '' },
-    from,
+    from: creatorOf(list(v?.creator)[0] ?? items[0]?.creator),
     sent: time(v?.generated) || Date.now(),
     notes: read.map(x => x.note),
   };
 }
+
+/** The annotations, however they come: a list, one alone, or a collection (its first page). */
+const itemsOf = (v: any): any[] =>
+  Array.isArray(v) ? v : v?.type === 'Annotation' ? [v] : (v?.first?.items ?? v?.items ?? []);
+
+/** Who made them, as a notes file names its sender. */
+const creatorOf = (creator: any) => ({
+  id: String(creator?.id ?? 'web-annotations').replace(/^urn:typeset:reader:/, ''),
+  name: String(creator?.name ?? creator?.nickname ?? 'Annotations').slice(0, 60),
+});

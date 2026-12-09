@@ -2,7 +2,7 @@
   /** Sends this reader's notes on the book to whoever sent it: a notes file, saved (and
    *  then attached to an email or a message). The name goes with them. */
   import Sheet from './Sheet.svelte';
-  import { type Reader } from '../reader/reader.svelte';
+  import type { Reader } from '../reader/reader.svelte';
   import { ui, toast } from '../state.svelte';
   import { me, setName } from '../core/identity';
   import { shell } from '../core/shell';

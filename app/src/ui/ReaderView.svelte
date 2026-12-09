@@ -7,7 +7,7 @@
   import { isNotesMarkdown } from '../reader/notesmd';
   import { isWebAnno } from '../reader/webanno';
   import { onMount, untrack } from 'svelte';
-  import { type Reader } from '../reader/reader.svelte';
+  import type { Reader } from '../reader/reader.svelte';
   import { ui, toast } from '../state.svelte';
   import type { Contents as ContentsCtl } from '../reader/contents.svelte';
   import Contents from './Contents.svelte';

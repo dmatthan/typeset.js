@@ -13,7 +13,7 @@
   import { me } from '../core/identity';
   import { count, when } from '../core/say';
   import { BAR, insets } from '../reader/geometry';
-  import { type Reader } from '../reader/reader.svelte';
+  import type { Reader } from '../reader/reader.svelte';
   import { ui, toast } from '../state.svelte';
 
   let { reader }: { reader: Reader } = $props();
