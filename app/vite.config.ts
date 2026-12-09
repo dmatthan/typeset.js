@@ -105,6 +105,14 @@ function packaged(): Plugin {
         this.emitFile({ type: 'asset', fileName: 'embed.html', source });
       }
       this.emitFile({ type: 'asset', fileName: 'typeset.js', source: readFileSync(ELEMENTS) });
+      // a chunk no file names is never loaded, and goes: the bundler writes one for a dynamic
+      // import its tree-shaking took out (the desktop's, behind `isTauri`, false here)
+      const code = Object.values(bundle)
+        .map(f => (f.type === 'chunk' ? f.code : String(f.source)))
+        .join('\n');
+      for (const [name, f] of Object.entries(bundle))
+        if (f.type === 'chunk' && f.isDynamicEntry && !code.includes(name.slice(name.lastIndexOf('/') + 1)))
+          delete bundle[name];
     },
     closeBundle() {
       const out = new URL(PACKAGE_OUT, import.meta.url).pathname;
