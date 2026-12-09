@@ -51,13 +51,13 @@ function website(): Plugin {
     apply: () => WEB,
     enforce: 'post',
     generateBundle(_, bundle) {
+      // (a page renamed is taken out and emitted again: the bundler writes only what it emitted)
       const app = bundle['index.html'];
-      if (app) {
+      if (app?.type === 'asset') {
         delete bundle['index.html'];
-        app.fileName = 'read.html';
-        bundle['read.html'] = app;
+        this.emitFile({ type: 'asset', fileName: 'read.html', source: app.source });
         // the same app, for a book embedded in another site's page (core/embed.ts)
-        if (app.type === 'asset') this.emitFile({ type: 'asset', fileName: 'embed.html', source: app.source });
+        this.emitFile({ type: 'asset', fileName: 'embed.html', source: app.source });
       }
       const dir = new URL('./site/', import.meta.url);
       for (const f of readdirSync(dir))
@@ -94,18 +94,25 @@ function packaged(): Plugin {
       const app = bundle['index.html'];
       if (app?.type === 'asset') {
         delete bundle['index.html'];
-        app.fileName = 'embed.html';
-        bundle['embed.html'] = app;
         // the policy first, before anything it governs; and none of the app's own head (its
         // name, its colours, installing it: files the package has not)
         const own = /<title>[\s\S]*?<link rel="apple-touch-icon"[^>]*>\n/;
         if (!own.test(String(app.source)))
           throw new Error("index.html: the app's own head is not as the package expects");
-        app.source = String(app.source)
+        const source = String(app.source)
           .replace(own, '<title>A book</title>\n')
           .replace('<head>', `<head>\n<meta http-equiv="Content-Security-Policy" content="${embedPolicy()}">`);
+        this.emitFile({ type: 'asset', fileName: 'embed.html', source });
       }
       this.emitFile({ type: 'asset', fileName: 'typeset.js', source: readFileSync(ELEMENTS) });
+      // a chunk no file names is never loaded, and goes: the bundler writes one for a dynamic
+      // import its tree-shaking took out (the desktop's, behind `isTauri`, false here)
+      const code = Object.values(bundle)
+        .map(f => (f.type === 'chunk' ? f.code : String(f.source)))
+        .join('\n');
+      for (const [name, f] of Object.entries(bundle))
+        if (f.type === 'chunk' && f.isDynamicEntry && !code.includes(name.slice(name.lastIndexOf('/') + 1)))
+          delete bundle[name];
     },
     closeBundle() {
       const out = new URL(PACKAGE_OUT, import.meta.url).pathname;

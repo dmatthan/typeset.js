@@ -4,7 +4,7 @@
    *  it is being read. */
   import { count } from '../core/say';
   import Sheet from './Sheet.svelte';
-  import { type Reader } from '../reader/reader.svelte';
+  import type { Reader } from '../reader/reader.svelte';
   import { ui, toast } from '../state.svelte';
   import { takeNewDraft } from '../reader/draft';
   import { removeBook } from './library';

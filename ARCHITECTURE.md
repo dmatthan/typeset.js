@@ -14,7 +14,8 @@ and the line between them is kept:
   - `engine`: the one interface both apps call: lay out, find, search, place a note again.
   - `wasm`: the engine for a browser, in a Web Worker.
 - **`app/` (Svelte, TypeScript)** shows the book and reads it, in three layers, each
-  importing only from those below it (`scripts/rules.mjs` holds it so):
+  importing only from those below it (`app/.dependency-cruiser.mjs` holds it so;
+  `npm --prefix app run graph` draws them):
   - `core/`: the platform: the engine behind one interface (`Core`), storage, the sharing
     service, the browser.
   - `reader/`: reading: laying a book out, putting it on the page, moving it, marking it.
@@ -62,6 +63,6 @@ Every file opens by saying what it is. The list, in their own words:
 
 `scripts/lint.sh` refuses: an import against the layers, a file over 800 lines, copied
 code, unused code, a type error (the package's types among them, as a site uses them), a
-function more tangled than 30 branches (`scripts/complexity.mjs` lists the most), and a
-module that does not say what it is. A test of the package holds it to the reader alone:
-every file one the reader loads or a licence, none of the desktop's code.
+function more tangled than 30 branches (ESLint, `app/eslint.config.js`), and a module that
+does not say what it is. A test of the package holds it to the reader alone: every file
+one the reader loads or a licence, none of the desktop's code.

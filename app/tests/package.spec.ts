@@ -88,6 +88,20 @@ test('a library on a page: a shelf from a list, each book opened in place', asyn
   await expect(shelf.getByRole('button', { name: /Meditations/ })).toBeVisible();
 });
 
+test("the shelf's books ring as the reader's controls do, 2px out, by the keyboard", async ({ page: p }) => {
+  await p.goto('/library/');
+  const book = p.locator('typeset-library').getByRole('button', { name: /Meditations/ });
+  await expect(book).toBeVisible();
+  // the keyboard in use, then on the book (as Tab from what comes before it on the page)
+  await p.keyboard.press('Tab');
+  await book.focus();
+  const ring = await book.evaluate(e => {
+    const s = getComputedStyle(e);
+    return [s.outlineStyle, s.outlineWidth, s.outlineOffset];
+  });
+  expect(ring).toEqual(['solid', '2px', '2px']);
+});
+
 test("a shelf reads an EPUB's cover by ranges, not the whole book, where the host allows", async ({ page: p }) => {
   const whole: string[] = [];
   await p.route('**/books/meditations.epub', async r => {

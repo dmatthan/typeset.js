@@ -29,59 +29,82 @@ function fbOpen(f: FbSeg) {
  *  width: links are colour and underline only. */
 function inline(b: BlockData, s: number, e: number, hls?: Annotation[], fbs?: FbSeg[]): string {
   const t = b.t,
-    r = b.r,
     ls = b.l;
   const hs = hls?.filter(a => a.s < e && a.e > s);
   const fs = fbs?.filter(f => f.s < e && f.e > s);
-  if (!hs?.length && !fs?.length && !ls?.length && !r.length) return esc(t.slice(s, e));
-  // where anything starts or ends within [s, e): the runs between are each one thing
+  if (!hs?.length && !fs?.length && !ls?.length && !b.r.length) return esc(t.slice(s, e));
+  const pts = cutsIn(b, s, e, hs, fs);
+  const open: Open = {};
+  let out = '';
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i],
+      z = pts[i + 1];
+    out += reopen(
+      open,
+      hs?.find(x => x.s <= a && x.e > a),
+      fs?.find(x => x.s <= a && x.e > a),
+      ls?.find(x => x[0] <= a && x[1] > a),
+      s,
+      e,
+    );
+    out += styled(styleAt(b, a), esc(t.slice(a, z)));
+  }
+  if (open.L) out += '</a>';
+  if (open.f) out += '</span>';
+  if (open.h) out += '</mark>';
+  return out;
+}
+
+/** Where anything starts or ends within [s, e), in order: the runs between are each one thing. */
+function cutsIn(b: BlockData, s: number, e: number, hs?: Annotation[], fs?: FbSeg[]): number[] {
   const cuts = new Set([s, e]);
   const cut = (x: number, y: number) => {
     for (const c of [x, y]) if (c > s && c < e) cuts.add(c);
   };
-  for (let j = 0; j < r.length; j += 3) cut(r[j], r[j + 1]);
-  ls?.forEach(l => cut(l[0], l[1]));
+  for (let j = 0; j < b.r.length; j += 3) cut(b.r[j], b.r[j + 1]);
+  b.l?.forEach(l => cut(l[0], l[1]));
   hs?.forEach(a => cut(a.s, a.e));
   fs?.forEach(f => cut(f.s, f.e));
-  const pts = [...cuts].sort((x, y) => x - y);
+  return [...cuts].sort((x, y) => x - y);
+}
+
+/** What is open around a run, outermost first: a mark ⟩ other readers' underline ⟩ a link. */
+type Open = { h?: Annotation; f?: FbSeg; L?: [number, number, string] };
+
+/** The tags between one run and the next, for a run under mark `h`, underline `f` and link
+ *  `L`: what changes is closed, and everything inside it with it, then opened again, so
+ *  the nesting holds. `open` is brought up to date. */
+function reopen(
+  open: Open,
+  h: Annotation | undefined,
+  f: FbSeg | undefined,
+  L: [number, number, string] | undefined,
+  s: number,
+  e: number,
+): string {
   let out = '';
-  let openH: Annotation | undefined, openF: FbSeg | undefined, openL: [number, number, string] | undefined;
-  // nesting: mark ⟩ other readers' underline ⟩ link ⟩ style
-  for (let i = 0; i + 1 < pts.length; i++) {
-    const a = pts[i],
-      z = pts[i + 1];
-    const h = hs?.find(x => x.s <= a && x.e > a);
-    const f = fs?.find(x => x.s <= a && x.e > a);
-    const L = ls?.find(x => x[0] <= a && x[1] > a);
-    const inner = h !== openH || f !== openF;
-    if (inner || (L !== openL && openL)) {
-      if (openL) {
-        out += '</a>';
-        openL = undefined;
-      }
-    }
-    if (inner && openF) {
-      out += '</span>';
-      openF = undefined;
-    }
-    if (h !== openH) {
-      if (openH) out += '</mark>';
-      if (h) out += markOpen(h, s, e);
-      openH = h;
-    }
-    if (f && f !== openF) {
-      out += fbOpen(f);
-      openF = f;
-    }
-    if (L !== openL) {
-      if (L) out += linkOpen(L[2]);
-      openL = L;
-    }
-    out += styled(styleAt(b, a), esc(t.slice(a, z)));
+  const inner = h !== open.h || f !== open.f;
+  if ((inner || L !== open.L) && open.L) {
+    out += '</a>';
+    open.L = undefined;
   }
-  if (openL) out += '</a>';
-  if (openF) out += '</span>';
-  if (openH) out += '</mark>';
+  if (inner && open.f) {
+    out += '</span>';
+    open.f = undefined;
+  }
+  if (h !== open.h) {
+    if (open.h) out += '</mark>';
+    if (h) out += markOpen(h, s, e);
+    open.h = h;
+  }
+  if (f && f !== open.f) {
+    out += fbOpen(f);
+    open.f = f;
+  }
+  if (L !== open.L) {
+    if (L) out += linkOpen(L[2]);
+    open.L = L;
+  }
   return out;
 }
 

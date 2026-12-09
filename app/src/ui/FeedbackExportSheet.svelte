@@ -4,7 +4,7 @@
    *  it, or as a report or a spreadsheet. */
   import { count } from '../core/say';
   import Sheet from './Sheet.svelte';
-  import { type Reader } from '../reader/reader.svelte';
+  import type { Reader } from '../reader/reader.svelte';
   import { ui, toast } from '../state.svelte';
   import { shell } from '../core/shell';
   import { wordComments, feedbackMarkdown, feedbackCsv, criticMarkup } from '../reader/feedbackExport';

@@ -78,15 +78,21 @@ a change that moves a line fails `cargo test` with the section and the line. Whe
 is meant, `BLESS=1 cargo test -p typeset-press --test baselines` writes the record again, and
 the diff is reviewed with the code.
 
-What the checks enforce: formatting, layers that import one way, files under 800 lines,
-functions under 30 branches (TypeScript) and 100 lines (Rust), every module opening with
-what it is, no copied or unused code, no type error, no clippy warning, the package's
-download size. A failing check is fixed, not skipped: never commit with `--no-verify`.
+What the checks enforce: formatting, layers that import one way (dependency-cruiser), files
+under 800 lines, functions under 30 branches (TypeScript, by ESLint) and 100 lines (Rust),
+every module opening with what it is, no copied or
+unused code, no type error, no clippy warning, the package's download size. A failing
+check is fixed, not skipped: never commit with `--no-verify`.
 
 ## Finding your way
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): how the parts fit.
 - `node scripts/map.mjs`: every module of the app, in its own first line.
+- `npm --prefix app run graph`: the app's modules and what each imports, type imports
+  included, as Mermaid: `app/graph/modules.mmd`, and `app/graph/layers.mmd` with a box
+  for each layer. Any Mermaid viewer draws them (an editor's preview,
+  [mermaid.live](https://mermaid.live), GitHub in a `mermaid` code block): nothing to
+  install.
 - `cargo tree -e normal --workspace`: the crates and what they depend on.
 
 ## Security

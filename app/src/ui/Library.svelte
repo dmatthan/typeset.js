@@ -24,7 +24,7 @@
   import { sharedOf } from '../core/service';
   import type { Core, LibEntry } from '../core/types';
   import { kv } from '../core/kv';
-  import { type Reader } from '../reader/reader.svelte';
+  import type { Reader } from '../reader/reader.svelte';
   import { ui, toast } from '../state.svelte';
   import Sheet from './Sheet.svelte';
   import Help from './Help.svelte';
@@ -826,10 +826,6 @@
   .shelves > button.own {
     font-style: normal;
   }
-  .shelves > button:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
-  }
   .sh-acts {
     margin-left: auto;
   }
@@ -1037,13 +1033,6 @@
     min-width: 0;
     border-radius: var(--r-xs);
   }
-  .book:focus-visible {
-    outline: none;
-  }
-  .book:focus-visible .cover {
-    outline: 3px solid var(--focus);
-    outline-offset: 4px;
-  }
   .cover {
     /* every cover the same frame, whatever it holds: 2:3, and never taller (a box with an
        aspect ratio grows to fit its content unless its minimum height is zero) */
@@ -1065,7 +1054,7 @@
     transition: transform var(--calm) cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   :global(html:not(.touchui)) .book:hover .cover,
-  .book:focus-visible .cover {
+  :global(html.keyed) .book:focus-visible .cover {
     transform: translateY(-3px);
   }
   .cover.img {

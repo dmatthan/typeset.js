@@ -192,7 +192,7 @@
   }
   .shown .where,
   .shown input,
-  input:focus-visible {
+  :global(html.keyed) input:focus-visible {
     opacity: 1;
     visibility: visible;
   }
@@ -233,12 +233,23 @@
   }
   .grip:hover input::-webkit-slider-thumb,
   input.held::-webkit-slider-thumb,
-  input:focus-visible::-webkit-slider-thumb {
+  :global(html.keyed) input:focus-visible::-webkit-slider-thumb {
     opacity: 1;
   }
   .grip:hover input::-moz-range-thumb,
   input.held::-moz-range-thumb,
-  input:focus-visible::-moz-range-thumb {
+  :global(html.keyed) input:focus-visible::-moz-range-thumb {
     opacity: 1;
+  }
+  /* reached by the keyboard, the ring is on the handle: around the line it would be a box
+     the width of the page */
+  :global(html.keyed) input:focus-visible {
+    outline: none;
+  }
+  :global(html.keyed) input:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 2px var(--focus);
+  }
+  :global(html.keyed) input:focus-visible::-moz-range-thumb {
+    box-shadow: 0 0 0 2px var(--focus);
   }
 </style>

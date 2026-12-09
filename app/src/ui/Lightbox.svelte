@@ -3,7 +3,7 @@
    *  window over a darkened, vignetted page, and goes back the same way. Only transform and
    *  opacity animate (the compositor's work); nothing is blurred live. */
   import { onMount } from 'svelte';
-  import { type Reader } from '../reader/reader.svelte';
+  import type { Reader } from '../reader/reader.svelte';
   import { ui } from '../state.svelte';
   import { reduceMotion } from '../reader/settings.svelte';
   import { RICH } from '../reader/rich';
