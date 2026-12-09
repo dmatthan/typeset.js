@@ -543,35 +543,10 @@ fn beyond_core(b: &Book) -> String {
     out
 }
 
-/// A reader's note to put into a Word file as a comment (`typeset_ingest::annotate`).
-#[derive(serde::Deserialize)]
-struct WordComment {
-    quote: String,
-    #[serde(default)]
-    prefix: String,
-    #[serde(default)]
-    suffix: String,
-    author: String,
-    text: String,
-    #[serde(default)]
-    date: String,
-}
-
 /// Readers' notes put into the writer's Word file as Word comments: the file again, and
 /// `{"placed": n, "unplaced": [indices]}`. One function for both shells.
 pub fn annotate_docx(docx: &[u8], comments_json: &str) -> Result<(Vec<u8>, String), String> {
-    let cs: Vec<WordComment> = serde_json::from_str(comments_json).map_err(|e| e.to_string())?;
-    let cs: Vec<typeset_ingest::annotate::Comment> = cs
-        .into_iter()
-        .map(|c| typeset_ingest::annotate::Comment {
-            quote: c.quote,
-            prefix: c.prefix,
-            suffix: c.suffix,
-            author: c.author,
-            text: c.text,
-            date: c.date,
-        })
-        .collect();
+    let cs: Vec<typeset_ingest::annotate::Comment> = serde_json::from_str(comments_json).map_err(|e| e.to_string())?;
     let a = typeset_ingest::annotate::annotate(docx, &cs).map_err(|e| e.to_string())?;
     let report = serde_json::json!({ "placed": a.placed, "unplaced": a.unplaced }).to_string();
     Ok((a.bytes, report))
@@ -595,6 +570,22 @@ mod report_tests {
         let (_bytes, report) = annotate_docx(&docx, comments).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&report).unwrap();
         assert_eq!(parsed, serde_json::json!({ "placed": 0, "unplaced": [0] }));
+    }
+
+    /// The notes as the reader sends them: the words either side and the date may be
+    /// missing; the words, who made the note and what it says may not.
+    #[test]
+    fn annotate_docx_reads_the_notes_as_sent() {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+        let docx = std::fs::read(format!("{root}/bench/fixtures/manuscript.docx")).unwrap();
+        let full = r#"[{"quote":"q","prefix":"a","suffix":"b","author":"A","text":"T","date":"2026-10-15T12:00:00Z"}]"#;
+        assert!(annotate_docx(&docx, full).is_ok());
+        assert!(annotate_docx(&docx, r#"[{"quote":"q","author":"A","text":"T"}]"#).is_ok());
+        for missing in
+            [r#"[{"author":"A","text":"T"}]"#, r#"[{"quote":"q","text":"T"}]"#, r#"[{"quote":"q","author":"A"}]"#]
+        {
+            assert!(annotate_docx(&docx, missing).is_err(), "{missing}");
+        }
     }
 }
 

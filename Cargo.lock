@@ -3974,6 +3974,7 @@ dependencies = [
  "pulldown-cmark",
  "quick-xml",
  "scraper",
+ "serde",
  "typeset-model",
  "zip",
 ]
