@@ -237,6 +237,7 @@
     border: 1px solid var(--rule);
   }
   .list {
+    --ring-offset: -2px;
     max-height: min(56vh, 520px);
     overflow-y: auto;
     overflow-x: hidden;

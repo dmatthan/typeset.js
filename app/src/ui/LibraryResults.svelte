@@ -150,9 +150,7 @@
   :global(html:not(.touchui)) .hit:hover {
     background: var(--hover);
   }
-  .hit:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 0;
+  :global(html.keyed) .hit:focus-visible {
     background: var(--hover);
   }
   .ch {

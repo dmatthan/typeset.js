@@ -255,10 +255,6 @@
   :global(html:not(.touchui)) .grp:hover {
     background: var(--hover);
   }
-  .grp:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 0;
-  }
   .q {
     font: 400 17px/1.55 var(--f-book);
     color: var(--ink);

@@ -13,9 +13,6 @@
   background-color: var(--paper);
   transition: background-color 1.4s ease;
 }
-.stage:focus-visible {
-  outline: none;
-}
 .stage {
   position: absolute;
   inset: 0;

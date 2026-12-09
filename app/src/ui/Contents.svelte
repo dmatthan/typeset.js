@@ -316,6 +316,7 @@
   .notes {
     flex: 1;
     overflow: auto;
+    --ring-offset: -2px;
     overscroll-behavior: contain;
     padding: 0 10px 16px;
   }

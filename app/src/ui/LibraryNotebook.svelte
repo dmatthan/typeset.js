@@ -223,10 +223,6 @@
   :global(html:not(.touchui)) .nb-item:hover {
     background: var(--hover);
   }
-  .nb-item:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
-  }
   .nb-item.h1 {
     border-left-color: var(--hs1);
   }

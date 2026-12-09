@@ -444,10 +444,6 @@
     opacity: 0.35;
     cursor: default;
   }
-  .arrow:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
-  }
   .arrow svg {
     width: 20px;
     height: 20px;
