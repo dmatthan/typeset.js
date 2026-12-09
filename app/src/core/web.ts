@@ -1,7 +1,7 @@
 /** The engine in a browser tab: its WASM build in a Web Worker, started when first needed;
  *  the library, its covers and images read from IndexedDB without it. */
 import { at } from './root';
-import type { BookData, BookHits, Core, FamilyLoad, LayoutParams, LibEntry, Placed } from './types';
+import type { BookData, Core, LayoutParams, LibEntry, WorkerOps } from './types';
 import * as db from './db';
 
 const imageURLs = new Map<string, Promise<string>>();
@@ -77,12 +77,13 @@ export function webCore(): Core & {
     };
     return me;
   }
-  const call = <T>(op: string, args: unknown[], transfer: Transferable[] = []) => {
+  // an operation of the worker's, its arguments and result as WorkerOps says
+  const call = <K extends keyof WorkerOps>(op: K, args: Parameters<WorkerOps[K]>, transfer: Transferable[] = []) => {
     if (op === 'open') {
       idleAt = 0;
       clearTimeout(idleT);
     }
-    return new Promise<T>((res, rej) => {
+    return new Promise<Awaited<ReturnType<WorkerOps[K]>>>((res, rej) => {
       const id = ++n;
       pending.set(id, { op, args, once: transfer.length > 0, res, rej });
       (w ?? spawn()).postMessage({ n: id, op, args }, transfer);
@@ -115,7 +116,8 @@ export function webCore(): Core & {
               end();
               rej(new Error(`The reader’s engine stopped (${ev.message || 'it could not start'}).`));
             };
-            iw.postMessage({ n: 0, op: 'importFile', args: [bytes, name, sample, chapters] }, [bytes.buffer]);
+            const args: Parameters<WorkerOps['importFile']> = [bytes, name, sample, chapters];
+            iw.postMessage({ n: 0, op: 'importFile', args }, [bytes.buffer]);
           }),
       )
       .then(async read => {
@@ -142,21 +144,21 @@ export function webCore(): Core & {
     // (the sample is small, and the reading engine is starting anyway: one engine to
     // compile on a first visit, not two)
     importSample: async bytes => {
-      const entry = await call<LibEntry>('importFile', [bytes, 'sample.epub', true], [bytes.buffer]);
+      const entry = await call('importFile', [bytes, 'sample.epub', true], [bytes.buffer]);
       await db.changeList(lib => [...lib.filter(e => e.id !== entry.id), entry]);
       return entry;
     },
-    open: async id => JSON.parse(await call<string>('open', [id])) as BookData,
-    layout: (id, sections, p: LayoutParams) => call<ArrayBuffer>('layout', [id, sections, p]),
+    open: async id => JSON.parse(await call('open', [id])) as BookData,
+    layout: (id, sections, p: LayoutParams) => call('layout', [id, sections, p]),
     remove: async id => {
       await db.removeBook(id);
       if (w) await call('forget', [id]);
     },
-    find: (id, query, limit) => call<Uint32Array>('find', [id, query, limit]),
-    searchLibrary: query => call<BookHits[]>('searchLibrary', [query]),
-    fetched: async () => (w ? call<string[]>('fetched', []) : []),
-    place: (id, anchors) => call<Placed[]>('place', [id, anchors]),
-    fontNeeds: (id, family) => call<{ fallback: string; pre: boolean }>('fontNeeds', [id, family]),
+    find: (id, query, limit) => call('find', [id, query, limit]),
+    searchLibrary: query => call('searchLibrary', [query]),
+    fetched: async () => (w ? call('fetched', []) : []),
+    place: (id, anchors) => call('place', [id, anchors]),
+    fontNeeds: (id, family) => call('fontNeeds', [id, family]),
     library: db.library,
     cover: db.cover,
     setCover: db.setCover,
@@ -169,17 +171,17 @@ export function webCore(): Core & {
       }
       return u;
     },
-    probe: (p, texts) => call<number[]>('probe', [p, texts]),
-    setImageSizes: (id, sizes) => call<void>('setImageSizes', [id, sizes.flat()]),
-    epubOf: (bytes, name, from, to) => call<Uint8Array>('epubOf', [bytes, name, from, to]),
+    probe: (p, texts) => call('probe', [p, texts]),
+    setImageSizes: (id, sizes) => call('setImageSizes', [id, sizes.flat()]),
+    epubOf: (bytes, name, from, to) => call('epubOf', [bytes, name, from, to]),
     annotateDocx: async (docx, notes) => {
-      const r = await call<{ bytes: Uint8Array; report: string }>('annotateDocx', [docx, JSON.stringify(notes)]);
+      const r = await call('annotateDocx', [docx, JSON.stringify(notes)]);
       return { bytes: r.bytes, ...JSON.parse(r.report) };
     },
     imageBytes: async (id, idx) => (await db.image(id, idx))?.bytes ?? new ArrayBuffer(0),
-    loadFamily: name => call<FamilyLoad>('loadFamily', [name]),
-    faultForTest: () => call<void>('faultForTest', []),
-    memory: async () => (w ? call<{ wasm: number }>('memory', []) : { wasm: 0 }),
+    loadFamily: name => call('loadFamily', [name]),
+    faultForTest: () => call('faultForTest', []),
+    memory: async () => (w ? call('memory', []) : { wasm: 0 }),
     /** No book is open: the engine ends after a while unless asked for something. */
     idle: (ms: number = IDLE_MS) => {
       idleAt = Date.now() + ms;
