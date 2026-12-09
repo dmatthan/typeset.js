@@ -16,6 +16,8 @@ updates:
     directory: /app
     schedule: { interval: weekly }
     groups: { app: { update-types: [minor, patch] } }
+    # svelte-check takes TypeScript 5 or 6 (its peer range): 7 waits until it takes 7
+    ignore: [{ dependency-name: typescript, versions: [">=7"] }]
     commit-message: { prefix: "build(deps)" }
     labels: [kind/deps]
   - package-ecosystem: npm
