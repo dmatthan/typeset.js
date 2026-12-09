@@ -154,7 +154,7 @@
     ui.composing;
     editing;
     place();
-    settle();
+    void settle();
   });
 
   function open(c: Card) {

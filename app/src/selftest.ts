@@ -107,7 +107,7 @@ export async function selftest(reader: Reader, log: (s: string) => Promise<void>
   out.hold = stop();
   // a long trip (from the contents or the progress line), animated across the distance
   stop = frames();
-  reader.travelTo(1);
+  void reader.travelTo(1);
   await wait(2600);
   out.trip = stop();
 

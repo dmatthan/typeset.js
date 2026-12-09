@@ -56,7 +56,7 @@
     busy = $state(false),
     why = $state('');
   let check: HTMLElement | undefined = $state();
-  if (joined) service().then(c => (online = !!c?.turnstile));
+  if (joined) void service().then(c => (online = !!c?.turnstile));
   // after the first send, new notes go by themselves (as the reader leaves the book)
   let auto = $state(joined?.auto !== false);
   function setAuto() {
@@ -151,7 +151,7 @@
       onkeydown={e => {
         if (e.key === 'Enter') {
           e.preventDefault();
-          online ? sendBack() : send();
+          void (online ? sendBack() : send());
         }
       }}
     />

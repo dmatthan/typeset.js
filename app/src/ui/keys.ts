@@ -27,11 +27,11 @@ export const typing = (t: EventTarget | null) =>
  *  from the screen, back to the window. The app: the system's full screen. */
 export function bigger() {
   if (!embedded) {
-    shell.toggleFullscreen();
+    void shell.toggleFullscreen();
     return;
   }
   if (ui.place === 'box') tellPage('expand');
-  else if (ui.place === 'screen' || document.fullscreenEnabled) shell.toggleFullscreen();
+  else if (ui.place === 'screen' || document.fullscreenEnabled) void shell.toggleFullscreen();
 }
 /** What the corner's control would do, named; none where it can do nothing. */
 export function biggerName(): string | null {
@@ -88,7 +88,7 @@ const KEYS: Partial<Record<string, { need?: keyof Features; run: (k: Keyed) => v
   '?': { need: 'help', run: () => (ui.sheet = 'help') },
   '/': { need: 'find', run: openFind },
   v: { need: 'highlights', run: k => k.reader.cursor.start() },
-  c: { need: 'settings', run: k => cycleLayout(k.reader) },
+  c: { need: 'settings', run: k => void cycleLayout(k.reader) },
 };
 
 /** A key while a book is read: true if it was the reader's (its default is then

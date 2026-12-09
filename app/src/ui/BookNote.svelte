@@ -21,7 +21,7 @@
     const k = home;
     if (k != null) {
       close();
-      reader.travelTo(k);
+      void reader.travelTo(k);
     }
   }
   onMount(() => {

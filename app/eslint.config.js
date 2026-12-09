@@ -1,6 +1,6 @@
 // ESLint, for the defects the type checker lets through (scripts/lint.sh, by way of
-// `npm run lint`): an import of types that loads its module, a function too tangled to
-// follow. Only those:
+// `npm run lint`): a promise left unhandled, a promise where a plain value is wanted, an
+// import of types that loads its module, a function too tangled to follow. Only those:
 // Prettier owns the formatting, and the rules of taste are left out.
 //
 // It reads the app's TypeScript and its components' scripts, and the JavaScript that
@@ -16,6 +16,11 @@ import { SHIPPED } from '../scripts/shipped.mjs';
 const root = new URL('..', import.meta.url).pathname;
 
 const rules = {
+  // a promise nobody awaits loses its error, and its order with what follows: one that is
+  // meant to run on its own says so (`void`)
+  '@typescript-eslint/no-floating-promises': 'error',
+  // a promise where a condition or a void callback is wanted is always "true", or unawaited
+  '@typescript-eslint/no-misused-promises': 'error',
   // `import { type X }` stays as `import {} from` under verbatimModuleSyntax and loads its
   // module at run time: `import type` is erased, as the layers (.dependency-cruiser.mjs) count it
   '@typescript-eslint/no-import-type-side-effects': 'error',

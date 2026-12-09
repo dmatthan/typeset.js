@@ -80,7 +80,7 @@ the diff is reviewed with the code.
 
 What the checks enforce: formatting, layers that import one way (dependency-cruiser), files
 under 800 lines, functions under 30 branches (TypeScript, by ESLint) and 100 lines (Rust),
-every module opening with what it is, no copied or
+no promise left unhandled (ESLint), every module opening with what it is, no copied or
 unused code, no type error, no clippy warning, the package's download size. A failing
 check is fixed, not skipped: never commit with `--no-verify`.
 

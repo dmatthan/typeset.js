@@ -90,7 +90,7 @@ sw.addEventListener('fetch', e => {
       const res = await fetch(req);
       if (res.ok && res.type === 'basic') {
         const copy = res.clone();
-        caches.open(url.pathname.startsWith('/assets/') ? APP : FILES).then(c => c.put(req, copy));
+        void caches.open(url.pathname.startsWith('/assets/') ? APP : FILES).then(c => c.put(req, copy));
       }
       return res;
     })(),

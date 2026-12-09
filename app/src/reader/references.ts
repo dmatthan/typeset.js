@@ -49,7 +49,7 @@ export class References {
   follow(key: string) {
     if (!this.r.strip) return;
     ui.bookNote = null;
-    this.r.travelTo(this.r.strip.resolve({ key, off: 0 }));
+    void this.r.travelTo(this.r.strip.resolve({ key, off: 0 }));
   }
 
   /** Shows picture `i` large, rising from where it is on the page. */

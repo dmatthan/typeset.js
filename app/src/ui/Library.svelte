@@ -131,7 +131,7 @@
     for (const b of list) {
       if (!b.cover || covers[b.id] || loading.has(b.id)) continue;
       loading.add(b.id);
-      core.cover(b.id).then(async buf => {
+      void core.cover(b.id).then(async buf => {
         if (!buf.byteLength) return;
         // a large cover is drawn down once and kept small (ui/thumb.ts)
         const small = await coverThumb(buf);
@@ -145,13 +145,13 @@
     const list = await core.library();
     loadCovers(list);
     books = byLastOpened(list);
-    rereadStale(core, list, () => reader.book?.id);
-    collectSoon(core, id => books.find(b => b.id === id)?.title ?? 'a book');
+    void rereadStale(core, list, () => reader.book?.id);
+    void collectSoon(core, id => books.find(b => b.id === id)?.title ?? 'a book');
   }
 
   $effect(() => {
     ui.libVersion;
-    load().then(() => {
+    void load().then(() => {
       if (!hidden) restoreFocus();
     });
   });
@@ -177,7 +177,7 @@
   function open(b: LibEntry) {
     focusId = b.id;
     opened(b.id);
-    reader.open(b.id);
+    void reader.open(b.id);
   }
 
   /** Files given to the library (library.ts's `addFiles`): the last book added focused, a
@@ -197,11 +197,11 @@
         .pick()
         .then(async p => {
           if (p?.kind === 'notes') {
-            takeNotes(core, [p.text], [], !!reader.book);
+            void takeNotes(core, [p.text], [], !!reader.book);
             return;
           }
           if (p?.kind === 'backup') {
-            restoreFrom(core, p.file as File);
+            void restoreFrom(core, p.file as File);
             return;
           }
           const e = p?.entry;
@@ -309,7 +309,7 @@
   ondrop={e => {
     e.preventDefault();
     dropping = false;
-    if (e.dataTransfer?.items.length) droppedFiles(e.dataTransfer).then(take);
+    if (e.dataTransfer?.items.length) void droppedFiles(e.dataTransfer).then(take);
   }}
   class:dropping
 >
@@ -454,7 +454,7 @@
     multiple
     onchange={e => {
       const fs = (e.target as HTMLInputElement).files;
-      if (fs?.length) take([...fs]);
+      if (fs?.length) void take([...fs]);
       (e.target as HTMLInputElement).value = '';
     }}
     hidden
@@ -653,7 +653,7 @@
     onkey={e => {
       if (e.key === 'y' || e.key === 'Enter') {
         ui.sheet = null;
-        remove(b);
+        void remove(b);
         return true;
       }
       return false;
@@ -682,7 +682,7 @@
         class="btn primary"
         onclick={() => {
           ui.sheet = null;
-          remove(b);
+          void remove(b);
         }}
       >
         Remove

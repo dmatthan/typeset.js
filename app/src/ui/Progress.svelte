@@ -45,7 +45,7 @@
     const went = dragging;
     press = null;
     dragging = false;
-    if (went) reader.travelTo(at);
+    if (went) void reader.travelTo(at);
   }
   const cancel = () => {
     press = null;
@@ -95,7 +95,7 @@
         }}
         onchange={e => {
           dragging = false;
-          reader.travelTo(+e.currentTarget.value);
+          void reader.travelTo(+e.currentTarget.value);
         }}
       />
     </div>
