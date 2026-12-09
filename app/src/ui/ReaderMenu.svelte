@@ -182,11 +182,6 @@
     color: var(--ink);
     background: color-mix(in srgb, var(--ink) 6%, var(--surface));
   }
-  .ibtn:focus-visible,
-  .menu button:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
-  }
   svg {
     width: 20px;
     height: 20px;
@@ -219,6 +214,7 @@
     padding: 6px;
     max-height: calc(100vh - 120px);
     overflow-y: auto;
+    --ring-offset: -2px;
     border-radius: inherit;
   }
   @keyframes rise {
@@ -254,7 +250,7 @@
     color: var(--accent);
   }
   :global(html:not(.touchui)) .menu button:hover,
-  .menu button:focus-visible {
+  :global(html.keyed) .menu button:focus-visible {
     background: var(--hover);
   }
 </style>

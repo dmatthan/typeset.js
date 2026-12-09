@@ -379,10 +379,6 @@
   button.sn {
     cursor: text;
   }
-  button.sn:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
-  }
   .sn.open {
     box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 18%, transparent);
     border-color: color-mix(in oklab, var(--accent) 45%, var(--rule));
