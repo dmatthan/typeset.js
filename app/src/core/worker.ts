@@ -12,7 +12,7 @@ import init, {
   epubOf,
 } from './pkg/typeset_wasm.js';
 import wasmUrl from './pkg/typeset_wasm_bg.wasm?url';
-import type { BookHits, FamilyLoad, LibEntry, Summary } from './types';
+import type { BookHits, FamilyLoad, LayoutParams, LibEntry, NoteAnchor, Summary, WorkerOps } from './types';
 import { bundledFiles } from './fonts';
 import { at } from './root';
 import { tx, library } from './db';
@@ -110,7 +110,7 @@ async function ensure(id: string) {
   eng.restore(blob);
 }
 
-const ops: Record<string, (...a: any[]) => Promise<unknown>> = {
+const ops = {
   /** Reads a file and stores the book (in a worker of its own, ended afterwards: see
    *  web.ts); the library's list is the reading worker's (`addEntry`). */
   async importFile(bytes: Uint8Array, name: string, sample = false, chapters?: [number, number]): Promise<LibEntry> {
@@ -140,12 +140,14 @@ const ops: Record<string, (...a: any[]) => Promise<unknown>> = {
   },
   async open(id: string) {
     await ensure(id);
-    return eng.bookJson(id);
+    // (ensure has put the book in the engine, or said it is gone)
+    return eng.bookJson(id)!;
   },
-  async layout(id: string, sections: number[], p: any) {
+  async layout(id: string, sections: number[], p: LayoutParams) {
     await ensure(id);
     await Promise.all([families(p.font, id), patterns(id)]);
-    return eng.layout(id, new Uint32Array(sections), JSON.stringify(p)).buffer;
+    // (a copy wasm-bindgen makes, on an ArrayBuffer of its own)
+    return eng.layout(id, new Uint32Array(sections), JSON.stringify(p)).buffer as ArrayBuffer;
   },
   async loadFamily(name: string): Promise<FamilyLoad> {
     await family(name);
@@ -164,7 +166,7 @@ const ops: Record<string, (...a: any[]) => Promise<unknown>> = {
     if (eng.extWanted(id)) await family(family_ + '~ext');
     return JSON.parse(eng.fontNeeds(id, family_) ?? '{"fallback":"","pre":false}');
   },
-  async place(id: string, anchors: unknown[]) {
+  async place(id: string, anchors: NoteAnchor[]) {
     await ensure(id);
     return JSON.parse(eng.place(id, JSON.stringify(anchors)));
   },
@@ -199,7 +201,7 @@ const ops: Record<string, (...a: any[]) => Promise<unknown>> = {
     await ready;
     if (eng.has(id)) eng.forget(id);
   },
-  async probe(p: any, texts: string[]) {
+  async probe(p: LayoutParams, texts: string[]) {
     await ready;
     await families(p.font);
     return [...eng.probe(JSON.stringify(p), texts)];
@@ -217,12 +219,13 @@ const ops: Record<string, (...a: any[]) => Promise<unknown>> = {
   async fetched() {
     return [...fetched];
   },
-};
+} satisfies WorkerOps;
 
 self.onmessage = async (e: MessageEvent) => {
-  const { n, op, args } = e.data;
+  const { n, op, args } = e.data as { n: number; op: keyof WorkerOps; args: unknown[] };
   try {
-    const value = await ops[op](...args);
+    // (the client sends what its `call`, typed by WorkerOps, lets it)
+    const value = await (ops[op] as (...a: unknown[]) => Promise<unknown>)(...args);
     const transfer = value instanceof ArrayBuffer ? [value] : value instanceof Uint32Array ? [value.buffer] : [];
     (self as unknown as Worker).postMessage({ n, ok: true, value }, transfer);
   } catch (err) {

@@ -188,6 +188,29 @@ export interface LibEntry {
 /** What a library lists about a book (the engine's `Summary`). */
 export type Summary = Pick<LibEntry, 'title' | 'author' | 'year' | 'words' | 'chapters' | 'cover'>;
 
+/** The web build's engine worker, as the client calls it and the worker answers
+ *  (core/web.ts, core/worker.ts): each operation's arguments and result as they travel. Both
+ *  sides are typed by it, so an operation renamed or changed on one side alone fails type
+ *  checking. `Core`'s own where they travel as they are; written out where the wire differs. */
+export type WorkerOps = Pick<
+  Core,
+  'layout' | 'loadFamily' | 'find' | 'fontNeeds' | 'place' | 'searchLibrary' | 'probe' | 'epubOf'
+> & {
+  /** `sample`: the app's own sample book (its entry says so). */
+  importFile(bytes: Uint8Array, name: string, sample?: boolean, chapters?: [number, number]): Promise<LibEntry>;
+  /** The book, as JSON. */
+  open(id: string): Promise<string>;
+  /** The measured sizes, three numbers to a block. */
+  setImageSizes(id: string, flat: number[]): Promise<void>;
+  /** The readers' notes as JSON; the report as JSON. */
+  annotateDocx(docx: Uint8Array, notes: string): Promise<{ bytes: Uint8Array; report: string }>;
+  /** The book out of the engine's memory (it stays in storage). */
+  forget(id: string): Promise<void>;
+  memory(): Promise<{ wasm: number }>;
+  faultForTest(): Promise<void>;
+  fetched(): Promise<string[]>;
+};
+
 /** What the reader needs from the engine, whichever shell hosts it. */
 export interface Core {
   /** Reads a file into the library; with `chapters`, only those (an extract, web only). */
