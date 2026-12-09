@@ -624,9 +624,6 @@
       0 0 0 2px var(--sheet),
       0 0 0 4px var(--accent);
   }
-  .th:focus-visible {
-    outline-offset: 3px;
-  }
 
   .row {
     display: flex;

@@ -492,7 +492,7 @@ class TypesetLibrary extends HTMLElement {
       :host { display: block; font: inherit; color: inherit; }
       .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 28px 20px; padding: 0; margin: 0; list-style: none; }
       button { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: grid; gap: 8px; align-content: start; }
-      button:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; border-radius: 4px; }
+      button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 4px; }
       ${COVER}
       .t { font-weight: 600; line-height: 1.3; }
       .a { opacity: .7; font-size: .9em; }
@@ -573,7 +573,7 @@ class TypesetOpen extends HTMLElement {
     this.root.innerHTML = `<style>
       :host { display: inline-block; }
       .cover { all: unset; box-sizing: border-box; display: block; width: 160px; cursor: pointer; }
-      .cover:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; border-radius: 4px; }
+      .cover:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 4px; }
       ${COVER}
     </style><slot><button class="cover" part="cover"><span class="c"></span></button></slot>`;
     this.addEventListener('click', () => this.open());

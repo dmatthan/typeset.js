@@ -9,10 +9,12 @@ import { initKV } from './core/kv';
 import { at, PACKAGE } from './core/root';
 import { embedded, embedOpts } from './core/embed';
 import { watchTouch, noPageZoom, followKeyboard } from './ui/touch';
+import { ringFollowsKeys } from './ui/ring';
 
 watchTouch();
 noPageZoom();
 followKeyboard();
+ringFollowsKeys();
 
 // state first: modules below read their stored settings as they load
 let core: Core | undefined;
