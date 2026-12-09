@@ -2,7 +2,8 @@
 //! crate (Laurenz Mädje, MIT/Apache; its algorithm is reproduced here). `hypher` builds
 //! every language into the binary — 600 KB for the fifteen we offer, 40% of the web
 //! engine — so here the automata are data: the desktop embeds them all, the web build
-//! fetches only the book's language (`assets/hyph/<code>.bin`).
+//! fetches only the book's language (`assets/hyph/<code>.bin`, hypher's own tries, which
+//! scripts/hyph.mjs takes from a pinned version of the crate).
 
 use std::sync::Arc;
 

@@ -2,7 +2,7 @@
 """The shadows raised things cast (`.lift` in tokens.css), as 9-slice images: WebKitGTK
 re-blurs a CSS box-shadow on every frame anything near it repaints, an image costs nothing.
 
-    python3 scripts/make-shadows.py      (needs Pillow)
+    python3 scripts/make-shadows.py      (needs Pillow: scripts/requirements.txt)
 
 Each image is cut from a large rounded card rendered with its shadow, at 3x so it is sharp
 on a phone: its corners from the card's corners, its edges from the middle of the card's

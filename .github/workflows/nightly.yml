@@ -1,7 +1,9 @@
 # Every night, what is too slow or too unsteady for each pull request: the reader in Safari's
 # engine (Playwright's WebKit, which loses a fresh page's first load now and then: a test is
 # tried three times), every gate with the CPU slowed 4× (scripts/check.sh --slow), where
-# what depends on timing fails, and the importers' fuzzing ten times as long as CI's. A test that fails here for a known reason is marked
+# what depends on timing fails, the importers' fuzzing ten times as long as CI's, and the
+# generated files (fonts, hyphenation patterns, shadows) made again from their pinned sources,
+# which must give the committed bytes. A test that fails here for a known reason is marked
 # `test.fixme` with its issue. A failed night opens an issue, or adds to the open one.
 name: Nightly
 
@@ -53,9 +55,25 @@ jobs:
       - uses: ./.github/actions/setup
       - run: cargo run -q -p typeset-ingest --example fuzz -- 3000 bench/fixtures/*.epub bench/fixtures/manuscript.docx bench/fixtures/manuscript.md
 
+  reproduce:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .node-version }
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.14" }
+      - run: python -m pip install -r scripts/requirements.txt
+      - run: python scripts/subset-fonts.py > /dev/null
+      - run: node scripts/hyph.mjs
+      - run: python scripts/make-shadows.py
+      # (target/ holds the fetched sources and is ignored)
+      - run: git status --porcelain && test -z "$(git status --porcelain)"
+
   report:
     if: failure()
-    needs: [webkit, slow, fuzz]
+    needs: [webkit, slow, fuzz, reproduce]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -65,7 +83,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          RESULTS: "webkit: ${{ needs.webkit.result }}, slow: ${{ needs.slow.result }}, fuzz: ${{ needs.fuzz.result }}"
+          RESULTS: "webkit: ${{ needs.webkit.result }}, slow: ${{ needs.slow.result }}, fuzz: ${{ needs.fuzz.result }}, reproduce: ${{ needs.reproduce.result }}"
         run: |
           title="repo: the nightly run failed"
           open=$(gh issue list --state open --label kind/ci --search "\"$title\" in:title" --json number -q '.[0].number')
