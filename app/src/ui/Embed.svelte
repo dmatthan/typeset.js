@@ -3,7 +3,7 @@
    *  of it, told to the page as it goes and moved by it on request. Nothing of the app's
    *  own: no library, no sharing, no history. */
   import type { Core } from '../core/types';
-  import { embedOpts, embeddedBook, onCommand, tellPage } from '../core/embed';
+  import { embedOpts, embeddedBook, onCommand, tellPage, type Command } from '../core/embed';
   import { settings } from '../reader/settings.svelte';
   import { onPaper, themeById, themes, parseTheme } from '../reader/themes.svelte';
   import { ui } from '../state.svelte';
@@ -85,7 +85,8 @@
   let told: 'box' | 'window' = 'box';
   const placed = () => (ui.place = document.fullscreenElement ? 'screen' : told);
   document.addEventListener('fullscreenchange', placed);
-  onCommand(async c => {
+  onCommand(c => void command(c));
+  async function command(c: Command) {
     if (c.type === 'place') {
       told = c.place;
       placed();
@@ -103,9 +104,9 @@
     // a chapter (counted from 1, as the page counts them), or a fraction of the book
     const chapters = reader.book.sections.flatMap((s, i) => (s.k === 1 ? [i] : []));
     const sec = c.chapter !== undefined ? chapters[c.chapter - 1] : undefined;
-    if (sec !== undefined) reader.travelTo(reader.strip.secStart[sec], false);
-    else if (c.at !== undefined) reader.travelTo(Math.round(c.at * (reader.strip.N - 1)), false);
-  });
+    if (sec !== undefined) void reader.travelTo(reader.strip.secStart[sec], false);
+    else if (c.at !== undefined) void reader.travelTo(Math.round(c.at * (reader.strip.N - 1)), false);
+  }
 
   function onKey(e: KeyboardEvent) {
     if (readerKey(e, keyed)) e.preventDefault();

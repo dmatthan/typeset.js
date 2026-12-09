@@ -47,7 +47,7 @@ export class Finder {
   type(q: string) {
     this.query = q;
     clearTimeout(this.t);
-    this.t = window.setTimeout(() => this.run(), 70);
+    this.t = window.setTimeout(() => void this.run(), 70);
   }
 
   async run() {
@@ -132,7 +132,7 @@ export class Finder {
       k = this.colOf(this.hits[this.cur]);
     const inView = k >= r.cur && k < r.cur + r.M.N;
     r.repaint();
-    if (!inView) r.travelTo(k);
+    if (!inView) void r.travelTo(k);
   }
   next() {
     this.go(this.cur + 1);

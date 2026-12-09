@@ -33,7 +33,7 @@
     await flushKV();
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   };
-  shell.watchClose();
+  void shell.watchClose();
   // tests drive the reader directly in development builds
   if (import.meta.env.DEV) {
     (window as any).__typeset = {
@@ -51,7 +51,7 @@
       residual,
     };
     if (isTauri)
-      (async () => {
+      void (async () => {
         const { invoke } = await import('@tauri-apps/api/core');
         if (!(await invoke<boolean>('selftest_mode'))) return;
         const t = await import('../selftest');
@@ -69,10 +69,7 @@
         };
         // a self-test must always end: on failure it says why, and a watchdog quits a stall
         const dog = setTimeout(
-          async () => {
-            await log('{"error":"watchdog: the self-test ran over its time"}');
-            shell.quit();
-          },
+          () => void log('{"error":"watchdog: the self-test ran over its time"}').then(() => shell.quit()),
           arg === 'wheel' ? 90000 : arg === 'scale' ? 480000 : 180000,
         );
         try {
@@ -158,12 +155,12 @@
   });
 
   // svelte-ignore state_referenced_locally
-  readDesktop(core);
+  void readDesktop(core);
   // a book or notes that came by link
   // svelte-ignore state_referenced_locally
   const fromLink = () => openFromLink(core, reader);
-  fromLink();
-  addEventListener('hashchange', fromLink);
+  void fromLink();
+  addEventListener('hashchange', () => void fromLink());
 
   // the web build's first run: the sample book, added while the library already shows
   // svelte-ignore state_referenced_locally
@@ -174,13 +171,15 @@
       .catch(e => toast(`The sample book could not be added (${(e as Error).message}).`, 6000));
   }
   if (isTauri)
-    import('@tauri-apps/api/event').then(({ listen }) => listen('typeset://desktop', () => readDesktop(core)));
+    void import('@tauri-apps/api/event').then(({ listen }) =>
+      listen('typeset://desktop', () => void readDesktop(core)),
+    );
 
   function onKey(e: KeyboardEvent) {
     if (e.ctrlKey && e.key === 'q' && !e.metaKey && !e.altKey) {
       e.preventDefault();
       reader.flush();
-      shell.quit();
+      void shell.quit();
       return;
     }
     if (readerKey(e, keyed)) {

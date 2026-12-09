@@ -12,15 +12,19 @@ use quick_xml::events::Event;
 use quick_xml::reader::Reader;
 use std::io::Write;
 
-/// A note to place: the words, a little either side, who made it, what it says.
-#[derive(Debug, Clone, Default)]
+/// A note to place: the words, a little either side, who made it, what it says. Read as
+/// the reader sends it (JSON): the words either side and the date may be left out.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
 pub struct Comment {
     pub quote: String,
+    #[serde(default)]
     pub prefix: String,
+    #[serde(default)]
     pub suffix: String,
     pub author: String,
     pub text: String,
     /// RFC 3339, as Word writes it ("2026-10-15T12:00:00Z")
+    #[serde(default)]
     pub date: String,
 }
 

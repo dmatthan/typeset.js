@@ -47,6 +47,6 @@ if (import.meta.env.PROD && !PACKAGE && 'serviceWorker' in navigator && !('__TAU
     const urls = [...performance.getEntriesByType('resource').map(e => e.name), ...((await core?.fetched?.()) ?? [])];
     reg.active?.postMessage({ keep: urls });
   };
-  keep();
-  setInterval(keep, 30000);
+  void keep();
+  setInterval(() => void keep(), 30000);
 }

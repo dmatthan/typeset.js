@@ -69,7 +69,7 @@ export class BookImages {
       return u;
     }
     this.urls.set(i, '');
-    u.then(url => {
+    void u.then(url => {
       if (this.book()?.id !== book.id) return;
       this.urls.set(i, url);
       for (const img of document.querySelectorAll<HTMLImageElement>(`.col img[data-i="${i}"]`)) img.src = url;

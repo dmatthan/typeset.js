@@ -477,7 +477,7 @@ class TypesetLibrary extends HTMLElement {
               src,
               epubCover(src).catch(() => null),
             );
-          this.covers.get(src)?.then(u => {
+          void this.covers.get(src)?.then(u => {
             if (u) {
               c.style.backgroundImage = `url("${u}")`;
               c.textContent = '';

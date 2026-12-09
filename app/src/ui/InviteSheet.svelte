@@ -77,7 +77,7 @@
         onkeydown={e => {
           if (e.key === 'Enter') {
             e.preventDefault();
-            accept();
+            void accept();
           }
         }}
       />

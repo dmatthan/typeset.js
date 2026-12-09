@@ -35,11 +35,11 @@
   let fileInput = $state<HTMLInputElement>();
 
   // svelte-ignore state_referenced_locally
-  systemFamilies(reader.core).then(v => (installed = v));
+  void systemFamilies(reader.core).then(v => (installed = v));
   // the chosen face, loaded for the preview (installed ones come over as FontFaces)
   $effect(() => {
     const fam = d.type.family;
-    loadFamily(reader.core, fam).then(info => {
+    void loadFamily(reader.core, fam).then(info => {
       if (editor.draft?.type.family === fam) missing = !info;
     });
   });
@@ -90,7 +90,7 @@
     resetOptions(t);
     settings.theme = t.id;
     save();
-    reader.settingsChanged('layout');
+    void reader.settingsChanged('layout');
     toast(`${t.name} saved`);
     ui.sheet = 'settings';
   }

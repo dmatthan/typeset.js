@@ -49,7 +49,7 @@
   });
 
   $effect(() => {
-    for (const t of themes.user) loadFamily(reader.core, t.type.family);
+    for (const t of themes.user) void loadFamily(reader.core, t.type.family);
   });
   onMount(() => {
     focusFirst();
@@ -84,7 +84,7 @@
   let relayT = 0;
   const relayout = () => {
     clearTimeout(relayT);
-    relayT = window.setTimeout(() => reader.settingsChanged('layout'), 60);
+    relayT = window.setTimeout(() => void reader.settingsChanged('layout'), 60);
   };
   // (a step from the theme's size, carried to every theme; none past either end of the scale)
   function setSize(d: number) {
@@ -138,7 +138,7 @@
     const name = theme.name;
     set('theme', 'book');
     deleteUserTheme(theme.id);
-    go('main');
+    void go('main');
     toast(`${name} deleted`);
   }
 
@@ -148,7 +148,7 @@
   /** The panel's keys, each what it does (every one listed in Help). Case matters: T and
    *  Shift+T go opposite ways. */
   const KEYS: Partial<Record<string, () => void>> = {
-    Escape: () => (page !== 'main' ? go('main') : close()),
+    Escape: () => (page !== 'main' ? void go('main') : close()),
     s: close,
     S: close,
     '-': () => setSize(-1),
@@ -162,7 +162,7 @@
     '2': () => set('layout', 2),
     '3': () => set('layout', 3),
     a: () => set('layout', 'auto'),
-    c: () => go(page === 'style' ? 'main' : 'style'),
+    c: () => void go(page === 'style' ? 'main' : 'style'),
     b: () => opt('boldText', !o.boldText),
     j: () => opt('justify', !o.justify),
     y: () => opt('hyphenate', !o.hyphenate),
@@ -218,7 +218,7 @@
   $effect(() => {
     if (facesIn) return;
     const all = Promise.all(cardFaces().map(f => document.fonts.load(f, 'Aa').catch(() => [])));
-    Promise.race([all, new Promise(r => setTimeout(r, 1000))]).then(() => (facesIn = true));
+    void Promise.race([all, new Promise(r => setTimeout(r, 1000))]).then(() => (facesIn = true));
   });
 </script>
 

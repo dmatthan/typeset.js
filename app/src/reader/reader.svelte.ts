@@ -136,7 +136,7 @@ export class Reader {
     this.input = new ReaderInput(this);
     window.addEventListener('pagehide', () => {
       this.flush();
-      flushKV();
+      void flushKV();
     });
     // (a phone switching apps hides the page without leaving it)
     document.addEventListener('visibilitychange', () => {
@@ -151,11 +151,11 @@ export class Reader {
       // (the page as it is, kept in the middle of the window until it rests, then set again)
       this.recentre();
       clearTimeout(this.resizeT);
-      this.resizeT = window.setTimeout(() => this.relayout(), 140);
+      this.resizeT = window.setTimeout(() => void this.relayout(), 140);
     }).observe(stage);
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.appearance.themeChanged());
     matchMedia('(prefers-contrast: more)').addEventListener('change', () => this.appearance.themeChanged());
-    this.appearance.prewarm();
+    void this.appearance.prewarm();
   }
 
   /** Takes notes files while a book is open (intake.ts): those for it are placed on it at
@@ -321,7 +321,7 @@ export class Reader {
       if (gen === this.gen) {
         ui.busy = '';
         this.opening = false;
-        if (this.resizedWhileOpening && this.book) this.relayout();
+        if (this.resizedWhileOpening && this.book) void this.relayout();
       }
     }
   }
@@ -604,7 +604,7 @@ export class Reader {
     const k = this.strip.resolve(this.trip.from);
     this.trip = null;
     this.returnTo = null;
-    this.travelTo(k, false);
+    void this.travelTo(k, false);
   }
 
   private arrive(k: number, quiet = false) {
@@ -687,7 +687,7 @@ export class Reader {
       kv.set('rail', ui.rail);
       ui.sideNotes = null;
       ui.chip = null;
-      this.settingsChanged('layout');
+      void this.settingsChanged('layout');
       return;
     }
     if (ui.sideNotes?.pinned) {

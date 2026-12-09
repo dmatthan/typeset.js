@@ -39,7 +39,7 @@
   });
   async function install() {
     if (!deferred) return false;
-    deferred.prompt();
+    void deferred.prompt();
     await deferred.userChoice.catch(() => {});
     deferred = null;
     show();

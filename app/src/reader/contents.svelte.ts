@@ -93,7 +93,7 @@ export class Contents {
     const here = strip.itemAt(r.cur)?.sec ?? 0,
       n = strip.secStart.length;
     const sec = d > 0 ? Math.min(n - 1, here + 1) : r.cur > strip.secStart[here] ? here : Math.max(0, here - 1);
-    r.travelTo(strip.secStart[sec]);
+    void r.travelTo(strip.secStart[sec]);
   }
 
   /** Keys while the contents show: Esc or M puts them away (their own controls take the
@@ -109,7 +109,7 @@ export class Contents {
   /** To a column, and the contents put away. */
   go(k: number) {
     this.close();
-    this.r.travelTo(k);
+    void this.r.travelTo(k);
   }
 
   /** The chapters: each by the page it starts on, the one the reader is in, those read. */

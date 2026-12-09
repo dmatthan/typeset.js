@@ -75,6 +75,6 @@ export function fitTitle(cover: HTMLElement) {
   };
   const ro = new ResizeObserver(fit);
   ro.observe(cover);
-  document.fonts.ready.then(fit);
+  void document.fonts.ready.then(fit);
   return { destroy: () => ro.disconnect() };
 }

@@ -117,7 +117,7 @@
       return true;
     }
     if ((k === 'c' || k === 'C') && ui.chip?.ann) {
-      copy();
+      void copy();
       return true;
     }
     if ((k === 'x' || k === 'Delete' || k === 'Backspace') && ui.chip?.ann) {
