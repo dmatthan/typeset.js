@@ -1,4 +1,4 @@
-import { type Page } from '@playwright/test';
+import { type Download, type Page } from '@playwright/test';
 import { test as base, expect } from './base';
 
 /** The tests read a book whose text they know (The Man Who Was Thursday, the sample
@@ -11,6 +11,15 @@ export const test = base.extend({
   },
 });
 export { expect };
+
+/** A download's name as the page offered it. Playwright's WebKit (27.2, from Playwright 1.65)
+ *  reports a name's spaces as underscores, as it does for a bare `<a download>`, where
+ *  Chromium and Firefox keep it as given; there the underscores are read back as spaces
+ *  (the names the tests save have none of their own). */
+export const savedName = (dl: Download) => {
+  const name = dl.suggestedFilename();
+  return dl.page().context().browser()?.browserType().name() === 'webkit' ? name.replaceAll('_', ' ') : name;
+};
 
 /** A book from the fixtures opened (added to the library first when it is not there),
  *  laid out whole. */
