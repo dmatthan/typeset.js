@@ -61,7 +61,7 @@
   });
 
   function open(g: Group, it: NoteEntry) {
-    reader.open(g.id, it.at);
+    void reader.open(g.id, it.at);
   }
 
   const md = () =>
@@ -112,7 +112,7 @@
   }
   $effect(() => {
     query;
-    tick().then(() => listEl?.scrollTo({ top: 0 }));
+    void tick().then(() => listEl?.scrollTo({ top: 0 }));
   });
 </script>
 

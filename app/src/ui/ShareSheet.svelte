@@ -35,7 +35,7 @@
   let { core, book, onclose }: { core: Core; book: LibEntry; onclose: () => void } = $props();
 
   let svc: ServiceConfig | null | undefined = $state(undefined);
-  service().then(c => (svc = c));
+  void service().then(c => (svc = c));
   // svelte-ignore state_referenced_locally
   let shared: Shared | null = $state(sharedOf(book.id));
   let readers: number | null = $state(null);
@@ -122,7 +122,7 @@
       await publish(book.id, src);
       shared = sharedOf(book.id);
       readers = 0;
-      sync();
+      void sync();
       await tick();
       copyBtn?.focus();
     });
@@ -138,14 +138,14 @@
       }
       const v = await sendDraft(book.id, src);
       shared = sharedOf(book.id);
-      sync();
+      void sync();
       toast(`Draft ${v} sent.`);
     });
   const keep = () =>
     act(async () => {
       await renew(book.id);
       shared = sharedOf(book.id);
-      sync();
+      void sync();
       toast(`The link works until ${day(shared!.expires)}.`, 4000);
     });
   const doWithdraw = () =>
@@ -157,7 +157,7 @@
       await withdraw(book.id);
       shared = null;
       confirmWithdraw = false;
-      sync();
+      void sync();
       toast('Link withdrawn.');
     });
   const check = () =>

@@ -41,7 +41,7 @@ if touched '^app/'; then
   step "app: every module says what it is";             quiet node scripts/map.mjs --check
 fi
 if touched '^(packages|app)/'; then
-  # no function past 30 branches, no import of types that loads its module (app/eslint.config.js)
+  # no promise left unhandled, no function past 30 branches (app/eslint.config.js)
   step "app and what ships: defects (ESLint)";          quiet npm --prefix app run -s lint
   step "typeset.js: its types, as a site uses them";    quiet npx --prefix app tsc --noEmit --strict --skipLibCheck --target es2022 --lib es2022,dom --module esnext --moduleResolution bundler packages/typeset.js/types.check.ts
   # the package's elements, the service worker and the site's script (scripts/shipped.mjs)

@@ -32,7 +32,7 @@
 
   $effect(() => {
     curRow;
-    tick().then(() => list?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }));
+    void tick().then(() => list?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }));
   });
 
   function key(e: KeyboardEvent) {

@@ -114,7 +114,7 @@ export async function addFiles(
       if (before) draft = { from: before, to: e };
       if (shelf) addToShelf(shelf, e.id);
       toast(`Added “${e.title}”.`, 3600);
-      keepLibrary();
+      void keepLibrary();
     } catch (err) {
       const m = `Couldn’t open ${f.name}: ${(err as Error).message}`;
       toast(m, Math.max(5200, m.length * 70));

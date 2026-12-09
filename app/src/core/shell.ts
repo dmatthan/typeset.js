@@ -31,10 +31,13 @@ export const shell = {
     if (!u) return false;
     if (isTauri) {
       const { invoke } = await import('@tauri-apps/api/core');
-      await invoke('open_url', { url: u.href });
-    } else {
-      window.open(u.href, '_blank', 'noopener,noreferrer');
+      // (the system may have nothing to open it with: that link cannot be opened)
+      return invoke('open_url', { url: u.href }).then(
+        () => true,
+        () => false,
+      );
     }
+    window.open(u.href, '_blank', 'noopener,noreferrer');
     return true;
   },
   async toggleFullscreen() {
@@ -69,7 +72,8 @@ export const shell = {
   beforeQuit: async () => {},
   async quit() {
     if (!isTauri) return;
-    await shell.beforeQuit();
+    // (what could not be saved is said, and the window closes all the same: it must)
+    await shell.beforeQuit().catch(err => console.error('Not saved before quitting:', err));
     const { invoke } = await import('@tauri-apps/api/core');
     await invoke('quit_now');
   },
@@ -77,6 +81,6 @@ export const shell = {
   async watchClose() {
     if (!isTauri) return;
     const { listen } = await import('@tauri-apps/api/event');
-    await listen('typeset://closing', () => shell.quit());
+    await listen('typeset://closing', () => void shell.quit());
   },
 };

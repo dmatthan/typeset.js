@@ -64,10 +64,10 @@ export async function initKV(opts: { memory?: boolean } = {}) {
   // a tab closing or going to the background keeps what was changed in its last moments
   // (localStorage writes at once; the desktop also flushes before it quits)
   addEventListener('pagehide', () => {
-    flushKV();
+    void flushKV();
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') flushKV();
+    if (document.visibilityState === 'hidden') void flushKV();
   });
 }
 
@@ -84,7 +84,7 @@ export function flushKV(): Promise<void> {
 function touch(k: string, v: string | null) {
   dirty.set(k, v);
   clearTimeout(flushT);
-  flushT = window.setTimeout(flushKV, 250);
+  flushT = window.setTimeout(() => void flushKV(), 250);
 }
 
 export const kv = {

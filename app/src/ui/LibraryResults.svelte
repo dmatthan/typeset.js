@@ -23,12 +23,18 @@
     }
     pending = true;
     // a moment after typing pauses: each search reads every book's index
-    t = window.setTimeout(async () => {
-      const r = await core.searchLibrary(q).catch(() => [] as BookHits[]);
-      if (n !== seq) return;
-      results = r;
-      pending = false;
-    }, 160);
+    t = window.setTimeout(
+      () =>
+        void core
+          .searchLibrary(q)
+          .catch(() => [] as BookHits[])
+          .then(r => {
+            if (n !== seq) return;
+            results = r;
+            pending = false;
+          }),
+      160,
+    );
   });
 
   const titleOf = (id: string) => books.find(b => b.id === id);
@@ -37,7 +43,7 @@
   const phrase = $derived(shown.every(r => r.phrase));
 
   function open(r: BookHits, h: LibHit) {
-    reader.openAt(r.id, { key: h.key, off: h.s }, query.trim());
+    void reader.openAt(r.id, { key: h.key, off: h.s }, query.trim());
   }
 
   /** Arrows and J K move through the matches; returns whether it handled the key. */

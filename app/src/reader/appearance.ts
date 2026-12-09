@@ -176,12 +176,15 @@ export class Appearance {
     const i = SIZES.indexOf(this.r.M.fs);
     const next = [SIZES[i - 1], SIZES[i + 1]].filter((s): s is number => s !== undefined && i >= 0);
     const idle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 400));
-    idle(async () => {
-      for (const size of next) {
-        if (!book || this.r.book !== book) return;
-        await this.calibrateFor(this.look, this.r.measure(size)).catch(() => {});
-      }
-    });
+    idle(() => void this.calibrateSizes(book, next));
+  }
+
+  /** Calibrates for each of `sizes` in turn, while `book` is still the one open. */
+  private async calibrateSizes(book: Reader['book'], sizes: number[]) {
+    for (const size of sizes) {
+      if (!book || this.r.book !== book) return;
+      await this.calibrateFor(this.look, this.r.measure(size)).catch(() => {});
+    }
   }
 
   /** Measures this webview's glyph positioning once, before any book is opened. */
