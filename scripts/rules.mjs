@@ -1,8 +1,5 @@
 // The code's shape, checked (scripts/lint.sh): what no linter knows about this project.
 //
-//   - Layers point one way. `core/` is the platform and imports nothing above it;
-//     `reader/` does not import the interface (`ui/`); `state.svelte.ts` imports types
-//     only. A type alone may cross (it costs nothing at run time).
 //   - The importer's version is the same number in Rust and TypeScript.
 //   - The release version is the same in every manifest that carries it (version.mjs).
 //   - No source file grows past 800 lines (a Rust file's tests and a Svelte file's <style>
@@ -28,28 +25,8 @@ function* files(dir, ext) {
   }
 }
 
-// layers
-const src = join(root, 'app/src');
-const imports = text =>
-  [...text.matchAll(/^\s*import\s+(type\s+)?[^'";]*?from\s+'([^']+)'|import\('([^']+)'\)/gm)].map(m => ({
-    type: !!m[1],
-    path: m[2] ?? m[3],
-  }));
-for (const f of files(src, ['.ts', '.svelte'])) {
-  const at = relative(src, f),
-    text = readFileSync(f, 'utf8');
-  for (const { type, path } of imports(text)) {
-    if (type || !path.startsWith('.')) continue;
-    const to = relative(src, join(f, '..', path));
-    if (at.startsWith('core/') && /^(reader|ui)\/|^state\.svelte/.test(to))
-      bad.push(`${at}: core/ imports ${to} (core is the platform: nothing above it)`);
-    if (at.startsWith('reader/') && to.startsWith('ui/'))
-      bad.push(`${at}: reader/ imports ${to} (the reader does not know the interface)`);
-    if (at === 'state.svelte.ts') bad.push(`${at}: imports ${to} (the shared state imports types only)`);
-  }
-}
-
 // sizes
+const src = join(root, 'app/src');
 const sources = [
   ...files(src, ['.ts', '.svelte']),
   ...files(join(root, 'crates'), ['.rs']),

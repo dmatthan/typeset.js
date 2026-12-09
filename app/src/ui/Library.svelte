@@ -24,7 +24,7 @@
   import { sharedOf } from '../core/service';
   import type { Core, LibEntry } from '../core/types';
   import { kv } from '../core/kv';
-  import { type Reader } from '../reader/reader.svelte';
+  import type { Reader } from '../reader/reader.svelte';
   import { ui, toast } from '../state.svelte';
   import Sheet from './Sheet.svelte';
   import Help from './Help.svelte';

@@ -8,7 +8,7 @@
   import { cs, type Contents, type NoteItem } from '../reader/contents.svelte';
   import { FORMAT, type NotesFile } from '../reader/feedback';
   import { fold } from '../reader/notebook';
-  import { type Reader } from '../reader/reader.svelte';
+  import type { Reader } from '../reader/reader.svelte';
   import { toWebAnno } from '../reader/webanno';
   import { ui, toast } from '../state.svelte';
   import FeedbackList from './FeedbackList.svelte';

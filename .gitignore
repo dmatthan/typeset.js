@@ -3,6 +3,7 @@ target/
 node_modules
 app/dist*/
 app/package-site/
+app/graph/
 packages/typeset.js/reader/
 packages/typeset.js/LICENSE
 app/src/core/pkg/

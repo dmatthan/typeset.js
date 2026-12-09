@@ -34,7 +34,7 @@
 
 <script lang="ts">
   import { copyText } from '../core/clipboard';
-  import { type Reader } from '../reader/reader.svelte';
+  import type { Reader } from '../reader/reader.svelte';
   import { ui, toast } from '../state.svelte';
   import { chapName } from '../reader/render';
   import { insets } from '../reader/geometry';

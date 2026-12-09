@@ -2,7 +2,7 @@
   /** A book that arrived by link, opened for the first time: who sent it, and that one's
    *  notes go back to them. Once per book. */
   import Sheet from './Sheet.svelte';
-  import { type Reader } from '../reader/reader.svelte';
+  import type { Reader } from '../reader/reader.svelte';
   import { ui } from '../state.svelte';
 
   let { reader }: { reader: Reader } = $props();
