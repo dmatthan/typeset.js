@@ -5,7 +5,7 @@ import { keyIndexOf } from '../core/book';
 import { count } from '../core/say';
 import { Annotations, type Annotation } from './annotations';
 import { me } from '../core/identity';
-import type { FileNote, NotesFile } from './feedback';
+import { anchorsOf, type FileNote, type NotesFile } from './feedback';
 import { notebookOf, saveDigest } from './notebook';
 import { loadBookmarks, saveBookmarks } from './bookmarks.svelte';
 
@@ -15,13 +15,7 @@ export const isMine = (f: NotesFile) => f.from.id === me().id;
 
 const annotationOf = (n: FileNote): Annotation => ({
   id: n.id,
-  key: n.key,
-  s: n.s,
-  e: n.e,
-  quote: n.quote,
-  prefix: n.prefix ?? '',
-  suffix: n.suffix ?? '',
-  pos: n.pos,
+  ranges: anchorsOf(n).map(a => ({ ...a, prefix: a.prefix ?? '', suffix: a.suffix ?? '' })),
   color: n.color ?? 1,
   note: n.note ?? '',
   created: n.created || Date.now(),

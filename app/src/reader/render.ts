@@ -3,7 +3,7 @@
 import { embedOpts } from '../core/embed';
 import { BlockKind, Style, type BlockData, type BookData } from '../core/types';
 import type { Metrics } from './geometry';
-import type { Annotation } from './annotations';
+import type { Piece } from './annotations';
 import { F, FIELDS, Flag, type Item, type Strip } from './strip';
 import { RICH } from './rich';
 
@@ -27,7 +27,7 @@ function fbOpen(f: FbSeg) {
  *  (highlights, find hits). Nesting is mark ⟩ link ⟩ style; each mark is one element over
  *  its whole run on the line, so it draws as one shape. Nothing here changes the text's
  *  width: links are colour and underline only. */
-function inline(b: BlockData, s: number, e: number, hls?: Annotation[], fbs?: FbSeg[]): string {
+function inline(b: BlockData, s: number, e: number, hls?: Piece[], fbs?: FbSeg[]): string {
   const t = b.t,
     ls = b.l;
   const hs = hls?.filter(a => a.s < e && a.e > s);
@@ -56,7 +56,7 @@ function inline(b: BlockData, s: number, e: number, hls?: Annotation[], fbs?: Fb
 }
 
 /** Where anything starts or ends within [s, e), in order: the runs between are each one thing. */
-function cutsIn(b: BlockData, s: number, e: number, hs?: Annotation[], fs?: FbSeg[]): number[] {
+function cutsIn(b: BlockData, s: number, e: number, hs?: Piece[], fs?: FbSeg[]): number[] {
   const cuts = new Set([s, e]);
   const cut = (x: number, y: number) => {
     for (const c of [x, y]) if (c > s && c < e) cuts.add(c);
@@ -69,14 +69,14 @@ function cutsIn(b: BlockData, s: number, e: number, hs?: Annotation[], fs?: FbSe
 }
 
 /** What is open around a run, outermost first: a mark ⟩ other readers' underline ⟩ a link. */
-type Open = { h?: Annotation; f?: FbSeg; L?: [number, number, string] };
+type Open = { h?: Piece; f?: FbSeg; L?: [number, number, string] };
 
 /** The tags between one run and the next, for a run under mark `h`, underline `f` and link
  *  `L`: what changes is closed, and everything inside it with it, then opened again, so
  *  the nesting holds. `open` is brought up to date. */
 function reopen(
   open: Open,
-  h: Annotation | undefined,
+  h: Piece | undefined,
   f: FbSeg | undefined,
   L: [number, number, string] | undefined,
   s: number,
@@ -110,8 +110,8 @@ function reopen(
 
 /** A highlight's mark, opened on a line that holds [s, e) of its block: whether its note
  *  ends here (`nt`, the dot), and whether it starts (`hs`) or ends (`he`) on this line. */
-const markOpen = (h: Annotation, s: number, e: number) =>
-  `<mark class="hl h${hue(h.color)}${h.note && h.e <= e ? ' nt' : ''}${h.s >= s ? ' hs' : ''}${h.e <= e ? ' he' : ''}" data-a="${esc(h.id)}">`;
+const markOpen = (h: Piece, s: number, e: number) =>
+  `<mark class="hl h${hue(h.color)}${h.last && h.note && h.e <= e ? ' nt' : ''}${h.s >= s ? ' hs' : ''}${h.e <= e ? ' he' : ''}" data-a="${esc(h.id)}">`;
 /** A mark's colour as its class has it: the four, and find's two (5, 6); anything else
  *  (a notes file's say, not to be trusted into the page's HTML) the first. */
 const hue = (c: unknown) => (Number.isInteger(c) && (c as number) >= 1 && (c as number) <= 6 ? c : 1);
@@ -163,7 +163,7 @@ export function noteHTML(t: string, r: number[]): string {
 /** Dots in the gutter beside the line where each noted highlight starts: the note itself
  *  shows beside them on demand (SideNotes). */
 function noteDots(
-  anns: Annotation[] | undefined,
+  anns: Piece[] | undefined,
   s: number,
   e: number,
   top: number,
@@ -171,7 +171,7 @@ function noteDots(
   others?: { id: string; s: number; colour: number }[],
 ): string {
   const dots: { id: string; colour?: number }[] = [];
-  for (const a of anns ?? []) if (a.note && a.s >= s && a.s < e) dots.push({ id: a.id });
+  for (const a of anns ?? []) if (a.first && a.note && a.s >= s && a.s < e) dots.push({ id: a.id });
   // other readers' notes: a dot in their colour
   for (const o of others ?? []) if (o.s >= s && o.s < e) dots.push({ id: o.id, colour: o.colour });
   // in the column's half of the gutter, whole (a dot is 7 across, and 1 to spare before the
@@ -221,7 +221,7 @@ interface Draw {
   strip: Strip;
   M: Metrics;
   marks: Set<string>;
-  marksOf?: (key: string) => Annotation[] | undefined;
+  marksOf?: (key: string) => Piece[] | undefined;
   imgSrc?: (i: number) => string;
   fb?: FbView;
 }
@@ -245,7 +245,7 @@ export function columnHTML(
   k: number,
   M: Metrics,
   marks: Set<string>,
-  marksOf?: (key: string) => Annotation[] | undefined,
+  marksOf?: (key: string) => Piece[] | undefined,
   imgSrc?: (i: number) => string,
   fb?: FbView,
 ): string {

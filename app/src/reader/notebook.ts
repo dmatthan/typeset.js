@@ -1,7 +1,7 @@
 /** A book's notebook: its highlights, notes and marked paragraphs in reading order, as the
  *  contents and the library's notebook list them. */
 import type { BookData } from '../core/types';
-import type { Annotation } from './annotations';
+import { quoteOf, type Annotation } from './annotations';
 import type { Anchor } from './strip';
 import { fileNotes, FORMAT, type FileNote } from './feedback';
 import { me } from '../core/identity';
@@ -47,18 +47,20 @@ export function notebookOf(
   const files = new Map(fileNotes(book, ann, marks, keyIndex).map(f => [f.id, f]));
   for (const a of ann) {
     if (a.lost) continue;
-    const hit = keyIndex.get(a.key);
+    // (a highlight over several blocks is listed where it begins)
+    const first = a.ranges[0],
+      hit = keyIndex.get(first.key);
     if (!hit) continue;
     out.push({
       kind: 'ann',
       id: a.id,
       sec: hit[0],
       where: chapTitle(book, hit[0]),
-      quote: a.quote.replace(/\n/g, ' / '),
+      quote: quoteOf(a),
       note: a.note,
       color: a.color,
-      at: { key: a.key, off: a.s },
-      order: readingOrder(hit[0], hit[1], a.s),
+      at: { key: first.key, off: first.s },
+      order: readingOrder(hit[0], hit[1], first.s),
       file: files.get(a.id),
     });
   }

@@ -76,16 +76,12 @@ export function fileNotes(book: BookData, ann: Annotation[], marks: Iterable<str
   const notes: FileNote[] = [];
   for (const a of ann) {
     if (a.lost) continue;
+    const at = a.ranges.map(r => ({ ...r, pos: r.pos ?? posOf(r.key) }));
     notes.push({
       id: a.id,
       kind: 'highlight',
-      key: a.key,
-      s: a.s,
-      e: a.e,
-      quote: a.quote,
-      prefix: a.prefix,
-      suffix: a.suffix,
-      pos: a.pos ?? posOf(a.key),
+      ...at[0],
+      anchors: at.length > 1 ? at : undefined,
       color: a.color,
       note: a.note || undefined,
       react: a.react,

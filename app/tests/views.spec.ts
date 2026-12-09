@@ -173,7 +173,7 @@ for (const { size, use, axe, books } of SIZES)
         const sec = r.strip.itemAt(r.cur).sec,
           b = r.book.sections[sec].blocks[+ln.dataset.b!],
           s0 = +ln.dataset.s!;
-        r.ann.add(b.key, s0, Math.min(b.t.length, s0 + 40), 3, 'A second.');
+        r.ann.add([{ key: b.key, s: s0, e: Math.min(b.t.length, s0 + 40) }], 3, 'A second.');
         r.marking.refreshSection(sec);
       });
 
@@ -183,7 +183,7 @@ for (const { size, use, axe, books } of SIZES)
       await p.evaluate(async () => {
         const r = (window as any).__typeset.reader;
         await r.whole;
-        const a = r.ann.list[0];
+        const a = r.ann.list[0].ranges[0];
         r.jump(r.strip.resolve({ key: a.key, off: a.s }));
       });
       const railed = await p.evaluate(() => (window as any).__typeset.ui.railed);
