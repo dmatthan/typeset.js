@@ -12,7 +12,7 @@ export function touchUI(): boolean {
   return ui.touch;
 }
 
-/** Marks the page as touch-driven (main.ts calls this first thing). */
+/** Marks the page as touch-driven (start.ts calls this first thing). */
 export function watchTouch() {
   const html = document.documentElement;
   const mark = () => {

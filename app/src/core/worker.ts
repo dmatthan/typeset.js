@@ -25,7 +25,7 @@ const ready = (async () => {
   eng = new Engine();
 })();
 
-/** Files this worker fetched (for the service worker to keep: main.ts). */
+/** Files this worker fetched (for the service worker to keep: start.ts). */
 const fetched = new Set<string>();
 
 /** Bundled families are fetched the first time a layout asks for them. */

@@ -358,6 +358,10 @@ test("a book embedded in another site's page: read in place, nothing else of the
     }),
   );
   const p = await ctx.newPage();
+  const blocked: string[] = [];
+  p.on('console', m => {
+    if (/Content Security Policy|Refused to/i.test(m.text())) blocked.push(m.text());
+  });
   await p.goto('http://127.0.0.1:8799/post'); // (another origin: a public one may not frame localhost)
   const f = p.frameLocator('iframe');
   await expect(f.getByRole('slider', { name: 'Place in the book' })).toHaveAttribute('aria-valuetext', /^Page \d+/, {
@@ -384,10 +388,17 @@ test("a book embedded in another site's page: read in place, nothing else of the
   await expect(p.frameLocator('iframe').locator('.embed-wait')).toContainText('allow other sites to read it', {
     timeout: 20000,
   });
-  // only /embed may be framed
+  // only /embed may be framed; the rest of its policy is the page's own (embed.html), the
+  // package's reader's too (package.spec.ts)
   const embed = await request.get('/embed');
   expect(embed.headers()['x-frame-options']).toBeUndefined();
-  expect(embed.headers()['content-security-policy']).toContain('frame-ancestors *');
+  expect(embed.headers()['content-security-policy']).toBe('frame-ancestors *');
+  const policy = (html: string) => /<meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(html)?.[1];
+  const own = policy(await embed.text());
+  expect(own).toContain("default-src 'self'");
+  expect(own).toBe(policy(readFileSync(new URL('../embed.html', import.meta.url), 'utf8')));
+  // and it stopped nothing the reader did
+  expect(blocked).toEqual([]);
   const page = await request.get('/read');
   expect(page.headers()['x-frame-options']).toBe('DENY');
   expect(page.headers()['content-security-policy']).toContain("frame-ancestors 'none'");

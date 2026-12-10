@@ -1,6 +1,8 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
+    // (index.html, the app's page, it finds itself)
+    "embed.html",
     "src/selftest.ts",
     "sw.js",
     "site/site.js",
