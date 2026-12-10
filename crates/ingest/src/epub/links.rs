@@ -1,5 +1,6 @@
 //! Links between the parts of an EPUB: notes found and made notes, references kept.
 use super::*;
+use crate::builder::add_style;
 
 /// Turns the links found into notes and cross-references. A link is a note reference
 /// when it says so (EPUB 3 `noteref`), or when its text is a short marker ("12", "[3]",
@@ -93,7 +94,7 @@ pub(super) fn resolve_links(sections: &mut [Section], ex: &mut Extractor) -> Vec
         for (s, e) in sup {
             // a note marker is set as a superscript unless it is already raised
             if !b.spans().any(|(a, z, st)| a < e as usize && z > s as usize && st & (style::SUP | style::SUB) != 0) {
-                typeset_model::add_style(b, s, e, style::SUP);
+                add_style(b, s, e, style::SUP);
             }
         }
         b.links = links;

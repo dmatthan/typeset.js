@@ -3,16 +3,15 @@
 //! Sections follow the table of contents: every TOC target (a file, or an element id
 //! inside one) starts a section. Without a usable TOC, each spine document is one.
 
+use crate::builder::TextBuilder;
 use crate::css;
 use crate::heads;
 use crate::rich;
-use crate::{Error, finish_book};
+use crate::{Error, finish_book, fnv64};
 use scraper::{ElementRef, Html, Node};
 use std::collections::{HashMap, HashSet};
 use std::io::{Cursor, Read};
-use typeset_model::{
-    Block, Head, HeadLine, Kind, Meta, Section, SectionKind, TextBuilder, fnv64, percent_decode, style,
-};
+use typeset_model::{Block, Head, HeadLine, Kind, Meta, Section, SectionKind, percent_decode, style};
 
 mod blocks;
 mod images;

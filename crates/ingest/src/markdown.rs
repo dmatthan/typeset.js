@@ -4,9 +4,10 @@
 //! typographic. A front matter block (`---` … `---`) may give `title`, `author` and `lang`.
 
 use crate::Error;
+use crate::builder::TextBuilder;
 use crate::doc::{Doc, Para, assemble};
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
-use typeset_model::{Meta, TextBuilder, style};
+use typeset_model::{Meta, style};
 
 pub fn parse(bytes: &[u8], name: &str) -> Result<crate::Book, Error> {
     let src = crate::text::decode(bytes).ok_or(Error::Unreadable("it is not text"))?.replace("\r\n", "\n");

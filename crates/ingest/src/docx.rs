@@ -8,13 +8,14 @@
 //! kept; comments and field codes are skipped.
 
 use crate::Error;
+use crate::builder::TextBuilder;
 use crate::doc::{Doc, Para, assemble};
 use quick_xml::XmlVersion;
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::reader::Reader;
 use std::collections::HashMap;
 use std::io::Read;
-use typeset_model::{Meta, TextBuilder, style};
+use typeset_model::{Meta, style};
 
 #[derive(Default, Clone)]
 struct Style {

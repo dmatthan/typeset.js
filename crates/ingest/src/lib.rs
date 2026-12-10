@@ -1,6 +1,7 @@
 //! Turns EPUB, Word (DOCX), Markdown and plain-text files into the book model.
 
 pub mod annotate;
+mod builder;
 mod css;
 mod doc;
 mod docx;
@@ -138,9 +139,21 @@ fn is_docx(bytes: &[u8]) -> bool {
     zip::ZipArchive::new(std::io::Cursor::new(bytes)).is_ok_and(|mut z| z.by_name("word/document.xml").is_ok())
 }
 
+/// FNV-1a, 64-bit: a book's id (of its file's bytes) and the seed of its blocks' keys (of
+/// a file's name, or a path within an EPUB). Stored books, marks and notes hold both, so
+/// it must never change (tests pin it). Not for security.
+pub fn fnv64(bytes: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for &b in bytes {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
+}
+
 pub(crate) fn finish_book(source: &[u8], meta: Meta, sections: Vec<Section>) -> Book {
     Book {
-        id: format!("{:016x}", typeset_model::fnv64(source)),
+        id: format!("{:016x}", fnv64(source)),
         meta,
         sections,
         notes: vec![],
@@ -174,4 +187,17 @@ pub(crate) fn parts(blocks: Vec<Block>, cut: bool) -> Vec<Section> {
         out.last_mut().unwrap().blocks.push(b);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fnv64;
+
+    #[test]
+    fn fnv64_is_fnv1a() {
+        // FNV-1a 64's published vectors: ids and keys already stored depend on them
+        assert_eq!(fnv64(b""), 0xcbf29ce484222325);
+        assert_eq!(fnv64(b"a"), 0xaf63dc4c8601ec8c);
+        assert_eq!(fnv64(b"foobar"), 0x85944171f73967e8);
+    }
 }
