@@ -20,7 +20,7 @@ if ! cargo machete --version >/dev/null 2>&1; then
   step "cargo-machete (the fast gate's unused-dependency check)"; cargo install -q cargo-machete --locked
 fi
 step "npm packages";                                npm --prefix app ci && npm --prefix service ci
-step "the engine for the browser";                  scripts/build-wasm.sh >/dev/null
+step "the engine for the browser";                  TYPESET_TEST_HOOKS=1 scripts/build-wasm.sh >/dev/null
 step "Playwright's browsers";                       npx --prefix app playwright install chromium firefox
 step "the pre-commit hook";                         git config core.hooksPath scripts/hooks
 command -v python3 >/dev/null || note "python3 is needed by the package's browser tests (they serve files with it)"
