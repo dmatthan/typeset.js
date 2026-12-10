@@ -4,14 +4,15 @@
   import Sheet from '../../ui/Sheet.svelte';
   import type { Reader } from '../../reader/reader.svelte';
   import { ui } from '../../state.svelte';
+  import { app } from '../state.svelte';
 
   let { reader }: { reader: Reader } = $props();
   // svelte-ignore state_referenced_locally
-  const by = ui.welcome?.by ?? '';
+  const by = app.welcome?.by ?? '';
 
   function close() {
     ui.sheet = null;
-    ui.welcome = null;
+    app.welcome = null;
   }
 </script>
 

@@ -7,7 +7,8 @@
   import { tick } from 'svelte';
   import Sheet from '../../ui/Sheet.svelte';
   import { copyText } from '../../core/clipboard';
-  import { toast, ui } from '../../state.svelte';
+  import { toast } from '../../state.svelte';
+  import { app } from '../state.svelte';
   import { shell } from '../../core/shell';
   import { canSeal, seal, linkFor, serviceLink } from '../core/share';
   import {
@@ -79,7 +80,7 @@
     vault = hasVault();
     const added = await syncShares(core).catch(() => 0);
     if (added) {
-      ui.libVersion++;
+      app.libVersion++;
       toast(`${added} shared book${added === 1 ? '' : 's'} from your other devices added to this library.`, 5200);
     }
   }
@@ -163,7 +164,7 @@
   const check = () =>
     act(async () => {
       const all = await collectNotes();
-      if (all.length) ui.libVersion++;
+      if (all.length) app.libVersion++;
       const got = all.filter(n => n.book === book.id);
       toast(
         got.length

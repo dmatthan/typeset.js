@@ -22,7 +22,8 @@ and the line between them is kept:
   - `ui/`: the components: they show and ask; what they do lives in `reader/` and `core/`.
   - `volumen/`: the app built around the reader (the library, books by link, sharing,
     drafts, backups), in the same three layers: `volumen/core/`, `volumen/reader/`,
-    `volumen/ui/`. Only the app imports it; everything outside it is the reader the
+    `volumen/ui/`, with its own state beside the reader's (`volumen/state.svelte.ts`,
+    `state.svelte.ts`). Only the app imports it; everything outside it is the reader the
     package ships, and runs without it.
   - Two shells around the reader: `volumen/ui/App.svelte` (Volumen) and `ui/Embed.svelte`
     (typeset.js: one book on another site's page). The reader knows neither. Each has its

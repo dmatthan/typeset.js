@@ -4,6 +4,7 @@ import { kv } from '../../core/kv';
 import { linkOf, canSeal, unseal } from '../core/share';
 import { fetchSealed, joinedOf } from '../core/service';
 import { ui, toast } from '../../state.svelte';
+import { app } from '../state.svelte';
 import type { Reader } from '../../reader/reader.svelte';
 
 /** A book sent as a link (volumen/core/share.ts): fetched, opened with the key in the
@@ -14,7 +15,7 @@ export async function openFromLink(core: Core, reader: Reader) {
   if (inv) {
     history.replaceState(history.state, '', location.pathname + location.search);
     if (ui.view === 'reader') reader.close();
-    ui.invite = inv[1];
+    app.invite = inv[1];
     ui.sheet = 'invite';
     return;
   }
@@ -43,13 +44,13 @@ export async function openFromLink(core: Core, reader: Reader) {
     // (a writer opening their own link is not one of its readers)
     const own = !!kv.get('share.' + e.id, null);
     if (l.at === 'service' && !own) kv.set('joined.' + e.id, { ...(joinedOf(e.id) ?? {}), id: l.id, key: l.key });
-    ui.libVersion++;
+    app.libVersion++;
     ui.toastOn = false;
     await reader.open(e.id);
     // the first time: who sent it, and how notes are made and sent (WelcomeSheet)
     if (!own && !kv.get<number>('welcomed.' + e.id, 0)) {
       kv.set('welcomed.' + e.id, Date.now());
-      ui.welcome = { by: f.by ?? '' };
+      app.welcome = { by: f.by ?? '' };
       ui.sheet = 'welcome';
     }
   } catch (e) {

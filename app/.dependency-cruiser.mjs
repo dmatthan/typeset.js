@@ -7,9 +7,10 @@
 //     package ships (`embed.ts`), and it runs without the app.
 //   - `core/` is the platform and imports nothing above it: not `reader/`, `ui/` or the
 //     shared state. The same holds in the app (`volumen/core/`, `volumen/reader/`,
-//     `volumen/ui/`).
+//     `volumen/ui/`, `volumen/state.svelte.ts`).
 //   - `reader/` does not import the interface (`ui/`).
-//   - `state.svelte.ts` imports types only.
+//   - The shared state (`state.svelte.ts`, and the app's, `volumen/state.svelte.ts`)
+//     imports types only.
 //
 // A type alone may cross: an `import type`, an `export type … from` or a type's
 // `import('…')`, which are erased and cost nothing at run time. (`import { type X }` is not
@@ -32,7 +33,7 @@ export default {
       comment: 'core/ is the platform: nothing above it',
       severity: 'error',
       from: { path: '^src/(volumen/)?core/' },
-      to: { path: '^src/((volumen/)?(reader|ui)/|state\\.svelte)', dependencyTypesNot: TYPES },
+      to: { path: '^src/(volumen/)?((reader|ui)/|state\\.svelte)', dependencyTypesNot: TYPES },
     },
     {
       name: 'reader-not-ui',
@@ -45,7 +46,7 @@ export default {
       name: 'state-imports-types',
       comment: 'the shared state imports types only',
       severity: 'error',
-      from: { path: '^src/state\\.svelte\\.ts$' },
+      from: { path: '^src/(volumen/)?state\\.svelte\\.ts$' },
       to: { path: '^src/', dependencyTypesNot: TYPES },
     },
   ],

@@ -5,6 +5,7 @@
   import { openFromLink } from './links';
   import type { Core } from '../../core/types';
   import { ui, toast } from '../../state.svelte';
+  import { app } from '../state.svelte';
   import { settings } from '../../reader/settings.svelte';
   import { themes, readDesktop, setOption, resetOptions, themeById } from '../../reader/themes.svelte';
   import { fitStats, resetFitStats, residual } from '../../reader/verify';
@@ -28,6 +29,8 @@
   reader.onNotes = (id, notes) => {
     if (joinedOf(id)) sendQuietly(id, notes());
   };
+  // a book closed: the library shows what changed while it was open
+  reader.onClose = () => app.libVersion++;
   shell.beforeQuit = async () => {
     reader.flush();
     await flushKV();
@@ -111,7 +114,7 @@
     newerDraft(id)
       .then(v => {
         if (v && reader.book?.id === id && !ui.sheet) {
-          ui.newDraft = v;
+          app.newDraft = v;
           ui.sheet = 'newdraft';
         }
       })
@@ -178,7 +181,7 @@
   if ('importSample' in core) {
     // svelte-ignore state_referenced_locally
     seedSample(core as ReturnType<typeof webCore>)
-      .then(() => ui.libVersion++)
+      .then(() => app.libVersion++)
       .catch(e => toast(`The sample book could not be added (${(e as Error).message}).`, 6000));
   }
   if (isTauri)
@@ -218,7 +221,7 @@
   {#if ui.view === 'reader' && reader.book}
     {#if ui.sheet === 'send'}<SendSheet {reader} />{/if}
     {#if ui.sheet === 'welcome'}<WelcomeSheet {reader} />{/if}
-    {#if ui.sheet === 'newdraft' && ui.newDraft}<NewDraftSheet {reader} />{/if}
+    {#if ui.sheet === 'newdraft' && app.newDraft}<NewDraftSheet {reader} />{/if}
   {/if}
   {#if ui.view === 'reader' && ui.sheet === 'fbexport' && reader.fb}<FeedbackExportSheet {reader} />{/if}
 </Shell>

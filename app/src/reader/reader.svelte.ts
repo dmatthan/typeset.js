@@ -84,6 +84,8 @@ export class Reader {
   images: BookImages;
   /** The reader's notes on a book may have changed (`notes` makes them, when wanted). */
   onNotes: (id: string, notes: () => ReturnType<Reader['myNotes']>) => void = () => {};
+  /** The book has closed (the app's library is read again). */
+  onClose: () => void = () => {};
 
   /* ---------- bookkeeping ---------- */
   private gen = 0;
@@ -516,7 +518,7 @@ export class Reader {
     ui.settling = false;
     this.core.idle?.();
     ui.view = 'library';
-    ui.libVersion++;
+    this.onClose();
   }
 
   flush() {

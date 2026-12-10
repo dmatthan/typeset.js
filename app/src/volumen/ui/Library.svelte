@@ -26,6 +26,7 @@
   import { kv } from '../../core/kv';
   import type { Reader } from '../../reader/reader.svelte';
   import { ui, toast } from '../../state.svelte';
+  import { app } from '../state.svelte';
   import Sheet from '../../ui/Sheet.svelte';
   import Help from '../../ui/Help.svelte';
   import LibraryNotebook from './LibraryNotebook.svelte';
@@ -150,7 +151,7 @@
   }
 
   $effect(() => {
-    ui.libVersion;
+    app.libVersion;
     void load().then(() => {
       if (!hidden) restoreFocus();
     });
@@ -602,7 +603,7 @@
     }}
   />
 {/if}
-{#if !hidden && ui.sheet === 'invite' && ui.invite}
+{#if !hidden && ui.sheet === 'invite' && app.invite}
   <InviteSheet {core} />
 {/if}
 {#if !hidden && ui.sheet === 'shelf' && mine}

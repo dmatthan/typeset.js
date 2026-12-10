@@ -4,7 +4,8 @@
    *  earlier draft. */
   import { count } from '../../core/say';
   import Sheet from '../../ui/Sheet.svelte';
-  import { ui, toast } from '../../state.svelte';
+  import { toast } from '../../state.svelte';
+  import { app } from '../state.svelte';
   import { kv } from '../../core/kv';
   import { carryOver } from '../reader/draft';
   import type { Core, LibEntry } from '../../core/types';
@@ -45,7 +46,7 @@
         c.shared ? 'the share link' : '',
       ].filter(Boolean);
       toast(`Carried over to the new draft: ${said.join(', ') || 'nothing to carry'}.`, 6400);
-      ui.libVersion++;
+      app.libVersion++;
       onclose();
     } catch (e) {
       toast(`Could not carry it over: ${(e as Error).message}`, 6000);
