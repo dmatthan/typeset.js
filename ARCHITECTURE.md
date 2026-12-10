@@ -36,10 +36,14 @@ and the line between them is kept:
           strip: every column of the book in order (estimated until laid out),
           anchors that find a place again after any relayout
                                         │
-          surface: the columns in view as HTML (render.ts), a few built ahead
+          surface: the columns in view as HTML (render.ts), a few built ahead,
+          on the track: the one element that moves as the pages turn
                                         │
-          motion: where the sheet is; a move known when it starts is handed to the
+          motion: where the track is; a move known when it starts is handed to the
           compositor whole, so it runs however busy the page is
+
+The strip holds every column as a place in the book; the track holds the few that exist
+as HTML at any moment, and moves.
 
 The press predicts each line's width, the page checks every line it draws (`verify.ts`)
 and corrects what the prediction missed: no line ever crosses its margin.

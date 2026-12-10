@@ -2,7 +2,7 @@
  *  finger). It decides what the hand meant and asks the reader and its motion for it.
  *  The rules it keeps (tests/reader.spec.ts holds it to them): Space turns the set in view,
  *  an arrow one column, a held arrow glides; a wheel notch is one column and every notch
- *  counts; a drag or trackpad moves the sheet 1:1 and lands on the nearest column (a push
+ *  counts; a drag or trackpad moves the track 1:1 and lands on the nearest column (a push
  *  of less than one goes on to the next); key repeat is ignored; a mouse click on the text
  *  does nothing, a tap in a page's outer fifth turns it; the text is selected as anywhere
  *  (a mouse's drag, a finger's hold: the browser's and the system's own), and while
@@ -262,9 +262,9 @@ export class ReaderInput {
       if (ctl || (ui.railed && e.clientX - stage.getBoundingClientRect().left >= this.r.M.W)) return;
       const zone = this.zoneAt(e.clientX);
       // the text is selected as in any document, by the browser or the system: a mouse's drag
-      // (the menu when the button is let go; it never moves the sheet there: the keys, the
+      // (the menu when the button is let go; it never moves the track there: the keys, the
       // wheel and the sides do), a finger held on a word (the system's handles and menu,
-      // and ours once it rests). A finger's press is captured only once it drags the sheet,
+      // and ours once it rests). A finger's press is captured only once it drags the track,
       // so that a hold stays the system's
       const native = e.pointerType === 'mouse' && zone === 'focus';
       const touch = e.pointerType !== 'mouse';
@@ -295,7 +295,7 @@ export class ReaderInput {
       if (PTR.size > 2) return;
       // (the stage captures any pointer but a mouse in the text: remember what was under the press)
       // something selected: a finger's press only puts it away (the system's way), never a
-      // turn or a drag of the sheet under the handles
+      // turn or a drag of the track under the handles
       GS = {
         x0: e.clientX,
         y0: e.clientY,
@@ -344,7 +344,7 @@ export class ReaderInput {
           }
         }
       }
-      // the sheet follows the hand, one to one
+      // the track follows the hand, one to one
       if (GS.dragging) {
         this.r.motion.directBy(-(e.clientX - GS.xl) / this.r.M.P);
         GS.xl = e.clientX;
@@ -434,7 +434,7 @@ export class ReaderInput {
         if (ui.sideNotes && !ui.sideNotes.pinned) ui.sideNotes = null;
       }, 280);
     });
-    // a selection begins only in the book's text (beside it, a press moves the sheet)
+    // a selection begins only in the book's text (beside it, a press moves the track)
     const inText = (t: EventTarget | null) => {
       const n = t as Node | null;
       return !!(n?.nodeType === 3 ? n.parentElement : (n as Element | null))?.closest?.('.track .ln');

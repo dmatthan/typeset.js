@@ -569,7 +569,7 @@ export class Reader {
     return out;
   }
 
-  /** Every frame the sheet moves. */
+  /** Every frame the track moves. */
   private frame(p: number, v: number, glided = false) {
     if (!this.strip) return;
     // what stands by a line goes with it: pinned notes, a book's note at its marker, a
@@ -589,7 +589,7 @@ export class Reader {
     }
   }
 
-  /** The sheet came to rest on a boundary. */
+  /** The track came to rest on a boundary. */
   private rest(k: number) {
     if (!this.strip) return;
     this.cur = k;

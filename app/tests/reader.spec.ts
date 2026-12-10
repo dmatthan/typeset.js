@@ -20,7 +20,7 @@ const anchor = (p: Page) =>
     const r = (window as any).__typeset.reader;
     return JSON.stringify(r.strip.anchorAt(r.cur));
   });
-/** A key that moves the sheet, pressed, and the sheet landed where it went. */
+/** A key that moves the track, pressed, and the track landed where it went. */
 const turn = async (p: Page, key: string) => {
   const from = await cur(p);
   await p.keyboard.press(key);
@@ -798,7 +798,7 @@ test('a trackpad: a swipe turns one page, however long it and its momentum run; 
   expect(await rest()).toBe(k0 + 4);
 });
 
-test('past either end a drag meets a band: the sheet goes a little way and no further, and follows the hand back', async ({
+test('past either end a drag meets a band: the track goes a little way and no further, and follows the hand back', async ({
   page: p,
 }) => {
   await openSample(p);
@@ -842,8 +842,8 @@ test('a mouse wheel notch is one turn', async ({ page: p }) => {
   expect(await cur(p)).toBe(k0 + 1);
 });
 
-test('a drag moves the sheet one to one and settles on the column nearest where it let go', async ({ page: p }) => {
-  // (a mouse takes the sheet from beside the text; in the text it selects)
+test('a drag moves the track one to one and settles on the column nearest where it let go', async ({ page: p }) => {
+  // (a mouse takes the track from beside the text; in the text it selects)
   await openSample(p);
   await toChapterOne(p);
   const k0 = await cur(p);
@@ -1254,7 +1254,7 @@ test('a mouse selects as in any document: the menu above, 2 highlights it, acros
   await openSample(p);
   await toChapterOne(p);
   const k = await cur(p);
-  // a drag along a line, at once (no hold): the browser's own selection, and the sheet stays
+  // a drag along a line, at once (no hold): the browser's own selection, and the track stays
   const ln = p.locator(`.col[data-k="${k}"] .ln[data-b]`).nth(4);
   const box = (await ln.boundingBox())!;
   const y = box.y + box.height / 2;

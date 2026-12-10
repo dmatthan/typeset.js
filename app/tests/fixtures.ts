@@ -46,7 +46,7 @@ export const firstCol = (p: Page, sel: string) =>
     }
     return -1;
   }, sel);
-/** Landed: nothing moving, and the sheet on a whole column (a test waits for this, never
+/** Landed: nothing moving, and the track on a whole column (a test waits for this, never
  *  for a time). */
 export const settled = (p: Page) =>
   p.waitForFunction(() => {

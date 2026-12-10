@@ -63,7 +63,7 @@ export class Hold {
     box.className = 'held';
     const t = document.createElement('div');
     t.className = 'track';
-    // (where the sheet is drawn this moment, a move's own frame included)
+    // (where the track is drawn this moment, a move's own frame included)
     t.style.transform = getComputedStyle(track).transform;
     // (a picture of the page, no more: nothing in it answers for a column, a note or a mark
     // that code looks for by its data, while the real ones are set under it)

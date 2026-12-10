@@ -7,7 +7,7 @@ import { fitColumn } from './verify';
  *  what the next of its frames will show, and some. */
 const LEAD_S = 0.1;
 
-/** How long the sheet rests before the next turn's columns are built: past the end of
+/** How long the track rests before the next turn's columns are built: past the end of
  *  whatever else was moving (a turn's last frames, the bar fading). */
 const SETTLE_MS = 250;
 
@@ -99,7 +99,7 @@ export class Surface {
     this.anim = null;
   }
 
-  /** The columns that can be seen with the sheet between `a` and `b`. */
+  /** The columns that can be seen with the track between `a` and `b`. */
   private seen(a: number, b = a): [number, number] {
     const { M, strip } = this.src();
     return [
@@ -174,7 +174,7 @@ export class Surface {
     this.settle = window.setTimeout(() => (this.unidle = whenIdle(next)), SETTLE_MS);
   }
 
-  /** Building at rest called off: the sheet moves. */
+  /** Building at rest called off: the track moves. */
   private quiet() {
     clearTimeout(this.settle);
     this.unidle();

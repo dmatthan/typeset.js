@@ -90,7 +90,7 @@
    fades to paper within the outer half, so a neighbour begins under paper: 14 px, or half
    a narrower gutter less 2 px (a phone's 24: a fade ending where the neighbour's lines end
    let one edge pixel of a glyph through, by one level). Not a mask over the track: WebKitGTK re-composited a
-   masked track every frame. Static overlays above the moving sheet get their own layers,
+   masked track every frame. Static overlays above the track get their own layers,
    so they are painted once and only composited while it moves (without this WebKitGTK
    repainted them every frame) */
 .curtain {
