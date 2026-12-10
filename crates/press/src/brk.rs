@@ -1,4 +1,8 @@
-//! Paragraph breaking: Knuth–Plass over boxes, glue and penalties.
+//! Paragraph breaking: Knuth–Plass over boxes, glue and penalties (D. E. Knuth and M. F.
+//! Plass, "Breaking Paragraphs into Lines", Software: Practice and Experience 11, 1981).
+//! A paragraph is a list of items: boxes (words, fixed width), glue (spaces, which stretch
+//! and shrink) and penalties (places a line may end, at a cost, such as a hyphen). Of every
+//! way to break it into lines, the breaker finds the one whose lines together cost least.
 //!
 //! Pass 1 breaks without hyphenation at a tight tolerance; pass 2 adds hyphenation and
 //! loosens; pass 3 is a first-fit that never fails (overfull lines are allowed only
@@ -337,21 +341,33 @@ fn combining(c: char) -> bool {
 }
 
 #[derive(Clone, Copy)]
+/// A feasible break: a place a line can end, reached by the cheapest way there for its
+/// fitness class (the paper's "active node", once it is found).
 struct Node {
     /// Item index of the break; usize::MAX for the paragraph start.
     at: usize,
+    /// Lines before it (the line after it is `line`, counting from 0).
     line: u32,
+    /// How loose the line ending here is: 0 tight, 1 decent, 2 loose, 3 very loose.
     fit: u8,
+    /// The demerits of all the lines up to here, the sum the breaker minimises.
     total: f64,
+    /// The break the line ending here starts after (an index into the nodes).
     prev: u32,
+    /// Whether the line ending here ends in a hyphen.
     hyph: bool,
     /// Width the line after this break starts with beyond its items (see `K::Pen::post`).
     post: f32,
 }
 
+/// Running sums over the items, so a line's natural width and how far its glue can stretch
+/// and shrink are each one subtraction: the totals before item `i` are at `[i]`.
 struct Sums {
+    /// Natural width (boxes and glue).
     w: Vec<f32>,
+    /// Stretchability (the paper's y: glue's stretch).
     y: Vec<f32>,
+    /// Shrinkability (the paper's z: glue's shrink).
     z: Vec<f32>,
 }
 
@@ -393,93 +409,114 @@ fn line_start(its: &[Item], at: usize) -> usize {
     i
 }
 
+/// The least-demerits breaks of `its` (item indices), or None when no way of breaking it
+/// keeps every line's badness within `tolerance`.
 fn knuth_plass(its: &[Item], sh: &Shape, tolerance: f64) -> Option<Vec<usize>> {
-    let sm = sums(its);
+    let sums = sums(its);
     let width = |line: u32| if line == 0 { sh.first } else { sh.rest };
+    // every break found (the paragraph's start first), and those a line may still start
+    // after (`active`), each with the first item of the line after it (`starts`)
     let mut nodes: Vec<Node> =
         vec![Node { at: usize::MAX, line: 0, fit: 1, total: 0.0, prev: u32::MAX, hyph: false, post: 0.0 }];
     let mut active: Vec<u32> = vec![0];
     let mut starts: Vec<usize> = vec![line_start(its, usize::MAX)];
     for b in 0..its.len() {
-        let (pw, pp, flag, post) = match its[b].k {
+        // a legal break: a penalty not forbidden, or glue just after a box. A penalty's own
+        // width (a hyphen) ends the line; `post` begins the next.
+        let (pen_width, penalty, flag, post) = match its[b].k {
             K::Pen { p, flag, post } if p < INF => (its[b].w, p, flag, post),
             K::Glue { .. } if b > 0 && its[b - 1].is_box() => (0.0, 0.0, false, 0.0),
             _ => continue,
         };
-        let forced = pp <= -INF;
+        let forced = penalty <= -INF;
+        // the cheapest way to end a line here, for each fitness class: (total, from node)
         let mut best: [Option<(f64, u32)>; 4] = [None; 4];
         let mut i = 0;
         while i < active.len() {
-            let a = active[i] as usize;
-            let st = starts[i];
-            let node = nodes[a];
-            let w = sm.w[b] - sm.w[st] + pw + node.post;
-            let l = width(node.line);
-            let r = if w < l {
-                let y = sm.y[b] - sm.y[st];
-                if y > 0.0 { ((l - w) / y) as f64 } else { INF as f64 }
-            } else if w > l {
-                let z = sm.z[b] - sm.z[st];
-                if z > 0.0 { ((l - w) / z) as f64 } else { -INF as f64 }
+            let from = active[i] as usize;
+            let start = starts[i];
+            let node = nodes[from];
+            // the line from `node` to here: its natural width against the measure, and the
+            // adjustment ratio, how much of its glue's stretch (> 0) or shrink (< 0) it takes
+            let natural = sums.w[b] - sums.w[start] + pen_width + node.post;
+            let measure = width(node.line);
+            let ratio = if natural < measure {
+                let stretch = sums.y[b] - sums.y[start];
+                if stretch > 0.0 { ((measure - natural) / stretch) as f64 } else { INF as f64 }
+            } else if natural > measure {
+                let shrink = sums.z[b] - sums.z[start];
+                if shrink > 0.0 { ((measure - natural) / shrink) as f64 } else { -INF as f64 }
             } else {
                 0.0
             };
-            if r < -1.0 || forced {
+            // a line that would shrink past its glue's limit, from here or any later break,
+            // cannot start at `node`; nor can any line pass a forced break
+            if ratio < -1.0 || forced {
                 active.swap_remove(i);
                 starts.swap_remove(i);
             } else {
                 i += 1;
             }
-            if r < -1.0 {
+            if ratio < -1.0 {
                 continue;
             }
-            let bad = if r >= INF as f64 { INF as f64 } else { 100.0 * r.abs().powi(3) };
-            if bad > tolerance && !(forced && r >= 0.0) {
+            // badness, 100|r|³: how far the spaces are from their natural width. A line
+            // beyond the tolerance is no candidate (the paragraph's last line, short and
+            // forced, always is)
+            let badness = if ratio >= INF as f64 { INF as f64 } else { 100.0 * ratio.abs().powi(3) };
+            if badness > tolerance && !(forced && ratio >= 0.0) {
                 continue;
             }
-            let bad = bad.min(INF as f64);
-            let mut d = (LINE_PENALTY + bad).powi(2);
-            if pp >= 0.0 {
-                d += (pp as f64).powi(2);
-            } else if pp > -INF {
-                d -= (pp as f64).powi(2);
+            let badness = badness.min(INF as f64);
+            // demerits: the line's cost, its badness and penalty squared, more for a second
+            // hyphen in a row, a hyphen before the last line, and a line much looser or
+            // tighter than the one before
+            let mut demerits = (LINE_PENALTY + badness).powi(2);
+            if penalty >= 0.0 {
+                demerits += (penalty as f64).powi(2);
+            } else if penalty > -INF {
+                demerits -= (penalty as f64).powi(2);
             }
             if flag && node.hyph {
-                d += DOUBLE_HYPHEN_DEMERITS;
+                demerits += DOUBLE_HYPHEN_DEMERITS;
             }
             if forced && node.hyph {
-                d += FINAL_HYPHEN_DEMERITS;
+                demerits += FINAL_HYPHEN_DEMERITS;
             }
-            let fit = if r < -0.5 {
+            let fit = if ratio < -0.5 {
                 0
-            } else if r <= 0.5 {
+            } else if ratio <= 0.5 {
                 1
-            } else if r <= 1.0 {
+            } else if ratio <= 1.0 {
                 2
             } else {
                 3
             };
             if (fit as i32 - node.fit as i32).abs() > 1 {
-                d += FITNESS_DEMERITS;
+                demerits += FITNESS_DEMERITS;
             }
-            let total = node.total + d;
+            let total = node.total + demerits;
             if best[fit as usize].is_none_or(|(t, _)| total < t) {
-                best[fit as usize] = Some((total, a as u32));
+                best[fit as usize] = Some((total, from as u32));
             }
         }
-        for (fit, bst) in best.iter().enumerate() {
-            if let Some((total, a)) = *bst {
-                let line = nodes[a as usize].line + 1;
-                nodes.push(Node { at: b, line, fit: fit as u8, total, prev: a, hyph: flag, post });
+        // the break here becomes a node for each class something reached it in, and lines
+        // may start after it
+        for (fit, cheapest) in best.iter().enumerate() {
+            if let Some((total, from)) = *cheapest {
+                let line = nodes[from as usize].line + 1;
+                nodes.push(Node { at: b, line, fit: fit as u8, total, prev: from, hyph: flag, post });
                 active.push((nodes.len() - 1) as u32);
                 starts.push(line_start(its, b));
             }
         }
+        // no line can start anywhere: no breaking within the tolerance exists
         if active.is_empty() {
             return None;
         }
     }
-    // the last forced break ends the paragraph; take its best node
+    // the last forced break ends the paragraph; take its best node, and follow the breaks
+    // back from it to the start
     let end = its.len() - 1;
     let best = nodes.iter().enumerate().filter(|(_, n)| n.at == end).min_by(|a, b| a.1.total.total_cmp(&b.1.total))?.0;
     let mut out = Vec::new();
@@ -494,7 +531,7 @@ fn knuth_plass(its: &[Item], sh: &Shape, tolerance: f64) -> Option<Vec<usize>> {
 
 /// Greedy first fit: always succeeds.
 fn first_fit(its: &[Item], sh: &Shape) -> Vec<usize> {
-    let sm = sums(its);
+    let sums = sums(its);
     let mut out = Vec::new();
     let mut st = line_start(its, usize::MAX);
     let mut line = 0u32;
@@ -510,8 +547,8 @@ fn first_fit(its: &[Item], sh: &Shape) -> Vec<usize> {
         };
         if legal {
             let l = if line == 0 { sh.first } else { sh.rest };
-            let w = sm.w[b] - sm.w[st] + pw + post;
-            let z = sm.z[b] - sm.z[st];
+            let w = sums.w[b] - sums.w[st] + pw + post;
+            let z = sums.z[b] - sums.z[st];
             if w - z > l && last_ok.is_some() {
                 let k = last_ok.take().unwrap();
                 out.push(k);
