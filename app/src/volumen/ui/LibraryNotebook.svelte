@@ -2,14 +2,14 @@
   /** Every book's notebook at once: highlights, notes, marked paragraphs and chapter
    *  lines, grouped by book, the one written in last first. One field filters them all, folded as
    *  find folds (case, accents, curly quotes). An entry opens its book at its place. */
-  import { copyText } from '../core/clipboard';
+  import { copyText } from '../../core/clipboard';
   import { onMount, tick } from 'svelte';
-  import type { LibEntry } from '../core/types';
-  import type { Reader } from '../reader/reader.svelte';
-  import { toast } from '../state.svelte';
-  import { digests, fold, markdownOf, type NoteEntry } from '../reader/notebook';
-  import { notesMarkdown } from '../reader/notesmd';
-  import { shell } from '../core/shell';
+  import type { LibEntry } from '../../core/types';
+  import type { Reader } from '../../reader/reader.svelte';
+  import { toast } from '../../state.svelte';
+  import { digests, fold, markdownOf, type NoteEntry } from '../../reader/notebook';
+  import { notesMarkdown } from '../../reader/notesmd';
+  import { shell } from '../../core/shell';
 
   let { books, reader }: { books: LibEntry[]; reader: Reader } = $props();
   let field: HTMLInputElement;

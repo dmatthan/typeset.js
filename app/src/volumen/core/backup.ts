@@ -6,8 +6,8 @@
  *    file = "TSBK1" | u32 manifest length | manifest JSON | each book's file, in order
  *    manifest = { v: 1, made, state: { key: value… }, books: [{ entry, name, size }] }
  */
-import type { Core, LibEntry } from './types';
-import { kv, flushKV } from './kv';
+import type { Core, LibEntry } from '../../core/types';
+import { kv, flushKV } from '../../core/kv';
 
 const MAGIC = new TextEncoder().encode('TSBK1');
 /** What belongs to this device, not to the library: the key a writer's passkey gave here,

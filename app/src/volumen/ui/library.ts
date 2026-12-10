@@ -1,17 +1,17 @@
 /** What the library does with its books, apart from showing them (Library.svelte). */
-import type { Core, LibEntry } from '../core/types';
-import { kv } from '../core/kv';
+import type { Core, LibEntry } from '../../core/types';
+import { kv } from '../../core/kv';
 import { backup, restore, isBackup } from '../core/backup';
-import { isTauri, shell } from '../core/shell';
-import { embedded } from '../core/embed';
+import { isTauri, shell } from '../../core/shell';
+import { embedded } from '../../core/embed';
 import { syncShares, hasVault, sharedOf, service, withdraw, fetchNotes } from '../core/service';
-import { ui, toast } from '../state.svelte';
+import { ui, toast } from '../../state.svelte';
 import { forgetBookState } from '../reader/bookstate';
 import { earlierDraft } from '../reader/draft';
-import { parseNotes, receive } from '../reader/feedback';
-import { takeNotes as takeNotesIn } from '../reader/intake';
-import { isNotesMarkdown } from '../reader/notesmd';
-import { isWebAnno } from '../reader/webanno';
+import { parseNotes, receive } from '../../reader/feedback';
+import { takeNotes as takeNotesIn } from '../../reader/intake';
+import { isNotesMarkdown } from '../../reader/notesmd';
+import { isWebAnno } from '../../reader/webanno';
 import { stale, reread } from '../reader/reread';
 import { addToShelf, forgetBook } from './shelves.svelte';
 
@@ -44,7 +44,7 @@ export async function takeNotes(core: Core, texts: string[], names: string[] = [
   ui.libVersion++;
 }
 
-/** The whole library in one file (core/backup.ts), saved where the person says. */
+/** The whole library in one file (volumen/core/backup.ts), saved where the person says. */
 export async function backUp(core: Core) {
   toast('Gathering the library…', 8000);
   const b = await backup(core);
@@ -167,7 +167,7 @@ export async function collectSoon(core: Core, titleOf: (id: string) => string) {
 }
 
 /** Books read by an earlier importer are read again from their kept files, one at a time,
- *  once a session, never the one open (reader/reread.ts). */
+ *  once a session, never the one open (volumen/reader/reread.ts). */
 let rereading = false,
   rereadDone = false;
 export async function rereadStale(core: Core, list: LibEntry[], openId: () => string | undefined) {

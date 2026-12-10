@@ -1,14 +1,14 @@
 /** What arrives by address: a book sent as a link, an invitation to share. */
-import type { Core } from '../core/types';
-import { kv } from '../core/kv';
+import type { Core } from '../../core/types';
+import { kv } from '../../core/kv';
 import { linkOf, canSeal, unseal } from '../core/share';
 import { fetchSealed, joinedOf } from '../core/service';
-import { ui, toast } from '../state.svelte';
-import type { Reader } from '../reader/reader.svelte';
+import { ui, toast } from '../../state.svelte';
+import type { Reader } from '../../reader/reader.svelte';
 
-/** A book sent as a link (core/share.ts): fetched, opened with the key in the link, added
- *  and opened; the key is taken out of the address at once (history, a shared screen).
- *  An invitation to share books (scripts/service.sh) is taken out of it too. */
+/** A book sent as a link (volumen/core/share.ts): fetched, opened with the key in the
+ *  link, added and opened; the key is taken out of the address at once (history, a shared
+ *  screen). An invitation to share books (scripts/service.sh) is taken out of it too. */
 export async function openFromLink(core: Core, reader: Reader) {
   const inv = /^#invite=([\w-]{22,64})$/.exec(location.hash);
   if (inv) {

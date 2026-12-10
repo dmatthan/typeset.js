@@ -2,10 +2,10 @@
   /** The writer has sent a newer draft to the link this book came by: read it, with
    *  this reader's notes carried over, or later. Asked when the book opens, never while
    *  it is being read. */
-  import { count } from '../core/say';
-  import Sheet from './Sheet.svelte';
-  import type { Reader } from '../reader/reader.svelte';
-  import { ui, toast } from '../state.svelte';
+  import { count } from '../../core/say';
+  import Sheet from '../../ui/Sheet.svelte';
+  import type { Reader } from '../../reader/reader.svelte';
+  import { ui, toast } from '../../state.svelte';
   import { takeNewDraft } from '../reader/draft';
   import { removeBook } from './library';
 

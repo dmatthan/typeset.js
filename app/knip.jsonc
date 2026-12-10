@@ -3,7 +3,7 @@
   "entry": [
     // (index.html, the app's page, it finds itself)
     "embed.html",
-    "src/selftest.ts",
+    "src/volumen/selftest.ts",
     "sw.js",
     "site/site.js",
     "tests/**/*.ts",

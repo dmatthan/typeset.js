@@ -1,13 +1,13 @@
 <script lang="ts">
   /** The library: the shelves of books, searching them, and each book's sheet. */
-  import { touchUI } from './touch';
+  import { touchUI } from '../../ui/touch';
   import { coverThumb } from './thumb';
   import { fitImage, fitTitle } from './covers';
   import ShareSheet from './ShareSheet.svelte';
   import InviteSheet from './InviteSheet.svelte';
   import DraftSheet from './DraftSheet.svelte';
   import EpubSheet from './EpubSheet.svelte';
-  import { droppedFiles } from './files';
+  import { droppedFiles } from '../../ui/files';
   import { stale } from '../reader/reread';
   import {
     removeBook,
@@ -22,15 +22,15 @@
     addFiles,
   } from './library';
   import { sharedOf } from '../core/service';
-  import type { Core, LibEntry } from '../core/types';
-  import { kv } from '../core/kv';
-  import type { Reader } from '../reader/reader.svelte';
-  import { ui, toast } from '../state.svelte';
-  import Sheet from './Sheet.svelte';
-  import Help from './Help.svelte';
+  import type { Core, LibEntry } from '../../core/types';
+  import { kv } from '../../core/kv';
+  import type { Reader } from '../../reader/reader.svelte';
+  import { ui, toast } from '../../state.svelte';
+  import Sheet from '../../ui/Sheet.svelte';
+  import Help from '../../ui/Help.svelte';
   import LibraryNotebook from './LibraryNotebook.svelte';
   import LibraryResults from './LibraryResults.svelte';
-  import { fold } from '../reader/notebook';
+  import { fold } from '../../reader/notebook';
   import {
     SMART,
     shelves,
@@ -133,7 +133,7 @@
       loading.add(b.id);
       void core.cover(b.id).then(async buf => {
         if (!buf.byteLength) return;
-        // a large cover is drawn down once and kept small (ui/thumb.ts)
+        // a large cover is drawn down once and kept small (volumen/ui/thumb.ts)
         const small = await coverThumb(buf);
         if (small) core.setCover(b.id, await small.arrayBuffer()).catch(() => {});
         covers[b.id] = URL.createObjectURL(small ?? new Blob([buf]));

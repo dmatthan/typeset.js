@@ -1,11 +1,11 @@
 /** A book read again by a newer importer: its notes, marks and place carried over to the
  *  new reading. */
-import type { BookData, Core, LibEntry, NoteAnchor } from '../core/types';
-import { IMPORTER_VERSION } from '../core/types';
-import { kv } from '../core/kv';
-import { keyIndexOf, type KeyIndex } from '../core/book';
-import { Annotations } from './annotations';
-import { notebookOf, saveDigest } from './notebook';
+import type { BookData, Core, LibEntry, NoteAnchor } from '../../core/types';
+import { IMPORTER_VERSION } from '../../core/types';
+import { kv } from '../../core/kv';
+import { keyIndexOf, type KeyIndex } from '../../core/book';
+import { Annotations } from '../../reader/annotations';
+import { notebookOf, saveDigest } from '../../reader/notebook';
 
 /** A book read by an earlier importer than this one. */
 export const stale = (e: LibEntry) => (e.importer ?? 0) < IMPORTER_VERSION;

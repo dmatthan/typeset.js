@@ -2,10 +2,10 @@
   /** A book as an EPUB file (crates/ingest/src/write.rs): all of it (a Word or Markdown
    *  manuscript as an EPUB), or some chapters, a sample to put online, so that the whole
    *  book never has to be. */
-  import Sheet from './Sheet.svelte';
-  import { toast } from '../state.svelte';
-  import { shell } from '../core/shell';
-  import type { Core, LibEntry } from '../core/types';
+  import Sheet from '../../ui/Sheet.svelte';
+  import { toast } from '../../state.svelte';
+  import { shell } from '../../core/shell';
+  import type { Core, LibEntry } from '../../core/types';
 
   let { core, book, onclose }: { core: Core; book: LibEntry; onclose: () => void } = $props();
   // svelte-ignore state_referenced_locally

@@ -1,12 +1,12 @@
 <script lang="ts">
-  /** Readers' feedback out to where the writer works (reader/feedbackExport.ts): into
-   *  their own file (Word comments, or CriticMarkup in Markdown), into another version of
-   *  it, or as a report or a spreadsheet. */
-  import { count } from '../core/say';
-  import Sheet from './Sheet.svelte';
-  import type { Reader } from '../reader/reader.svelte';
-  import { ui, toast } from '../state.svelte';
-  import { shell } from '../core/shell';
+  /** Readers' feedback out to where the writer works (volumen/reader/feedbackExport.ts):
+   *  into their own file (Word comments, or CriticMarkup in Markdown), into another version
+   *  of it, or as a report or a spreadsheet. */
+  import { count } from '../../core/say';
+  import Sheet from '../../ui/Sheet.svelte';
+  import type { Reader } from '../../reader/reader.svelte';
+  import { ui, toast } from '../../state.svelte';
+  import { shell } from '../../core/shell';
   import { wordComments, feedbackMarkdown, feedbackCsv, criticMarkup } from '../reader/feedbackExport';
 
   let { reader }: { reader: Reader } = $props();

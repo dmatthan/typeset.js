@@ -22,7 +22,7 @@ pub enum Picked {
     Notes {
         text: String,
     },
-    /// A backup of a whole library (app/src/core/backup.ts): read by `picked_bytes`.
+    /// A backup of a whole library (app/src/volumen/core/backup.ts): read by `picked_bytes`.
     Backup,
 }
 
@@ -106,8 +106,8 @@ pub async fn save_text(window: tauri::Window, name: String, text: String, ext: O
     Ok(true)
 }
 
-/// Offers bytes as a file to save (a sealed book: app/src/core/share.ts). Returns false
-/// if cancelled.
+/// Offers bytes as a file to save (a sealed book: app/src/volumen/core/share.ts). Returns
+/// false if cancelled.
 #[tauri::command]
 pub async fn save_bytes(window: tauri::Window, request: Request<'_>) -> Res<bool> {
     use tauri_plugin_dialog::DialogExt;
