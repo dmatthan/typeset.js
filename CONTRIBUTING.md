@@ -87,7 +87,7 @@ by a script from a pinned source:
 ```sh
 python3 -m pip install -r scripts/requirements.txt   # fontTools and Pillow, at the versions used
 python3 scripts/subset-fonts.py   # assets/fonts and fonts.css, from each face as published
-node scripts/hyph.mjs             # assets/hyph, from the hypher crate's tries
+node scripts/hyph.mjs             # assets/hyph, from the hypher crate's tries (checksums: scripts/hyph.sums)
 python3 scripts/make-shadows.py   # assets/ui/shadow-*.png
 ```
 

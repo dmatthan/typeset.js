@@ -14,6 +14,7 @@ function breachesWith(edit) {
   const dir = mkdtempSync(join(tmpdir(), 'hyph-'));
   try {
     cpSync(join(root, 'assets/hyph'), join(dir, 'assets/hyph'), { recursive: true });
+    cpSync(join(root, 'scripts/hyph.sums'), join(dir, 'scripts/hyph.sums'));
     mkdirSync(join(dir, 'crates/press/src'), { recursive: true });
     cpSync(join(root, 'crates/press/src/hyph.rs'), join(dir, 'crates/press/src/hyph.rs'));
     edit(dir);
@@ -34,7 +35,7 @@ test("the repository's patterns are what their checksums say", () => {
 test('a pattern file changed, missing or unlisted is caught', () => {
   const changed = breachesWith(dir => writeFileSync(join(dir, 'assets/hyph/fi.bin'), Buffer.from('changed')));
   assert.equal(changed.length, 1);
-  assert.match(changed[0], /fi\.bin is not what SHA256SUMS says/);
+  assert.match(changed[0], /fi\.bin is not what scripts\/hyph\.sums says/);
   const missing = breachesWith(dir => rmSync(join(dir, 'assets/hyph/la.bin')));
   assert.equal(missing.length, 1);
   assert.match(missing[0], /la\.bin is missing/);
@@ -51,7 +52,7 @@ test('a language the press offers without its patterns, or patterns it does not 
     writeFileSync(join(dir, hyph), src.replace(from, to));
   };
   const added = breachesWith(edit('"ru", "la"]', '"ru", "la", "hu"]'));
-  assert.ok(added.some(b => /hu\.bin is a file the press needs, not in SHA256SUMS/.test(b)));
+  assert.ok(added.some(b => /hu\.bin is a file the press needs, not in scripts\/hyph\.sums/.test(b)));
   const dropped = breachesWith(edit('"ru", "la"]', '"ru"]'));
-  assert.ok(dropped.some(b => /la\.bin is not a file the press needs, in SHA256SUMS/.test(b)));
+  assert.ok(dropped.some(b => /la\.bin is not a file the press needs, in scripts\/hyph\.sums/.test(b)));
 });

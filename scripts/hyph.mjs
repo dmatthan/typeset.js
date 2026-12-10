@@ -2,7 +2,8 @@
 // version, for the languages the press offers (`LANGS` in crates/press/src/hyph.rs). The
 // press reads hypher's format itself, so the files are hypher's own, byte for byte.
 //
-//   node scripts/hyph.mjs    fetch the crate, check it, write the files and SHA256SUMS
+//   node scripts/hyph.mjs    fetch the crate, check it, write the files and their checksums
+//                            (scripts/hyph.sums: kept here, since assets/ is served as it is)
 //
 // (made again, the files are the same bytes: the nightly run's check that they are hypher's)
 //
@@ -17,7 +18,7 @@ const HYPHER = '0.1.8';
 /** The crate's checksum as crates.io's index records it. */
 const CRATE_SHA256 = '45f2b4f6b5da34d400d4c112eadcc14512cc5d04307a8eee182586d9bebd7ce6';
 const LICENSE = 'LICENSE-hypher-MIT';
-const SUMS = 'SHA256SUMS';
+const SUMS = 'scripts/hyph.sums';
 
 const root = new URL('..', import.meta.url).pathname;
 const sha256 = b => createHash('sha256').update(b).digest('hex');
@@ -45,7 +46,7 @@ function untar(tar) {
   return files;
 }
 
-/** The files as they should be: each language's trie, the licence, the checksums. */
+/** The files as they should be: each language's trie and the licence, with their checksums. */
 async function generate(root) {
   const url = `https://static.crates.io/crates/hypher/hypher-${HYPHER}.crate`;
   const res = await fetch(url);
@@ -61,8 +62,7 @@ async function generate(root) {
   const out = new Map(langs(root).map(l => [`${l}.bin`, at(`tries/${l}.bin`)]));
   out.set(LICENSE, at('LICENSE-MIT'));
   const sums = [...out].map(([f, b]) => `${sha256(b)}  ${f}\n`).join('');
-  out.set(SUMS, Buffer.from(sums));
-  return out;
+  return { out, sums };
 }
 
 /** Each way assets/hyph differs from its checksums and the press's languages. */
@@ -72,13 +72,13 @@ export function hyphBreaches(root) {
   let sums;
   try {
     sums = new Map(
-      readFileSync(join(dir, SUMS), 'utf8')
+      readFileSync(join(root, SUMS), 'utf8')
         .trim()
         .split('\n')
         .map(l => l.split(/\s+/).reverse()),
     );
   } catch {
-    return [`hyphenation: assets/hyph/${SUMS} is missing (node scripts/hyph.mjs writes it)`];
+    return [`hyphenation: ${SUMS} is missing (node scripts/hyph.mjs writes it)`];
   }
   const want = [...langs(root).map(l => `${l}.bin`), LICENSE];
   for (const f of new Set([...want, ...sums.keys()]))
@@ -87,8 +87,7 @@ export function hyphBreaches(root) {
         `hyphenation: ${f} is ${want.includes(f) ? '' : 'not '}a file the press needs, ${sums.has(f) ? '' : 'not '}in ${SUMS}`,
       );
   for (const f of readdirSync(dir))
-    if (f === SUMS) continue;
-    else if (!sums.has(f)) bad.push(`hyphenation: assets/hyph/${f} is in no list (node scripts/hyph.mjs)`);
+    if (!sums.has(f)) bad.push(`hyphenation: assets/hyph/${f} is in no list (node scripts/hyph.mjs)`);
     else if (sha256(readFileSync(join(dir, f))) !== sums.get(f))
       bad.push(`hyphenation: assets/hyph/${f} is not what ${SUMS} says (node scripts/hyph.mjs)`);
   for (const f of sums.keys())
@@ -98,6 +97,8 @@ export function hyphBreaches(root) {
 
 if (process.argv[1] === new URL(import.meta.url).pathname) {
   const dir = join(root, 'assets/hyph');
-  for (const [f, b] of await generate(root)) writeFileSync(join(dir, f), b);
+  const { out, sums } = await generate(root);
+  for (const [f, b] of out) writeFileSync(join(dir, f), b);
+  writeFileSync(join(root, SUMS), sums);
   console.log(`wrote assets/hyph from hypher ${HYPHER}`);
 }
