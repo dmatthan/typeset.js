@@ -3382,6 +3382,60 @@ test('rich blocks are measured where nothing runs or fetches, never in the page'
   expect(r.left).toBe(0);
 });
 
+test("another reader's notes dropped on the open book are taken in: said, beside the text and among the readers' notes", async ({
+  page: p,
+}) => {
+  await openSample(p);
+  // a notes file from another reader of this book, on a paragraph of chapter one
+  const { file, key } = await p.evaluate(() => {
+    const r = (window as any).__typeset.reader,
+      b = r.book.sections[3].blocks.find((x: any) => x.t.length > 200);
+    const f = {
+      format: 'typeset-notes/1',
+      book: { id: r.book.id, title: r.book.title, author: '' },
+      from: { id: 'anna', name: 'Anna' },
+      sent: Date.now(),
+      notes: [
+        {
+          id: 'a',
+          kind: 'highlight',
+          key: b.key,
+          s: 10,
+          e: 60,
+          quote: b.t.slice(10, 60),
+          prefix: b.t.slice(0, 10),
+          suffix: b.t.slice(60, 92),
+          note: 'Is this needed?',
+          created: 1,
+          updated: 1,
+        },
+      ],
+    };
+    return { file: JSON.stringify(f), key: b.key as string };
+  });
+  // dropped on the text, as a file from the desktop
+  await p.getByRole('region', { name: /^Book text/ }).evaluate((el, file) => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([file], 'Thursday — notes from Anna.vnotes', { type: 'application/json' }));
+    for (const type of ['dragover', 'drop'])
+      el.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
+  }, file);
+  await expect(p.locator('.toast.show')).toContainText('Notes from Anna: 1 placed');
+  // her underline on her words
+  await p.evaluate(key => {
+    const r = (window as any).__typeset.reader;
+    r.jump(r.strip.resolve({ key, off: 10 }));
+  }, key);
+  await settled(p);
+  await expect(p.locator('.col .fb').first()).toBeVisible();
+  // and her side of the highlights, with her passage
+  await p.keyboard.press('m');
+  await p.getByRole('tab', { name: 'Highlights' }).click();
+  await p.getByRole('button', { name: /^Readers’/ }).click();
+  await expect(p.locator('.fbl .grp')).toHaveCount(1);
+  await expect(p.locator('.fbl .grp')).toContainText('Anna');
+});
+
 test("a reader's note resolved: it leaves the page and the rail, kept settled among the readers' notes, and comes back reopened", async ({
   page: p,
 }) => {
