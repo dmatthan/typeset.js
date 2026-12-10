@@ -4,6 +4,7 @@
    *  from then on. The invitation is used up by it. */
   import Sheet from '../../ui/Sheet.svelte';
   import { ui, toast } from '../../state.svelte';
+  import { app } from '../state.svelte';
   import { service, register, personToken, canPasskey, syncShares } from '../core/service';
   import type { Core } from '../../core/types';
 
@@ -15,7 +16,7 @@
 
   function close() {
     ui.sheet = null;
-    ui.invite = '';
+    app.invite = '';
   }
 
   async function accept() {
@@ -33,14 +34,14 @@
         return;
       }
       const token = await personToken(check!, c.turnstile, 'register');
-      const r = await register(ui.invite, name, token);
+      const r = await register(app.invite, name, token);
       if (!r) {
         why = 'No passkey was made. Try again when you are ready.';
         return;
       }
       // (a passkey added for a new device: the shares from the others come here)
       const added = await syncShares(core).catch(() => 0);
-      if (added) ui.libVersion++;
+      if (added) app.libVersion++;
       toast(
         added
           ? `Welcome back, ${r.name}. ${added} shared book${added === 1 ? '' : 's'} from your other devices added.`

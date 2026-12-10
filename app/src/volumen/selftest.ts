@@ -528,7 +528,7 @@ export async function searchProbe(reader: Reader, log: (s: string) => Promise<vo
 /** Frame times while a large library scrolls (TYPESET_SELFTEST=library). Adds generated
  *  books to the self-test's own library until it holds 200. */
 export async function libraryProbe(reader: Reader, log: (s: string) => Promise<void>) {
-  const { ui } = await import('../state.svelte');
+  const { app } = await import('./state.svelte');
   const have = (await reader.core.library()).length;
   const words = [
     'Ash',
@@ -549,7 +549,7 @@ export async function libraryProbe(reader: Reader, log: (s: string) => Promise<v
       'A paragraph of text that goes on for a while. '.repeat(40);
     await reader.core.importFile(new TextEncoder().encode(txt), `${i}.txt`);
   }
-  ui.libVersion++;
+  app.libVersion++;
   await until(() => document.querySelectorAll('.book[data-id]').length >= 200, 'the library to list 200 books', 30000);
   await wait(1500);
   const CSS: Record<string, string> = {

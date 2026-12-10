@@ -6,16 +6,17 @@
   import Sheet from '../../ui/Sheet.svelte';
   import type { Reader } from '../../reader/reader.svelte';
   import { ui, toast } from '../../state.svelte';
+  import { app } from '../state.svelte';
   import { takeNewDraft } from '../reader/draft';
   import { removeBook } from './library';
 
   let { reader }: { reader: Reader } = $props();
   let busy = $state(false);
   // svelte-ignore state_referenced_locally
-  const version = ui.newDraft ?? 0;
+  const version = app.newDraft ?? 0;
   function later() {
     ui.sheet = null;
-    ui.newDraft = null;
+    app.newDraft = null;
   }
   async function take() {
     busy = true;
@@ -24,10 +25,10 @@
       if (!old) return;
       const { entry, carried } = await takeNewDraft(reader.core, old, version);
       ui.sheet = null;
-      ui.newDraft = null;
+      app.newDraft = null;
       reader.close();
       await removeBook(reader.core, old.id);
-      ui.libVersion++;
+      app.libVersion++;
       await reader.open(entry.id);
       toast(
         `The new draft. ${carried.mine ? `${count(carried.mine, 'note of yours', 'notes of yours')} carried over${carried.mineLost ? `; ${carried.mineLost} on words no longer there, kept in your notebook` : ''}.` : ''}`,

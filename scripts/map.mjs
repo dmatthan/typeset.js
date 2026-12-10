@@ -17,7 +17,7 @@ const LAYERS = [
   ['volumen/core', "the app's platform: the sharing service, sealed links, backups"],
   ['volumen/reader', "the app's books: drafts, books read again, feedback out"],
   ['volumen/ui', "the app's components: the library and its sheets"],
-  ['volumen', "the app's development self-test"],
+  ['volumen', "the app's state, and its development self-test"],
 ];
 
 /** What a file says it is: the comment it opens with (a component's, its script's first

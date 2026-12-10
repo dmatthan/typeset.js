@@ -1,30 +1,24 @@
-/** The app's shared state: what is on the screen (the view, the sheet, the contents, the
- *  chip and cards over the page), and the toast. The reader, the library and the interface's
- *  parts all read and set it. */
+/** The reader's shared state: what is on the screen (the view, the sheet, the contents,
+ *  the chip and cards over the page), and the toast. The reader and the interface's parts
+ *  read and set it; the app keeps its own beside it (`volumen/state.svelte.ts`). */
 import type { Sel } from './reader/selection';
 
+/** The sheets, by id: the reader's own here. A shell may show sheets of its own in the same
+ *  place, one at a time, whoever's it is: it adds their ids to this (the app's, in
+ *  `volumen/state.svelte.ts`). */
+export interface Sheets {
+  settings: true;
+  theme: true;
+  help: true;
+  note: true;
+  link: true;
+}
 /** Which sheet is open: its id, or null for none. */
-export type SheetId =
-  | null
-  | 'settings'
-  | 'theme'
-  | 'help'
-  | 'remove'
-  | 'note'
-  | 'book'
-  | 'shelf'
-  | 'send'
-  | 'share'
-  | 'invite'
-  | 'welcome'
-  | 'fbexport'
-  | 'draft'
-  | 'newdraft'
-  | 'epub'
-  | 'link';
+export type SheetId = null | keyof Sheets;
 
 /** Reactive state the chrome reads. */
 export const ui = $state({
+  /** A book is showing ('reader'), or not yet or no longer (the app's library). */
   view: 'library' as 'library' | 'reader',
   title: '',
   /** Where the reader is: the chapter (the book's title in one without chapters), and the
@@ -63,14 +57,6 @@ export const ui = $state({
   /** Bumps when a tap asks the reader's bar to show or hide (touch). */
   barToggle: 0,
   colsReduced: false,
-  /** Bumps when the library should be re-read. */
-  libVersion: 0,
-  /** An invitation to share books, from its link, until it is used (InviteSheet). */
-  invite: '',
-  /** A book just arrived by link: who sent it (WelcomeSheet, once per book). */
-  welcome: null as null | { by: string },
-  /** A newer draft at the link the open book came by (its version): NewDraftSheet. */
-  newDraft: null as null | number,
   /** Bumps whenever the columns are composed again: a new measure, a setting, the whole
    *  book's layout arriving (column counts become exact). */
   layoutVersion: 0,

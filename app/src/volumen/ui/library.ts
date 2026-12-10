@@ -5,7 +5,8 @@ import { backup, restore, isBackup } from '../core/backup';
 import { isTauri, shell } from '../../core/shell';
 import { embedded } from '../../core/embed';
 import { syncShares, hasVault, sharedOf, service, withdraw, fetchNotes } from '../core/service';
-import { ui, toast } from '../../state.svelte';
+import { toast } from '../../state.svelte';
+import { app } from '../state.svelte';
 import { forgetBookState } from '../reader/bookstate';
 import { earlierDraft } from '../reader/draft';
 import { parseNotes, receive } from '../../reader/feedback';
@@ -41,7 +42,7 @@ export async function takeNotes(core: Core, texts: string[], names: string[] = [
   // (one's own notes put back read their books in the engine; none is open here)
   if (!readerOpen) core.idle?.();
   toast(said, Math.max(5200, said.length * 60));
-  ui.libVersion++;
+  app.libVersion++;
 }
 
 /** The whole library in one file (volumen/core/backup.ts), saved where the person says. */
@@ -155,7 +156,7 @@ export async function collectSoon(core: Core, titleOf: (id: string) => string) {
   const added = await syncShares(core).catch(() => 0);
   if (added) {
     toast(`${added} shared book${added === 1 ? '' : 's'} from your other devices added to this library.`, 5200);
-    ui.libVersion++;
+    app.libVersion++;
   }
   const got = await collectNotes().catch(() => []);
   if (!got.length) return;
@@ -163,7 +164,7 @@ export async function collectSoon(core: Core, titleOf: (id: string) => string) {
   for (const g of got) by.set(g.book, [...(by.get(g.book) ?? []), g.from]);
   const said = [...by].map(([id, from]) => `${from.join(', ')} on “${titleOf(id)}”`);
   toast(`New notes from your readers: ${said.join('; ')}. Open the book to see them.`, 6400);
-  ui.libVersion++;
+  app.libVersion++;
 }
 
 /** Books read by an earlier importer are read again from their kept files, one at a time,
@@ -196,7 +197,7 @@ export async function rereadStale(core: Core, list: LibEntry[], openId: () => st
         : `${n} books were read again with what Volumen now understands of them.`,
       4200,
     );
-    ui.libVersion++;
+    app.libVersion++;
   }
 }
 
