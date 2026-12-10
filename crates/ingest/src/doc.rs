@@ -3,8 +3,9 @@
 //! this turns it into a book: chapters from the headings, the rest as the EPUB importer
 //! would set it.
 
-use crate::{Error, finish_book, heads};
-use typeset_model::{Block, Kind, Link, Meta, Note, Section, SectionKind, Target, TextBuilder, fnv64};
+use crate::builder::{TextBuilder, apply_lead_in};
+use crate::{Error, finish_book, fnv64, heads};
+use typeset_model::{Block, Kind, Link, Meta, Note, Section, SectionKind, Target};
 
 pub(crate) enum Para {
     /// A heading of this level (1 the highest; a document title is 0).
@@ -76,7 +77,7 @@ pub(crate) fn assemble(source: &[u8], name: &str, mut doc: Doc) -> Result<crate:
         if s.kind == SectionKind::Chapter
             && let Some(b) = s.blocks.iter_mut().find(|b| b.kind == Kind::P)
         {
-            typeset_model::apply_lead_in(b);
+            apply_lead_in(b);
         }
     }
     let notes = doc
