@@ -5,7 +5,8 @@ import { IMPORTER_VERSION } from '../../core/types';
 import { kv } from '../../core/kv';
 import { keyIndexOf, type KeyIndex } from '../../core/book';
 import { Annotations } from '../../reader/annotations';
-import { notebookOf, saveDigest } from '../../reader/notebook';
+import { notebookOf } from '../../reader/notebook';
+import { saveDigest } from './digests';
 
 /** A book read by an earlier importer than this one. */
 export const stale = (e: LibEntry) => (e.importer ?? 0) < IMPORTER_VERSION;

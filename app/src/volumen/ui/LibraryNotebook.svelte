@@ -7,7 +7,8 @@
   import type { LibEntry } from '../../core/types';
   import type { Reader } from '../../reader/reader.svelte';
   import { toast } from '../../state.svelte';
-  import { digests, fold, markdownOf, type NoteEntry } from '../../reader/notebook';
+  import { fold, markdownOf, type NoteEntry } from '../../reader/notebook';
+  import { digests } from '../reader/digests';
   import { notesMarkdown } from '../../reader/notesmd';
   import { shell } from '../../core/shell';
 

@@ -132,8 +132,10 @@
       </div>
       <span class="r">
         <button class="tg" aria-pressed={openOnly} onclick={() => (openOnly = !openOnly)}>Open only</button>
-        <!-- (the export's sheet is the app's: readers' notes come only to the app, reader.fb) -->
-        <button class="tg" onclick={() => (ui.sheet = 'fbexport')}>Export…</button>
+        <!-- (the export is the app's: offered where it set the reader's hook for it) -->
+        {#if reader.onExportFeedback}<button class="tg" onclick={() => reader.onExportFeedback?.()}>
+            Export…
+          </button>{/if}
       </span>
     </div>
   {/if}

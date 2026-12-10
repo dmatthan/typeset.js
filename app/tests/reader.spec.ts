@@ -2244,6 +2244,45 @@ test("the library notebook lists every book's entries, filters, and opens a book
   await expect(p.locator(`.col[data-k="${want.col}"] mark.hl`).first()).toBeVisible();
 });
 
+test("the library keeps each book's notebook and where it stands: as a mark is made, as the book closes and opens", async ({
+  page: p,
+}) => {
+  await openSample(p);
+  await toChapterOne(p);
+  // a paragraph on the page marked: the library's copy of the notebook has it a moment later
+  const { id, key } = await p.evaluate(() => {
+    const r = (window as any).__typeset.reader,
+      ln = document.querySelector<HTMLElement>(`.col[data-k="${r.cur}"] .ln[data-b]`)!,
+      sec = r.strip.itemAt(r.cur).sec;
+    return { id: r.book.id as string, key: r.book.sections[sec].blocks[+ln.dataset.b!].key as string };
+  });
+  const toggle = () => p.evaluate(k => (window as any).__typeset.reader.marking.toggleMark(k), key);
+  const copy = () =>
+    p.evaluate(id => (window as any).__typeset.kv.get('nb.' + id, null)?.items?.map((e: any) => e.kind) ?? null, id);
+  await toggle();
+  await expect.poll(copy).toEqual(['mark']);
+  // unmarked: a notebook with nothing in it leaves no copy
+  await toggle();
+  await expect.poll(copy).toBeNull();
+  // marked again and the book closed at once: the copy is written as it closes
+  await toggle();
+  await p.keyboard.press('q');
+  await expect(p.locator('.shelf')).toBeVisible();
+  expect(await copy()).toEqual(['mark']);
+  // and the book's tile says where the reader stands in it
+  await expect(p.locator('.book[data-id] .s').first()).toHaveText(/^Chapter I/);
+  // a book whose copy the library does not have gets one as it opens
+  await p.evaluate(id => (window as any).__typeset.kv.del('nb.' + id), id);
+  await p.locator('.book[data-id]').first().click();
+  await p.waitForFunction(() => (window as any).__typeset.reader.reading);
+  await expect.poll(copy).toEqual(['mark']);
+  // which the library's notebook lists
+  await p.keyboard.press('q');
+  await expect(p.locator('.shelf')).toBeVisible();
+  await p.keyboard.press('n');
+  await expect(p.locator('.nb-item')).toHaveCount(1);
+});
+
 test("a highlight's menu covers none of the highlight, whichever of its lines is clicked", async ({ page: p }) => {
   await openSample(p);
   await toChapterOne(p);
@@ -3068,6 +3107,8 @@ test('notes exported as Markdown read cleanly and go back on the book exactly; a
     buffer: Buffer.from(made.md),
   });
   await expect(p.locator('.toast')).toHaveText('4 of your notes put back on “The Man Who Was Thursday”.');
+  // (the library's copy of the book's notebook has them, before the book is opened)
+  expect(await p.evaluate(id => (window as any).__typeset.kv.get('nb.' + id, null)?.items?.length, made.id)).toBe(4);
   await p.locator('.book[data-id]').first().click();
   await p.waitForFunction(() => (window as any).__typeset.reader.reading);
   const back = await p.evaluate(() => {

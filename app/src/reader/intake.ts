@@ -7,7 +7,14 @@ import type { BookData, Core } from '../core/types';
 import { count } from '../core/say';
 import { parseNotes, receive, targetOf, type Feedback, type NotesFile } from './feedback';
 import type { Annotations } from './annotations';
+import type { NoteEntry } from './notebook';
 import { isMine, restoreInto, restoreOwn, restored } from './restore';
+
+/** A book's notebook as it is now (one's own notes put back on a book not open). */
+export interface BookNotebook {
+  book: BookData;
+  entries: NoteEntry[];
+}
 
 /** The book open in the reader, whose notes are live. */
 export interface OpenBook {
@@ -18,14 +25,16 @@ export interface OpenBook {
 }
 
 /** Takes notes files in. `names` name the files, for the message about any that were not
- *  notes. `changed`: something was put back or added. */
+ *  notes. `changed`: something was put back or added; `notebooks`: the books not open that
+ *  one's own notes went back on, with their notebooks as they are now (for whoever keeps a
+ *  copy of them). */
 export async function takeNotes(
   core: Core,
   texts: string[],
   library: { id: string; title: string }[],
   open?: OpenBook,
   names: string[] = [],
-): Promise<{ said: string; changed: boolean }> {
+): Promise<{ said: string; changed: boolean; notebooks: BookNotebook[] }> {
   // every file read first: a folder from a dozen readers is one import, said once
   const files: NotesFile[] = [],
     bad: string[] = [];
@@ -38,11 +47,13 @@ export async function takeNotes(
       why = r;
     } else files.push(...r);
   });
-  if (!files.length) return { said: texts.length === 1 ? why : 'None of these files are notes.', changed: false };
+  if (!files.length)
+    return { said: texts.length === 1 ? why : 'None of these files are notes.', changed: false, notebooks: [] };
 
   const said: string[] = [];
   const theirs = new Map<string, { title: string; readers: Map<string, string>; notes: number }>();
   const missing = new Map<string, number>();
+  const notebooks: BookNotebook[] = [];
   let found = 0,
     changed = false;
   for (const f of files) {
@@ -56,8 +67,12 @@ export async function takeNotes(
     const live = open && t.id === open.book.id ? open : null;
     if (isMine(f)) {
       try {
-        const r = live ? await restoreInto(f, live.book, core, live.ann, live.marks) : await restoreOwn(f, t.id, core);
-        said.push(restored(t.title, r));
+        if (live) said.push(restored(t.title, await restoreInto(f, live.book, core, live.ann, live.marks)));
+        else {
+          const own = await restoreOwn(f, t.id, core);
+          notebooks.push({ book: own.book, entries: own.entries });
+          said.push(restored(t.title, own));
+        }
         changed = true;
       } catch (e) {
         said.push(`Your notes on “${t.title}” could not be put back: ${(e as Error).message}`);
@@ -94,5 +109,5 @@ export async function takeNotes(
     said.push(
       `${count(bad.length, 'file was', 'files were')} not notes${bad.length <= 3 ? ` (${bad.join(', ')})` : ''}.`,
     );
-  return { said: said.join(' '), changed };
+  return { said: said.join(' '), changed, notebooks };
 }

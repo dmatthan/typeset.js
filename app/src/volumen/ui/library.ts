@@ -9,6 +9,7 @@ import { toast } from '../../state.svelte';
 import { app } from '../state.svelte';
 import { forgetBookState } from '../reader/bookstate';
 import { earlierDraft } from '../reader/draft';
+import { saveDigest } from '../reader/digests';
 import { parseNotes, receive } from '../../reader/feedback';
 import { takeNotes as takeNotesIn } from '../../reader/intake';
 import { isNotesMarkdown } from '../../reader/notesmd';
@@ -38,7 +39,8 @@ export function opened(id: string) {
 /** Notes files taken in (one's own put back on their books, another reader's kept as
  *  feedback on theirs: reader/intake.ts), and what came of them said. */
 export async function takeNotes(core: Core, texts: string[], names: string[] = [], readerOpen = false) {
-  const { said } = await takeNotesIn(core, texts, await core.library(), undefined, names);
+  const { said, notebooks } = await takeNotesIn(core, texts, await core.library(), undefined, names);
+  for (const n of notebooks) saveDigest(n.book, n.entries);
   // (one's own notes put back read their books in the engine; none is open here)
   if (!readerOpen) core.idle?.();
   toast(said, Math.max(5200, said.length * 60));

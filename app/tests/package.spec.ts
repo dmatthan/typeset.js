@@ -433,6 +433,9 @@ test("on an author's page: the page's own paper, Back only when asked for, full 
   await f.getByRole('tab', { name: 'Highlights' }).click();
   await expect(f.getByRole('button', { name: 'Copy as Markdown' })).toBeVisible();
   await expect(f.getByRole('button', { name: /Send my notes/ })).toHaveCount(0);
+  // nor other readers' notes, and so no export of them: the one Export… is the reader's own
+  await expect(f.getByRole('button', { name: /^Readers/ })).toHaveCount(0);
+  await expect(f.getByRole('button', { name: 'Export…' })).toHaveCount(1);
   await p.keyboard.press('Escape');
   // the paper the book sits on is the page's own, behind the element (read light on it)
   const paper = () => f.locator('.reader').evaluate(el => getComputedStyle(el).getPropertyValue('--paper').trim());

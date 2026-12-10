@@ -3,6 +3,7 @@
    *  another site's page has a shell of its own: Embed.svelte.) */
   import { joinedOf, newerDraft, sendQuietly } from '../core/service';
   import { openFromLink } from './links';
+  import { hasDigest, saveDigest } from '../reader/digests';
   import type { Core } from '../../core/types';
   import { ui, toast } from '../../state.svelte';
   import { app } from '../state.svelte';
@@ -31,6 +32,15 @@
   };
   // a book closed: the library shows what changed while it was open
   reader.onClose = () => app.libVersion++;
+  // the library keeps a copy of each book's notebook (made for a book it has none of as it
+  // opens), and where the reader stands in each
+  reader.onNotebook = (book, notebook, opening) => {
+    if (!opening || !hasDigest(book.id)) saveDigest(book, notebook());
+  };
+  reader.onStanding = (id, standing) => kv.set('state.' + id, standing);
+  // the app's sheets the reader offers: sending one's notes, readers' notes to the writer's files
+  reader.onSend = () => (ui.sheet = 'send');
+  reader.onExportFeedback = () => (ui.sheet = 'fbexport');
   shell.beforeQuit = async () => {
     reader.flush();
     await flushKV();
