@@ -26,7 +26,7 @@ highlights and notes go back to the writer.
 | Path | |
 | --- | --- |
 | `crates/model` | Document model: sections, blocks, style runs, stable block keys |
-| `crates/ingest` | Importers: EPUB 2 and 3 (with publisher CSS), Word, Markdown, plain text |
+| `crates/ingest` | Book files: reads EPUB 2 and 3 (with publisher CSS), Word, Markdown, plain text; writes EPUB 3, and readers' notes into a Word file |
 | `crates/press` | Typesetting: shaping (HarfRust), paragraph breaking, hyphenation, columns |
 | `crates/engine` | One API over the above: layout cache, find, library search, note anchoring |
 | `crates/wasm` | The engine for the web (wasm-bindgen) |

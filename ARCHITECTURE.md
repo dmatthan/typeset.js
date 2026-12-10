@@ -5,7 +5,8 @@ sharing service) is built on it, in the same repository. Three parts, each doing
 and the line between them is kept:
 
 - **`crates/` (Rust)** reads books and sets their text.
-  - `ingest`: EPUB, Word, Markdown and plain text, made into the model.
+  - `ingest`: EPUB, Word, Markdown and plain text, made into the model; and out again: a
+    book as an EPUB, readers' notes into the writer's Word file.
   - `model`: a book is sections of blocks; a block is plain text with style runs and a
     key from its place in the source, which marks and notes are anchored to.
   - `press`: measures words, breaks paragraphs (Knuth–Plass), and pours lines into

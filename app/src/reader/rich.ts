@@ -1,4 +1,4 @@
-/** Rich blocks (ingest's rich.rs): what the press cannot set from text (a genealogy drawn
+/** Rich blocks (ingest's epub/rich.rs): what the press cannot set from text (a genealogy drawn
  *  as a table, a figure in SVG, a formula), kept as XHTML and drawn here as a picture: an
  *  SVG whose `foreignObject` holds the markup, so the browser lays it out as the
  *  publisher made it, runs nothing in it, and scales it like any image (in the column,
