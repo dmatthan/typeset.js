@@ -129,13 +129,18 @@
     {hidden}
     aria-label="Reader"
     ondragover={e => {
-      if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
+      if (!e.dataTransfer?.types.includes('Files')) return;
+      e.preventDefault();
+      // (a book on another site's page takes no files: notes files are the app's; refused,
+      // so the browser does not open the file in the book's place either)
+      if (embedded) e.dataTransfer.dropEffect = 'none';
     }}
     ondrop={async e => {
-      // notes on this book dropped onto it (files, or a folder of them): notes files,
-      // notebooks exported as Markdown, Web Annotations
+      // notes on this book dropped onto it in the app (files, or a folder of them): notes
+      // files, notebooks exported as Markdown, Web Annotations
       if (!e.dataTransfer?.items.length) return;
       e.preventDefault();
+      if (embedded) return;
       const texts: string[] = [];
       for (const f of await droppedFiles(e.dataTransfer)) {
         if (!/\.(vnotes|md|markdown|json|jsonld)$/i.test(f.name) || f.size > 8e6) continue;

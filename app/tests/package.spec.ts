@@ -468,6 +468,61 @@ test("on an author's page: the page's own paper, Back only when asked for, full 
   await expect(p).toHaveURL(/:8791\/$/);
 });
 
+test("another reader's notes dropped on a book on an author's page are not taken: readers' notes are the app's", async ({
+  page: p,
+}) => {
+  await hostPage(p, '<typeset-book src="/books/meditations.epub" style="height: 600px"></typeset-book>');
+  await ready(p);
+  const f = p.frameLocator('typeset-book iframe');
+  await expect(f.locator('.col .ln').first()).toBeVisible();
+  // a notes file from another reader of this book, on words on the page, as the app sends one
+  const title = (await heardOf(p, 'ready'))[0].title;
+  const quote = await f.locator('.col .ln').evaluateAll(ls =>
+    ls
+      .map(l => l.textContent!.trim())
+      .find(t => t.length > 40)!
+      .slice(0, 40),
+  );
+  const file = JSON.stringify({
+    format: 'typeset-notes/1',
+    book: { id: 'theirs', title, author: '' },
+    from: { id: 'anna', name: 'Anna' },
+    sent: Date.now(),
+    notes: [
+      {
+        id: 'a',
+        kind: 'highlight',
+        key: 'k',
+        s: 0,
+        e: quote.length,
+        quote,
+        note: 'Is this needed?',
+        created: 1,
+        updated: 1,
+      },
+    ],
+  });
+  // dropped on the text, as a file from the desktop
+  await f.getByRole('region', { name: /^Book text/ }).evaluate((el, file) => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([file], 'Meditations — notes from Anna.vnotes', { type: 'application/json' }));
+    for (const type of ['dragover', 'drop'])
+      el.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
+  }, file);
+  // (a file not taken leaves nothing to wait for: one taken is said in a moment)
+  await p.waitForTimeout(1500);
+  await expect(f.locator('.toast.show')).toHaveCount(0);
+  await expect(f.locator('.col .fb')).toHaveCount(0);
+  // nor anything of readers' notes in the contents: no count by a chapter, no Readers' side
+  await p.locator('typeset-book').click({ position: { x: 300, y: 300 } });
+  await p.keyboard.press('m');
+  await expect(f.locator('.contents')).toBeVisible();
+  await expect(f.locator('.contents .fb')).toHaveCount(0);
+  await f.getByRole('tab', { name: 'Highlights' }).click();
+  await expect(f.getByText('No highlights yet.')).toBeVisible();
+  await expect(f.getByRole('button', { name: /^Readers’/ })).toHaveCount(0);
+});
+
 test("a margin step narrows the text in a box with arrows (the home page's, 493 wide), through the panel as a reader moves it", async ({
   page: p,
 }) => {
