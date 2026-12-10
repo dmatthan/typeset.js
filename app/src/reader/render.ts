@@ -1,7 +1,7 @@
 /** A column as HTML: its lines as the press set them, with their marks, links, pictures and
  *  notes' dots. */
 import { embedOpts } from '../core/embed';
-import { BlockKind, Style, type BlockData, type BookData } from '../core/types';
+import { BlockKind, Style, type BlockData, type BookData, type SectionData } from '../core/types';
 import type { Metrics } from './geometry';
 import type { Piece } from './annotations';
 import { F, FIELDS, Flag, type Item, type Strip } from './strip';
@@ -402,7 +402,12 @@ export function chapName(book: BookData, si: number) {
 
 export function chapTitle(book: BookData, si: number) {
   const s = book.sections[si];
-  if (!s) return '';
+  return s ? chapterTitle(s) : '';
+}
+
+/** A chapter's name in full, from its parts: the one way the app names a chapter (the
+ *  library's search returns the parts, for a book not open, to be named here). */
+export function chapterTitle(s: Pick<SectionData, 'label' | 'title' | 'num'>) {
   if (s.label && s.title) return `${s.label} · ${s.title}`;
   return s.label || s.title || `Chapter ${s.num}`;
 }

@@ -15,7 +15,7 @@ pub use shape::{Family, Typeface, Typo};
 use typeset_model::{Book, Head, SectionKind};
 
 /// A chapter head's line height, as a factor of each line's size (app/src/styles/reader.css
-/// sets the head's lines at it: the two must agree).
+/// sets the head's lines at it: scripts/rules.mjs holds the two the same).
 pub const HEAD_LEADING: f32 = 1.2;
 
 pub struct Press {
