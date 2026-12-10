@@ -4,6 +4,7 @@
    *  reader (N steps through the rest). */
   import type { BookHits, Core, LibEntry, LibHit } from '../core/types';
   import type { Reader } from '../reader/reader.svelte';
+  import { chapterTitle } from '../reader/render';
 
   let { core, reader, query, books }: { core: Core; reader: Reader; query: string; books: LibEntry[] } = $props();
   let results: BookHits[] = $state([]);
@@ -87,7 +88,7 @@
         </h3>
         {#each r.hits as h (h.key + ':' + h.s)}
           <button class="hit" onclick={() => open(r, h)}>
-            <span class="ch">{h.chapter}</span>
+            <span class="ch">{chapterTitle(h.chapter)}</span>
             <span class="snip">{h.before}<b>{h.matched}</b>{h.after}</span>
           </button>
         {/each}

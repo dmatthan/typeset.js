@@ -64,6 +64,8 @@ Every file opens by saying what it is. The list, in their own words:
 `scripts/lint.sh` refuses: an import against the layers, a file over 800 lines, copied
 code, unused code, a type error (the package's types among them, as a site uses them), a
 promise left unhandled or a function more tangled than 30 branches (ESLint,
-`app/eslint.config.js`), and a module that does not say what it is. A test of the package
+`app/eslint.config.js`), a module that does not say what it is, and a fact kept on two
+sides that differs between them: the importer's version, a chapter head's leading (the
+press and the CSS), the bundled fonts (`scripts/rules.mjs`, `scripts/fonts.mjs`). A test of the package
 holds it to the reader alone: every file one the reader loads or a licence, none of the
 desktop's code.

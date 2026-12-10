@@ -14,7 +14,8 @@ macro_rules! fonts {
     };
 }
 // each bundled face is a core file and its extension (scripts/subset-fonts.py); the
-// engine chains "Name~ext" after "Name", as the webview picks by unicode-range (fonts.css)
+// engine chains "Name~ext" after "Name", as the webview picks by unicode-range (fonts.css);
+// scripts/fonts.mjs holds this list to app/src/core/fonts.ts
 fonts! {
     "Literata": "Literata.ttf", "Literata-Italic.ttf";
     "Literata~ext": "Literata.ext.ttf", "Literata-Italic.ext.ttf";

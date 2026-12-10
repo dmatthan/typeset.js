@@ -2659,6 +2659,8 @@ test('library search: titles and authors at once, the text of every book beneath
   // (the count as it reads: the rendered text, its source's line breaks collapsed)
   await expect.poll(() => p.locator('.res .sum').innerText()).toMatch(/\d+ match(es)? in \d+ book/);
   await expect(bk.first().locator('.hit b').first()).toHaveText(/saffron park/i);
+  // the chapter it is in, named as the book names it (the search gives its parts)
+  const chapter = await bk.first().locator('.hit .ch').first().innerText();
   // down to the first match, Enter: the book opens there with the search going on
   await p.keyboard.press('ArrowDown');
   await expect(bk.first().locator('.hit').first()).toBeFocused();
@@ -2667,6 +2669,10 @@ test('library search: titles and authors at once, the text of every book beneath
   await expect(p.locator('.find .count')).toHaveText(/^1 of \d+$/, { timeout: 10000 });
   await expect(p.locator('.ln mark.h6')).toHaveCount(1);
   await expect(p.locator('.sheet')).toHaveCount(0);
+  // the contents name the chapter the book opened in as the search did
+  await p.keyboard.press('Escape');
+  await p.keyboard.press('m');
+  await expect(p.locator('.contents .row[aria-current="true"] .t')).toHaveText(chapter);
 });
 
 test('nothing teaches: no hint comes, whatever the reader does (the interface speaks for itself)', async ({

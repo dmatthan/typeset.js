@@ -1,6 +1,9 @@
 // The code's shape, checked (scripts/lint.sh): what no linter knows about this project.
 //
 //   - The importer's version is the same number in Rust and TypeScript.
+//   - A chapter head's leading is the same in the press (which counts the head's rows at
+//     it) and the reader's stylesheet (which sets the head's lines at it).
+//   - The bundled fonts are the same in every list of them (fonts.mjs).
 //   - The release version is the same in every manifest that carries it (version.mjs).
 //   - The hyphenation patterns are the files their checksums name, one for each language
 //     the press offers (hyph.mjs).
@@ -11,6 +14,7 @@
 // Prints each breach and exits 1 if there is any.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { versions } from './version.mjs';
+import { fontBreaches } from './fonts.mjs';
 import { hyphBreaches } from './hyph.mjs';
 import { SHIPPED } from './shipped.mjs';
 import { join, relative } from 'node:path';
@@ -52,6 +56,15 @@ const ts = version('app/src/core/types.ts', /export const IMPORTER_VERSION = (\d
 if (!rust || rust !== ts)
   bad.push(`importer version: ${rust} in crates/ingest/src/lib.rs, ${ts} in app/src/core/types.ts (the same, always)`);
 
+// one leading for a book's own chapter head: the press counts its rows at it, the CSS sets
+// its lines at it, and a difference is a head that overlaps the text or leaves a gap
+const pressLeading = version('crates/press/src/lib.rs', /pub const HEAD_LEADING: f32 = ([\d.]+);/);
+const cssLeading = version('app/src/styles/reader.css', /\n\.chead \.hline \{[^}]*?\bfont: [^;]*?\/ ([\d.]+) [^;]*;/);
+if (!pressLeading || Number(pressLeading) !== Number(cssLeading))
+  bad.push(
+    `head leading: ${pressLeading} in crates/press/src/lib.rs (HEAD_LEADING), ${cssLeading} in app/src/styles/reader.css (.chead .hline) (the same, always)`,
+  );
+
 // one release version in every manifest (scripts/version.mjs)
 const releases = versions();
 if (new Set(Object.values(releases)).size !== 1)
@@ -60,6 +73,9 @@ if (new Set(Object.values(releases)).size !== 1)
       .map(([f, v]) => `${v} in ${f}`)
       .join(', ')} (the same, always)`,
   );
+
+// one inventory of the bundled fonts (scripts/fonts.mjs)
+bad.push(...(await fontBreaches(root)));
 
 // the hyphenation patterns as generated (scripts/hyph.mjs)
 bad.push(...hyphBreaches(root));
