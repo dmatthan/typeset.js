@@ -11,7 +11,11 @@ typeset-engine = { version = "0.1.0", path = "../engine" }
 wasm-bindgen = "=0.2.129"
 
 [lib]
-crate-type = ["cdylib", "rlib"]
+crate-type = ["cdylib"]
+
+[features]
+# what only the browser tests use (faultForTest): scripts/build-wasm.sh with TYPESET_TEST_HOOKS=1
+test-hooks = []
 
 [lints]
 workspace = true

@@ -24,11 +24,6 @@ strip = true
 inherits = "release"
 panic = "abort"
 
-[profile.bench]
-inherits = "release"
-strip = false
-debug = 1
-
 # Line numbers are enough for a backtrace; full debug info made target/ tens of gigabytes.
 [profile.dev]
 debug = "line-tables-only"
@@ -45,13 +40,12 @@ opt-level = 3
 [profile.dev.package.typeset-model]
 opt-level = 3
 
-# clippy as a gate (scripts/lint.sh, -D warnings), less three lints this code disagrees
-# with: wide tuple types are named where they are used, index loops that read two
-# arrays in step stay index loops, and Engine has no meaningful Default. And one more
+# clippy as a gate (scripts/lint.sh, -D warnings), less two lints this code disagrees
+# with: wide tuple types are named where they are used, and index loops that read two
+# arrays in step stay index loops. And one more
 # than its defaults: no function past clippy's 100 lines (those past it now say so, each
 # with `#[expect]`, until it is split; a split one under it fails until its mark goes)
 [workspace.lints.clippy]
 type_complexity = "allow"
 needless_range_loop = "allow"
-new_without_default = "allow"
 too_many_lines = "warn"
