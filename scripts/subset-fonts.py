@@ -2,25 +2,84 @@
 """Splits each bundled font into a core file and an extended one, so a browser fetches
 only what a book uses (the engine and the page load the same files).
 
-    python3 scripts/subset-fonts.py        (needs fontTools: pip install fonttools)
+    pip install -r scripts/requirements.txt && python3 scripts/subset-fonts.py
 
-Reads assets-src/fonts/*.ttf (the fonts as published) and crates/engine/core-ranges.txt (the
-engine has the same ranges compiled in).
+Reads the fonts as published (fetched from SOURCES below, each checked against its
+checksum, kept in target/font-sources) and crates/engine/core-ranges.txt (the engine has
+the same ranges compiled in).
 Writes assets/fonts/<name>.ttf (the core: Latin, punctuation, symbols) and
 assets/fonts/<name>.ext.ttf (everything else the font has), and
 app/src/styles/fonts.css: an @font-face for each, the core's and the extension's
 unicode-range exact, so the browser picks a file per character as the engine's chain
 does ("Literata", then "Literata~ext"). Checks that the two files together map every
 character the original did, to glyphs of the same width.
+
+The output is the same bytes every time from the same sources and fontTools (each file
+keeps its source's timestamp, not the hour it was made): regenerating and finding no
+difference is the check that the committed fonts are these.
 """
-import os, sys
+import hashlib, io, os, sys, urllib.request, zipfile
 from fontTools.ttLib import TTFont
 from fontTools import subset
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-SRC = os.path.join(ROOT, 'assets-src/fonts')
+SRC = os.path.join(ROOT, 'target/font-sources')
 OUT = os.path.join(ROOT, 'assets/fonts')
 CSS = os.path.join(ROOT, 'app/src/styles/fonts.css')
+
+# Where each face is published, at a fixed version: Google Fonts' repository at one commit
+# (the variable fonts, renamed here), SIL's release of Charis 7.000.
+GOOGLE = 'https://raw.githubusercontent.com/google/fonts/1179807583d55291a13604e30b6affd988d08bb4/ofl/'
+CHARIS = ('https://software.sil.org/downloads/r/charis/Charis-7.000.zip',
+          'e3237b1303c5d31af8f59b1d1914886c5e873b77c71390e4742fb3bc1c187666')
+# file here: (where from, sha256)
+SOURCES = {
+    'Literata': (GOOGLE + 'literata/Literata%5Bopsz,wght%5D.ttf', 'b41138c9373112f32abb589cc22e8674b06ed4048b0c513be922bdd26f274440'),
+    'Literata-Italic': (GOOGLE + 'literata/Literata-Italic%5Bopsz,wght%5D.ttf', 'd483dfaeba9cbf4ce71d32a52ee65df82f7e35b15fff8d1011cdb242d1fcd465'),
+    'Inter': (GOOGLE + 'inter/Inter%5Bopsz,wght%5D.ttf', '29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031'),
+    'Inter-Italic': (GOOGLE + 'inter/Inter-Italic%5Bopsz,wght%5D.ttf', 'acd98e64795781b2058f07b18475e0ecee2a0fe2b42a49e2f9e37d0d6bf66ce6'),
+    'Newsreader': (GOOGLE + 'newsreader/Newsreader%5Bopsz,wght%5D.ttf', '8a08d13f8a6c0d51be379a60af84f945f65369a67e509ee3c3bdcc421254d7c1'),
+    'Newsreader-Italic': (GOOGLE + 'newsreader/Newsreader-Italic%5Bopsz,wght%5D.ttf', '796668611f80b64d5adf182fde3b6f29ed83b4e7cbec7b96937e84ac01364792'),
+    'Fraunces': (GOOGLE + 'fraunces/Fraunces%5BSOFT,WONK,opsz,wght%5D.ttf', '177ff6c0f14e5550a3c624247cd1189611d4eb65d000b14944c63d967958abbb'),
+    'Fraunces-Italic': (GOOGLE + 'fraunces/Fraunces-Italic%5BSOFT,WONK,opsz,wght%5D.ttf', 'b24448c43702fac4ee856781d461a0dfba8d8e594b6e8e190234b75fed2c0e01'),
+    'NunitoSans': (GOOGLE + 'nunitosans/NunitoSans%5BYTLC,opsz,wdth,wght%5D.ttf', 'f934d7142fb4784bf828da485b7dcbd90c0c80d514e9d49a5da0ed3a1ae2491d'),
+    'NunitoSans-Italic': (GOOGLE + 'nunitosans/NunitoSans-Italic%5BYTLC,opsz,wdth,wght%5D.ttf', 'd9d5db18f3c11221a4fbb553cbc709391c1179964c7eaa4466ef43c78aa4492f'),
+    'JetBrainsMono': (GOOGLE + 'jetbrainsmono/JetBrainsMono%5Bwght%5D.ttf', '48715a42ec242c21e9f02692891e147d022299a52e48d5e413e1a942193ffeda'),
+    'Charis-Regular': (CHARIS, 'c03738834bd3a43c3e4a59b11878bd6ede3ee505998242ae649ed1f9cd2edcf6'),
+    'Charis-Italic': (CHARIS, 'f6e3e822b125aca03337f15cdd094663efaa784b67b766b9370d9f1bf5c2cb2e'),
+    'Charis-Medium': (CHARIS, '92e1ba5b07631d639a414fe3f588b81f1d23c915b5ac0608f58a3a284919ebf7'),
+    'Charis-MediumItalic': (CHARIS, 'b33939e26e5e0c762e189d4be877d9df56bb99412916838a636c9c80129189cc'),
+    'Charis-SemiBold': (CHARIS, '2287610136946b4c060c2a964a4e262649f01fdd755ad85b20241ca34bde411c'),
+    'Charis-SemiBoldItalic': (CHARIS, 'afcc3eda7e84f21bba0c5cacf4e5cd551651626514251443c1a63c077aa14235'),
+    'Charis-Bold': (CHARIS, '64e353674f294993fe979075e351afa5da367a8dd16a860e04eba103cb1cdb08'),
+    'Charis-BoldItalic': (CHARIS, 'd832bcf31000994b07ab8f73b69127d12e764d8c3c67b7c90e58f1d740291d00'),
+}
+
+
+def fetch(url, sha):
+    with urllib.request.urlopen(url) as r:
+        data = r.read()
+    if hashlib.sha256(data).hexdigest() != sha:
+        sys.exit(f'{url}: not the bytes its checksum names')
+    return data
+
+
+def source(name):
+    """The face as published: fetched once into target/font-sources, checked every time."""
+    path = os.path.join(SRC, name + '.ttf')
+    url, sha = SOURCES[name]
+    if not (os.path.exists(path) and hashlib.sha256(open(path, 'rb').read()).hexdigest() == sha):
+        os.makedirs(SRC, exist_ok=True)
+        if url == CHARIS:
+            with zipfile.ZipFile(io.BytesIO(fetch(*CHARIS))) as z:
+                data = z.read(f'Charis-7.000/{name}.ttf')
+        else:
+            data = fetch(url, sha)
+        if hashlib.sha256(data).hexdigest() != sha:
+            sys.exit(f'{name}: not the bytes its checksum names')
+        open(path, 'wb').write(data)
+    return path
+
 
 # family, file, weight (CSS), style — the same as app/src/core/fonts.ts (scripts/fonts.mjs
 # checks the CSS written from these against it)
@@ -72,7 +131,8 @@ def cut(src, dst, cps):
     opts.glyph_names = False
     opts.legacy_kern = True
     opts.symbol_cmap = True
-    f = TTFont(src)
+    # (the source's timestamp kept, so the same input makes the same bytes)
+    f = TTFont(src, recalcTimestamp=False)
     s = subset.Subsetter(opts)
     s.populate(unicodes=cps)
     s.subset(f)
@@ -91,7 +151,7 @@ def main():
            '   the core and the rest, by unicode-range, as the engine chains "Name", "Name~ext". */']
     total = [0, 0, 0]
     for fam, name, weight, style in FACES:
-        src = os.path.join(SRC, name + '.ttf')
+        src = source(name)
         cmap = TTFont(src).getBestCmap()
         all_cps = set(cmap)
         core_cps = {c for c in all_cps if in_ranges(c, core)}

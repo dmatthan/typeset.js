@@ -16,7 +16,7 @@ needs() { [[ -e "$1" ]] || { echo "$1 is missing: $2" >&2; exit 1; }; }
 
 needs app/node_modules "run scripts/setup.sh"
 
-step "shape: file sizes, versions, head leading, fonts"; quiet node scripts/rules.mjs
+step "shape: file sizes, versions, head leading, fonts, patterns"; quiet node scripts/rules.mjs
 if touched '^scripts/'; then
   step "scripts: their own tests";                      quiet node --test 'scripts/*.test.mjs'
 fi

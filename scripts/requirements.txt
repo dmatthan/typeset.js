@@ -1,0 +1,4 @@
+# The Python the asset generators need, at the versions that made the committed files:
+#   python3 -m pip install -r scripts/requirements.txt
+fonttools==4.69.1  # scripts/subset-fonts.py
+pillow==13.0.0     # scripts/make-shadows.py

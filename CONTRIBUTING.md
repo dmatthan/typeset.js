@@ -71,12 +71,29 @@ cargo test                 # the crates alone
 
 CI runs the fast checks, the crates' tests and each browser suite as jobs side by side;
 the pull request's `check` passes when all of them have. Every night CI also runs the reader
-in WebKit and `scripts/check.sh --slow`, and opens an issue when either fails.
+in WebKit and `scripts/check.sh --slow`, makes the generated files again (below), and opens
+an issue when any of it fails.
 
 The press's layout is recorded for four books at two settings (`crates/press/tests/baselines/`):
 a change that moves a line fails `cargo test` with the section and the line. When the change
 is meant, `BLESS=1 cargo test -p typeset-press --test baselines` writes the record again, and
 the diff is reviewed with the code.
+
+## Generated files
+
+The fonts, the hyphenation patterns and the shadow images are committed, and each is made
+by a script from a pinned source:
+
+```sh
+python3 -m pip install -r scripts/requirements.txt   # fontTools and Pillow, at the versions used
+python3 scripts/subset-fonts.py   # assets/fonts and fonts.css, from each face as published
+node scripts/hyph.mjs             # assets/hyph, from the hypher crate's tries (checksums: scripts/hyph.sums)
+python3 scripts/make-shadows.py   # assets/ui/shadow-*.png
+```
+
+Each makes the same bytes every time, so running them and finding no difference
+(`git status`) shows the committed files are what the sources give. CI does so every night.
+Updating a font or the patterns is a change to the version pinned in its script.
 
 What the checks enforce: formatting, layers that import one way (dependency-cruiser), files
 under 800 lines, functions under 30 branches (TypeScript, by ESLint) and 100 lines (Rust),
