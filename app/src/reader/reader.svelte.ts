@@ -49,7 +49,8 @@ export class Reader {
   marks = new Set<string>();
   /** This reader's highlights and notes on the open book. */
   ann: Annotations | null = null;
-  /** Other readers' notes on the open book. */
+  /** Other readers' notes on the open book (the app's alone: never in a book on another
+   *  site's page). */
   fb: Feedback | null = null;
   reading = false;
   /** Settles once the whole book is laid out for the parameters in use (until then the
@@ -158,8 +159,8 @@ export class Reader {
     void this.appearance.prewarm();
   }
 
-  /** Takes notes files while a book is open (intake.ts): those for it are placed on it at
-   *  once, others kept for their books. */
+  /** Takes notes files while a book is open, in the app (intake.ts): those for it are
+   *  placed on it at once, others kept for their books. */
   async receiveNotes(input: string | string[]): Promise<string> {
     const texts = Array.isArray(input) ? input : [input];
     if (!this.book || !this.fb || !this.strip || !this.ann) return 'Open the book the notes are for first.';
@@ -299,11 +300,11 @@ export class Reader {
       this.reading = false;
       this.strip = new Strip(book);
       this.ann = new Annotations(book, this.strip.keyIndex);
-      this.fb = new Feedback(book, this.strip.keyIndex);
+      this.fb = embedded ? null : new Feedback(book, this.strip.keyIndex);
       // notes made on another version of the text find their words again (one's own, and
       // other readers' that arrived since); if the engine cannot, they keep the places they
       // had, and the book opens
-      await Promise.all([this.ann.place(this.core), this.fb.place(this.core)]).catch(() => {});
+      await Promise.all([this.ann.place(this.core), this.fb?.place(this.core)]).catch(() => {});
       if (gen !== this.gen) return;
       ui.title = book.title;
       ui.view = 'reader';
