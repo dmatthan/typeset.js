@@ -2,11 +2,12 @@
 //!
 //! Text is plain UTF-8 per block; inline styling is a list of runs over byte ranges.
 //! Everything the frontend receives is converted to UTF-16 offsets at the boundary
-//! (`js` module), because that is how JavaScript indexes strings.
+//! (`js` module, with `utf16`), because that is how JavaScript indexes strings.
 
 use serde::{Deserialize, Serialize};
 
 pub mod js;
+pub mod utf16;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Book {
