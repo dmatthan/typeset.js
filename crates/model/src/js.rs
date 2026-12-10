@@ -14,7 +14,6 @@ pub struct JsBook<'a> {
     pub words: usize,
     pub sections: Vec<JsSection<'a>>,
     pub notes: Vec<JsNote<'a>>,
-    /// Width, height (CSS px) and description of each image.
     /// Width, height (0 for a rich block not yet measured), description, type.
     pub images: Vec<(u32, u32, &'a str, &'a str)>,
     /// Its characters beyond the bundled fonts' core files, each once (set by the engine;

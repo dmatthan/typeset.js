@@ -1,5 +1,25 @@
 /** What the engine deals in (`Core`, both shells' one interface): books as the importer
- *  makes them, layouts, the library's entries, notes' anchors. */
+ *  makes them, layouts, the library's entries, notes' anchors.
+ *
+ *  The book (`BookData`) comes with short field names (typeset_model::js). It is made
+ *  afresh each time a book opens and kept nowhere, so its names can change on both sides
+ *  at once. What each holds:
+ *
+ *    k     a section's kind (0 front matter, 1 chapter), or a block's (`BlockKind`)
+ *    t     a block's or a note's text
+ *    r     its runs, three numbers to a run: start, end, `Style` bits
+ *    l     a block's links: start, end, where to
+ *    h     a section's head, as the book wrote it
+ *    b     a head line's block
+ *    z     a head line's size, the text's being 1
+ *    a     a head line's place: 0 the start, 1 centred, 2 the end
+ *    img   an image block's image (its index in `images`)
+ *    tb    a table block's shape
+ *    at    the key of the block a note is printed at
+ *    ext   the book's characters beyond the bundled faces' core files
+ *
+ *  Elsewhere `s` and `e` are a range's start and end in a block's text, UTF-16. A note's
+ *  (`NoteAnchor`) are kept, so those keep their names. */
 /** What the importer makes of a file, as a number: `typeset_ingest::VERSION` (scripts/rules.mjs
  *  checks they agree).
  *  Books read by an earlier one are read again from their kept file (reader/reread.ts). */
@@ -115,12 +135,16 @@ export interface FamilyLoad {
   /** Has real small capitals; without them the press and the CSS synthesise them. */
   smcp: boolean;
   italic: boolean;
-  /** System families: the files the webview must load too (fetched with fontFile). */
+  /** System families: the files the webview must load too (fetched with fontFile), each
+   *  with the weights it covers, `wmin` to `wmax`. */
   files: { italic: boolean; wmin: number; wmax: number }[];
 }
 
-/** Where a note was: its block, UTF-16 offsets, the words and a little either side, and
- *  how far through the book (0–1), if known. */
+/** Where a note was: its block, UTF-16 offsets (`s` start, `e` end), the words and a
+ *  little either side, and how far through the book (0–1), if known. Kept as it is: on
+ *  the device (highlights, `ann.<id>`; readers' notes, `fb.<id>`), in backups, and in the
+ *  notes files readers send (feedback.ts `FileNote`). Its fields keep their names, `s`
+ *  and `e` too. */
 export interface NoteAnchor {
   key: string;
   s: number;
@@ -141,9 +165,11 @@ export interface Placed {
 
 /** A match found by library search, with the words around it. */
 export interface LibHit {
+  /** The section's index, and the block's in it. */
   sec: number;
   block: number;
   key: string;
+  /** Its start and end in the block's text, UTF-16. */
   s: number;
   e: number;
   /** The chapter it is in, as its parts (named as the reader names every chapter:
