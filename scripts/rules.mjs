@@ -7,6 +7,8 @@
 //   - The release version is the same in every manifest that carries it (version.mjs).
 //   - The hyphenation patterns are the files their checksums name, one for each language
 //     the press offers (hyph.mjs).
+//   - The app's sheets are named only in the app (app/src/volumen/): the reader offers
+//     what the app adds through hooks the app sets (sheets.mjs).
 //   - No source file grows past 800 lines (a Rust file's tests and a Svelte file's <style>
 //     not counted: a stylesheet is one declaration a line): a file that long is doing more
 //     than one job, and is split by job before it gets there.
@@ -16,6 +18,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { versions } from './version.mjs';
 import { fontBreaches } from './fonts.mjs';
 import { hyphBreaches } from './hyph.mjs';
+import { sheetBreaches } from './sheets.mjs';
 import { SHIPPED } from './shipped.mjs';
 import { join, relative } from 'node:path';
 
@@ -79,6 +82,9 @@ bad.push(...(await fontBreaches(root)));
 
 // the hyphenation patterns as generated (scripts/hyph.mjs)
 bad.push(...hyphBreaches(root));
+
+// the app's sheets in the app alone (scripts/sheets.mjs)
+bad.push(...sheetBreaches(root));
 
 for (const b of bad) console.error(b);
 process.exit(bad.length ? 1 : 0);

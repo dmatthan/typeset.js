@@ -1,11 +1,11 @@
 /** What a reader marks on the book: highlights with their notes and reactions, marked
- *  paragraphs, and the notebook they make (in reading order, and the library's copy of
- *  it). The reader holds the book and its annotations; this changes them and redraws
- *  what shows them. */
+ *  paragraphs, and the notebook they make (in reading order, told to whoever keeps a copy
+ *  of it: `reader.onNotebook`). The reader holds the book and its annotations; this
+ *  changes them and redraws what shows them. */
 import { kv } from '../core/kv';
 import { ui } from '../state.svelte';
 import type { Reaction } from './annotations';
-import { notebookOf, saveDigest } from './notebook';
+import { notebookOf } from './notebook';
 import type { Reader } from './reader.svelte';
 import { spans, selText, type Sel } from './selection';
 
@@ -18,7 +18,7 @@ export class Marking {
     else this.r.marks.add(key);
     this.paintMark(key);
     kv.set('marks.' + this.r.book!.id, [...this.r.marks]);
-    this.digestSoon();
+    this.notebookChanged();
   }
 
   /* ---------- the notebook ---------- */
@@ -26,24 +26,27 @@ export class Marking {
   notebook() {
     return notebookOf(this.r.book!, this.r.strip!.keyIndex, this.r.ann?.list ?? [], this.r.marks);
   }
-  private digestT = 0;
-  /** The library's copy of this book's notebook, written a moment after a change. */
-  digestSoon() {
-    clearTimeout(this.digestT);
-    this.digestT = window.setTimeout(() => {
-      this.digestT = 0;
-      this.saveDigest();
+  private changedT = 0;
+  /** The notebook has changed: told (`reader.onNotebook`) a moment later, once for a run
+   *  of changes. */
+  notebookChanged() {
+    clearTimeout(this.changedT);
+    this.changedT = window.setTimeout(() => {
+      this.changedT = 0;
+      this.tell(false);
     }, 400);
   }
-  private saveDigest() {
-    if (this.r.book && this.r.strip) saveDigest(this.r.book, this.notebook());
+  /** Told now, if a change is waiting to be (the book closing). */
+  flushNotebook() {
+    if (!this.changedT) return;
+    clearTimeout(this.changedT);
+    this.changedT = 0;
+    this.tell(false);
   }
-  /** The library's copy written now, if one is waiting (the book closing). */
-  flushDigest() {
-    if (!this.digestT) return;
-    clearTimeout(this.digestT);
-    this.digestT = 0;
-    this.saveDigest();
+  /** Tells the notebook of the open book; `opening`: it has just opened, unchanged. */
+  tell(opening: boolean) {
+    const book = this.r.book;
+    if (book && this.r.strip) this.r.onNotebook(book, () => this.notebook(), opening);
   }
 
   paintMark(key: string) {
@@ -62,7 +65,7 @@ export class Marking {
   refreshSection(sec: number) {
     for (const [k] of this.r.surface.rendered()) if (this.r.strip!.itemAt(k)?.sec === sec) this.r.surface.refresh(k);
     ui.annVersion++;
-    this.digestSoon();
+    this.notebookChanged();
   }
 
   /** Highlights a selection: one highlight, however many blocks it covers. Returns it. */

@@ -26,9 +26,12 @@ and the line between them is kept:
     `state.svelte.ts`). Only the app imports it; everything outside it is the reader the
     package ships, and runs without it.
   - Two shells around the reader: `volumen/ui/App.svelte` (Volumen) and `ui/Embed.svelte`
-    (typeset.js: one book on another site's page). The reader knows neither. Each has its
-    own page: `index.html` (`main.ts`) and `embed.html` (`embed.ts`, the site's /embed and
-    the package's reader alike, with its content security policy).
+    (typeset.js: one book on another site's page). The reader knows neither: what the app
+    adds to it (sending one's notes, readers' notes to the writer's files, the library's
+    copy of each book's notebook and place) it sets as the reader's hooks (`reader.on…`),
+    and what has no hook the reader does not offer. Each has its own page: `index.html`
+    (`main.ts`) and `embed.html` (`embed.ts`, the site's /embed and the package's reader
+    alike, with its content security policy).
 - **Around them**: `packages/typeset.js/` (the npm package: the elements other sites use,
   in `src/typeset.js`, which put the reader in a frame on the page; their types; `npx
   typeset.js`, which puts the reader in a site's own folder), `src-tauri/` (Volumen's

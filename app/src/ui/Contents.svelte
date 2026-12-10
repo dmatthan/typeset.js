@@ -1,7 +1,7 @@
 <script lang="ts">
   /** The book's contents, bookmarks and the reader's highlights, in a panel beside the text
    *  (reader/contents.svelte.ts has what they hold). A press outside puts it away. */
-  import { embedded, features } from '../core/embed';
+  import { features } from '../core/embed';
   import { me } from '../core/identity';
   import { when } from '../core/say';
   import { shell } from '../core/shell';
@@ -208,11 +208,11 @@
               >
                 As annotations…
               </button>
-              <!-- (sending is the app's: a book on another site's page has no sheet for it) -->
-              {#if !embedded}<button
+              <!-- (sending is the app's: offered where it set the reader's hook for it) -->
+              {#if reader.onSend}<button
                   onclick={() => {
                     contents.close();
-                    ui.sheet = 'send';
+                    reader.onSend?.();
                   }}
                 >
                   Send my notes…

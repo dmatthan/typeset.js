@@ -1,5 +1,6 @@
 /** A book's notebook: its highlights, notes and marked paragraphs in reading order, as the
- *  contents and the library's notebook list them. */
+ *  contents list them (and the app's library, from the copy it keeps:
+ *  `reader.onNotebook`). */
 import type { BookData } from '../core/types';
 import { quoteOf, type Annotation } from './annotations';
 import type { Anchor } from './strip';
@@ -7,7 +8,6 @@ import { fileNotes, FORMAT, passageOf, type FileNote } from './feedback';
 import { me } from '../core/identity';
 import type { MdBook } from './notesmd';
 import { chapTitle } from './render';
-import { kv } from '../core/kv';
 import { readingOrder, type KeyIndex } from '../core/book';
 
 /** One entry in a notebook: a highlight (with or without a note) or a marked paragraph.
@@ -25,15 +25,6 @@ export interface NoteEntry {
   at: Anchor;
   order: number;
   file?: FileNote;
-}
-
-/** What the library keeps of each book's notebook, so it can list every book's at once
- *  without opening them. Written whenever the book's notes change. */
-export interface Digest {
-  title: string;
-  author: string;
-  updated: number;
-  items: NoteEntry[];
 }
 
 /** Everything the reader has added to a book, in reading order. */
@@ -81,25 +72,6 @@ export function notebookOf(
     });
   }
   return out.sort((a, z) => a.order - z.order);
-}
-
-export function saveDigest(book: BookData, items: NoteEntry[]) {
-  const k = 'nb.' + book.id;
-  if (!items.length) {
-    kv.del(k);
-    return;
-  }
-  kv.set(k, { title: book.title, author: book.author, updated: Date.now(), items } satisfies Digest);
-}
-
-/** Every book's digest, by book id. */
-export function digests(): Map<string, Digest> {
-  const out = new Map<string, Digest>();
-  for (const k of kv.keys('nb.')) {
-    const d = kv.get<Digest | null>(k, null);
-    if (d?.items?.length) out.set(k.slice(3), d);
-  }
-  return out;
 }
 
 /** Text as find matches it: case, accents, curly quotes and dashes folded away. */

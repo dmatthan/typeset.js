@@ -24,6 +24,7 @@ import { References } from './references';
 import { Hold, lineStart } from './hold';
 import { geomVars, setVars, typeVars } from './paint';
 import { takeNotes } from './intake';
+import type { NoteEntry } from './notebook';
 import { spokenPage } from './spoken';
 import { ui, toast } from '../state.svelte';
 import { Marking } from './marking';
@@ -82,10 +83,23 @@ export class Reader {
   progress = new ReadingProgress(this);
   references = new References(this);
   images: BookImages;
+  /* ---------- hooks a shell sets (the app's: volumen/ui/App.svelte) ---------- */
   /** The reader's notes on a book may have changed (`notes` makes them, when wanted). */
   onNotes: (id: string, notes: () => ReturnType<Reader['myNotes']>) => void = () => {};
   /** The book has closed (the app's library is read again). */
   onClose: () => void = () => {};
+  /** The open book's notebook has changed, or the book has just opened (`opening`: for a
+   *  shell that keeps a copy and has none yet). `notebook` makes it, when wanted. */
+  onNotebook: (book: BookData, notebook: () => NoteEntry[], opening: boolean) => void = () => {};
+  /** Where the reader stands in the open book, as it is put away: the chapter, and whether
+   *  they have read to its end (the app's library says it under the book). */
+  onStanding: (id: string, standing: { where: string; done: boolean }) => void = () => {};
+  /** The reader asks to send their notes on the open book (the app's sheet for it). Unset,
+   *  nothing offers it. */
+  onSend?: () => void;
+  /** Other readers' notes on the open book are to go out to the writer's own files (the
+   *  app's sheet for it). Unset, nothing offers it. */
+  onExportFeedback?: () => void;
 
   /* ---------- bookkeeping ---------- */
   private gen = 0;
@@ -166,7 +180,7 @@ export class Reader {
   async receiveNotes(input: string | string[]): Promise<string> {
     const texts = Array.isArray(input) ? input : [input];
     if (!this.book || !this.fb || !this.strip || !this.ann) return 'Open the book the notes are for first.';
-    const { said, changed } = await takeNotes(this.core, texts, await this.core.library(), {
+    const { said, changed, notebooks } = await takeNotes(this.core, texts, await this.core.library(), {
       book: this.book,
       ann: this.ann,
       marks: this.marks,
@@ -175,8 +189,10 @@ export class Reader {
     if (changed) {
       this.bookmarks.load(this.book.id);
       this.redraw();
-      this.marking.digestSoon();
+      this.marking.notebookChanged();
     }
+    // (one's own notes put back on books not open: their notebooks changed too)
+    for (const n of notebooks) this.onNotebook(n.book, () => n.entries, false);
     return said;
   }
 
@@ -314,8 +330,8 @@ export class Reader {
       const look = this.appearance.wanted();
       await this.layoutFrom(at ?? kv.get<Anchor | null>('pos.' + id, null), gen, look, this.measure(undefined, look));
       if (gen !== this.gen) return;
-      // a book whose notebook the library has not seen yet gets its digest now
-      if (!kv.get('nb.' + id, null)) this.marking.digestSoon();
+      // (a shell that keeps a copy of the notebook and has none of this book's makes one)
+      this.marking.tell(true);
       this.begin();
     } catch (e) {
       ui.view = 'library';
@@ -528,13 +544,13 @@ export class Reader {
     kv.set('pos.' + id, this.strip.anchorAt(this.cur));
     this.progress.save(id);
     kv.set('marks.' + id, [...this.marks]);
-    this.marking.flushDigest();
+    this.marking.flushNotebook();
     const it = this.strip.itemAt(this.cur);
     // the reader's notes, for whoever keeps them elsewhere (the app: a book sent by link
     // sends them back); not while it is still opening: it has not found its place yet,
     // and how far the reader got would read as changed
     if (this.ann && !this.opening) this.onNotes(id, () => this.myNotes());
-    kv.set('state.' + id, {
+    this.onStanding(id, {
       where:
         it && it.sec >= 0 && it.type !== 'colophon'
           ? chapName(this.book, Math.min(it.sec, this.book.sections.length - 1))

@@ -6,7 +6,7 @@ import { count } from '../core/say';
 import { Annotations, type Annotation } from './annotations';
 import { me } from '../core/identity';
 import { anchorsOf, type FileNote, type NotesFile } from './feedback';
-import { notebookOf, saveDigest } from './notebook';
+import { notebookOf } from './notebook';
 import { loadBookmarks, saveBookmarks } from './bookmarks.svelte';
 
 /** Whether a notes file is this reader's own (an export, or a copy from another device of
@@ -81,15 +81,15 @@ export async function restoreInto(f: NotesFile, book: BookData, core: Core, ann:
   return { back, lost };
 }
 
-/** The same for a book that is not open: its notebook's digest is written again. */
+/** The same for a book that is not open; with the book, and its notebook as it is now
+ *  (for whoever keeps a copy of it). */
 export async function restoreOwn(f: NotesFile, bookId: string, core: Core) {
   const book = await core.open(bookId);
   const keyIndex = keyIndexOf(book);
   const ann = new Annotations(book, keyIndex);
   const marks = new Set(kv.get<string[]>('marks.' + bookId, []));
   const r = await restoreInto(f, book, core, ann, marks);
-  saveDigest(book, notebookOf(book, keyIndex, ann.list, marks));
-  return r;
+  return { ...r, book, entries: notebookOf(book, keyIndex, ann.list, marks) };
 }
 
 /** What came back, said plainly. */
