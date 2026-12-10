@@ -17,7 +17,7 @@ if [[ "$(uname)" != Linux ]] || pkg-config --exists webkit2gtk-4.1 2>/dev/null; 
 else
   printf '\nnote: the desktop app is not tested here: its WebKitGTK development packages are missing\n' >&2
 fi
-step "wasm";                    scripts/build-wasm.sh >/dev/null
+step "wasm";                    TYPESET_TEST_HOOKS=1 scripts/build-wasm.sh >/dev/null
 step "lint (scripts/lint.sh)";   scripts/lint.sh
 # (the projects CI runs: the dev build, the production build, the service, the package)
 step "playwright";              (cd app && npm test -- --reporter=line)

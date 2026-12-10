@@ -46,7 +46,7 @@ Rust as `rust-toolchain.toml` pins it (rustup installs it on first use), Node as
 (`scripts/build-wasm.sh` names it, and the install command, if another is installed).
 
 ```sh
-scripts/build-wasm.sh                 # engine → app/src/core/pkg
+scripts/build-wasm.sh                 # engine → app/src/core/pkg (TYPESET_TEST_HOOKS=1: for the browser tests)
 npm --prefix app install
 npm --prefix app run dev              # http://localhost:5193
 cargo test                            # crates

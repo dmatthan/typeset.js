@@ -45,6 +45,7 @@ pub struct Engine(Inner);
 #[wasm_bindgen]
 impl Engine {
     #[wasm_bindgen(constructor)]
+    #[expect(clippy::new_without_default, reason = "JavaScript makes an engine with `new`; a Default would go unused")]
     pub fn new() -> Engine {
         Engine(Inner::new())
     }
@@ -209,7 +210,9 @@ impl LibrarySearch {
     }
 }
 
-/// Panics, for the tests of what the page does when the engine fails.
+/// Panics, for the tests of what the page does when the engine fails: in an engine built
+/// for the tests only (the `test-hooks` feature), never one that ships.
+#[cfg(feature = "test-hooks")]
 #[wasm_bindgen(js_name = faultForTest)]
 pub fn fault_for_test() {
     panic!("a fault made on purpose");
