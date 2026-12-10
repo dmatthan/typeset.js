@@ -5,7 +5,7 @@
 use crate::brk::{Shape, break_lines};
 use crate::hyph::Patterns;
 use crate::shape::{Measurer, Mono, Typo};
-use typeset_model::js::U16Cursor;
+use typeset_model::utf16::U16Cursor;
 use typeset_model::{Block, Image, Kind, Section, style};
 
 #[derive(Clone, Copy, Debug)]

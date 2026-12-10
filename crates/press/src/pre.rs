@@ -6,7 +6,7 @@
 use crate::fill::{PLine, Para, Params, flag};
 use crate::shape::{Measurer, Mono};
 use typeset_model::Block;
-use typeset_model::js::U16Cursor;
+use typeset_model::utf16::U16Cursor;
 
 /// A code block's lines, whole (never split across columns), a row above and below.
 pub(crate) fn set_pre(m: &mut Measurer, mono: &mut Mono, b: &Block, bi: u32, p: &Params) -> Para {

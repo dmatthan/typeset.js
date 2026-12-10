@@ -6,7 +6,7 @@ use crate::fill::{PLine, Para, Params, flag, spans_with};
 use crate::hyph::Patterns;
 use crate::shape::Measurer;
 use typeset_model::Block;
-use typeset_model::js::U16Cursor;
+use typeset_model::utf16::U16Cursor;
 
 /// A table, as one paragraph per table row. Columns are sized as browsers size tables:
 /// each column wants room for its widest word (min) and for its cells unbroken (max); if
