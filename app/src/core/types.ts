@@ -146,7 +146,9 @@ export interface LibHit {
   key: string;
   s: number;
   e: number;
-  chapter: string;
+  /** The chapter it is in, as its parts (named as the reader names every chapter:
+   *  render.ts `chapterTitle`). */
+  chapter: Pick<SectionData, 'label' | 'title' | 'num'>;
   before: string;
   matched: string;
   after: string;

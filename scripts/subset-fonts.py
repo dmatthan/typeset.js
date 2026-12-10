@@ -22,7 +22,8 @@ SRC = os.path.join(ROOT, 'assets-src/fonts')
 OUT = os.path.join(ROOT, 'assets/fonts')
 CSS = os.path.join(ROOT, 'app/src/styles/fonts.css')
 
-# family, file, weight (CSS), style — the same as app/src/core/fonts.ts
+# family, file, weight (CSS), style — the same as app/src/core/fonts.ts (scripts/fonts.mjs
+# checks the CSS written from these against it)
 FACES = [
     ('Literata', 'Literata', '100 1000', 'normal'), ('Literata', 'Literata-Italic', '100 1000', 'italic'),
     ('Inter', 'Inter', '100 1000', 'normal'), ('Inter', 'Inter-Italic', '100 1000', 'italic'),

@@ -7,6 +7,14 @@ use crate::find::{fold_block, fold_str, phrase_in, words_in};
 use serde::Serialize;
 use typeset_model::Book;
 
+/// A chapter's parts, as its section has them.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Chapter {
+    pub label: String,
+    pub title: String,
+    pub num: String,
+}
+
 /// One match, with the words around it.
 #[derive(Serialize, Clone, Debug)]
 pub struct LibHit {
@@ -17,8 +25,9 @@ pub struct LibHit {
     /// UTF-16 range in the block, as the reader's anchors count.
     pub s: u32,
     pub e: u32,
-    /// The chapter it is in.
-    pub chapter: String,
+    /// The chapter it is in, as its parts: the reader names it, as it names every chapter
+    /// (render.ts `chapterTitle`).
+    pub chapter: Chapter,
     pub before: String,
     pub matched: String,
     pub after: String,
@@ -59,20 +68,6 @@ pub fn fts_queries(query: &str) -> Option<(String, String)> {
     let phrase = format!("\"{}\" *", tokens.join(" "));
     let words = tokens.iter().map(|t| format!("\"{t}\" *")).collect::<Vec<_>>().join(" AND ");
     Some((phrase, words))
-}
-
-/// The chapter as the reader names it (render.ts `chapTitle`).
-fn chapter(book: &Book, sec: usize) -> String {
-    let s = &book.sections[sec];
-    if !s.label.is_empty() && !s.title.is_empty() {
-        format!("{} · {}", s.label, s.title)
-    } else if !s.label.is_empty() {
-        s.label.clone()
-    } else if !s.title.is_empty() {
-        s.title.clone()
-    } else {
-        format!("Chapter {}", s.num)
-    }
 }
 
 /// UTF-16 offset to a byte offset in `t`.
@@ -118,7 +113,10 @@ fn snippet(book: &Book, sec: u32, block: u32, s: u32, e: u32) -> LibHit {
         key: format!("{:016x}", book.sections[sec as usize].blocks[block as usize].key),
         s,
         e,
-        chapter: chapter(book, sec as usize),
+        chapter: {
+            let c = &book.sections[sec as usize];
+            Chapter { label: c.label.clone(), title: c.title.clone(), num: c.num.clone() }
+        },
         before: format!("{}{}", if a > 0 { "…" } else { "" }, flat(&t[a..bs])),
         matched: flat(&t[bs..be]),
         after: format!("{}{}", flat(&t[be..z]), if z < t.len() { "…" } else { "" }),
@@ -235,7 +233,7 @@ mod tests {
         let h = in_book(&b, None, "anarchist poet", 5).unwrap();
         assert!(h.phrase && h.total == 1);
         assert_eq!(h.hits[0].matched, "anarchist poet");
-        assert_eq!(h.hits[0].chapter, "Chapter I");
+        assert_eq!(h.hits[0].chapter.label, "Chapter I");
         assert!(h.hits[0].before.ends_with("The ") && h.hits[0].after.starts_with(" said"));
         // no phrase: the paragraphs with both words, prefix as find allows
         let h = in_book(&b, None, "poet anarch", 5).unwrap();
