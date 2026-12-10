@@ -8,6 +8,10 @@ import { test, expect } from './fixtures';
 test('a layer opened while the app is still going back for one it closed: history keeps count, and closing all of it stays in the app', async ({
   page: p,
 }) => {
+  // a page before the app, to come back to (the browser's first blank page is no such
+  // page: Firefox replaces it with the first one opened)
+  const before = 'data:text/html,<title>before</title>';
+  await p.goto(before);
   await p.goto('/');
   await p.locator('.book[data-id]').first().click();
   await expect(p.locator('.reader')).toBeVisible();
@@ -32,9 +36,9 @@ test('a layer opened while the app is still going back for one it closed: histor
   await expect(p.locator('.shelf')).toBeVisible();
   // (a step too far would have left for the page before the app, a moment after)
   await p.waitForTimeout(500);
-  expect(p.url()).not.toBe('about:blank');
+  expect(p.url()).not.toBe(before);
   await expect(p.locator('.shelf')).toBeVisible();
   // and back, from the library, leaves the app: nothing of it is left in history
   await p.goBack();
-  await expect.poll(() => p.url()).toBe('about:blank');
+  await expect.poll(() => p.url()).toBe(before);
 });
