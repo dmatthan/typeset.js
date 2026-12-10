@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 # Builds the engine for the web build and writes JS bindings to app/src/core/pkg.
+# TYPESET_TEST_HOOKS=1: with what only the browser tests use (a fault on demand), for a
+# build the tests run on; never one that ships.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-cargo build --profile wasm --target wasm32-unknown-unknown -p typeset-wasm
+features=()
+[[ "${TYPESET_TEST_HOOKS:-}" == 1 ]] && features=(--features test-hooks)
+cargo build --profile wasm --target wasm32-unknown-unknown -p typeset-wasm "${features[@]}"
 BINDGEN="$(command -v wasm-bindgen || echo "${CARGO_HOME:-$HOME/.cargo}/bin/wasm-bindgen")"
 # (the CLI must be the crate's version exactly; Cargo.lock has it)
 want="$(scripts/bindgen-version.sh)"

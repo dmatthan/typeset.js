@@ -56,6 +56,8 @@ W="npx wrangler -c wrangler.local.jsonc"
 $W d1 migrations apply typeset --remote
 
 npm --prefix ../app run check
+# (the engine as it ships: one built for the tests carries their hooks)
+../scripts/build-wasm.sh >/dev/null
 (cd ../app && TYPESET_WEB=1 npx vite build --outDir dist-web --emptyOutDir --logLevel warn)
 npm run -s check
 

@@ -59,7 +59,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with: { wasm-opt: "true" }
-      - run: scripts/build-wasm.sh
+      # (with the hook the tests make the engine fail by)
+      - run: TYPESET_TEST_HOOKS=1 scripts/build-wasm.sh
       - run: npm --prefix app ci
       - if: matrix.service
         run: npm --prefix service ci

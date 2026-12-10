@@ -6,7 +6,6 @@ import init, {
   LibrarySearch,
   catchPanics,
   lastPanic,
-  faultForTest,
   importerVersion,
   annotateDocx,
   epubOf,
@@ -211,10 +210,15 @@ const ops = {
     await ready;
     return { wasm: wasm.memory.buffer.byteLength };
   },
-  /** (tests: the engine failing) */
+  /** (tests: the engine failing; an engine built for them has the fault, and only a
+   *  development build asks for it: nothing of it ships) */
   async faultForTest() {
     await ready;
-    faultForTest();
+    const fault = import.meta.env.DEV
+      ? ((await import('./pkg/typeset_wasm.js')) as { faultForTest?: () => void }).faultForTest
+      : undefined;
+    if (!fault) throw new Error('This engine has no test hooks: TYPESET_TEST_HOOKS=1 scripts/build-wasm.sh');
+    fault();
   },
   async fetched() {
     return [...fetched];
