@@ -2,10 +2,10 @@
   /** An invitation to share books (from its link): the writer's name, a check that a
    *  person is here (Turnstile), and a passkey made on this device, which signs them in
    *  from then on. The invitation is used up by it. */
-  import Sheet from './Sheet.svelte';
-  import { ui, toast } from '../state.svelte';
+  import Sheet from '../../ui/Sheet.svelte';
+  import { ui, toast } from '../../state.svelte';
   import { service, register, personToken, canPasskey, syncShares } from '../core/service';
-  import type { Core } from '../core/types';
+  import type { Core } from '../../core/types';
 
   let { core }: { core: Core } = $props();
   let name = $state(''),

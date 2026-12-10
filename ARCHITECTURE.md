@@ -16,15 +16,18 @@ and the line between them is kept:
 - **`app/` (Svelte, TypeScript)** shows the book and reads it, in three layers, each
   importing only from those below it (`app/.dependency-cruiser.mjs` holds it so;
   `npm --prefix app run graph` draws them):
-  - `core/`: the platform: the engine behind one interface (`Core`), storage, the sharing
-    service, the browser.
+  - `core/`: the platform: the engine behind one interface (`Core`), storage, the
+    browser.
   - `reader/`: reading: laying a book out, putting it on the page, moving it, marking it.
   - `ui/`: the components: they show and ask; what they do lives in `reader/` and `core/`.
-  - Two shells around the reader: `App.svelte` (Volumen: the library, books by link,
-    sharing) and `Embed.svelte` (typeset.js: one book on another site's page). The reader
-    knows neither. Each has its own page: `index.html` (`main.ts`) and `embed.html`
-    (`embed.ts`, the site's /embed and the package's reader alike, with its content
-    security policy).
+  - `volumen/`: the app built around the reader (the library, books by link, sharing,
+    drafts, backups), in the same three layers: `volumen/core/`, `volumen/reader/`,
+    `volumen/ui/`. Only the app imports it; everything outside it is the reader the
+    package ships, and runs without it.
+  - Two shells around the reader: `volumen/ui/App.svelte` (Volumen) and `ui/Embed.svelte`
+    (typeset.js: one book on another site's page). The reader knows neither. Each has its
+    own page: `index.html` (`main.ts`) and `embed.html` (`embed.ts`, the site's /embed and
+    the package's reader alike, with its content security policy).
 - **Around them**: `packages/typeset.js/` (the npm package: the elements other sites use,
   in `src/typeset.js`, which put the reader in a frame on the page; their types; `npx
   typeset.js`, which puts the reader in a site's own folder), `src-tauri/` (Volumen's
@@ -63,11 +66,11 @@ Every file opens by saying what it is. The list, in their own words:
 
 ## Keeping it so
 
-`scripts/lint.sh` refuses: an import against the layers, a file over 800 lines, copied
-code, unused code, a type error (the package's types among them, as a site uses them), a
-promise left unhandled or a function more tangled than 30 branches (ESLint,
-`app/eslint.config.js`), a module that does not say what it is, and a fact kept on two
-sides that differs between them: the importer's version, a chapter head's leading (the
-press and the CSS), the bundled fonts (`scripts/rules.mjs`, `scripts/fonts.mjs`). A test of the package
-holds it to the reader alone: every file one the reader loads or a licence, none of the
-desktop's code.
+`scripts/lint.sh` refuses: an import against the layers (the reader's into `volumen/`
+among them), a file over 800 lines, copied code, unused code, a type error (the package's
+types among them, as a site uses them), a promise left unhandled or a function more
+tangled than 30 branches (ESLint, `app/eslint.config.js`), a module that does not say what
+it is, and a fact kept on two sides that differs between them: the importer's version, a
+chapter head's leading (the press and the CSS), the bundled fonts (`scripts/rules.mjs`,
+`scripts/fonts.mjs`). A test of the package holds it to the reader alone: every file one
+the reader loads or a licence, none of the desktop's code.

@@ -1,12 +1,13 @@
 <script lang="ts">
-  /** A book just added that looks like a new draft of one in the library (reader/
-   *  draft.ts): carry everything over to it, and keep or remove the earlier draft. */
-  import { count } from '../core/say';
-  import Sheet from './Sheet.svelte';
-  import { ui, toast } from '../state.svelte';
-  import { kv } from '../core/kv';
+  /** A book just added that looks like a new draft of one in the library
+   *  (volumen/reader/draft.ts): carry everything over to it, and keep or remove the
+   *  earlier draft. */
+  import { count } from '../../core/say';
+  import Sheet from '../../ui/Sheet.svelte';
+  import { ui, toast } from '../../state.svelte';
+  import { kv } from '../../core/kv';
   import { carryOver } from '../reader/draft';
-  import type { Core, LibEntry } from '../core/types';
+  import type { Core, LibEntry } from '../../core/types';
 
   let {
     core,

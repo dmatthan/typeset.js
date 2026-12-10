@@ -1,7 +1,7 @@
 /** The library's collections: those that fill themselves (Reading, Finished, Not started)
  *  and the reader's own. */
-import { kv } from '../core/kv';
-import type { LibEntry } from '../core/types';
+import { kv } from '../../core/kv';
+import type { LibEntry } from '../../core/types';
 
 /** A collection the reader makes and names; a book may be in any number of them. */
 export interface Collection {

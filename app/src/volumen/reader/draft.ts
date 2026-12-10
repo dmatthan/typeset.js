@@ -4,11 +4,11 @@
  *  anchor.rs): one's own highlights, marks and place; readers' feedback, each reader's
  *  newer set winning; what the writer decided about passages; the share, so notes from
  *  readers still on the earlier draft arrive on this one. */
-import type { Core, LibEntry } from '../core/types';
-import { keyIndexOf } from '../core/book';
-import { kv } from '../core/kv';
-import type { Annotation } from './annotations';
-import { Feedback } from './feedback';
+import type { Core, LibEntry } from '../../core/types';
+import { keyIndexOf } from '../../core/book';
+import { kv } from '../../core/kv';
+import type { Annotation } from '../../reader/annotations';
+import { Feedback } from '../../reader/feedback';
 import { placeAgain, placeOwnNotes } from './reread';
 import { joinedOf, fetchSealed } from '../core/service';
 import { unseal } from '../core/share';

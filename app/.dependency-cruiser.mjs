@@ -2,8 +2,12 @@
 // checks them (scripts/lint.sh; scripts/layers.mjs gives each breach its line); `npm run
 // graph` writes the graph, module by module and layer by layer, as Mermaid (app/graph/).
 //
+//   - `volumen/` is the app (the library, sharing, drafts, backup): only the app's page
+//     (`main.ts`) and the app's own modules import it. Everything else is the reader the
+//     package ships (`embed.ts`), and it runs without the app.
 //   - `core/` is the platform and imports nothing above it: not `reader/`, `ui/` or the
-//     shared state.
+//     shared state. The same holds in the app (`volumen/core/`, `volumen/reader/`,
+//     `volumen/ui/`).
 //   - `reader/` does not import the interface (`ui/`).
 //   - `state.svelte.ts` imports types only.
 //
@@ -17,18 +21,25 @@ const TYPES = ['type-only', 'type-import'];
 export default {
   forbidden: [
     {
+      name: 'reader-not-app',
+      comment: 'volumen/ is the app: only main.ts and the app itself import it, never the reader',
+      severity: 'error',
+      from: { pathNot: '^src/(volumen/|main\\.ts$)' },
+      to: { path: '^src/volumen/', dependencyTypesNot: TYPES },
+    },
+    {
       name: 'core-is-the-platform',
       comment: 'core/ is the platform: nothing above it',
       severity: 'error',
-      from: { path: '^src/core/' },
-      to: { path: '^src/(reader/|ui/|state\\.svelte)', dependencyTypesNot: TYPES },
+      from: { path: '^src/(volumen/)?core/' },
+      to: { path: '^src/((volumen/)?(reader|ui)/|state\\.svelte)', dependencyTypesNot: TYPES },
     },
     {
       name: 'reader-not-ui',
       comment: 'the reader does not know the interface',
       severity: 'error',
-      from: { path: '^src/reader/' },
-      to: { path: '^src/ui/', dependencyTypesNot: TYPES },
+      from: { path: '^src/(volumen/)?reader/' },
+      to: { path: '^src/(volumen/)?ui/', dependencyTypesNot: TYPES },
     },
     {
       name: 'state-imports-types',

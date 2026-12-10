@@ -1,11 +1,11 @@
 /** What is kept about each book, and forgetting it when the book goes. */
-import { kv } from '../core/kv';
+import { kv } from '../../core/kv';
 
 /** What is kept about each book, as `<prefix><book id>`: the place and how far one got,
  *  what one has seen, marked, highlighted and bookmarked, the library's copy of the notebook, where
  *  one stands (shelves), when it was opened, whether to send progress; readers' feedback
  *  and what the writer decided about it; a book that came by link, and its welcome; a
- *  book shared (its link is withdrawn before: ui/library.ts). */
+ *  book shared (its link is withdrawn before: volumen/ui/library.ts). */
 const KEPT = [
   'pos.',
   'far.',

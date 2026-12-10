@@ -1,7 +1,8 @@
 /** Sealed books and the notes that come back on them. The service holds only what the
- *  app sealed (core/share.ts): it cannot read a book or a note, and does not know their
- *  titles. A book is known by a random id; whoever has its link has the key, and a token
- *  derived from the key lets them send notes (the service keeps the token's hash). */
+ *  app sealed (app/src/volumen/core/share.ts): it cannot read a book or a note, and does
+ *  not know their titles. A book is known by a random id; whoever has its link has the
+ *  key, and a token derived from the key lets them send notes (the service keeps the
+ *  token's hash). */
 import { Fail, json, bytes, raw, sha256, sameHex, randomId, now, unb64url, API_HEADERS } from './http';
 import { LIMITS, rate, count, stored, person, expiry } from './limits';
 import type { Writer } from './auth';

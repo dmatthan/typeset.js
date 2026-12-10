@@ -1,7 +1,7 @@
 // Development self-test, run inside whichever webview hosts the app (the Tauri shell sets
 // TYPESET_SELFTEST). Measures rendering fidelity and frame timing, reports, then quits.
-import type { Reader } from './reader/reader.svelte';
-import { settings } from './reader/settings.svelte';
+import type { Reader } from '../reader/reader.svelte';
+import { settings } from '../reader/settings.svelte';
 
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 /** Waits for a condition, but never forever: a stall fails the run with its name. */
@@ -113,12 +113,12 @@ export async function selftest(reader: Reader, log: (s: string) => Promise<void>
 
   // long holds in wider layouts, full screen
   {
-    const { shell } = await import('./core/shell');
+    const { shell } = await import('../core/shell');
 
     await shell.toggleFullscreen();
     await wait(1200);
     const wide: Record<string, unknown> = {};
-    const { fitControl } = await import('./reader/verify');
+    const { fitControl } = await import('../reader/verify');
     for (const check of [true, false])
       for (const layout of [2, 3] as const) {
         fitControl.on = check;
@@ -173,7 +173,7 @@ export async function selftest(reader: Reader, log: (s: string) => Promise<void>
     await wait(800);
   }
   // fidelity: every column of the book, in every theme
-  const { fitStats, resetFitStats, residual } = await import('./reader/verify');
+  const { fitStats, resetFitStats, residual } = await import('../reader/verify');
   const fit = () => {
     const N = reader.strip!.N,
       rng = document.createRange();
@@ -230,7 +230,7 @@ export async function selftest(reader: Reader, log: (s: string) => Promise<void>
     themesFit[t] = fit();
   }
   // an installed family through the desktop's font path, as a user theme
-  const { themes, saveUserTheme, deleteUserTheme, readDesktop } = await import('./reader/themes.svelte');
+  const { themes, saveUserTheme, deleteUserTheme, readDesktop } = await import('../reader/themes.svelte');
   const sys = reader.core.systemFamilies ? await reader.core.systemFamilies() : [];
   // installed families the press has never been tuned for, with hostile settings: an odd
   // size, wide letter and word spacing, bold text, narrow margins
@@ -347,7 +347,7 @@ export async function sheetProbe(reader: Reader, log: (s: string) => Promise<voi
   await wait(800);
   await openTestBook(reader);
   await until(() => !!performance.getEntriesByName('open:all-layout').length, 'the whole-book layout');
-  const { ui } = await import('./state.svelte');
+  const { ui } = await import('../state.svelte');
   const res: Record<string, unknown> = {};
   const CSS: Record<string, string> = { 'as-is': '' };
   const style = document.createElement('style');
@@ -355,8 +355,8 @@ export async function sheetProbe(reader: Reader, log: (s: string) => Promise<voi
   for (const variant of Object.keys(CSS)) {
     style.textContent = CSS[variant];
     // the theme editor: the tallest sheet, and one that scrolls
-    const { editor } = await import('./ui/editor.svelte');
-    const { themeById } = await import('./reader/themes.svelte');
+    const { editor } = await import('../ui/editor.svelte');
+    const { themeById } = await import('../reader/themes.svelte');
     editor.start(themeById('warm'), true);
     ui.sheet = 'theme';
     await until(() => !!document.querySelector('.sheet'), 'the theme editor');
@@ -381,7 +381,7 @@ export async function sheetProbe(reader: Reader, log: (s: string) => Promise<voi
 /** Notes, images and fit on books that have them, in WebKitGTK (TYPESET_SELFTEST=content). */
 export async function contentProbe(reader: Reader, log: (s: string) => Promise<void>) {
   const { invoke } = await import('@tauri-apps/api/core');
-  const { ui } = await import('./state.svelte');
+  const { ui } = await import('../state.svelte');
   const out: Record<string, unknown> = {};
   for (const [file, want] of [
     ['beagle.epub', 'figure.img'],
@@ -428,7 +428,7 @@ export async function contentProbe(reader: Reader, log: (s: string) => Promise<v
       pre = 0,
       sized = 0;
     const ex: string[] = [];
-    const vf = await import('./reader/verify');
+    const vf = await import('../reader/verify');
     vf.resetFitStats();
     for (let c = 0; c < reader.strip!.N; c++) {
       reader.jump(c);
@@ -528,7 +528,7 @@ export async function searchProbe(reader: Reader, log: (s: string) => Promise<vo
 /** Frame times while a large library scrolls (TYPESET_SELFTEST=library). Adds generated
  *  books to the self-test's own library until it holds 200. */
 export async function libraryProbe(reader: Reader, log: (s: string) => Promise<void>) {
-  const { ui } = await import('./state.svelte');
+  const { ui } = await import('../state.svelte');
   const have = (await reader.core.library()).length;
   const words = [
     'Ash',
@@ -621,8 +621,8 @@ export async function probeStrings(reader: Reader, log: (s: string) => Promise<v
  *  every theme laid out again and every line checked. */
 export async function scaleProbe(reader: Reader, log: (s: string) => Promise<void>) {
   const { invoke } = await import('@tauri-apps/api/core');
-  const { settings } = await import('./reader/settings.svelte');
-  const vf = await import('./reader/verify');
+  const { settings } = await import('../reader/settings.svelte');
+  const vf = await import('../reader/verify');
   await wait(800);
   await openTestBook(reader);
   await until(() => !!performance.getEntriesByName('open:all-layout').length, 'the layout');

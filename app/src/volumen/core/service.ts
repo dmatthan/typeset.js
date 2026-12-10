@@ -3,14 +3,14 @@
  *  sharing falls back to sealed files put anywhere.
  *
  *  Writers sign in with a passkey (made once with an invitation); readers need nothing but
- *  the link. Everything sent is sealed first (core/share.ts): the service holds bytes it
- *  cannot read. */
-import { isTauri } from './shell';
-import { kv } from './kv';
+ *  the link. Everything sent is sealed first (volumen/core/share.ts): the service holds
+ *  bytes it cannot read. */
+import { isTauri } from '../../core/shell';
+import { kv } from '../../core/kv';
 import { seal, unseal, postToken, sealNotes, unsealNotes, readerId, serviceLink, b64url, unb64url } from './share';
-import type { Core } from './types';
-import { me } from './identity';
-import type { NotesFile } from '../reader/feedback';
+import type { Core } from '../../core/types';
+import { me } from '../../core/identity';
+import type { NotesFile } from '../../reader/feedback';
 
 export interface ServiceConfig {
   v: 1;

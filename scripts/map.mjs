@@ -9,10 +9,15 @@ import { SHIPPED } from './shipped.mjs';
 
 const root = new URL('../app/src/', import.meta.url).pathname;
 const LAYERS = [
-  ['core', 'the platform: the engine, storage, the service, the browser'],
+  ['core', 'the platform: the engine, storage, the browser'],
   ['reader', 'reading: a book laid out, moved, marked'],
   ['ui', 'the components: they show and ask'],
   ['.', 'the start'],
+  // the app (Volumen), which the package's reader never loads: the same layers again
+  ['volumen/core', "the app's platform: the sharing service, sealed links, backups"],
+  ['volumen/reader', "the app's books: drafts, books read again, feedback out"],
+  ['volumen/ui', "the app's components: the library and its sheets"],
+  ['volumen', "the app's development self-test"],
 ];
 
 /** What a file says it is: the comment it opens with (a component's, its script's first

@@ -3,9 +3,9 @@
  *  CriticMarkup, or as a report (Markdown) or a spreadsheet (CSV). What is exported is
  *  what the writer's view shows: readers they have hidden are left out, and with `open`
  *  only passages not yet marked done or won't change. */
-import type { BookData, WordComment } from '../core/types';
-import type { Feedback } from './feedback';
-import { REACTION_LABEL } from './annotations';
+import type { BookData, WordComment } from '../../core/types';
+import type { Feedback } from '../../reader/feedback';
+import { REACTION_LABEL } from '../../reader/annotations';
 
 type Passage = ReturnType<Feedback['passages']>[number];
 

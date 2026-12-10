@@ -1,14 +1,14 @@
 <script lang="ts">
-  /** Shares a book as a link (core/share.ts): the book sealed with a key of its own, which
-   *  only the link holds. With the service (this app served from the web, service/), a
+  /** Shares a book as a link (volumen/core/share.ts): the book sealed with a key of its
+   *  own, which only the link holds. With the service (this app served from the web, service/), a
    *  signed-in writer puts the sealed book there and readers' notes come back through it;
    *  without it (the desktop app, the dev server), the writer saves the sealed file and
    *  puts it where readers can fetch it. */
   import { tick } from 'svelte';
-  import Sheet from './Sheet.svelte';
-  import { copyText } from '../core/clipboard';
-  import { toast, ui } from '../state.svelte';
-  import { shell } from '../core/shell';
+  import Sheet from '../../ui/Sheet.svelte';
+  import { copyText } from '../../core/clipboard';
+  import { toast, ui } from '../../state.svelte';
+  import { shell } from '../../core/shell';
   import { canSeal, seal, linkFor, serviceLink } from '../core/share';
   import {
     service,
@@ -29,8 +29,8 @@
     type Shared,
   } from '../core/service';
   import { collectNotes } from './library';
-  import type { Core, LibEntry } from '../core/types';
-  import { me } from '../core/identity';
+  import type { Core, LibEntry } from '../../core/types';
+  import { me } from '../../core/identity';
 
   let { core, book, onclose }: { core: Core; book: LibEntry; onclose: () => void } = $props();
 
@@ -72,7 +72,7 @@
       busy = false;
     }
   }
-  /** This device's shares and the writer's vault brought together (core/service.ts):
+  /** This device's shares and the writer's vault brought together (volumen/core/service.ts):
    *  after any change here, and on signing in. */
   let vault = $state(hasVault());
   async function sync() {
@@ -127,7 +127,7 @@
       copyBtn?.focus();
     });
   let copyBtn: HTMLButtonElement | undefined = $state();
-  // the link carries an earlier draft of this book (carried here: reader/draft.ts)
+  // the link carries an earlier draft of this book (carried here: volumen/reader/draft.ts)
   const behind = $derived(!!shared?.book && shared.book !== book.id);
   const sendThis = () =>
     act(async () => {
