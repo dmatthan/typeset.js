@@ -470,7 +470,8 @@ html:not(.touchui) .ln a.xr:hover {
   color: var(--ink);
 }
 /* a chapter's head as its book wrote it (render.ts headHTML): each line in the text's face at
-   its size, at the press's HEAD_LEADING (1.2: it counted the head's rows so; the two agree),
+   its size, at the press's HEAD_LEADING (1.2: it counted the head's rows so; scripts/rules.mjs holds them
+   the same),
    centred, balanced, a break where the book has one */
 .chead.own {
   gap: 0;
