@@ -461,7 +461,7 @@ html:not(.touchui) .touch-only {
   min-width: 44px !important;
 }
 
-/* the app could not start (main.ts) */
+/* the app could not start (start.ts) */
 .failed {
   margin: 0;
   padding: 40px 24px;

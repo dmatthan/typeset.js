@@ -16,6 +16,8 @@ const PACKAGE_OUT = '../packages/typeset.js/reader/';
 /** The elements' source. */
 const ELEMENTS = new URL('../packages/typeset.js/src/typeset.js', import.meta.url);
 const START = WEB ? '/read' : '/';
+/** A page of the app's own, by its file. */
+const PAGE = (f: string) => new URL(f, import.meta.url).pathname;
 
 /** Writes the service worker (sw.js) into the web build: the build's own files are its
  *  shell, and a hash of them its version, so each build replaces the last. */
@@ -56,8 +58,6 @@ function website(): Plugin {
       if (app?.type === 'asset') {
         delete bundle['index.html'];
         this.emitFile({ type: 'asset', fileName: 'read.html', source: app.source });
-        // the same app, for a book embedded in another site's page (core/embed.ts)
-        this.emitFile({ type: 'asset', fileName: 'embed.html', source: app.source });
       }
       const dir = new URL('./site/', import.meta.url);
       for (const f of readdirSync(dir))
@@ -68,42 +68,15 @@ function website(): Plugin {
   };
 }
 
-/** The policy a book embedded in another site's page runs under: volumen.page sends it as
- *  a header (assets/_headers, `/embed`); the package's, served by hosts that send none, carries
- *  it in the page, less `frame-ancestors`, which only a header can say. Without it a
- *  self-hosted reader would run on the host site's own origin with no policy at all. */
-function embedPolicy(): string {
-  const headers = readFileSync(new URL('../assets/_headers', import.meta.url), 'utf8');
-  const csp = /^\/embed\n(?:[ \t]+.*\n)*?[ \t]+Content-Security-Policy: (.+)$/m.exec(headers)?.[1];
-  if (!csp) throw new Error('assets/_headers: no Content-Security-Policy for /embed');
-  return csp
-    .split(';')
-    .map(d => d.trim())
-    .filter(d => d && !d.startsWith('frame-ancestors'))
-    .join('; ');
-}
-
-/** The package's layout: the reader's page as embed.html, typeset.js beside it, and none of
- *  the app's own extras (the sample, the site's headers, the install manifest). */
+/** The package's layout: the reader's page (embed.html, its only input) with typeset.js
+ *  beside it, and none of the app's own extras (the sample, the site's headers, the install
+ *  manifest). */
 function packaged(): Plugin {
   return {
     name: 'package',
     apply: () => PACKAGE,
     enforce: 'post',
     generateBundle(_, bundle) {
-      const app = bundle['index.html'];
-      if (app?.type === 'asset') {
-        delete bundle['index.html'];
-        // the policy first, before anything it governs; and none of the app's own head (its
-        // name, its colours, installing it: files the package has not)
-        const own = /<title>[\s\S]*?<link rel="apple-touch-icon"[^>]*>\n/;
-        if (!own.test(String(app.source)))
-          throw new Error("index.html: the app's own head is not as the package expects");
-        const source = String(app.source)
-          .replace(own, '<title>A book</title>\n')
-          .replace('<head>', `<head>\n<meta http-equiv="Content-Security-Policy" content="${embedPolicy()}">`);
-        this.emitFile({ type: 'asset', fileName: 'embed.html', source });
-      }
       this.emitFile({ type: 'asset', fileName: 'typeset.js', source: readFileSync(ELEMENTS) });
       // a chunk no file names is never loaded, and goes: the bundler writes one for a dynamic
       // import its tree-shaking took out (the desktop's, behind `isTauri`, false here)
@@ -137,6 +110,12 @@ export default defineConfig({
     emptyOutDir: true,
     assetsInlineLimit: 0,
     sourcemap: false,
+    // the pages, each with its own entry: the app's (index.html, main.ts) and a book's on
+    // another site's page (embed.html, embed.ts: the site's /embed). The package has the
+    // second alone, as it is.
+    rolldownOptions: {
+      input: [...(PACKAGE ? [] : [PAGE('index.html')]), PAGE('embed.html')],
+    },
   },
   worker: { format: 'es' },
 });

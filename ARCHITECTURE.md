@@ -22,7 +22,9 @@ and the line between them is kept:
   - `ui/`: the components: they show and ask; what they do lives in `reader/` and `core/`.
   - Two shells around the reader: `App.svelte` (Volumen: the library, books by link,
     sharing) and `Embed.svelte` (typeset.js: one book on another site's page). The reader
-    knows neither.
+    knows neither. Each has its own page: `index.html` (`main.ts`) and `embed.html`
+    (`embed.ts`, the site's /embed and the package's reader alike, with its content
+    security policy).
 - **Around them**: `packages/typeset.js/` (the npm package: the elements other sites use,
   in `src/typeset.js`, which put the reader in a frame on the page; their types; `npx
   typeset.js`, which puts the reader in a site's own folder), `src-tauri/` (Volumen's
