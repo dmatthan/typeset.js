@@ -5,7 +5,10 @@ import { kv } from '../core/kv';
  *  what one has seen, marked, highlighted and bookmarked, the library's copy of the notebook, where
  *  one stands (shelves), when it was opened, whether to send progress; readers' feedback
  *  and what the writer decided about it; a book that came by link, and its welcome; a
- *  book shared (its link is withdrawn before: ui/library.ts). */
+ *  book shared (its link is withdrawn before: ui/library.ts). The prefixes are kept on
+ *  the device and in backups, so they keep their names, whatever the code that reads
+ *  them is called (`ann.` this reader's highlights and notes, `fb.` other readers' notes,
+ *  `fbst.` what the writer decided about them, `marks.` marked paragraphs). */
 const KEPT = [
   'pos.',
   'far.',
