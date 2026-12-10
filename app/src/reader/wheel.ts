@@ -7,7 +7,7 @@
  *  Which it is, is read from the events as each gesture begins (`isMouse`), leaning to the
  *  trackpad when unsure, and a "mouse" whose events stop looking like a wheel's is taken for
  *  a trackpad from there on: a mouse taken for a trackpad turns a little less, a trackpad
- *  taken for a mouse turned a page an event. (The trackpad once moved the sheet one to one
+ *  taken for a mouse turned a page an event. (The trackpad once moved the track one to one
  *  and landed it: its momentum, thousands of pixels over a second and more, carried it
  *  several columns a flick.)
  *

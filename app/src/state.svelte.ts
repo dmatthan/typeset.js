@@ -3,7 +3,8 @@
  *  parts all read and set it. */
 import type { Sel } from './reader/selection';
 
-export type Sheet =
+/** Which sheet is open: its id, or null for none. */
+export type SheetId =
   | null
   | 'settings'
   | 'theme'
@@ -31,7 +32,7 @@ export const ui = $state({
   runhead: '',
   page: 0,
   pages: 0,
-  sheet: null as Sheet,
+  sheet: null as SheetId,
   /** The contents and highlights are showing beside the text. */
   contents: false,
   /** The notes' rail beside the text: asked for (kept), and showing (room for it). */

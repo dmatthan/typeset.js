@@ -4,7 +4,7 @@ import { embedded, embedOpts } from '../core/embed';
 import { settings, sizeOf, type Layout } from './settings.svelte';
 import { ui } from '../state.svelte';
 
-/** Height of the reader's bar, which floats over the sheet. */
+/** Height of the reader's bar, which floats over the track. */
 export const BAR = 52;
 
 /** Reading geometry for a stage size. */

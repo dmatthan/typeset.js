@@ -2,7 +2,7 @@ import { type BrowserContext, type Page } from '@playwright/test';
 import { test, expect } from './base';
 
 /** Moved and landed, as the page shows it (the service serves a build without test hooks):
- *  the place in the book is no longer `from`, and the sheet's move is over. */
+ *  the place in the book is no longer `from`, and the track's move is over. */
 async function landed(r: Page, from: string | null) {
   await expect(r.getByRole('slider', { name: 'Place in the book' })).not.toHaveAttribute('aria-valuetext', from ?? '');
   await r.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished.catch(() => {}))));

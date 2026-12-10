@@ -5,18 +5,18 @@
  * Every move is continuous in position, velocity and acceleration. A move toward a
  * target is a quintic from the current state (p, v, a) to (target, 0, 0): the
  * minimum-jerk path, which is how an unhurried hand moves. New input bends the path from
- * wherever the sheet is, instead of restarting it.
+ * wherever the track is, instead of restarting it.
  *
  *   tap     a set (Space) or one column (arrows) on a minimum-jerk curve
  *   cruise  a held key or press: speed eases up to a calm cruise, then on release the
- *           sheet decelerates onto the next boundary ahead (worked out ahead: `Cruise`)
- *   direct  a trackpad or a drag moves the sheet 1:1; on release it settles on the column
+ *           track decelerates onto the next boundary ahead (worked out ahead: `Cruise`)
+ *   direct  a trackpad or a drag moves the track 1:1; on release it settles on the column
  *           nearest where the hand let go (a flick: the next one that way)
  *
  * A move toward a target, and a cruise, are known when they start, so they are handed to
  * the compositor (`glide`), which draws them at the screen's own rate however often the
  * page gets a frame: Safari gives a page half of them in Low Power Mode, and when hot. The
- * loop still runs, for what follows the sheet (columns built ahead, the running head),
+ * loop still runs, for what follows the track (columns built ahead, the running head),
  * and reads the move rather than making it. Only the hand (`direct`) is followed frame
  * by frame: nothing knows ahead where it will go.
  */
@@ -29,7 +29,7 @@ const TAP_EXTRA_S = 0.1;
 const TAP_KICK = 1.15;
 /** Braking when a held key is released, columns per second squared. */
 const BRAKE = 24;
-/** How far ahead of the sheet wheel notches may build up, in columns: a long spin travels
+/** How far wheel notches may build up ahead of the track, in columns: a long spin travels
  *  that far, a wild one no further. */
 const WHEEL_LEAD = 16;
 /** A push shorter than a column that moved at least this far lands on the next column in
@@ -96,14 +96,14 @@ class Quintic {
 
 /** A held key's or press's glide, worked out ahead from the state it began in: the speed
  *  eases up to a calm cruise (faster for a wider set in view) and, held long, gathers
- *  further for long trips; the sheet follows the speed with a short lag, so the hand never
+ *  further for long trips; the track follows the speed with a short lag, so the hand never
  *  feels a jolt. Once the speed has settled it is a straight line; it stops at an end of
  *  the book. */
 class Cruise {
   private ps: number[];
   private vs: number[];
   private as: number[];
-  /** When the sheet reaches an end of the book, seconds in. */
+  /** When the track reaches an end of the book, seconds in. */
   end = Infinity;
 
   constructor(
@@ -194,11 +194,11 @@ export interface MotionHost {
   spread(): number;
   reduced(): boolean;
   /** Called every frame the position changes; `glided` while the compositor draws the
-   *  move (else the host puts the sheet there, ending any glide). */
+   *  move (else the host puts the track there, ending any glide). */
   frame(p: number, v: number, glided?: boolean): void;
   /** A move from `t0` (a frame's time), position `at(t)` seconds in, as keyframes at `times`. */
   glide(at: (t: number) => number, times: number[], t0: number): void;
-  /** Called once when the sheet comes to rest on a boundary. */
+  /** Called once when the track comes to rest on a boundary. */
   rest(k: number): void;
 }
 
@@ -220,7 +220,7 @@ export class Motion {
   get moving() {
     return this.mode !== 'rest';
   }
-  /** Where the sheet will come to rest if nothing else happens. */
+  /** Where the track will come to rest if nothing else happens. */
   get target() {
     return this.mode === 'traj' && this.traj ? this.traj.p1 : this.mode === 'rest' ? this.p : NaN;
   }
@@ -237,7 +237,7 @@ export class Motion {
     return Math.max(this.host.min(), Math.min(this.host.max(), x));
   }
 
-  /** Puts the sheet at k at once. */
+  /** Puts the track at k at once. */
   jump(k: number) {
     this.stopLoop();
     this.p = this.clamp(k);
@@ -255,7 +255,7 @@ export class Motion {
     target = this.clamp(Math.round(target));
     const h = target - this.p;
     if (this.host.reduced()) {
-      // with less motion, a tap or a key moves at once; but a sheet a hand has moved part
+      // with less motion, a tap or a key moves at once; but a track a hand has moved part
       // of the way (a drag let go) is carried the rest briefly, not snapped: the motion
       // is the hand's own, and a jump there reads as a jolt
       const midway = Math.abs(this.p - Math.round(this.p)) > 0.02 || this.mode === 'direct';
@@ -273,7 +273,7 @@ export class Motion {
       this.host.rest(target);
       return;
     }
-    // from standstill, start with some velocity: the sheet answers on the first frame
+    // from standstill, start with some velocity: the track answers on the first frame
     const v0 = this.mode === 'rest' && kick ? (Math.sign(h) * TAP_KICK * Math.abs(h)) / T : this.v;
     const traj = (this.traj = new Quintic(this.p, v0, this.mode === 'rest' ? 0 : this.a, target, T));
     this.t0 = frameNow();
@@ -283,7 +283,7 @@ export class Motion {
     this.loop();
   }
 
-  /** A tap: `n` columns on (a whole set by default) from where the sheet is going; at
+  /** A tap: `n` columns on (a whole set by default) from where the track is going; at
    *  most one more tap's worth is queued. */
   tap(d: number, n = this.host.spread()) {
     const base = this.mode === 'traj' && this.traj ? this.traj.p1 : Math.round(this.p);
@@ -292,7 +292,7 @@ export class Motion {
     this.toward(base + d * n, undefined, true);
   }
 
-  /** A wheel notch: one column on from where the sheet is going. Unlike a tap, every
+  /** A wheel notch: one column on from where the track is going. Unlike a tap, every
    *  notch counts (the hand chose the distance), up to WHEEL_LEAD columns ahead; one
    *  trajectory is retargeted, so a spin glides rather than stepping. */
   notch(d: number) {
@@ -300,12 +300,12 @@ export class Motion {
     const target = this.clamp(base + d);
     if (target === base || Math.abs(target - this.p) > WHEEL_LEAD) return;
     // a spin's notches arrive faster than single notches land: keep the time to land per
-    // column short when the lead grows, so the sheet keeps pace with the hand
+    // column short when the lead grows, so the track keeps pace with the hand
     const h = Math.abs(target - this.p);
     this.toward(target, h <= 1.05 ? TAP_S : Math.min(1.1, 0.38 + 0.11 * h), true);
   }
 
-  /** A held key or press: ease into a cruise, from wherever the sheet is going. */
+  /** A held key or press: ease into a cruise, from wherever the track is going. */
   cruise(d: number) {
     if (this.host.reduced()) return;
     this.sync();
@@ -324,7 +324,7 @@ export class Motion {
   release() {
     if (this.mode !== 'cruise') return;
     this.sync();
-    // brake firmly onto the very next column the sheet can stop at
+    // brake firmly onto the very next column the track can stop at
     const d = this.cruiseDir,
       v = Math.abs(this.v);
     const stop = (v * v) / (2 * BRAKE);
@@ -364,7 +364,7 @@ export class Motion {
     if (this.mode !== 'direct') this.directStart();
     const lo = this.host.min(),
       hi = this.host.max();
-    // rubber band: past an end the sheet follows the hand less and less, never further than
+    // rubber band: past an end the track follows the hand less and less, never further than
     // the band's reach; the hand's own place (the band undone) is what moves, so pulling
     // back retraces the same curve
     const hand = this.p < lo ? lo - this.unband(lo - this.p) : this.p > hi ? hi + this.unband(this.p - hi) : this.p;
@@ -378,7 +378,7 @@ export class Motion {
     this.v = now > t0 ? ((p - p0) / (now - t0)) * 1000 : 0;
     this.host.frame(this.p, this.v);
   }
-  /** How far past an end the sheet shows for the hand `x` columns past it (to 0.6 at most),
+  /** How far past an end the track shows for the hand `x` columns past it (to 0.6 at most),
    *  and back. */
   private band(x: number) {
     return 0.6 * (1 - 1 / (x * 0.9 + 1));
@@ -388,7 +388,7 @@ export class Motion {
   }
 
   /** Fingers lifted: glide to a boundary in the direction of travel. `flicked` means the
-   *  system's momentum began, which says the hand threw the sheet: it goes on to the next
+   *  system's momentum began, which says the hand threw the track: it goes on to the next
    *  boundary that way. */
   directEnd() {
     if (this.mode !== 'direct') return;
