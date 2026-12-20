@@ -8,11 +8,11 @@
     "check": "wrangler types >/dev/null && tsc --noEmit"
   },
   "dependencies": {
-    "@simplewebauthn/server": "^14.2.0"
+    "@simplewebauthn/server": "^14.2.1"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261207.1",
+    "@cloudflare/workers-types": "^5.20261214.1",
     "typescript": "^7.0.2",
-    "wrangler": "^4.172.1"
+    "wrangler": "^4.174.0"
   }
 }
