@@ -83,7 +83,11 @@ async function call<T = unknown>(
           : `The service did not answer (${r.status}).`),
     );
   }
-  return (r.headers.get('content-type')?.includes('json') ? r.json() : r.arrayBuffer()) as Promise<T>;
+  try {
+    return (await (r.headers.get('content-type')?.includes('json') ? r.json() : r.arrayBuffer())) as T;
+  } catch {
+    throw new ServiceError(0, 'The answer broke off on its way: try again.');
+  }
 }
 
 /* ---------- passkeys (WebAuthn), with the JSON the server speaks ---------- */
