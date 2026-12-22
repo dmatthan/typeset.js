@@ -4,7 +4,7 @@
  *  (bookmarks.svelte.ts), what a press on the text opens (references.ts), highlights and marks (marking.ts), find (find.svelte.ts),
  *  the keyboard's cursor (cursor.ts), pictures (images.ts). */
 import type { BookData, Core } from '../core/types';
-import { kv, flushKV } from '../core/kv';
+import { flushKV, kv, readAgain } from '../core/kv';
 import { nearest } from '../core/book';
 import { embedded, embedMoved, embedOpts } from '../core/embed';
 import { metrics, insets, RAIL, type Metrics } from './geometry';
@@ -322,6 +322,7 @@ export class Reader {
     try {
       const book = await this.core.open(id);
       performance.mark('open:book');
+      await readAgain(id);
       if (replaced()) return;
       this.book = book;
       themes.leading = book.leading;

@@ -181,7 +181,7 @@ export class Annotations {
   }
 
   /** Adds annotations not here yet (by id), as they came: `place` then finds their
-   *  words. One here already takes the other's note and colour if that was edited later
+   *  words. One here already takes the other's note, colour and reaction if that was edited later
    *  (the same notes from another device). Returns the ones added, and how many were
    *  brought up to date. */
   merge(add: Annotation[]): Annotation[] & { updated?: number } {
@@ -194,8 +194,9 @@ export class Annotations {
         fresh.push(a);
         continue;
       }
-      if ((a.updated || 0) > (mine.updated || 0) && (a.note !== mine.note || a.color !== mine.color)) {
-        Object.assign(mine, { note: a.note, color: a.color, updated: a.updated });
+      const differs = a.note !== mine.note || a.color !== mine.color || a.react !== mine.react;
+      if ((a.updated || 0) > (mine.updated || 0) && differs) {
+        Object.assign(mine, { note: a.note, color: a.color, react: a.react, updated: a.updated });
         updated++;
       }
     }
