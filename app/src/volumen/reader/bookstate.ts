@@ -27,7 +27,7 @@ const KEPT = [
   'share.',
 ];
 
-/** Forgets what is kept about a book gone from the library (the remove sheet says so:
+/** Forgets what is kept about a book gone from the library (the remove dialog says so:
  *  "your place, highlights and notes for this book are removed too"). */
 export function forgetBookState(id: string) {
   for (const k of KEPT) kv.del(k + id);

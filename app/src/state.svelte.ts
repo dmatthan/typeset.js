@@ -1,20 +1,20 @@
-/** The reader's shared state: what is on the screen (the view, the sheet, the contents,
+/** The reader's shared state: what is on the screen (the view, the dialog, the contents,
  *  the chip and cards over the page), and the toast. The reader and the interface's parts
  *  read and set it; the app keeps its own beside it (`volumen/state.svelte.ts`). */
 import type { Sel } from './reader/selection';
 
-/** The sheets, by id: the reader's own here. A shell may show sheets of its own in the same
+/** The dialogs, by id: the reader's own here. A shell may show dialogs of its own in the same
  *  place, one at a time, whoever's it is: it adds their ids to this (the app's, in
  *  `volumen/state.svelte.ts`). */
-export interface Sheets {
+export interface Dialogs {
   settings: true;
   theme: true;
   help: true;
   note: true;
   link: true;
 }
-/** Which sheet is open: its id, or null for none. */
-export type SheetId = null | keyof Sheets;
+/** Which dialog is open: its id, or null for none. */
+export type DialogId = null | keyof Dialogs;
 
 /** Reactive state the chrome reads. */
 export const ui = $state({
@@ -26,7 +26,7 @@ export const ui = $state({
   runhead: '',
   page: 0,
   pages: 0,
-  sheet: null as SheetId,
+  dialog: null as DialogId,
   /** The contents and highlights are showing beside the text. */
   contents: false,
   /** The notes' rail beside the text: asked for (kept), and showing (room for it). */

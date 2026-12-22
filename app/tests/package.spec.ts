@@ -624,7 +624,7 @@ test('a box narrower than a phone, on a page read with a mouse and keys: Help dr
   await p.keyboard.press('?');
   await expect(f.getByRole('heading', { name: 'Keyboard shortcuts' })).toBeVisible();
   const hidden = await f
-    .locator('.sheet kbd')
+    .locator('.dialog kbd')
     .evaluateAll(ks => ks.filter(k => !k.getBoundingClientRect().width).map(k => k.textContent));
   expect(hidden).toEqual([]);
 });
@@ -1196,7 +1196,7 @@ for (const [size, use] of [
       await p.keyboard.press('Escape');
       await p.keyboard.press('?');
       await expect(f.getByRole('dialog')).toBeVisible();
-      await check('help', ['.sheet']);
+      await check('help', ['.dialog']);
       expect(found).toEqual([]);
     });
   });

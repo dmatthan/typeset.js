@@ -32,7 +32,7 @@ export class References {
 
   /** A link out of the book: asked about first, naming the address (a press on a word is
    *  easily made, and it leaves the book), as Apple Books asks; opened from there
-   *  (LinkSheet). Not where the page around an embedded reader has said its links are not
+   *  (LinkDialog). Not where the page around an embedded reader has said its links are not
    *  to be followed; an address that may not be opened is refused at once. */
   openLink(url: string) {
     if (!features.links) return;
@@ -42,7 +42,7 @@ export class References {
     }
     ui.chip = null;
     ui.leaving = url;
-    ui.sheet = 'link';
+    ui.dialog = 'link';
   }
 
   /** Travels to the block a reference names. */

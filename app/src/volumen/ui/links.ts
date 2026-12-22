@@ -16,7 +16,7 @@ export async function openFromLink(core: Core, reader: Reader) {
     history.replaceState(history.state, '', location.pathname + location.search);
     if (ui.view === 'reader') reader.close();
     app.invite = inv[1];
-    ui.sheet = 'invite';
+    ui.dialog = 'invite';
     return;
   }
   const l = linkOf(location.hash);
@@ -47,11 +47,11 @@ export async function openFromLink(core: Core, reader: Reader) {
     app.libVersion++;
     ui.toastOn = false;
     await reader.open(e.id);
-    // the first time: who sent it, and how notes are made and sent (WelcomeSheet)
+    // the first time: who sent it, and how notes are made and sent (WelcomeDialog)
     if (!own && !kv.get<number>('welcomed.' + e.id, 0)) {
       kv.set('welcomed.' + e.id, Date.now());
       app.welcome = { by: f.by ?? '' };
-      ui.sheet = 'welcome';
+      ui.dialog = 'welcome';
     }
   } catch (e) {
     toast(`Couldn’t open the book you were sent: ${(e as Error).message}`, 6000);

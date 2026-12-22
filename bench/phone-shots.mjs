@@ -52,17 +52,17 @@ const box = await p.locator('.stage').boundingBox();
 await p.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
 await shot('05-bar');
 await V(() => {
-  window.__typeset.ui.sheet = 'settings';
+  window.__typeset.ui.dialog = 'settings';
 });
 await shot('06-settings');
 await p.locator('.panel .row.nav', { hasText: 'Style' }).tap();
 await shot('07-style');
 await p.locator('.panel .back').tap();
 await V(() => {
-  window.__typeset.ui.sheet = 'help';
+  window.__typeset.ui.dialog = 'help';
 });
 await shot('08-help');
-// a note on the first full line in view: the sheet with the passage quoted
+// a note on the first full line in view: the dialog with the passage quoted
 await V(() => {
   const r = window.__typeset.reader,
     ln = document.querySelectorAll(`.col[data-col="${r.cur}"] .ln[data-b]`)[3];
@@ -71,15 +71,15 @@ await V(() => {
   const a = r.ownNotes.add([{ key: b.key, s: s0, e: Math.min(b.t.length, s0 + 60) }], 2, '');
   r.marking.refreshSection(r.strip.itemAt(r.cur).sec);
   window.__typeset.ui.noteFor = a.id;
-  window.__typeset.ui.sheet = 'note';
+  window.__typeset.ui.dialog = 'note';
 });
 await shot('09-note');
 await V(() => {
-  window.__typeset.ui.sheet = 'send';
+  window.__typeset.ui.dialog = 'send';
 });
 await shot('10-send');
 await V(() => {
-  window.__typeset.ui.sheet = null;
+  window.__typeset.ui.dialog = null;
   window.__typeset.contents.open();
 });
 await p.waitForTimeout(500);

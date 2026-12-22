@@ -18,10 +18,10 @@
   import Library from './Library.svelte';
   import ReaderView from '../../ui/ReaderView.svelte';
   import Shell from '../../ui/Shell.svelte';
-  import SendSheet from './SendSheet.svelte';
-  import WelcomeSheet from './WelcomeSheet.svelte';
-  import FeedbackExportSheet from './FeedbackExportSheet.svelte';
-  import NewDraftSheet from './NewDraftSheet.svelte';
+  import SendDialog from './SendDialog.svelte';
+  import WelcomeDialog from './WelcomeDialog.svelte';
+  import FeedbackExportDialog from './FeedbackExportDialog.svelte';
+  import NewDraftDialog from './NewDraftDialog.svelte';
 
   let { core }: { core: Core } = $props();
   // svelte-ignore state_referenced_locally
@@ -38,9 +38,9 @@
     if (!opening || !hasDigest(book.id)) saveDigest(book, notebook());
   };
   reader.onStanding = (id, standing) => kv.set('state.' + id, standing);
-  // the app's sheets the reader offers: sending one's notes, readers' notes to the writer's files
-  reader.onSend = () => (ui.sheet = 'send');
-  reader.onExportFeedback = () => (ui.sheet = 'fbexport');
+  // the app's dialogs the reader offers: sending one's notes, readers' notes to the writer's files
+  reader.onSend = () => (ui.dialog = 'send');
+  reader.onExportFeedback = () => (ui.dialog = 'fbexport');
   shell.beforeQuit = async () => {
     reader.flush();
     await flushKV();
@@ -73,7 +73,7 @@
         // TYPESET_SELFTEST=<name>: one of these; anything else, the full test
         const probes: Record<string, () => Promise<unknown>> = {
           wheel: () => t.wheelProbe(reader, log),
-          sheet: () => t.sheetProbe(reader, log),
+          dialog: () => t.dialogProbe(reader, log),
           content: () => t.contentProbe(reader, log),
           library: () => t.libraryProbe(reader, log),
           search: () => t.searchProbe(reader, log),
@@ -123,26 +123,26 @@
     draftAskedFor = id;
     newerDraft(id)
       .then(v => {
-        if (v && reader.book?.id === id && !ui.sheet) {
+        if (v && reader.book?.id === id && !ui.dialog) {
           app.newDraft = v;
-          ui.sheet = 'newdraft';
+          ui.dialog = 'newdraft';
         }
       })
       .catch(() => {});
   });
 
-  // The phone's back gesture (and the browser's back): closes what is on top, a sheet, a
+  // The phone's back gesture (and the browser's back): closes what is on top, a dialog, a
   // large image, the contents, then the book. Each layer that opens adds a history entry; one
   // the app closes itself takes its entry back, so history holds only what is open.
   const layers = () =>
-    (ui.view === 'reader' ? 1 : 0) + (ui.contents ? 1 : 0) + (ui.sheet ? 1 : 0) + (ui.lightbox ? 1 : 0);
+    (ui.view === 'reader' ? 1 : 0) + (ui.contents ? 1 : 0) + (ui.dialog ? 1 : 0) + (ui.lightbox ? 1 : 0);
   let shown = 0,
     popped = 0,
     unwinding = 0;
   /** History brought to the layers open. Not while a step back the app asked for is still to
    *  land: the browser takes it from where history stood when asked, so an entry added
    *  meanwhile would be stepped over, and the next close would go back out of the app (a
-   *  new draft read: its sheet and the book closed, the book opened again at once). The
+   *  new draft read: its dialog and the book closed, the book opened again at once). The
    *  step's popstate brings history up to date. */
   function sync() {
     if (unwinding > 0) return;
@@ -173,7 +173,7 @@
     if (!layers()) return;
     popped++;
     if (ui.lightbox) ui.lightbox = null;
-    else if (ui.sheet) ui.sheet = null;
+    else if (ui.dialog) ui.dialog = null;
     else if (ui.contents) contents.close();
     else if (ui.view === 'reader') reader.close();
   });
@@ -210,7 +210,7 @@
       e.preventDefault();
       return;
     }
-    if (e.ctrlKey || e.metaKey || e.altKey || ui.sheet || typing(e.target)) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || ui.dialog || typing(e.target)) return;
     if (ui.view === 'library') {
       if (library?.key(e)) e.preventDefault();
       return;
@@ -229,9 +229,9 @@
   <Library bind:this={library} {core} {reader} hidden={ui.view !== 'library'} />
   <ReaderView {reader} {contents} hidden={ui.view !== 'reader'} bind:chip bind:findBar />
   {#if ui.view === 'reader' && reader.book}
-    {#if ui.sheet === 'send'}<SendSheet {reader} />{/if}
-    {#if ui.sheet === 'welcome'}<WelcomeSheet {reader} />{/if}
-    {#if ui.sheet === 'newdraft' && app.newDraft}<NewDraftSheet {reader} />{/if}
+    {#if ui.dialog === 'send'}<SendDialog {reader} />{/if}
+    {#if ui.dialog === 'welcome'}<WelcomeDialog {reader} />{/if}
+    {#if ui.dialog === 'newdraft' && app.newDraft}<NewDraftDialog {reader} />{/if}
   {/if}
-  {#if ui.view === 'reader' && ui.sheet === 'fbexport' && reader.readersNotes}<FeedbackExportSheet {reader} />{/if}
+  {#if ui.view === 'reader' && ui.dialog === 'fbexport' && reader.readersNotes}<FeedbackExportDialog {reader} />{/if}
 </Shell>

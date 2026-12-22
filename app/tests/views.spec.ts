@@ -76,16 +76,16 @@ for (const { size, use, axe, books } of SIZES)
         await expect(p.locator(gone)).toHaveCount(0);
       };
 
-      // the library, a book's sheet, every book's notebook, a search
+      // the library, a book's dialog, every book's notebook, a search
       await p.goto('/');
       await p.evaluate(() => localStorage.clear());
       await p.goto('/');
       await p.locator('.book[data-id]').first().waitFor();
       await check('library', ['.shelf']);
       await p.locator('.more').first().click();
-      await expect(p.locator('.sheet')).toBeVisible();
-      await check('book-sheet', ['.sheet']);
-      await esc('.sheet');
+      await expect(p.locator('.dialog')).toBeVisible();
+      await check('book-dialog', ['.dialog']);
+      await esc('.dialog');
       await p.keyboard.press('n');
       await check('library-notebook', ['.shelf']);
       await p.keyboard.press('n');
@@ -133,7 +133,7 @@ for (const { size, use, axe, books } of SIZES)
       // a bookmark on this page, for the contents' list
       await p.keyboard.press('b');
 
-      // a selection's menu; a note written (in a sheet: the rail is not on yet)
+      // a selection's menu; a note written (in a dialog: the rail is not on yet)
       await selectWord(p, touch);
       await check('menu', ['.chip-pop']);
       // (the colours, Note and Copy in one row, however narrow the phone)
@@ -142,13 +142,13 @@ for (const { size, use, axe, books } of SIZES)
         .evaluateAll(els => new Set(els.map(e => Math.round(e.getBoundingClientRect().top))).size);
       expect(rows, 'the menu in one row').toBe(1);
       await p.keyboard.press('n');
-      await expect(p.locator('.sheet')).toBeVisible();
-      await check('note-sheet', ['.sheet']);
+      await expect(p.locator('.dialog')).toBeVisible();
+      await check('note-dialog', ['.dialog']);
       await p
         .getByRole('textbox', { name: 'Your note' })
         .fill('A first thought about this, long enough to wrap onto a second line in a card.');
       await p.getByRole('button', { name: 'Done' }).click();
-      await expect(p.locator('.sheet')).toHaveCount(0);
+      await expect(p.locator('.dialog')).toHaveCount(0);
       // the highlight's own menu: its colours and its actions in one row, on any phone but the
       // narrowest (a 320 one wraps)
       const mark = p.locator('.col mark.hl[data-a]').first();
@@ -219,27 +219,27 @@ for (const { size, use, axe, books } of SIZES)
       await p.locator('.panel .row.nav', { hasText: 'Style' }).click();
       await check('style', ['.panel']);
       await p.getByRole('button', { name: 'New theme from this' }).click();
-      await expect(p.locator('.sheet')).toBeVisible();
-      await check('theme-editor', ['.sheet']);
-      await esc('.sheet');
+      await expect(p.locator('.dialog')).toBeVisible();
+      await check('theme-editor', ['.dialog']);
+      await esc('.dialog');
       await p.evaluate(() => {
-        (window as any).__typeset.ui.sheet = null;
+        (window as any).__typeset.ui.dialog = null;
       });
 
       // help, find, sending one's notes
       await p.keyboard.press('?');
-      await expect(p.locator('.sheet')).toBeVisible();
-      await check('help', ['.sheet']);
-      await esc('.sheet');
-      // a link out of the book, asked about (a long address: it wraps within the sheet)
+      await expect(p.locator('.dialog')).toBeVisible();
+      await check('help', ['.dialog']);
+      await esc('.dialog');
+      // a link out of the book, asked about (a long address: it wraps within the dialog)
       await p.evaluate(() =>
         (window as any).__typeset.reader.references.openLink(
-          'https://example.org/a/rather/long/address/for/a/phone/to/wrap/within/its/sheet?with=a&query=too',
+          'https://example.org/a/rather/long/address/for/a/phone/to/wrap/within/its/dialog?with=a&query=too',
         ),
       );
-      await expect(p.locator('.sheet')).toBeVisible();
-      await check('link', ['.sheet']);
-      await esc('.sheet');
+      await expect(p.locator('.dialog')).toBeVisible();
+      await check('link', ['.dialog']);
+      await esc('.dialog');
       await p.keyboard.press('/');
       await p.keyboard.type('Syme');
       await p.keyboard.press('Enter');
@@ -248,10 +248,10 @@ for (const { size, use, axe, books } of SIZES)
       await p.keyboard.press('Escape');
       await p.keyboard.press('Escape');
       await p.evaluate(() => {
-        (window as any).__typeset.ui.sheet = 'send';
+        (window as any).__typeset.ui.dialog = 'send';
       });
-      await expect(p.locator('.sheet')).toBeVisible();
-      await check('send', ['.sheet']);
+      await expect(p.locator('.dialog')).toBeVisible();
+      await check('send', ['.dialog']);
 
       expect(found).toEqual([]);
     });

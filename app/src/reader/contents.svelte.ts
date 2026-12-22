@@ -45,7 +45,7 @@ export class Contents {
 
   open(tab = cs.tab) {
     const r = this.r;
-    if (ui.contents || !r.strip || ui.sheet) return;
+    if (ui.contents || !r.strip || ui.dialog) return;
     r.cursor.end();
     ui.chip = null;
     this.setTab(tab);

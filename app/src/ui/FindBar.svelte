@@ -161,7 +161,7 @@
     height: 44px;
     padding: 0 6px 0 12px;
     border-radius: var(--r-m);
-    background: var(--sheet);
+    background: var(--dialog);
     border: 1px solid var(--rule);
     color: var(--ink);
   }
@@ -233,7 +233,7 @@
   }
   .frame {
     border-radius: var(--r-m);
-    background: var(--sheet);
+    background: var(--dialog);
     border: 1px solid var(--rule);
   }
   .list {
@@ -249,7 +249,7 @@
   .ch {
     position: sticky;
     top: -6px;
-    background: var(--sheet);
+    background: var(--dialog);
     padding: 8px 10px 4px;
     font: 650 12.5px/1.2 var(--f-ui);
     color: var(--ink-3);

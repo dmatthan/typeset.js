@@ -162,7 +162,7 @@
     if (!ui.railed) {
       ui.sideNotes = null;
       ui.noteFor = c.id;
-      ui.sheet = 'note';
+      ui.dialog = 'note';
       return;
     }
     editing = c.id;

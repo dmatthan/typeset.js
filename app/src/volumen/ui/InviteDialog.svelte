@@ -2,7 +2,7 @@
   /** An invitation to share books (from its link): the writer's name, a check that a
    *  person is here (Turnstile), and a passkey made on this device, which signs them in
    *  from then on. The invitation is used up by it. */
-  import Sheet from '../../ui/Sheet.svelte';
+  import Dialog from '../../ui/Dialog.svelte';
   import { ui, toast } from '../../state.svelte';
   import { app } from '../state.svelte';
   import { service, register, personToken, canPasskey, syncShares } from '../core/service';
@@ -15,7 +15,7 @@
   let check: HTMLElement | undefined = $state();
 
   function close() {
-    ui.sheet = null;
+    ui.dialog = null;
     app.invite = '';
   }
 
@@ -57,7 +57,7 @@
   }
 </script>
 
-<Sheet label="Accept the invitation to share books" onclose={close}>
+<Dialog label="Accept the invitation to share books" onclose={close}>
   <div>
     <p class="eyebrow">An invitation</p>
     <h2>Share your books with readers</h2>
@@ -93,4 +93,4 @@
       {busy ? 'Making the passkey…' : 'Make my passkey'}
     </button>
   </div>
-</Sheet>
+</Dialog>

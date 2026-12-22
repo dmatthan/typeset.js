@@ -93,7 +93,7 @@ export async function carryOver(core: Core, from: LibEntry, to: LibEntry): Promi
   const rs = readersNotes.list();
 
   // the share: notes still arriving on the earlier draft come to this one
-  // (it still carries the earlier draft until the writer sends this one: ShareSheet)
+  // (it still carries the earlier draft until the writer sends this one: ShareDialog)
   const share = kv.get<{ book?: string } | null>('share.' + from.id, null);
   if (share && !kv.get('share.' + to.id, null)) {
     kv.set('share.' + to.id, { ...share, book: share.book ?? from.id });

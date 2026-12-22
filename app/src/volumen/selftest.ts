@@ -88,7 +88,7 @@ export async function selftest(reader: Reader, log: (s: string) => Promise<void>
   out.round = reader.appearance.round;
   out.calibErr = reader.appearance.calibErr;
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-  (document.querySelector('.sheet .btn.primary') as HTMLElement)?.click();
+  (document.querySelector('.dialog .btn.primary') as HTMLElement)?.click();
   await wait(600);
 
   // turns: ten single-column turns, each left to land
@@ -342,8 +342,8 @@ export async function wheelProbe(reader: Reader, log: (s: string) => Promise<voi
   );
 }
 
-/** Frame times while the settings sheet scrolls (TYPESET_SELFTEST=sheet). */
-export async function sheetProbe(reader: Reader, log: (s: string) => Promise<void>) {
+/** Frame times while the settings dialog scrolls (TYPESET_SELFTEST=dialog). */
+export async function dialogProbe(reader: Reader, log: (s: string) => Promise<void>) {
   await wait(800);
   await openTestBook(reader);
   await until(() => !!performance.getEntriesByName('open:all-layout').length, 'the whole-book layout');
@@ -354,14 +354,14 @@ export async function sheetProbe(reader: Reader, log: (s: string) => Promise<voi
   document.head.append(style);
   for (const variant of Object.keys(CSS)) {
     style.textContent = CSS[variant];
-    // the theme editor: the tallest sheet, and one that scrolls
+    // the theme editor: the tallest dialog, and one that scrolls
     const { editor } = await import('../ui/editor.svelte');
     const { themeById } = await import('../reader/themes.svelte');
     editor.start(themeById('warm'), true);
-    ui.sheet = 'theme';
-    await until(() => !!document.querySelector('.sheet'), 'the theme editor');
+    ui.dialog = 'theme';
+    await until(() => !!document.querySelector('.dialog'), 'the theme editor');
     await wait(700);
-    const sh = (document.querySelector('.sheet .scroll') || document.querySelector('.sheet')) as HTMLElement;
+    const sh = (document.querySelector('.dialog .scroll') || document.querySelector('.dialog')) as HTMLElement;
     const max = sh.scrollHeight - sh.clientHeight;
     let y = 0,
       dir = 1;
@@ -372,7 +372,7 @@ export async function sheetProbe(reader: Reader, log: (s: string) => Promise<voi
       return true;
     }, 3000);
     res[variant] = { ...timed, scrollable: max };
-    ui.sheet = null;
+    ui.dialog = null;
     await wait(400);
   }
   await log(JSON.stringify(res));

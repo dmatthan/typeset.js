@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** A sheet: a dialog over the page (from the foot on a phone), focus kept in it, Escape
+  /** A dialog: a card over the page (from the foot on a phone), focus kept in it, Escape
    *  or a press beside it closing it. */
   import type { Snippet } from 'svelte';
   import { onMount } from 'svelte';
@@ -18,29 +18,29 @@
     children: Snippet;
     wide?: boolean;
   } = $props();
-  let sheet: HTMLElement;
+  let dialog: HTMLElement;
   let shown = $state(false);
-  /** A press begun beside the sheet: only that puts it away (a touch screen's click for the
-   *  tap that opened the sheet comes after it is there, onto the backdrop, and must not close
+  /** A press begun beside the dialog: only that puts it away (a touch screen's click for the
+   *  tap that opened the dialog comes after it is there, onto the backdrop, and must not close
    *  it again). */
   let pressed = false;
   const prev = document.activeElement as HTMLElement | null;
 
   onMount(() => {
     const first =
-      sheet.querySelector<HTMLElement>('[data-autofocus]') ||
-      sheet.querySelector<HTMLElement>('button, input, [tabindex="0"]');
+      dialog.querySelector<HTMLElement>('[data-autofocus]') ||
+      dialog.querySelector<HTMLElement>('button, input, [tabindex="0"]');
     first?.focus({ preventScroll: true });
     requestAnimationFrame(() => {
       shown = true;
-      // a sheet opened from another (a book's sheet, then Share) is mounted before the
+      // a dialog opened from another (a book's dialog, then Share) is mounted before the
       // other gives focus back to what opened it: the focus is taken back here
-      if (!sheet.contains(document.activeElement)) first?.focus({ preventScroll: true });
+      if (!dialog.contains(document.activeElement)) first?.focus({ preventScroll: true });
     });
-    // focus outside the sheet (the control it was on went away, or the page took it)
+    // focus outside the dialog (the control it was on went away, or the page took it)
     // still closes it with Escape
     const lost = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !sheet.contains(document.activeElement)) {
+      if (e.key === 'Escape' && !dialog.contains(document.activeElement)) {
         e.preventDefault();
         onclose();
       }
@@ -60,7 +60,7 @@
       return;
     }
     if (e.key === 'Tab') {
-      wrapTab(e, sheet);
+      wrapTab(e, dialog);
       return;
     }
     if (!e.ctrlKey && !e.metaKey && !e.altKey && onkey?.(e)) e.preventDefault();
@@ -78,9 +78,9 @@
     aria-hidden="true"
   ></div>
   <div
-    class="sheet lift"
+    class="dialog lift"
     class:wide
-    bind:this={sheet}
+    bind:this={dialog}
     role="dialog"
     aria-modal="true"
     aria-label={label}
@@ -92,10 +92,10 @@
 </div>
 
 <style>
-  /* (one row the height of the window: a sheet's max-height is a share of it; in a row
-     sized by its content the share meant nothing, and a long sheet ran off the screen;
+  /* (one row the height of the window: a dialog's max-height is a share of it; in a row
+     sized by its content the share meant nothing, and a long dialog ran off the screen;
      one column the width of the window, likewise: content wider than a small phone
-     shrinks or wraps rather than widening the sheet past the screen) */
+     shrinks or wraps rather than widening the dialog past the screen) */
   .wrap {
     position: absolute;
     inset: var(--vv-top, 0px) 0 var(--kb, 0px) 0;
@@ -113,14 +113,14 @@
     opacity: 0;
     transition: opacity var(--calm);
   }
-  .sheet {
+  .dialog {
     position: relative;
     box-sizing: border-box;
     width: min(100%, 500px);
     max-height: calc(100% - max(24px, env(safe-area-inset-top) + 12px));
     display: flex;
     flex-direction: column;
-    background: var(--sheet);
+    background: var(--dialog);
     color: var(--ink);
     border-radius: var(--r-l) var(--r-l) 0 0;
     transform: translateY(20px);
@@ -142,10 +142,10 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 20px;
   }
-  .sheet.wide {
+  .dialog.wide {
     width: min(100%, 720px);
   }
-  .in .sheet {
+  .in .dialog {
     transform: none;
     opacity: 1;
   }
@@ -162,31 +162,31 @@
     .wrap {
       align-items: center;
     }
-    .sheet {
+    .dialog {
       border-radius: var(--r-l);
     }
     .scroll {
       padding: 28px 28px 24px;
     }
   }
-  .sheet :global(.eyebrow) {
+  .dialog :global(.eyebrow) {
     margin: 0;
     font: 600 var(--t-s) / 1.2 var(--f-ui);
     color: var(--ink-3);
   }
-  .sheet :global(h2) {
+  .dialog :global(h2) {
     margin: 6px 0 0;
     font: 650 var(--t-xl) / 1.2 var(--f-ui);
     letter-spacing: -0.01em;
     color: var(--ink);
     text-wrap: balance;
   }
-  .sheet :global(.where) {
+  .dialog :global(.where) {
     margin: 6px 0 0;
     font: 500 var(--t-m) / 1.45 var(--f-ui);
     color: var(--ink-2);
   }
-  .sheet :global(.group) {
+  .dialog :global(.group) {
     display: grid;
     gap: 6px;
     border: 0;
@@ -194,7 +194,7 @@
     padding: 0;
     min-width: 0;
   }
-  .sheet :global(.legend) {
+  .dialog :global(.legend) {
     padding: 0;
     margin: 0 0 4px;
     font: 650 var(--t-s) / 1.2 var(--f-ui);
@@ -204,7 +204,7 @@
     align-items: baseline;
     gap: 8px;
   }
-  .sheet :global(.opt) {
+  .dialog :global(.opt) {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
@@ -213,10 +213,10 @@
     border-radius: var(--r-m);
     cursor: pointer;
   }
-  :global(html:not(.touchui)) .sheet :global(.opt:hover) {
+  :global(html:not(.touchui)) .dialog :global(.opt:hover) {
     background: var(--hover);
   }
-  .sheet :global(.opt input) {
+  .dialog :global(.opt input) {
     appearance: none;
     margin: 0;
     width: 20px;
@@ -226,7 +226,7 @@
     display: grid;
     place-content: center;
   }
-  .sheet :global(.opt input::before) {
+  .dialog :global(.opt input::before) {
     content: '';
     width: 10px;
     height: 10px;
@@ -235,22 +235,22 @@
     transform: scale(0);
     transition: transform var(--quick);
   }
-  .sheet :global(.opt input:checked) {
+  .dialog :global(.opt input:checked) {
     border-color: var(--accent);
   }
-  .sheet :global(.opt input:checked::before) {
+  .dialog :global(.opt input:checked::before) {
     transform: scale(1);
   }
-  .sheet :global(.o-t) {
+  .dialog :global(.o-t) {
     font: 600 var(--t-m) / 1.3 var(--f-ui);
   }
-  .sheet :global(.o-m) {
+  .dialog :global(.o-m) {
     font: 500 var(--t-s) / 1.3 var(--f-ui);
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
-  .sheet :global(.tog) {
+  .dialog :global(.tog) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
@@ -258,16 +258,16 @@
     padding: 8px 2px;
     cursor: pointer;
   }
-  .sheet :global(.t-t) {
+  .dialog :global(.t-t) {
     font: 600 var(--t-m) / 1.3 var(--f-ui);
   }
-  .sheet :global(.t-m) {
+  .dialog :global(.t-m) {
     display: block;
     font: 500 var(--t-s) / 1.4 var(--f-ui);
     color: var(--ink-3);
     margin-top: 2px;
   }
-  .sheet :global(.tog input) {
+  .dialog :global(.tog input) {
     appearance: none;
     margin: 0;
     width: 46px;
@@ -278,7 +278,7 @@
     cursor: pointer;
     transition: background-color var(--quick);
   }
-  .sheet :global(.tog input::after) {
+  .dialog :global(.tog input::after) {
     content: '';
     position: absolute;
     top: 3px;
@@ -290,25 +290,25 @@
     box-shadow: 0 1px 3px oklch(0 0 0 / 0.25);
     transition: transform var(--quick);
   }
-  .sheet :global(.tog input:checked) {
+  .dialog :global(.tog input:checked) {
     background: var(--accent);
   }
-  .sheet :global(.tog input:checked::after) {
+  .dialog :global(.tog input:checked::after) {
     transform: translateX(18px);
   }
-  .sheet :global(.acts) {
+  .dialog :global(.acts) {
     display: grid;
     gap: 8px;
   }
-  .sheet :global(.acts.two) {
+  .dialog :global(.acts.two) {
     grid-template-columns: 1fr 1fr;
   }
-  .sheet :global(.chips) {
+  .dialog :global(.chips) {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
   }
-  .sheet :global(.chip) {
+  .dialog :global(.chip) {
     appearance: none;
     cursor: pointer;
     border: 1.5px solid var(--rule);
@@ -322,17 +322,17 @@
     align-items: center;
     gap: 8px;
   }
-  .sheet :global(.chip[aria-pressed='true']) {
+  .dialog :global(.chip[aria-pressed='true']) {
     border-color: var(--accent);
     color: var(--accent);
     background: var(--wash);
   }
-  .sheet :global(.hint) {
+  .dialog :global(.hint) {
     font: 500 var(--t-s) / 1.5 var(--f-ui);
     color: var(--ink-3);
     margin: 0;
   }
-  .sheet :global(.reset) {
+  .dialog :global(.reset) {
     appearance: none;
     border: 0;
     background: none;

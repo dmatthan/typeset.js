@@ -61,7 +61,7 @@ export const PALETTE = [
   '--read',
   '--hover',
   '--surface',
-  '--sheet',
+  '--dialog',
   '--ground',
   '--hl1',
   '--hl2',
@@ -70,7 +70,7 @@ export const PALETTE = [
 ];
 
 /** A theme's colours as those tokens (none: the app's own, `tokens.css`): what lies on the
- *  page (a menu, a card, a panel, a sheet) on the theme's paper, a step lighter, and the
+ *  page (a menu, a card, a panel, a dialog) on the theme's paper, a step lighter, and the
  *  quieter inks reading on all of it (more contrast asked for: nearer the ink). */
 export function paletteVars(pal: Palette | null, dark: boolean, more: boolean): Vars | null {
   if (!pal) return null;
@@ -83,7 +83,7 @@ export function paletteVars(pal: Palette | null, dark: boolean, more: boolean): 
     '--focus': accent,
     '--accent-ink': paper,
     '--surface': u.surface,
-    '--sheet': u.sheet,
+    '--dialog': u.dialog,
     '--ground': u.ground,
     '--ink-2': u.ink2,
     '--ink-3': u.ink3,

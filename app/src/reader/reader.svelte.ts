@@ -94,11 +94,11 @@ export class Reader {
   /** Where the reader stands in the open book, as it is put away: the chapter, and whether
    *  they have read to its end (the app's library says it under the book). */
   onStanding: (id: string, standing: { where: string; done: boolean }) => void = () => {};
-  /** The reader asks to send their notes on the open book (the app's sheet for it). Unset,
+  /** The reader asks to send their notes on the open book (the app's dialog for it). Unset,
    *  nothing offers it. */
   onSend?: () => void;
   /** Other readers' notes on the open book are to go out to the writer's own files (the
-   *  app's sheet for it). Unset, nothing offers it. */
+   *  app's dialog for it). Unset, nothing offers it. */
   onExportFeedback?: () => void;
 
   /* ---------- bookkeeping ---------- */
@@ -535,7 +535,7 @@ export class Reader {
     ui.chip = null;
     this.cursor.end();
     ui.contents = false;
-    ui.sheet = null;
+    ui.dialog = null;
     this.surface.clear();
     this.hold.drop();
     ui.settling = false;
@@ -678,7 +678,7 @@ export class Reader {
 
   /** A turn: the whole set in view (or `n` columns) on or back. */
   step(d: number, n?: number) {
-    if (!this.strip || ui.contents || ui.sheet) return;
+    if (!this.strip || ui.contents || ui.dialog) return;
     this.motion.tap(d, n);
   }
 

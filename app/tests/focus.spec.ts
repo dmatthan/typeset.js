@@ -43,12 +43,12 @@ async function book(p: Page) {
 
 const accent = (p: Page, at: Locator) => at.evaluate(e => getComputedStyle(e).getPropertyValue('--accent').trim());
 
-test('the ring follows the keyboard: none when a sheet opened by the mouse gives focus back, one at Tab, none again after a click', async ({
+test('the ring follows the keyboard: none when a dialog opened by the mouse gives focus back, one at Tab, none again after a click', async ({
   page: p,
 }) => {
   await library(p);
   const keys = p.getByRole('button', { name: 'Keys' });
-  // the mouse opens a sheet; Escape closes it and puts focus back where it came from
+  // the mouse opens a dialog; Escape closes it and puts focus back where it came from
   await keys.click();
   await expect(p.getByRole('dialog')).toBeVisible();
   await p.keyboard.press('Escape');
@@ -58,7 +58,7 @@ test('the ring follows the keyboard: none when a sheet opened by the mouse gives
   await p.keyboard.press('Tab');
   await expect(keys).not.toBeFocused();
   expect(await ring(p)).toEqual(expect.objectContaining({ width: '2px', offset: '2px' }));
-  // the mouse again: the same sheet, the same way back, no ring
+  // the mouse again: the same dialog, the same way back, no ring
   await keys.click();
   await expect(p.getByRole('dialog')).toBeVisible();
   await p.keyboard.press('Escape');

@@ -1,12 +1,12 @@
 <script lang="ts">
-  /** The library: the shelves of books, searching them, and each book's sheet. */
+  /** The library: the shelves of books, searching them, and each book's dialog. */
   import { touchUI } from '../../ui/touch';
   import { coverThumb } from './thumb';
   import { fitImage, fitTitle } from './covers';
-  import ShareSheet from './ShareSheet.svelte';
-  import InviteSheet from './InviteSheet.svelte';
-  import DraftSheet from './DraftSheet.svelte';
-  import EpubSheet from './EpubSheet.svelte';
+  import ShareDialog from './ShareDialog.svelte';
+  import InviteDialog from './InviteDialog.svelte';
+  import DraftDialog from './DraftDialog.svelte';
+  import EpubDialog from './EpubDialog.svelte';
   import { droppedFiles } from '../../ui/files';
   import { stale } from '../reader/reread';
   import {
@@ -27,7 +27,7 @@
   import type { Reader } from '../../reader/reader.svelte';
   import { ui, toast } from '../../state.svelte';
   import { app } from '../state.svelte';
-  import Sheet from '../../ui/Sheet.svelte';
+  import Dialog from '../../ui/Dialog.svelte';
   import Help from '../../ui/Help.svelte';
   import LibraryNotebook from './LibraryNotebook.svelte';
   import LibraryResults from './LibraryResults.svelte';
@@ -99,13 +99,13 @@
     const i = allShelves.findIndex(x => x.id === shelf);
     setShelf(allShelves[(i + d + allShelves.length) % allShelves.length].id);
   }
-  /** The book whose sheet is open (its collections, removing it). */
+  /** The book whose dialog is open (its collections, removing it). */
   let sheetBook: LibEntry | null = $state(null);
   let newName = $state('');
   function bookSheet(b: LibEntry) {
     sheetBook = b;
     newName = '';
-    ui.sheet = 'book';
+    ui.dialog = 'book';
   }
   function addNew(b: LibEntry) {
     const c = createShelf(newName);
@@ -161,8 +161,8 @@
   });
 
   function restoreFocus() {
-    // (not from under an open sheet: it keeps the focus)
-    if (ui.sheet) return;
+    // (not from under an open dialog: it keeps the focus)
+    if (ui.dialog) return;
     const el =
       (focusId && grid?.querySelector<HTMLElement>(`[data-id="${CSS.escape(focusId)}"]`)) ||
       grid?.querySelector<HTMLElement>('.book');
@@ -187,7 +187,7 @@
     const r = await addFiles(core, files, mine?.id ?? null, !!reader.book);
     if (r.last) focusId = r.last.id;
     if (r.draft && !draftOf) draftOf = r.draft;
-    if (draftOf) ui.sheet = 'draft';
+    if (draftOf) ui.dialog = 'draft';
     await load();
     restoreFocus();
   }
@@ -258,12 +258,12 @@
         return true;
       }
       if (k === '?') {
-        ui.sheet = 'help';
+        ui.dialog = 'help';
         return true;
       }
       return notebook?.key(e) ?? false;
     }
-    if (k === '?') ui.sheet = 'help';
+    if (k === '?') ui.dialog = 'help';
     else if (k === 'o') add();
     else if (k === '/') {
       searchEl?.focus();
@@ -288,7 +288,7 @@
     if (k === 'a' && b) bookSheet(b);
     else if ((k === 'x' || k === 'Delete') && b) {
       removing = b;
-      ui.sheet = 'remove';
+      ui.dialog = 'remove';
     } else if (move) {
       const top0 = items[0].getBoundingClientRect().top;
       const row = Math.max(1, items.filter(x => Math.abs(x.getBoundingClientRect().top - top0) < 2).length);
@@ -341,7 +341,9 @@
           <span class="add-l">Add a book</span><span class="add-p" aria-hidden="true">+</span>
         </button>
       {/if}
-      <button class="btn quiet keys-only" onclick={() => (ui.sheet = 'help')} title="Keyboard shortcuts"> Keys </button>
+      <button class="btn quiet keys-only" onclick={() => (ui.dialog = 'help')} title="Keyboard shortcuts">
+        Keys
+      </button>
     </div>
   </header>
   {#if view === 'notebook'}
@@ -366,7 +368,7 @@
             class="btn quiet"
             onclick={() => {
               renaming = mine.name;
-              ui.sheet = 'shelf';
+              ui.dialog = 'shelf';
             }}
           >
             Rename or delete…
@@ -462,17 +464,17 @@
   />
 </section>
 
-{#if !hidden && ui.sheet === 'help'}
-  <Help onclose={() => (ui.sheet = null)} />
+{#if !hidden && ui.dialog === 'help'}
+  <Help onclose={() => (ui.dialog = null)} />
 {/if}
-{#if !hidden && ui.sheet === 'book' && sheetBook}
+{#if !hidden && ui.dialog === 'book' && sheetBook}
   {@const b = sheetBook}
-  <!-- a book's sheet: the book, its collections, then what can be done with it (one list,
-       as a phone's action sheets have it), Done -->
-  <Sheet
+  <!-- a book's dialog: the book, its collections, then what can be done with it (one list,
+       as a phone's menus have it), Done -->
+  <Dialog
     label={b.title}
     onclose={() => {
-      ui.sheet = null;
+      ui.dialog = null;
       sheetBook = null;
     }}
     onkey={e => {
@@ -485,7 +487,7 @@
       if (e.key === 'x' || e.key === 'Delete') {
         removing = b;
         sheetBook = null;
-        ui.sheet = 'remove';
+        ui.dialog = 'remove';
         return true;
       }
       return false;
@@ -531,7 +533,7 @@
         onclick={() => {
           sharing = b;
           sheetBook = null;
-          ui.sheet = 'share';
+          ui.dialog = 'share';
         }}
       >
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M6 12v7h12v-7" /></svg>Share as a link…
@@ -540,7 +542,7 @@
           onclick={() => {
             epubOf = b;
             sheetBook = null;
-            ui.sheet = 'epub';
+            ui.dialog = 'epub';
           }}
         >
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M8 11l4 4 4-4M5 19h14" /></svg>Save as EPUB…
@@ -550,7 +552,7 @@
         onclick={() => {
           removing = b;
           sheetBook = null;
-          ui.sheet = 'remove';
+          ui.dialog = 'remove';
         }}
       >
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" /></svg>Remove from
@@ -562,53 +564,53 @@
         class="btn primary"
         data-autofocus
         onclick={() => {
-          ui.sheet = null;
+          ui.dialog = null;
           sheetBook = null;
         }}
       >
         Done
       </button>
     </div>
-  </Sheet>
+  </Dialog>
 {/if}
-{#if !hidden && ui.sheet === 'share' && sharing}
-  <ShareSheet
+{#if !hidden && ui.dialog === 'share' && sharing}
+  <ShareDialog
     {core}
     book={sharing}
     onclose={() => {
-      ui.sheet = null;
+      ui.dialog = null;
       sharing = null;
     }}
   />
 {/if}
-{#if !hidden && ui.sheet === 'epub' && epubOf}
-  <EpubSheet
+{#if !hidden && ui.dialog === 'epub' && epubOf}
+  <EpubDialog
     {core}
     book={epubOf}
     onclose={() => {
-      ui.sheet = null;
+      ui.dialog = null;
       epubOf = null;
     }}
   />
 {/if}
-{#if !hidden && ui.sheet === 'draft' && draftOf}
-  <DraftSheet
+{#if !hidden && ui.dialog === 'draft' && draftOf}
+  <DraftDialog
     {core}
     from={draftOf.from}
     to={draftOf.to}
     {remove}
     onclose={() => {
-      ui.sheet = null;
+      ui.dialog = null;
       draftOf = null;
     }}
   />
 {/if}
-{#if !hidden && ui.sheet === 'invite' && app.invite}
-  <InviteSheet {core} />
+{#if !hidden && ui.dialog === 'invite' && app.invite}
+  <InviteDialog {core} />
 {/if}
-{#if !hidden && ui.sheet === 'shelf' && mine}
+{#if !hidden && ui.dialog === 'shelf' && mine}
   {@const c = mine}
-  <Sheet label="Collection {c.name}" onclose={() => (ui.sheet = null)}>
+  <Dialog label="Collection {c.name}" onclose={() => (ui.dialog = null)}>
     <div>
       <p class="eyebrow">Collection</p>
       <h2>{c.name}</h2>
@@ -621,7 +623,7 @@
       onsubmit={e => {
         e.preventDefault();
         renameShelf(c.id, renaming);
-        ui.sheet = null;
+        ui.dialog = null;
       }}
     >
       <input class="field" type="text" bind:value={renaming} aria-label="Name" data-autofocus />
@@ -632,28 +634,28 @@
         class="btn quiet"
         onclick={() => {
           deleteShelf(c.id);
-          ui.sheet = null;
+          ui.dialog = null;
           setShelf('all');
           toast(`Deleted “${c.name}”.`);
         }}
       >
         Delete the collection
       </button>
-      <button class="btn primary" onclick={() => (ui.sheet = null)}>Done</button>
+      <button class="btn primary" onclick={() => (ui.dialog = null)}>Done</button>
     </div>
-  </Sheet>
+  </Dialog>
 {/if}
-{#if !hidden && ui.sheet === 'remove' && removing}
+{#if !hidden && ui.dialog === 'remove' && removing}
   {@const b = removing}
-  <Sheet
+  <Dialog
     label="Remove a book"
     onclose={() => {
-      ui.sheet = null;
+      ui.dialog = null;
       removing = null;
     }}
     onkey={e => {
       if (e.key === 'y' || e.key === 'Enter') {
-        ui.sheet = null;
+        ui.dialog = null;
         void remove(b);
         return true;
       }
@@ -673,7 +675,7 @@
         class="btn"
         data-autofocus
         onclick={() => {
-          ui.sheet = null;
+          ui.dialog = null;
           removing = null;
         }}
       >
@@ -682,14 +684,14 @@
       <button
         class="btn primary"
         onclick={() => {
-          ui.sheet = null;
+          ui.dialog = null;
           void remove(b);
         }}
       >
         Remove
       </button>
     </div>
-  </Sheet>
+  </Dialog>
 {/if}
 
 <style>
@@ -916,7 +918,7 @@
   }
   /* what can be done with the book: rows of one group, a hairline between them */
   /* (the first and last rows rounded as the list is: a list that clipped them could be
-     squeezed by a short sheet, its rows cut off) */
+     squeezed by a short dialog, its rows cut off) */
   .actions {
     display: grid;
     border-radius: var(--r-m);

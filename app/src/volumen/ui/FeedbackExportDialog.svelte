@@ -3,7 +3,7 @@
    *  into their own file (Word comments, or CriticMarkup in Markdown), into another version
    *  of it, or as a report or a spreadsheet. */
   import { count } from '../../core/say';
-  import Sheet from '../../ui/Sheet.svelte';
+  import Dialog from '../../ui/Dialog.svelte';
   import type { Reader } from '../../reader/reader.svelte';
   import { ui, toast } from '../../state.svelte';
   import { shell } from '../../core/shell';
@@ -30,7 +30,7 @@
   let other: HTMLInputElement | undefined = $state();
 
   function close() {
-    ui.sheet = null;
+    ui.dialog = null;
   }
 
   /** Into a Word or Markdown file: the writer's own, or another version of it. */
@@ -80,7 +80,7 @@
       close();
     }
   }
-  async function sheet() {
+  async function spreadsheet() {
     if (
       await shell.saveBytes(`${book.title} — feedback.csv`, new TextEncoder().encode(feedbackCsv(readersNotes, open)))
     ) {
@@ -90,7 +90,7 @@
   }
 </script>
 
-<Sheet label="Export feedback" onclose={close}>
+<Dialog label="Export feedback" onclose={close}>
   <div>
     <p class="eyebrow">Export feedback</p>
     <h2>{book.title}</h2>
@@ -123,7 +123,7 @@
       <span class="t">A report</span>
       <span class="m">Markdown, chapter by chapter: each passage, then what each reader said.</span>
     </button>
-    <button class="way" disabled={busy || !notes} onclick={sheet}>
+    <button class="way" disabled={busy || !notes} onclick={spreadsheet}>
       <span class="t">A spreadsheet</span>
       <span class="m">CSV, one row a note, with its chapter, reader and status.</span>
     </button>
@@ -135,7 +135,7 @@
     <input type="checkbox" bind:checked={open} />
   </label>
   <input type="file" accept=".docx,.md,.markdown,.txt" hidden bind:this={other} onchange={pickOther} />
-</Sheet>
+</Dialog>
 
 <style>
   .ways {

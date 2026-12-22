@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Type and appearance, one small panel rising from the menu at the foot (a sheet on a
+  /** Type and appearance, one small panel rising from the menu at the foot (a dialog on a
    *  phone): the size, the themes and the appearance first; everything else about the type
    *  one step in (Style), each a change from the theme's design that resets on its own.
    *  Nothing here blurs. */
@@ -78,7 +78,7 @@
     focusFirst();
   }
   function close() {
-    ui.sheet = null;
+    ui.dialog = null;
   }
 
   let relayT = 0;
@@ -123,11 +123,11 @@
   }
   function newTheme() {
     editor.start(theme, true);
-    ui.sheet = 'theme';
+    ui.dialog = 'theme';
   }
   function editTheme() {
     editor.start(theme, false);
-    ui.sheet = 'theme';
+    ui.dialog = 'theme';
   }
   async function exportIt() {
     const text = exportTheme({ ...theme, type: typeOf(theme), options: o });
@@ -172,7 +172,7 @@
   const BACK = new Set(['Backspace', 'ArrowLeft', 'h']);
 
   function key(e: KeyboardEvent) {
-    if (e.ctrlKey || e.metaKey || e.altKey || ui.sheet !== 'settings') return;
+    if (e.ctrlKey || e.metaKey || e.altKey || ui.dialog !== 'settings') return;
     const k = e.key;
     // (a field's keys are its own, and a slider's arrows move it)
     const typing = (e.target as Element).closest?.(
@@ -336,7 +336,7 @@
             </span>
           </button>
           {#if touchUI()}
-            <button class="row nav" onclick={() => (ui.sheet = 'help')}>
+            <button class="row nav" onclick={() => (ui.dialog = 'help')}>
               <span class="lbl">Gestures</span>
               <svg class="chev" viewBox="0 0 24 24"><path d="m10 7 5 5-5 5" /></svg>
             </button>
@@ -441,7 +441,7 @@
     max-height: calc(100% - 76px);
     display: flex;
     flex-direction: column;
-    background: var(--sheet);
+    background: var(--dialog);
     color: var(--ink);
     border-radius: var(--r-l);
     border: 1px solid var(--rule);
@@ -621,7 +621,7 @@
   }
   .th[aria-checked='true'] .aa {
     box-shadow:
-      0 0 0 2px var(--sheet),
+      0 0 0 2px var(--dialog),
       0 0 0 4px var(--accent);
   }
 
@@ -666,7 +666,7 @@
     color: var(--ink);
   }
   .faces button[aria-checked='true'] {
-    background: var(--sheet);
+    background: var(--dialog);
     box-shadow: 0 0 0 1px var(--rule);
   }
   :global(html:not(.touchui)) .faces button:not([aria-checked='true']):hover {
@@ -735,7 +735,7 @@
     background: var(--hover);
   }
   .seg button[aria-checked='true'] {
-    background: var(--sheet);
+    background: var(--dialog);
     color: var(--ink);
     box-shadow: 0 0 0 1px var(--rule);
   }
@@ -809,7 +809,7 @@
       height: 32px;
     }
   }
-  /* a phone: a sheet from the bottom edge, the width of the screen, above the home
+  /* a phone: a dialog from the bottom edge, the width of the screen, above the home
      indicator; controls a finger can hit (44 px) */
   @media (max-width: 640px) {
     .panel {

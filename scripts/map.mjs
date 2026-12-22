@@ -16,7 +16,7 @@ const LAYERS = [
   // the app (Volumen), which the package's reader never loads: the same layers again
   ['volumen/core', "the app's platform: the sharing service, sealed links, backups"],
   ['volumen/reader', "the app's books: drafts, books read again, feedback out"],
-  ['volumen/ui', "the app's components: the library and its sheets"],
+  ['volumen/ui', "the app's components: the library and its dialogs"],
   ['volumen', "the app's state, and its development self-test"],
 ];
 

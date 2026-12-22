@@ -114,7 +114,7 @@ test("the stock palette (what a theme file, a new theme or a page's paper takes 
   expect(diff).toEqual([]);
 });
 
-test("the reader's menus and sheets take each theme's paper, softened, and its quieter inks read on them", async ({
+test("the reader's menus and dialogs take each theme's paper, softened, and its quieter inks read on them", async ({
   page: p,
 }) => {
   await openSample(p);
@@ -163,7 +163,7 @@ test("the reader's menus and sheets take each theme's paper, softened, and its q
             k = ratio(rgb('color', 'var(--ink)'), over);
           if (k < 4.5) found.push(`${t.id} ${mode}: --ink on ${h} ${k.toFixed(2)}:1`);
         }
-        for (const bg of ['--paper', '--surface', '--sheet', '--ground']) {
+        for (const bg of ['--paper', '--surface', '--dialog', '--ground']) {
           const ground = rgb('backgroundColor', `var(${bg})`);
           // (its own: near the paper, not the app's)
           seen.push(
@@ -212,7 +212,7 @@ test("however small the box (a sidebar on someone's blog), the text keeps margin
 test('library, open: reading begins at once, and again where it was left', async ({ page: p }) => {
   await openSample(p);
   await expect(p.locator('.col')).not.toHaveCount(0);
-  await expect(p.locator('.sheet')).toHaveCount(0);
+  await expect(p.locator('.dialog')).toHaveCount(0);
   expect(await runhead(p)).toContain('Thursday');
   await toChapterOne(p);
   const k = await cur(p);
@@ -220,7 +220,7 @@ test('library, open: reading begins at once, and again where it was left', async
   await expect(p.locator('.shelf')).toBeVisible();
   await p.locator('.book[data-id]').first().click();
   await p.waitForFunction(() => (window as any).__typeset.reader.reading);
-  await expect(p.locator('.sheet')).toHaveCount(0);
+  await expect(p.locator('.dialog')).toHaveCount(0);
   expect(await cur(p)).toBe(k);
   expect(await runhead(p)).toMatch(/^I · /);
 });
@@ -1026,7 +1026,7 @@ test("Help with a keyboard draws every key, in a window made narrow too (a windo
   await p.keyboard.press('?');
   await expect(p.getByRole('heading', { name: 'Keyboard shortcuts' })).toBeVisible();
   const hidden = await p
-    .locator('.sheet kbd')
+    .locator('.dialog kbd')
     .evaluateAll(ks => ks.filter(k => !k.getBoundingClientRect().width).map(k => k.textContent));
   expect(hidden).toEqual([]);
 });
@@ -1043,7 +1043,7 @@ test('dark paper, help, reset', async ({ page: p }) => {
   await p.keyboard.press('?');
   await expect(p.getByRole('heading', { name: 'Keyboard shortcuts' })).toBeVisible();
   // each row its keys, drawn as keys, and a few words: nothing to read through
-  const rows = await p.locator('.sheet .row').evaluateAll(rs =>
+  const rows = await p.locator('.dialog .row').evaluateAll(rs =>
     rs.map(r => ({
       keys: [...r.querySelectorAll('.keys > *')].every(k => k.matches('kbd, .or, .to')),
       caps: r.querySelectorAll('.keys kbd').length,
@@ -1052,7 +1052,7 @@ test('dark paper, help, reset', async ({ page: p }) => {
   );
   expect(rows.length).toBeGreaterThan(20);
   expect(rows.filter(r => !r.keys || !r.caps || r.words > 5)).toEqual([]);
-  await expect(p.locator('.sheet p')).toHaveCount(0);
+  await expect(p.locator('.dialog p')).toHaveCount(0);
 });
 
 test('plain-text import', async ({ page: p }) => {
@@ -1879,8 +1879,8 @@ test('the keyboard stays in Aa and in a dialog: Tab past the last control comes 
   await p.keyboard.press('Escape');
   await p.keyboard.press('Escape');
   await p.keyboard.press('?');
-  await expect(p.locator('.sheet')).toBeVisible();
-  await wraps('.sheet');
+  await expect(p.locator('.dialog')).toBeVisible();
+  await wraps('.dialog');
 });
 
 test("the book's last page: Finis, its title, its words counted, and nothing more", async ({ page: p }) => {
@@ -2005,14 +2005,14 @@ test("making a theme asks a name, a face and a paper; the rest is ours: the face
   await openSample(p);
   await p.keyboard.press('s');
   await p.keyboard.press('n');
-  const sheet = p.getByRole('dialog', { name: 'New theme' });
-  await expect(sheet).toBeVisible();
+  const dialog = p.getByRole('dialog', { name: 'New theme' });
+  await expect(dialog).toBeVisible();
   // nothing a reader need decide: no weights, no spacing (those are Style's, for every theme)
   for (const gone of ['Weight', 'Bold weight', 'Line spacing', 'Margins', 'Serif', 'Ink', 'Accent'])
-    await expect(sheet.getByText(gone, { exact: true })).toHaveCount(0);
-  await sheet.getByRole('textbox', { name: 'Theme name' }).fill('Harvest');
-  await sheet.getByRole('radio', { name: 'Fraunces' }).click();
-  await sheet.getByLabel('Paper').fill('#f3e6cf');
+    await expect(dialog.getByText(gone, { exact: true })).toHaveCount(0);
+  await dialog.getByRole('textbox', { name: 'Theme name' }).fill('Harvest');
+  await dialog.getByRole('radio', { name: 'Fraunces' }).click();
+  await dialog.getByLabel('Paper').fill('#f3e6cf');
   await p.getByRole('button', { name: 'Save theme' }).click();
   await expect(p.locator('.th[aria-checked="true"] .nm')).toHaveText('Harvest');
   const t = await p.evaluate(() => {
@@ -2179,21 +2179,23 @@ test('find in book: count, marks, Enter travels, the list, Esc clears', async ({
   await expect(p.locator('.ln mark.h5, .ln mark.h6')).toHaveCount(0);
 });
 
-test("a book's sheet in the library: the book, its collections, its actions as one list, Done", async ({ page: p }) => {
+test("a book's dialog in the library: the book, its collections, its actions as one list, Done", async ({
+  page: p,
+}) => {
   await p.goto('/');
   await p.evaluate(() => localStorage.clear());
   await p.goto('/');
   await p.locator('.book[data-id]').first().waitFor();
   await p.locator('.more').first().click();
-  const sheet = p.locator('.sheet');
-  await expect(sheet.getByRole('heading', { level: 2 })).toHaveText('The Man Who Was Thursday');
-  await expect(sheet.getByRole('group', { name: 'Collections' })).toBeVisible();
+  const dialog = p.locator('.dialog');
+  await expect(dialog.getByRole('heading', { level: 2 })).toHaveText('The Man Who Was Thursday');
+  await expect(dialog.getByRole('group', { name: 'Collections' })).toBeVisible();
   // its actions: one list, each a row with its glyph, removing last; Done alone at the foot
-  const acts = sheet.getByRole('group', { name: 'Actions' }).getByRole('button');
+  const acts = dialog.getByRole('group', { name: 'Actions' }).getByRole('button');
   await expect(acts.first()).toHaveText('Share as a link…');
   await expect(acts.last()).toHaveText('Remove from library…');
   expect(await acts.evaluateAll(bs => bs.every(b => !!b.querySelector('svg')))).toBe(true);
-  await expect(sheet.locator('.acts button')).toHaveText(['Done']);
+  await expect(dialog.locator('.acts button')).toHaveText(['Done']);
 });
 
 test("the library notebook lists every book's entries, filters, and opens a book at one", async ({ page: p }) => {
@@ -2242,7 +2244,7 @@ test("the library notebook lists every book's entries, filters, and opens a book
     const r = (window as any).__typeset.reader;
     return r.strip && !r.opening;
   });
-  await expect(p.locator('.sheet')).toHaveCount(0);
+  await expect(p.locator('.dialog')).toHaveCount(0);
   expect(await cur(p)).toBe(want.col);
   await expect(p.locator(`.col[data-col="${want.col}"] mark.hl`).first()).toBeVisible();
 });
@@ -2383,7 +2385,7 @@ test('notes beside their lines: a dot in the gutter, ; shows them all, hover sho
   await expect(cards.first()).toContainText('First thought.');
   const before = await cur(p);
   await cards.first().click();
-  await expect(p.locator('.sheet')).toBeVisible();
+  await expect(p.locator('.dialog')).toBeVisible();
   expect(await cur(p)).toBe(before);
 });
 
@@ -2590,8 +2592,8 @@ test('a note is written beside its passage where the rail shows: N in the menu, 
     await p.keyboard.press('n');
   };
   await pick(3);
-  // no sheet: a card in the rail, its field ready
-  await expect(p.locator('.sheet')).toHaveCount(0);
+  // no dialog: a card in the rail, its field ready
+  await expect(p.locator('.dialog')).toHaveCount(0);
   const field = p.locator('.sn.open textarea');
   await expect(field).toBeFocused();
   await field.pressSequentially('Written in place.');
@@ -2639,22 +2641,22 @@ test('collections: shelves that fill themselves, a named collection, A to file a
   await tabs.filter({ hasText: 'Reading' }).click();
   await expect(p.locator('.slot .book')).toHaveCount(0);
   await expect(p.locator('.none')).toBeVisible();
-  // file it in a new collection from its sheet
+  // file it in a new collection from its dialog
   await tabs.filter({ hasText: 'All' }).click();
   await p.locator('.slot .book').first().focus();
   await p.keyboard.press('a');
-  const sheet = p.getByRole('dialog');
-  await expect(sheet).toBeVisible();
-  await sheet.getByLabel('New collection').fill('Essays');
+  const dialog = p.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel('New collection').fill('Essays');
   await p.keyboard.press('Enter');
-  await expect(sheet.locator('.col-row')).toHaveCount(1);
-  await expect(sheet.locator('.col-row input')).toBeChecked();
+  await expect(dialog.locator('.col-row')).toHaveCount(1);
+  await expect(dialog.locator('.col-row input')).toBeChecked();
   // 1 takes it out again, and puts it back
-  await sheet.getByRole('button', { name: /Done/ }).focus();
+  await dialog.getByRole('button', { name: /Done/ }).focus();
   await p.keyboard.press('1');
-  await expect(sheet.locator('.col-row input')).not.toBeChecked();
+  await expect(dialog.locator('.col-row input')).not.toBeChecked();
   await p.keyboard.press('1');
-  await expect(sheet.locator('.col-row input')).toBeChecked();
+  await expect(dialog.locator('.col-row input')).toBeChecked();
   await p.keyboard.press('Escape');
   await expect(tabs).toHaveText(['All', 'Reading', 'Finished', 'Not started', 'Essays']);
   // ] steps through the shelves to it; it holds the book; it is remembered
@@ -2709,7 +2711,7 @@ test('library search: titles and authors at once, the text of every book beneath
   await expect(p.locator('.reader')).toBeVisible();
   await expect(p.locator('.find .count')).toHaveText(/^1 of \d+$/, { timeout: 10000 });
   await expect(p.locator('.ln mark.h6')).toHaveCount(1);
-  await expect(p.locator('.sheet')).toHaveCount(0);
+  await expect(p.locator('.dialog')).toHaveCount(0);
   // the contents name the chapter the book opened in as the search did
   await p.keyboard.press('Escape');
   await p.keyboard.press('m');
@@ -2833,12 +2835,12 @@ test('a reader sends notes, the writer sees them in place: underlined, dotted, g
   await expect(p.locator('.contents')).toBeVisible();
   await p.getByRole('tab', { name: 'Highlights' }).click();
   await p.getByRole('button', { name: 'Send my notes…' }).click();
-  const sheet = p.getByRole('dialog', { name: 'Send my notes' });
-  await expect(sheet).toContainText('1 highlight, 1 with a note, 1 marked paragraph, how far you have read');
-  await sheet.getByPlaceholder('Your name').fill('Anna');
+  const dialog = p.getByRole('dialog', { name: 'Send my notes' });
+  await expect(dialog).toContainText('1 highlight, 1 with a note, 1 marked paragraph, how far you have read');
+  await dialog.getByPlaceholder('Your name').fill('Anna');
   const [dl] = await Promise.all([
     p.waitForEvent('download'),
-    sheet.getByRole('button', { name: /Save the file/ }).click(),
+    dialog.getByRole('button', { name: /Save the file/ }).click(),
   ]);
   expect(savedName(dl)).toMatch(/notes from Anna\.vnotes$/);
   const text = await (await dl.createReadStream()).toArray().then(c => Buffer.concat(c).toString());
@@ -3867,7 +3869,7 @@ test('a book shared as a link: sealed by the writer, opened by a reader who has 
 }) => {
   await p.goto('/');
   await p.locator('.book[data-id]').first().waitFor();
-  // the writer: a book of theirs, its sheet, Share as a link, the sealed file saved
+  // the writer: a book of theirs, its dialog, Share as a link, the sealed file saved
   await p.setInputFiles('input[type=file]', '../bench/fixtures/tables.epub');
   const book = p.locator('.book[data-id]', { hasText: 'Tables and Figures' });
   await book.click({ button: 'right' });
@@ -4045,13 +4047,13 @@ test("readers' feedback goes out to the writer's own files: Word comments, Criti
     await p.getByRole('tab', { name: 'Highlights' }).click();
     await p.getByRole('button', { name: /^Readers/ }).click();
     await p.getByRole('button', { name: 'Export…' }).click();
-    const sheet = p.getByRole('dialog', { name: 'Export feedback' });
-    await expect(sheet).toContainText('2 readers, 2 notes');
+    const dialog = p.getByRole('dialog', { name: 'Export feedback' });
+    await expect(dialog).toContainText('2 readers, 2 notes');
     const take = async (label: RegExp, key: string) => {
-      const [dl] = await Promise.all([p.waitForEvent('download'), sheet.getByRole('button', { name: label }).click()]);
+      const [dl] = await Promise.all([p.waitForEvent('download'), dialog.getByRole('button', { name: label }).click()]);
       const bytes = await (await dl.createReadStream()).toArray().then(c => Buffer.concat(c));
       out[key] = { name: savedName(dl), text: bytes.toString(), bytes };
-      if (await sheet.isVisible().catch(() => false)) return;
+      if (await dialog.isVisible().catch(() => false)) return;
       await p.getByRole('button', { name: 'Export…' }).click();
     };
     await take(new RegExp(`^Into manuscript\\.${kind}`), kind);
@@ -4061,7 +4063,7 @@ test("readers' feedback goes out to the writer's own files: Word comments, Criti
     }
     await p.evaluate(() => {
       const v = (window as any).__typeset;
-      v.ui.sheet = null;
+      v.ui.dialog = null;
       v.contents.close();
       v.reader.close();
     });
@@ -4140,9 +4142,9 @@ test("a new draft of a book takes its notes, readers' feedback and decisions wit
     mimeType: 'text/markdown',
     buffer: Buffer.from(v2),
   });
-  const sheet = p.getByRole('dialog', { name: 'A new draft' });
-  await expect(sheet).toContainText('notes from 1 reader, 1 note of yours');
-  await sheet.getByRole('button', { name: 'Carry over, and remove the earlier draft' }).click();
+  const dialog = p.getByRole('dialog', { name: 'A new draft' });
+  await expect(dialog).toContainText('notes from 1 reader, 1 note of yours');
+  await dialog.getByRole('button', { name: 'Carry over, and remove the earlier draft' }).click();
   await expect(p.locator('.toast')).toHaveText(
     'Carried over to the new draft: 1 reader’s note from 1 reader (1 not found in this draft, kept), 1 note of yours.',
   );
@@ -4282,12 +4284,12 @@ test('a sample of some chapters saved as an EPUB holds only those, and reads bac
   await expect(p.locator('.toast')).toContainText('Added');
   await p.locator('.book[data-id]', { hasText: 'The Lantern Keeper' }).click({ button: 'right' });
   await p.getByRole('button', { name: 'Save as EPUB…' }).click();
-  const sheet = p.getByRole('dialog', { name: 'Save as EPUB' });
-  await expect(sheet.getByRole('button', { name: 'Save the book' })).toBeVisible();
-  await sheet.getByLabel('to').fill('1');
+  const dialog = p.getByRole('dialog', { name: 'Save as EPUB' });
+  await expect(dialog.getByRole('button', { name: 'Save the book' })).toBeVisible();
+  await dialog.getByLabel('to').fill('1');
   const [dl] = await Promise.all([
     p.waitForEvent('download'),
-    sheet.getByRole('button', { name: 'Save the sample' }).click(),
+    dialog.getByRole('button', { name: 'Save the sample' }).click(),
   ]);
   expect(savedName(dl)).toBe('The Lantern Keeper — chapter 1.epub');
   const epub = await (await dl.createReadStream()).toArray().then(c => Buffer.concat(c));

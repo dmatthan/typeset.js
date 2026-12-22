@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures';
 
 // The browser's history over the app: one entry for each layer open over the library (the
-// book, a sheet, the contents, a large picture). Back closes the one on top; a layer the app
+// book, a dialog, the contents, a large picture). Back closes the one on top; a layer the app
 // closes itself takes its entry back. The steps back never go past the library: one more
 // leaves the app for the page before it.
 
@@ -15,14 +15,14 @@ test('a layer opened while the app is still going back for one it closed: histor
   await p.goto('/');
   await p.locator('.book[data-id]').first().click();
   await expect(p.locator('.reader')).toBeVisible();
-  await p.evaluate(() => ((window as any).__typeset.ui.sheet = 'help'));
+  await p.evaluate(() => ((window as any).__typeset.ui.dialog = 'help'));
   await expect(p.getByRole('dialog')).toBeVisible();
-  // the sheet closed by the app (its entry taken back: a step back the browser makes later)
+  // the dialog closed by the app (its entry taken back: a step back the browser makes later)
   // and the contents opened in the same moment, before that step has landed: as reading a
-  // new draft closes the book and its sheet and opens the book again, on a slow phone
+  // new draft closes the book and its dialog and opens the book again, on a slow phone
   await p.evaluate(async () => {
     const t = (window as any).__typeset;
-    t.ui.sheet = null;
+    t.ui.dialog = null;
     await Promise.resolve();
     t.contents.open();
     await Promise.resolve();

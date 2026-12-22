@@ -3,7 +3,7 @@
    *  (volumen/reader/draft.ts): carry everything over to it, and keep or remove the
    *  earlier draft. */
   import { count } from '../../core/say';
-  import Sheet from '../../ui/Sheet.svelte';
+  import Dialog from '../../ui/Dialog.svelte';
   import { toast } from '../../state.svelte';
   import { app } from '../state.svelte';
   import { kv } from '../../core/kv';
@@ -56,7 +56,7 @@
   }
 </script>
 
-<Sheet label="A new draft" {onclose}>
+<Dialog label="A new draft" {onclose}>
   <div>
     <p class="eyebrow">A new draft?</p>
     <h2>{to.title}</h2>
@@ -72,4 +72,4 @@
     <button class="btn" disabled={busy} onclick={() => go(false)}>Carry over, keep both</button>
     <button class="btn quiet" disabled={busy} onclick={onclose}>Keep them apart</button>
   </div>
-</Sheet>
+</Dialog>

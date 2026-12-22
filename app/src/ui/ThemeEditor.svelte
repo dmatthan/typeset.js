@@ -4,7 +4,7 @@
    *  of the theme it began from). Or one read from a file, or from an AI's answer to the
    *  brief. */
   import { copyText } from '../core/clipboard';
-  import Sheet from './Sheet.svelte';
+  import Dialog from './Dialog.svelte';
   import type { Reader } from '../reader/reader.svelte';
   import { ui, toast } from '../state.svelte';
   import { settings, save, sizeOf } from '../reader/settings.svelte';
@@ -92,7 +92,7 @@
     save();
     void reader.settingsChanged('layout');
     toast(`${t.name} saved`);
-    ui.sheet = 'settings';
+    ui.dialog = 'settings';
   }
 
   function useImport(text: string) {
@@ -123,7 +123,7 @@
   }
 </script>
 
-<Sheet label={editor.isNew ? 'New theme' : 'Edit theme'} onclose={() => (ui.sheet = 'settings')} wide>
+<Dialog label={editor.isNew ? 'New theme' : 'Edit theme'} onclose={() => (ui.dialog = 'settings')} wide>
   <input class="name" bind:value={d.name} maxlength="40" aria-label="Theme name" spellcheck="false" />
   {#if editor.notes.length}<div class="notes">
       {#each editor.notes as n}<p>{n}</p>{/each}
@@ -218,10 +218,10 @@
   {/if}
 
   <div class="acts two">
-    <button class="btn quiet" onclick={() => (ui.sheet = 'settings')}>Cancel</button>
+    <button class="btn quiet" onclick={() => (ui.dialog = 'settings')}>Cancel</button>
     <button class="btn primary" onclick={saveIt}>{editor.isNew ? 'Save theme' : 'Save changes'}</button>
   </div>
-</Sheet>
+</Dialog>
 
 <style>
   .name {
@@ -320,7 +320,7 @@
     color: var(--ink);
   }
   .faces button[aria-checked='true'] {
-    background: var(--sheet);
+    background: var(--dialog);
     box-shadow: 0 0 0 1px var(--rule);
   }
   .field {
