@@ -123,8 +123,9 @@ class TypesetBook extends Base {
     this.ready = false;
     // where the book is: in its box, or filling the page's window
     this.place = 'box';
-    // the reader's paper, as it last said it
-    this.paper = '';
+    // the reader's paper, as it last said it (not `paper`, an attribute's name: a framework
+    // that finds a property of that name sets it in the attribute's place)
+    this.tone = '';
     /** while the book fills the window: the page's theme-colors and background, as they were
      *  @type {{ metas: [HTMLMetaElement, string | null][], root: string } | null} */
     this.tinted = null;
@@ -220,7 +221,7 @@ class TypesetBook extends Base {
    *  from a fixed element as it is shown, not again), and the reader focused.
    *  @param {string} paper */
   papered(paper) {
-    this.paper = paper;
+    this.tone = paper;
     this.style.setProperty('--paper', paper);
     if (!this.hasAttribute('papered')) {
       this.setAttribute('papered', '');
@@ -232,9 +233,9 @@ class TypesetBook extends Base {
   /** While the book fills the window, the page's edges in its paper: its background (what
    *  Safari colours its bars from) and its theme-color (other browsers'). */
   tint() {
-    if (!this.tinted || !this.paper) return;
-    for (const [m] of this.tinted.metas) m.content = this.paper;
-    document.documentElement.style.backgroundColor = this.paper;
+    if (!this.tinted || !this.tone) return;
+    for (const [m] of this.tinted.metas) m.content = this.tone;
+    document.documentElement.style.backgroundColor = this.tone;
   }
 
   /** The reader and the page told where the book is now. */
@@ -330,9 +331,23 @@ class TypesetBook extends Base {
       // #, and going there would be a step in the page's history)
       const next = /** @type {HTMLIFrameElement} */ (this.frame.cloneNode());
       next.src = url;
+      next.addEventListener('load', () => next === this.frame && this.arrived());
       this.frame.replaceWith(next);
       this.frame = next;
     }
+  }
+
+  /** What came for the frame, where this page may look (a reader on its own site): anything
+   *  but the reader (no such page, or the site's own, given for every address) would say
+   *  nothing, so it is said here, and a page under a book opened over it is given back. */
+  arrived() {
+    if (reader.origin !== location.origin) return;
+    if (this.frame.contentDocument?.querySelector('script[src*="assets/embed-"]')) return;
+    const at = new URL('.', reader).pathname;
+    const message = `There is no reader at ${at} on this site. Put it there with “npx typeset.js”, or say where it is with serveFrom().`;
+    console.error('typeset.js: ' + message);
+    this.dispatchEvent(new CustomEvent('typeset-error', { detail: { message }, bubbles: true }));
+    this.collapse();
   }
 }
 

@@ -49,6 +49,77 @@ const { book } = open({ src: '/books/book.epub', endHref: '/shop' });
 book.addEventListener('typeset-progress', e => console.log(e.detail.at));
 ```
 
+### In a framework
+
+The reader stays a folder of its own because it runs in a frame of its own, under its own
+security policy. Have your scripts put it there, so that an update of the package is never
+half done, and leave the folder out of version control:
+
+```json
+"dev": "typeset.js public/typeset && vite",
+"build": "typeset.js public/typeset && vite build"
+```
+
+If the folder is not served, the page hears `typeset-error` and the console says where the
+reader was looked for.
+
+**Vite.** Import the package in a script. For a site under a `base`, say so beside the import:
+
+```js
+import { serveFrom } from 'typeset.js';
+serveFrom(import.meta.env.BASE_URL + 'typeset/');
+```
+
+**Next.js.** Use the element in a client component, and listen through a ref: React does not
+attach `on…` handlers to an element the server rendered. With a `basePath`, call
+`serveFrom('/base/typeset/')` beside the import, and give `src` the base too.
+
+```tsx
+'use client';
+import { useEffect, useRef } from 'react';
+import 'typeset.js';
+import type { TypesetBook } from 'typeset.js';
+
+declare module 'react' {
+  namespace JSX {
+    interface IntrinsicElements {
+      'typeset-book': React.HTMLAttributes<TypesetBook> & { ref?: React.Ref<TypesetBook>; [attribute: string]: unknown };
+    }
+  }
+}
+
+export default function Book() {
+  const book = useRef<TypesetBook>(null);
+  useEffect(() => {
+    const el = book.current;
+    const moved = (e: Event) => console.log((e as CustomEvent<{ at: number }>).detail.at);
+    el?.addEventListener('typeset-progress', moved);
+    return () => el?.removeEventListener('typeset-progress', moved);
+  }, []);
+  return <typeset-book ref={book} src="/books/book.epub" remember="" />;
+}
+```
+
+**Astro.** Import it in a `<script>` with no attributes, which Astro bundles:
+
+```astro
+<typeset-book src="/books/book.epub"></typeset-book>
+<script>
+  import 'typeset.js';
+</script>
+```
+
+**SvelteKit.** The folder is `static/typeset`. Under `paths.base`, `asset` gives the addresses:
+
+```svelte
+<script>
+  import { asset } from '$app/paths';
+  import { serveFrom } from 'typeset.js';
+  serveFrom(asset('/typeset/'));
+</script>
+<typeset-book src={asset('/books/book.epub')}></typeset-book>
+```
+
 ## The elements
 
 ```html
@@ -86,7 +157,7 @@ again.
 | `typeset-ready` | `title`, `chapters` |
 | `typeset-progress` | `at`, 0 to 1 |
 | `typeset-end` | |
-| `typeset-error` | `message` |
+| `typeset-error` | `message`: why the book could not be opened, or that no reader is served where it was looked for |
 | `typeset-back` | the reader's Back, with `back` and no address: cancel it to go your own way |
 | `typeset-place` | `place`: where the book is now, `box` (in its place on the page) or `window` (filling the page's window) |
 

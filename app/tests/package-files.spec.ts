@@ -136,3 +136,54 @@ test("the package's entry, bundled into a site's own script, finds the reader wh
     expect(new URL((await p.locator('typeset-book iframe').getAttribute('src'))!).pathname).toBe(at + 'embed.html');
   }
 });
+
+test("a reader's folder that is not served is said so, on the page and in the console, and gives an open page back", async ({
+  page: p,
+}) => {
+  const said: string[] = [];
+  p.on('console', m => m.type() === 'error' && said.push(m.text()));
+  // (a site made of one page answers every address with it)
+  await p.route('**/spa/embed.html', r =>
+    r.fulfill({ contentType: 'text/html', body: '<div id="app">Our site</div>' }),
+  );
+  const site = async (folder: string, book: string) => {
+    await p.route('**/t/app.html', r =>
+      r.fulfill({
+        contentType: 'text/html',
+        body: `<!doctype html><meta charset="utf-8"><body style="height: 5000px">
+      <script>window.heard = []; for (const t of ['ready', 'error']) addEventListener('typeset-' + t, e => heard.push([t, e.detail]));</script>
+      <script type="module">import { open, serveFrom } from '/pkg/typeset.js/index.js'; serveFrom('${folder}'); window.read = open;</script>${book}`,
+      }),
+    );
+    await p.goto('/t/app.html');
+  };
+  const heard = () => p.evaluate(() => (window as any).heard);
+  const book = '<typeset-book src="/books/meditations.epub"></typeset-book>';
+  for (const folder of ['/nowhere/', '/spa/']) {
+    await site(folder, book);
+    await expect.poll(heard).toEqual([['error', { message: expect.stringContaining(` ${folder} `) }]]);
+    expect(said.filter(m => m.includes(folder) && m.includes('npx typeset.js'))).toHaveLength(1);
+  }
+  // over the window: the page is not left locked under a book that will not come
+  await site('/nowhere/', '');
+  await p.evaluate(() => (window as any).read({ src: '/books/meditations.epub' }));
+  await expect.poll(heard).toHaveLength(1);
+  await expect(p.locator('typeset-book')).toHaveCount(0);
+  expect(await p.evaluate(() => document.documentElement.style.overflow)).toBe('');
+  // served, nothing is said
+  await site('/typeset/', book);
+  await expect.poll(heard).toEqual([['ready', expect.anything()]]);
+});
+
+test('an attribute is an attribute to a framework too: none is a property of the element, which React would set instead', async ({
+  page: p,
+}) => {
+  await p.goto('/');
+  await p.waitForFunction(() => customElements.get('typeset-book'));
+  const both = await p.evaluate(() => {
+    const names = (customElements.get('typeset-book') as any).observedAttributes as string[];
+    const of = (tag: string) => names.filter(n => n in document.createElement(tag));
+    return [names.length > 5, of('typeset-book'), of('typeset-open'), of('typeset-library')];
+  });
+  expect(both).toEqual([true, [], [], []]);
+});
