@@ -71,7 +71,8 @@ export class Contents {
     const r = this.r,
       strip = r.strip;
     if (!strip) return [];
-    return r.bookmarks.list
+    return r.bookmarks
+      .here()
       .map(b => {
         const col = strip.resolve({ key: b.key, off: b.off });
         return { id: b.id, col, page: col + 1, where: r.headFor(col), quote: openingOf(b), at: b.at };

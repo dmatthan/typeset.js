@@ -4,6 +4,8 @@
    *  own: no library, no sharing, no history. */
   import type { Core } from '../core/types';
   import { embedOpts, embeddedBook, onCommand, tellPage, type Command } from '../core/embed';
+  import { kv } from '../core/kv';
+  import { carryOwn } from '../reader/carry';
   import { settings } from '../reader/settings.svelte';
   import { onPaper, themeById, themes, parseTheme } from '../reader/themes.svelte';
   import { ui } from '../state.svelte';
@@ -27,6 +29,18 @@
       return findBar;
     },
   };
+
+  /** The book has changed since its reader last had it: what they left in it goes to it as
+   *  it is now, and the earlier one goes (unless another address on this site has it). */
+  async function replace(was: string, id: string) {
+    const old = await core.open(was).catch(() => null);
+    if (!old) return;
+    await carryOwn(core, old, id);
+    const still = kv.keys('embed.').some(k => kv.get<{ id: string } | null>(k, null)?.id === was);
+    if (still) return;
+    await core.remove(was);
+    for (const k of kv.keys('')) if (k.endsWith('.' + was)) kv.del(k);
+  }
 
   /** A theme by its name, or one the page made (`typeset-theme/1`, checked as any theme
    *  file is); for this visit only. False if it is neither. */
@@ -63,6 +77,7 @@
         error = r.error;
         return;
       }
+      if (r.was) await replace(r.was, r.id);
       const failed = await reader.open(r.id);
       if (failed) throw failed;
       tellPage('ready', {
