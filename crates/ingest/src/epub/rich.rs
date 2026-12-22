@@ -411,7 +411,8 @@ fn esc(s: &str, attr: bool) -> String {
             '>' => o.push_str("&gt;"),
             '"' if attr => o.push_str("&quot;"),
             '\u{a0}' => o.push_str("&#160;"),
-            _ => o.push(c),
+            _ if crate::in_xml(c) => o.push(c),
+            _ => {}
         }
     }
     o

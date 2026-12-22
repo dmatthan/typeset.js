@@ -1,5 +1,6 @@
 //! Readers' notes put into the writer's Word file as Word comments (src/annotate.rs): found
 //! by their words, placed on exactly those words, the text left as it was.
+mod common;
 use std::io::Read;
 use typeset_ingest::annotate::{Comment, annotate};
 
@@ -117,4 +118,39 @@ fn notes_become_word_comments_on_their_words() {
     let more = annotate(&out.bytes, &notes[..1]).unwrap();
     assert!(part(&more.bytes, "word/document.xml").contains("<w:commentRangeStart w:id=\"3\"/>"));
     assert_eq!(part(&more.bytes, "word/comments.xml").matches("<w:comment ").count(), 4);
+}
+
+#[test]
+fn a_comment_on_a_common_word_is_placed_where_the_words_around_it_are_or_not_at_all() {
+    let p = |t: &str| format!("<w:p><w:r><w:t>{t}</w:t></w:r></w:p>");
+    let docx = common::docx(&(p("The other man went home.") + &p("And then he laughed at it.") + &p("Yes.")), "T", "A");
+    let note = |quote: &str, prefix: &str, suffix: &str| Comment {
+        quote: quote.into(),
+        prefix: prefix.into(),
+        suffix: suffix.into(),
+        author: "Ann".into(),
+        text: "Who?\u{b}Which?".into(),
+        ..Default::default()
+    };
+    let notes = [
+        note("he", "It was late when ", " spoke of the war."), // (a sentence the writer took out)
+        note("he", "And then ", " laughed at it."),
+        note("Yes", "", "."),
+        note("other man", "", ""), // (nothing kept of what was around it)
+        note("then he smiled at it all", "And ", ""),
+    ];
+    let out = annotate(&docx, &notes).unwrap();
+    assert_eq!(out.unplaced, [0, 4]);
+    let xml = part(&out.bytes, "word/document.xml");
+    let on = |id: usize| {
+        let s = xml.split(&format!("<w:commentRangeStart w:id=\"{id}\"/>")).nth(1).unwrap();
+        s.split(&format!("<w:commentRangeEnd w:id=\"{id}\"/>")).next().unwrap().to_string()
+    };
+    assert!(
+        xml.contains("<w:t xml:space=\"preserve\">And then </w:t></w:r><w:commentRangeStart w:id=\"0\"/>"),
+        "{xml}"
+    );
+    assert!(on(1).contains(">Yes<") && on(2).contains(">other man<"));
+    // (a vertical tab, which Word puts in what is pasted from it, is no character of XML)
+    assert!(!part(&out.bytes, "word/comments.xml").contains('\u{b}'));
 }
