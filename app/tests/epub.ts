@@ -1,0 +1,44 @@
+/** Small EPUBs made for a test. */
+import { crc32 } from 'node:zlib';
+
+/** An EPUB of these pages (each its body), its metadata as given: a zip, its files stored. */
+export function epubOf(title: string, meta: string, pages: string[]): Buffer {
+  const each = (f: (i: number) => string) => pages.map((_, i) => f(i)).join('');
+  const files: [string, string][] = [
+    ['mimetype', 'application/epub+zip'],
+    ['META-INF/container.xml', '<container><rootfiles><rootfile full-path="b.opf"/></rootfiles></container>'],
+    [
+      'b.opf',
+      `<package><metadata><dc:title>${title}</dc:title>${meta}</metadata>
+       <manifest>${each(i => `<item id="p${i}" href="p${i}.xhtml" media-type="application/xhtml+xml"/>`)}</manifest>
+       <spine>${each(i => `<itemref idref="p${i}"/>`)}</spine></package>`,
+    ],
+    ...pages.map((b, i): [string, string] => [`p${i}.xhtml`, `<html><body>${b}</body></html>`]),
+  ];
+  const parts: Buffer[] = [],
+    list: Buffer[] = [];
+  let at = 0;
+  for (const [name, text] of files) {
+    const data = Buffer.from(text);
+    // (version, flags, method, time, date; the sum, both sizes; the name's length, no extra)
+    const about = Buffer.alloc(26);
+    about.writeUInt16LE(20, 0);
+    about.writeUInt32LE(crc32(data), 10);
+    about.writeUInt32LE(data.length, 14);
+    about.writeUInt32LE(data.length, 18);
+    about.writeUInt16LE(name.length, 22);
+    const where = Buffer.alloc(14);
+    where.writeUInt32LE(at, 10);
+    const local = Buffer.concat([Buffer.from('PK\x03\x04'), about, Buffer.from(name), data]);
+    list.push(Buffer.concat([Buffer.from('PK\x01\x02\x14\0'), about, where, Buffer.from(name)]));
+    parts.push(local);
+    at += local.length;
+  }
+  const dir = Buffer.concat(list),
+    end = Buffer.alloc(18);
+  end.writeUInt16LE(files.length, 4);
+  end.writeUInt16LE(files.length, 6);
+  end.writeUInt32LE(dir.length, 8);
+  end.writeUInt32LE(at, 12);
+  return Buffer.concat([...parts, dir, Buffer.from('PK\x05\x06'), end]);
+}

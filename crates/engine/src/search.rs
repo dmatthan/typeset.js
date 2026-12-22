@@ -197,6 +197,7 @@ mod tests {
             images: vec![],
             leading: None,
             cover: None,
+            fixed: false,
         }
     }
 

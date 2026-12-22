@@ -210,6 +210,8 @@ export interface LibEntry {
   added: number;
   sample?: boolean;
   cover?: boolean;
+  /** Its maker laid out its pages (a fixed-layout EPUB); here they follow one another. */
+  fixed?: boolean;
   /** The importer's version that read it (none: before versions were kept), and whether
    *  its file is kept to be read again by a later one. */
   importer?: number;
@@ -217,7 +219,7 @@ export interface LibEntry {
 }
 
 /** What a library lists about a book (the engine's `Summary`). */
-export type Summary = Pick<LibEntry, 'title' | 'author' | 'year' | 'words' | 'chapters' | 'cover'>;
+export type Summary = Pick<LibEntry, 'title' | 'author' | 'year' | 'words' | 'chapters' | 'cover' | 'fixed'>;
 
 /** The web build's engine worker, as the client calls it and the worker answers
  *  (core/web.ts, core/worker.ts): each operation's arguments and result as they travel. Both

@@ -39,6 +39,17 @@ pub(super) fn meta(opf: &Html) -> Meta {
     meta
 }
 
+/// Whether the book's maker laid out its pages (EPUB 3's `rendition:layout`, or the older
+/// `fixed-layout`). One page set so in a book that flows is read as the rest.
+pub(super) fn fixed(opf: &Html) -> bool {
+    elements(opf, "meta").any(|e| {
+        // (a `meta` is empty in HTML, as which this is parsed: what it holds comes after it)
+        let says = |v: &str| e.next_sibling().and_then(|n| n.value().as_text()).is_some_and(|t| t.trim() == v);
+        (e.attr("property") == Some("rendition:layout") && says("pre-paginated"))
+            || (e.attr("name") == Some("fixed-layout") && e.attr("content") == Some("true"))
+    })
+}
+
 /// The manifest's files by id, their paths resolved from the package file's.
 pub(super) fn manifest(opf: &Html, opf_path: &str) -> HashMap<String, Item> {
     let mut manifest = HashMap::new();

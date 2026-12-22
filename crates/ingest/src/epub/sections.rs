@@ -3,12 +3,13 @@ use super::*;
 
 /// Turns found sections into chapters: headings become labels and titles; covers, title
 /// pages, lists of the chapters and headings with nothing under them are left out, a part's
-/// carried to the chapter after it. Whatever else a section says is kept, however short.
-pub(super) fn shape_sections(raw: Vec<RawSection>, meta: &Meta, refs: &Refs) -> Vec<Section> {
+/// carried to the chapter after it. Whatever else a section says is kept, however short; of a
+/// book whose maker laid out its pages (`fixed`), every page is.
+pub(super) fn shape_sections(raw: Vec<RawSection>, meta: &Meta, refs: &Refs, fixed: bool) -> Vec<Section> {
     let (nt, na) = (norm(&meta.title), norm(&meta.author));
     let mut out: Vec<Section> = Vec::new();
     let mut part = String::new();
-    // a book of pictures (a comic, a picture book, fixed pages): most of its sections are
+    // a book of pictures (a comic, a picture book): most of its sections are
     // a picture with a few words or none, and those are its pages, not title pages
     let pictured = raw.iter().filter(|rs| few(rs) && rs.blocks.iter().any(|b| b.block.kind == Kind::Image)).count();
     let pictures = pictured > raw.iter().filter(|rs| !few(rs)).count();
@@ -33,7 +34,7 @@ pub(super) fn shape_sections(raw: Vec<RawSection>, meta: &Meta, refs: &Refs) -> 
         let unnamed = h.label.is_empty() && h.title.is_empty() && h.num.is_empty();
         let read = out.iter().any(|s| s.kind == SectionKind::Chapter);
         let picture = blocks.iter().any(|b| b.block.kind == Kind::Image);
-        let short = prose_words < 15 && !(pictures && picture);
+        let short = prose_words < 15 && !(fixed || pictures && picture);
         if short {
             // a part's heading ("Book I. Miss Brooke"): carried on, with a line under it
             if !h.label.is_empty() && (prose_words == 0 || (h.title.is_empty() && is_part(&h.label))) {
@@ -83,7 +84,7 @@ pub(super) fn shape_sections(raw: Vec<RawSection>, meta: &Meta, refs: &Refs) -> 
             || rs.matter
             || matches!(lt.as_str(), "dedication" | "epigraph" | "frontispiece")
             || (short && unnamed && !read);
-        if title_page {
+        if title_page && !fixed {
             match title_page_rest(&mut blocks, meta) {
                 Some(named) => h = named,
                 None => continue,
@@ -95,7 +96,7 @@ pub(super) fn shape_sections(raw: Vec<RawSection>, meta: &Meta, refs: &Refs) -> 
         // and styles; the reader's house opening is for Word and Markdown)
         // a page of pictures, or of a few words, with no name of its own goes on from the
         // one before
-        if (short && read || picture && pictures)
+        if (short && read || picture && pictures || fixed)
             && unnamed
             && rs.toc_label.is_none()
             && let Some(last) = out.last_mut()

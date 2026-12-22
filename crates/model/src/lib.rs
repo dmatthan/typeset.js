@@ -26,6 +26,10 @@ pub struct Book {
     /// The cover image as found at import; stored apart from the model, never serialised.
     #[serde(skip)]
     pub cover: Option<Cover>,
+    /// Whether its maker laid out its pages (a fixed-layout EPUB: a picture book, a comic), as
+    /// found at import: here their pictures and words follow one another. Never serialised.
+    #[serde(skip)]
+    pub fixed: bool,
 }
 
 /// A note a marker in the text refers to.
@@ -482,6 +486,7 @@ mod repair_tests {
             images: vec![],
             leading: None,
             cover: None,
+            fixed: false,
         };
         assert_eq!(book.repair(), 3);
         let b = &book.sections[0].blocks[0];

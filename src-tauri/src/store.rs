@@ -278,6 +278,7 @@ mod tests {
             images: Vec::new(),
             leading: None,
             cover: None,
+            fixed: false,
         }
     }
 
