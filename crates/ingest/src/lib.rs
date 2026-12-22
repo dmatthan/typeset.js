@@ -33,7 +33,9 @@ pub use typeset_model::Book;
 /// (ruby) in parentheses; short sections, and those named like a contents list or the book,
 /// kept when they say something; notes kept together, in headings, in verse and out of the
 /// reading order; links to a heading to the text under it; chapters named inside their
-/// heading, older encodings, tables' tall cells.
+/// heading, older encodings, tables' tall cells;
+/// Word's text boxes, hidden text and numbered characters, Markdown's tables, HTML and
+/// nested lists, headings with nothing under them as parts.
 pub const VERSION: u32 = 8;
 use typeset_model::{Block, Kind, Meta, Section, SectionKind};
 
@@ -167,6 +169,30 @@ pub(crate) fn finish_book(source: &[u8], meta: Meta, sections: Vec<Section>) -> 
         leading: None,
         cover: None,
     }
+}
+
+/// A manuscript's chapters, a heading with nothing under it carried to the next one as its
+/// part ("Part One", then "Chapter 1"); at the end, the last line of the text.
+pub(crate) fn parted(sections: Vec<Section>) -> Vec<Section> {
+    let mut out: Vec<Section> = Vec::new();
+    let mut part: Vec<String> = Vec::new();
+    let mut key = 0;
+    for mut s in sections {
+        if !s.blocks.is_empty() {
+            s.part = std::mem::take(&mut part).join(" · ");
+            key = s.blocks.last().map_or(key, |b| b.key);
+            out.push(s);
+        } else {
+            part.push([s.label, s.title].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · "));
+        }
+    }
+    if let Some(last) = out.last_mut() {
+        for t in part.into_iter().filter(|t| !t.is_empty()) {
+            key = fnv64(&key.to_le_bytes());
+            last.blocks.push(Block::new(key, Kind::H, t, vec![]));
+        }
+    }
+    out
 }
 
 /// One long unbroken text (no headings to cut it by) in parts of about 2,600 words, named

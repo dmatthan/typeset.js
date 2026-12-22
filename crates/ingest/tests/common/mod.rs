@@ -105,3 +105,33 @@ fn changed(epub: &[u8], name: &str, change: impl Fn(Vec<u8>) -> Vec<u8>) -> Vec<
         .collect();
     zipped("content.opf", &files)
 }
+
+/// A Word file of this body, its title and author as written in its properties.
+#[allow(dead_code)]
+pub fn docx(body: &str, title: &str, author: &str) -> Vec<u8> {
+    let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let ns = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:dc="http://purl.org/dc/elements/1.1/""#;
+    for (name, xml) in [
+        (
+            "[Content_Types].xml",
+            r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"></Types>"#.into(),
+        ),
+        (
+            "word/_rels/document.xml.rels",
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>"#
+                .into(),
+        ),
+        ("word/document.xml", format!("<w:document {ns}><w:body>{body}</w:body></w:document>")),
+        (
+            "word/styles.xml",
+            format!(
+                r#"<w:styles {ns}><w:style w:styleId="H1"><w:name w:val="heading 1"/></w:style><w:style w:styleId="L"><w:name w:val="List Paragraph"/><w:pPr><w:numPr/></w:pPr></w:style></w:styles>"#
+            ),
+        ),
+        ("docProps/core.xml", format!("<cp {ns}><dc:title>{title}</dc:title><dc:creator>{author}</dc:creator></cp>")),
+    ] {
+        z.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(xml.as_bytes()).unwrap();
+    }
+    z.finish().unwrap().into_inner()
+}

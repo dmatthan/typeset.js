@@ -12,9 +12,7 @@ pub struct Head {
 fn is_number(w: &str) -> bool {
     let w = w.trim_end_matches(['.', ':']);
     !w.is_empty()
-        && (w.chars().all(|c| c.is_ascii_digit())
-            || w.chars().all(|c| matches!(c.to_ascii_uppercase(), 'I' | 'V' | 'X' | 'L' | 'C' | 'D' | 'M'))
-            || WORD_NUMS.contains(&w.to_lowercase().as_str()))
+        && (w.chars().all(|c| c.is_ascii_digit()) || is_roman(w) || WORD_NUMS.contains(&w.to_lowercase().as_str()))
 }
 
 const WORD_NUMS: &[&str] = &[
@@ -39,15 +37,32 @@ pub fn parse(text: &str) -> Head {
         let rest = rest.trim_start_matches(['.', ':', '—', '-', ' ']).trim();
         return Head { label, num, title: tidy(rest) };
     }
-    if words.len() == 1 && is_number(words[0]) && is_roman(words[0].trim_end_matches('.')) {
-        let num = words[0].trim_end_matches('.').to_uppercase();
+    // (alone, one written as a word is, a capital and small letters, is a word: "Mix.")
+    let alone = words[0].trim_end_matches('.');
+    let cased = alone.chars().all(char::is_uppercase) || alone.chars().all(char::is_lowercase);
+    if words.len() == 1 && cased && is_roman(alone) {
+        let num = alone.to_uppercase();
         return Head { label: String::new(), num, title: String::new() };
     }
     Head { label: String::new(), num: String::new(), title: tidy(&t) }
 }
 
+/// A Roman numeral, not only its letters ("civil"): thousands, hundreds, tens and ones in
+/// turn, each a run of up to four, a five and a run, or one less than the next ("IX").
 fn is_roman(w: &str) -> bool {
-    !w.is_empty() && w.chars().all(|c| matches!(c.to_ascii_uppercase(), 'I' | 'V' | 'X' | 'L' | 'C' | 'D' | 'M'))
+    let up = w.to_ascii_uppercase();
+    let mut rest = up.as_str();
+    for (one, five, ten) in [('M', ' ', ' '), ('C', 'D', 'M'), ('X', 'L', 'C'), ('I', 'V', 'X')] {
+        if let Some(r) = rest.strip_prefix(one).and_then(|r| r.strip_prefix([five, ten])) {
+            rest = r;
+            continue;
+        }
+        rest = rest.strip_prefix(five).unwrap_or(rest);
+        for _ in 0..4 {
+            rest = rest.strip_prefix(one).unwrap_or(rest);
+        }
+    }
+    !w.is_empty() && rest.is_empty()
 }
 
 /// Title-cases text that arrives in capitals; leaves mixed case alone.

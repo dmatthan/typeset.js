@@ -1,19 +1,22 @@
 //! Markdown (CommonMark, with footnotes): headings make the chapters, `*` and `_` italics,
 //! `**` bold, `>` quotations, `---` scene breaks, code blocks preformatted text, links to
 //! the web and mail (others are left as their words). Straight quotes and dashes are made
-//! typographic. A front matter block (`---` … `---`) may give `title`, `author` and `lang`.
+//! typographic; tables are tables, and of HTML the text is kept. A front matter block (`---` … `---`) may give `title`, `author` and `lang`.
 
 use crate::Error;
 use crate::builder::TextBuilder;
 use crate::doc::{Doc, Para, assemble};
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
-use typeset_model::{Meta, style};
+use typeset_model::{Meta, TableShape, style};
 
 pub fn parse(bytes: &[u8], name: &str) -> Result<crate::Book, Error> {
     let src = crate::text::decode(bytes).ok_or(Error::Unreadable("it is not text"))?.replace("\r\n", "\n");
     let mut meta = Meta::default();
     let body = front_matter(&src, &mut meta);
-    let opts = Options::ENABLE_FOOTNOTES | Options::ENABLE_SMART_PUNCTUATION | Options::ENABLE_STRIKETHROUGH;
+    let opts = Options::ENABLE_FOOTNOTES
+        | Options::ENABLE_SMART_PUNCTUATION
+        | Options::ENABLE_STRIKETHROUGH
+        | Options::ENABLE_TABLES;
     let mut r = Reader::default();
     for ev in Parser::new_ext(body, opts) {
         r.event(ev);
@@ -45,6 +48,10 @@ struct Reader {
     heading: Option<u8>,
     code: Option<String>,
     linked: bool,
+    /// The table being read: its shape so far, and the cells its row has.
+    table: Option<(TableShape, u32)>,
+    /// The HTML being read.
+    html: Option<String>,
 }
 
 impl Reader {
@@ -67,10 +74,17 @@ impl Reader {
             Event::Text(t) => {
                 if let Some(c) = self.code.as_mut() {
                     c.push_str(&t);
-                } else if let Some(b) = self.cur.as_mut() {
-                    b.push(&t, self.st);
+                } else {
+                    // (an item's text may go on after what is inside it)
+                    self.cur.get_or_insert_default().push(&t, self.st);
                 }
             }
+            Event::Html(t) => {
+                if let Some(h) = self.html.as_mut() {
+                    h.push_str(&t);
+                }
+            }
+            Event::InlineHtml(t) => self.tagged(&t),
             Event::Code(t) => {
                 if let Some(b) = self.cur.as_mut() {
                     b.push(&t, self.st);
@@ -98,7 +112,64 @@ impl Reader {
         }
     }
 
+    /// The text begun and not ended, as a paragraph: what comes now is a block of its own.
+    fn close(&mut self) {
+        if let Some(b) = self.cur.take()
+            && !b.is_empty()
+        {
+            self.paragraph(b);
+        }
+    }
+
+    /// An HTML tag in a line of text: a break, or a style.
+    fn tagged(&mut self, tag: &str) {
+        let name = tag.trim_start_matches(['<', '/']).trim_end_matches(['>', '/', ' ']).to_ascii_lowercase();
+        let bit = match name.as_str() {
+            "br" => {
+                if let Some(b) = self.cur.as_mut() {
+                    b.newline();
+                }
+                return;
+            }
+            "i" | "em" => style::ITALIC,
+            "b" | "strong" => style::BOLD,
+            "sup" => style::SUP,
+            "sub" => style::SUB,
+            _ => return,
+        };
+        self.st = if tag.starts_with("</") { self.st & !bit } else { self.st | bit };
+    }
+
+    /// The text of a block of HTML: a paragraph for each block element in it.
+    fn block_html(&mut self, html: &str) {
+        const BLOCKS: &[&str] = &["p", "div", "br", "li", "tr", "td", "h1", "h2", "h3", "h4", "h5", "h6", "section"];
+        let doc = scraper::Html::parse_fragment(html);
+        for edge in doc.root_element().traverse() {
+            let (node, open) = match edge {
+                ego_tree::iter::Edge::Open(n) => (n, true),
+                ego_tree::iter::Edge::Close(n) => (n, false),
+            };
+            match node.value() {
+                scraper::Node::Element(e) if BLOCKS.contains(&e.name()) => self.close(),
+                scraper::Node::Text(t) if open => {
+                    let inside = node.parent().and_then(|p| p.value().as_element().map(|e| e.name()));
+                    if !matches!(inside, Some("script" | "style")) {
+                        self.cur.get_or_insert_default().push(&crate::text::smart_quotes(t), self.st);
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.close();
+    }
+
     fn start(&mut self, tag: Tag) {
+        if matches!(
+            tag,
+            Tag::BlockQuote(_) | Tag::Item | Tag::CodeBlock(_) | Tag::Table(_) | Tag::HtmlBlock | Tag::Paragraph
+        ) {
+            self.close();
+        }
         match tag {
             Tag::Heading { level, .. } => {
                 self.heading = Some(match level {
@@ -116,6 +187,30 @@ impl Reader {
             Tag::Item => {
                 self.item += 1;
                 self.cur = Some(TextBuilder::new());
+            }
+            Tag::HtmlBlock => self.html = Some(String::new()),
+            Tag::Table(_) => {
+                self.table = Some((TableShape { header_rows: 1, ..TableShape::default() }, 0));
+                self.cur = Some(TextBuilder::new());
+            }
+            Tag::TableHead | Tag::TableRow => {
+                if let (Some((_, cells)), Some(b)) = (self.table.as_mut(), self.cur.as_mut()) {
+                    *cells = 0;
+                    b.newline();
+                }
+            }
+            Tag::TableCell => {
+                if let (Some((shape, cells)), Some(b)) = (self.table.as_mut(), self.cur.as_mut()) {
+                    if *cells > 0 {
+                        b.cell();
+                    }
+                    *cells += 1;
+                    shape.cols = shape.cols.max(*cells);
+                    shape.spans.push(1);
+                    if shape.spans.len() == *cells as usize {
+                        self.st |= style::BOLD;
+                    }
+                }
             }
             Tag::CodeBlock(_) => self.code = Some(String::new()),
             Tag::FootnoteDefinition(l) => {
@@ -152,11 +247,22 @@ impl Reader {
             }
             TagEnd::BlockQuote(_) => self.quote = self.quote.saturating_sub(1),
             TagEnd::Item => {
+                self.close();
                 self.item = self.item.saturating_sub(1);
-                if let Some(b) = self.cur.take()
-                    && !b.is_empty()
-                {
-                    self.paras.push(Para::Item(b));
+            }
+            TagEnd::HtmlBlock => {
+                if let Some(h) = self.html.take() {
+                    self.block_html(&h);
+                }
+            }
+            TagEnd::TableHead => self.st &= !style::BOLD,
+            TagEnd::Table => {
+                if let (Some((shape, _)), Some(b)) = (self.table.take(), self.cur.take()) {
+                    if self.in_note.is_some() {
+                        self.paragraph(b);
+                    } else {
+                        self.paras.push(Para::Table(b, shape));
+                    }
                 }
             }
             TagEnd::CodeBlock => {
@@ -198,27 +304,36 @@ impl Reader {
 }
 
 /// A YAML-like front matter block: `title:`, `author:`, `lang:`; the rest of the text. Only
-/// a block of fields is one: a manuscript may open with a rule, and have another further on.
+/// a block of fields is one (what is under a field, its list or its lines set in, with it):
+/// a manuscript may open with a rule, and have another further on.
 fn front_matter<'a>(src: &'a str, meta: &mut Meta) -> &'a str {
     let Some(rest) = src.strip_prefix("---\n") else { return src };
-    let Some(end) = rest.find("\n---") else { return src };
-    let field = |l: &str| {
-        l.split_once(':')
-            .is_some_and(|(k, _)| !k.is_empty() && k.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-'))
-    };
-    if !rest[..end].lines().all(|l| l.trim().is_empty() || field(l)) {
-        return src;
-    }
-    for line in rest[..end].lines() {
-        if let Some((k, v)) = line.split_once(':') {
-            let v = v.trim().trim_matches(['"', '\'']).to_string();
-            match k.trim().to_ascii_lowercase().as_str() {
-                "title" => meta.title = v,
-                "author" => meta.author = v,
-                "lang" | "language" => meta.lang = v,
-                _ => {}
+    let mut at = 0;
+    let mut fields: Vec<(&str, &str)> = Vec::new();
+    for line in rest.split_inclusive('\n') {
+        at += line.len();
+        let l = line.trim_end();
+        if l == "---" {
+            for (k, v) in fields {
+                let v = v.trim().trim_matches(['"', '\'']).to_string();
+                match k.to_ascii_lowercase().as_str() {
+                    "title" => meta.title = v,
+                    "author" => meta.author = v,
+                    "lang" | "language" => meta.lang = v,
+                    _ => {}
+                }
             }
+            return &rest[at..];
+        }
+        let field = l
+            .split_once(':')
+            .filter(|(k, _)| !k.is_empty() && k.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-'));
+        match field {
+            Some(f) => fields.push(f),
+            None if l.is_empty() || (!fields.is_empty() && l.starts_with([' ', '\t', '#'])) => {}
+            None if !fields.is_empty() && l.starts_with("- ") => {}
+            None => return src,
         }
     }
-    rest[end + 4..].trim_start_matches(['-', '\n'])
+    src
 }
