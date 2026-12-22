@@ -15,8 +15,8 @@ if (arg === '-h' || arg === '--help') {
 const to = resolve(arg ?? 'public/typeset');
 const isReader = d => existsSync(resolve(d, 'embed.html')) && existsSync(resolve(d, 'typeset.js'));
 
-if (existsSync(to) && readdirSync(to).length) {
-  if (!statSync(to).isDirectory() || !isReader(to)) {
+if (existsSync(to) && (!statSync(to).isDirectory() || readdirSync(to).length)) {
+  if (!isReader(to)) {
     console.error(
       `${relative('.', to) || to} is not a reader's folder: nothing was written. Name a new folder, or an empty one.`,
     );

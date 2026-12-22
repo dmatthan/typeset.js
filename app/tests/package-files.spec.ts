@@ -1,6 +1,6 @@
 /** What the package holds and what npx typeset.js puts in a folder of a site. */
 import { expect, test } from './base';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -91,6 +91,18 @@ test("npx typeset.js, run again, keeps what is the site's own in the reader's fo
   for (const f of mine) writeFileSync(join(site, 'public', f), 'mine');
   run();
   expect(mine.filter(f => !existsSync(join(site, 'public', f)))).toEqual([]);
+});
+
+test('npx typeset.js, given a file, says so and leaves it', () => {
+  const bin = join(process.cwd(), '../packages/typeset.js/bin/typeset.mjs'),
+    site = mkdtempSync(join(tmpdir(), 'typeset-'));
+  writeFileSync(join(site, 'page.html'), 'mine');
+  const r = spawnSync('node', [bin, 'page.html'], { cwd: site, encoding: 'utf8' });
+  expect([r.status, r.stderr]).toEqual([
+    1,
+    "page.html is not a reader's folder: nothing was written. Name a new folder, or an empty one.\n",
+  ]);
+  expect(readFileSync(join(site, 'page.html'), 'utf8')).toBe('mine');
 });
 
 test("the package's entry, bundled into a site's own script, finds the reader where npx typeset.js put it, or where serveFrom says", async ({
