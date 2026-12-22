@@ -353,8 +353,11 @@ export function chainOf(t: TypeSpec): string[] {
   const rest = t.fallback === 'sans' ? ['Inter', 'Literata'] : ['Literata', 'Inter'];
   return [t.family, ...rest.filter(f => f !== t.family)];
 }
-export const cssFamily = (chain: string[], fallback: 'serif' | 'sans') =>
-  chain.map(f => `"${f.replace(/"/g, '')}"`).join(', ') + (fallback === 'sans' ? ', sans-serif' : ', serif');
+export const cssFamily = (chain: string[], fallback?: 'serif' | 'sans') =>
+  [
+    ...chain.map(f => `"${f.replace(/"/g, '')}"`),
+    ...(fallback ? [fallback === 'sans' ? 'sans-serif' : 'serif'] : []),
+  ].join(', ');
 
 export interface Resolved {
   theme: Theme;

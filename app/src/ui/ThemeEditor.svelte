@@ -24,6 +24,7 @@
     STOCK,
   } from '../reader/themes.svelte';
   import { editor } from './editor.svelte';
+  import { loadPreviews, previewFamily } from './previews.svelte';
 
   let { reader }: { reader: Reader } = $props();
   const d = $derived(editor.draft!);
@@ -35,6 +36,7 @@
   let fileInput = $state<HTMLInputElement>();
 
   // svelte-ignore state_referenced_locally
+  void loadPreviews();
   void systemFamilies(reader.core).then(v => (installed = v));
   // the chosen face, loaded for the preview (installed ones come over as FontFaces)
   $effect(() => {
@@ -138,7 +140,7 @@
             role="radio"
             aria-checked={d.type.family === f}
             onclick={() => pickFace(f)}
-            style="font-family: {cssFamily(chainOf(t), t.fallback)}"
+            style="font-family: {previewFamily(t)}"
           >
             {f}
           </button>

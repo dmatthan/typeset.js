@@ -205,16 +205,22 @@ test("Style's sliders show their values, each a change from the theme's design, 
   ]);
 });
 
-test("Aa's theme cards show their faces together, once all have come, not one by one as each arrives", async ({
+test("Aa's theme cards show their faces together, once their previews have come; the faces themselves wait for a theme to be chosen", async ({
   page: p,
 }) => {
+  const fetched = new Set<string>();
+  p.on('request', r => {
+    const font = /\/fonts\/([^?]+)/.exec(r.url());
+    if (font) fetched.add(font[1]);
+  });
   let release!: () => void;
   const held = new Promise<void>(r => (release = r));
-  await p.route('**/fonts/Fraunces*', async r => {
+  await p.route('**/previews*.css*', async r => {
     await held;
     await r.continue();
   });
   await openSample(p);
+  const before = [...fetched].sort();
   await p.keyboard.press('s');
   const cards = p.locator('.themes .th .aa');
   await expect(cards).toHaveCount(6);
@@ -227,10 +233,38 @@ test("Aa's theme cards show their faces together, once all have come, not one by
         return c.startsWith('rgba') || c.includes('/') ? parseFloat(a![0]) : 1;
       }),
     );
-  // one face still on its way: none of them yet
+  // still on their way: none of them yet
   expect((await shown()).every(a => a === 0)).toBe(true);
   release();
   await expect.poll(async () => (await shown()).every(a => a === 1)).toBe(true);
+  // each in a preview of its own face, as wide as the face itself (Chromium on Linux rounds
+  // each of the two letters to whole px)
+  const drawn = () =>
+    cards.evaluateAll(els =>
+      els.map(e => {
+        const r = document.createRange();
+        r.selectNodeContents(e);
+        return r.getBoundingClientRect().width;
+      }),
+    );
+  const previews = await drawn();
+  // the faces' names, one step in, are previews too; nothing more has been fetched
+  await p.keyboard.press('c');
+  await expect(p.getByRole('radiogroup', { name: 'Font' })).toBeVisible();
+  await p.evaluate(() => document.fonts.ready);
+  expect([...fetched].sort()).toEqual(before);
+  await p.keyboard.press('Backspace');
+  await cards.evaluateAll(els =>
+    Promise.all(
+      els.map(e => {
+        e.style.fontFamily = getComputedStyle(e).fontFamily.replace(/"[^"]* preview", /g, '');
+        const { fontWeight, fontSize, fontFamily } = getComputedStyle(e);
+        return document.fonts.load(`${fontWeight} ${fontSize} ${fontFamily}`, 'Aa');
+      }),
+    ),
+  );
+  const real = await drawn();
+  previews.forEach((w, i) => expect(Math.abs(w - real[i]), `card ${i}: ${w}, ${real[i]}`).toBeLessThanOrEqual(1));
 });
 
 test("making a theme asks a name, a face and a paper; the rest is ours: the face's weights, ink and accent read on the paper, a night of its own", async ({
