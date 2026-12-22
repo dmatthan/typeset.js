@@ -55,6 +55,11 @@ and the line between them is kept:
 The strip holds every column as a place in the book; the track holds the few that exist
 as HTML at any moment, and moves.
 
+A book whose spine says its pages turn from right to left is counted the same way (the
+strip, the motion); only where a column goes on the page (`slot` and `across` in
+`geometry.ts`) and which way a hand's left and right lead (`way` in `input.ts`) are
+mirrored.
+
 The press predicts each line's width, the page checks every line it draws (`verify.ts`)
 and corrects what the prediction missed: no line ever crosses its margin.
 

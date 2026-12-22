@@ -14,13 +14,18 @@ fn epub(lang: &str, chapters: &[String], extra: &[(&str, &[u8])]) -> Vec<u8> {
 
 /// The same, with this in its metadata too.
 fn epub_with(meta: &str, lang: &str, chapters: &[String], extra: &[(&str, &[u8])]) -> Vec<u8> {
+    epub_turning("", meta, lang, chapters, extra)
+}
+
+/// The same, with this on its spine.
+fn epub_turning(spine: &str, meta: &str, lang: &str, chapters: &[String], extra: &[(&str, &[u8])]) -> Vec<u8> {
     let mut all: Vec<(String, Vec<u8>)> = Vec::new();
     let mut put = |name: &str, b: &[u8]| all.push((name.into(), b.into()));
     let items: String = (0..chapters.len())
         .map(|i| format!(r#"<item id="c{i}" href="c{i}.xhtml" media-type="application/xhtml+xml"/>"#))
         .collect();
     let refs: String = (0..chapters.len()).map(|i| format!(r#"<itemref idref="c{i}"/>"#)).collect();
-    put("OEBPS/content.opf", format!(r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">t</dc:identifier><dc:title>Book</dc:title><dc:language>{lang}</dc:language>{meta}</metadata><manifest>{items}<item id="p" href="p.png" media-type="image/png"/></manifest><spine>{refs}</spine></package>"#).as_bytes());
+    put("OEBPS/content.opf", format!(r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">t</dc:identifier><dc:title>Book</dc:title><dc:language>{lang}</dc:language>{meta}</metadata><manifest>{items}<item id="p" href="p.png" media-type="image/png"/></manifest><spine {spine}>{refs}</spine></package>"#).as_bytes());
     for (i, c) in chapters.iter().enumerate() {
         put(&format!("OEBPS/c{i}.xhtml"), format!(r#"<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml" lang="{lang}"><head><title>T</title></head><body>{c}</body></html>"#).as_bytes());
     }
@@ -100,6 +105,27 @@ fn a_book_whose_pages_were_laid_out_by_its_maker_keeps_every_page_and_says_what_
         assert!(!b.fixed, "{meta}");
         assert!(all(&b).0 < 3, "a title page's picture is still left out");
     }
+}
+
+#[test]
+fn the_pages_turn_the_way_the_spine_says_but_for_a_book_set_down_the_page_and_across_here() {
+    let book = |spine: &str, lang: &str, text: &str| {
+        let ch: Vec<String> = (1..=2).map(|i| format!("<h1>{i}</h1>{}", text.repeat(12))).collect();
+        typeset_ingest::epub(&epub_turning(spine, "", lang, &ch, &[])).unwrap()
+    };
+    let rtl = r#"page-progression-direction="rtl""#;
+    let hebrew = "<p>בראשית ברא אלהים את השמים ואת הארץ</p>";
+    assert!(book(rtl, "he", hebrew).rtl);
+    for spine in ["", r#"page-progression-direction="ltr""#, r#"page-progression-direction="default""#] {
+        assert!(!book(spine, "he", hebrew).rtl, "{spine}");
+    }
+    // (a novel in vertical Japanese says so too, but its lines run left to right here, and its
+    // pages with them; a manga's pages, pictures, turn as it says)
+    assert!(!book(rtl, "ja", "<p>吾輩は猫である。名前はまだ無い。Mr. K</p>").rtl);
+    assert!(book(rtl, "ja", r#"<div><img src="p.png" alt=""/></div>"#).rtl);
+    // written out, it still says so
+    let b = book(rtl, "he", hebrew);
+    assert!(typeset_ingest::epub(&typeset_ingest::write::epub(&b).unwrap()).unwrap().rtl);
 }
 
 #[test]

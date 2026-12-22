@@ -6,7 +6,8 @@
  *  of less than one goes on to the next); key repeat is ignored; a mouse click on the text
  *  does nothing, a tap in a page's outer fifth turns it; the text is selected as anywhere
  *  (a mouse's drag, a finger's hold: the browser's and the system's own), and while
- *  something is selected a finger's press only puts it away. */
+ *  something is selected a finger's press only puts it away. In a book that turns from right
+ *  to left, what names a side is mirrored (tests/direction.spec.ts); up, down and Space are not. */
 import { features } from '../core/embed';
 import { ui } from '../state.svelte';
 import { kv } from '../core/kv';
@@ -29,6 +30,9 @@ const TURNS: Partial<Record<string, readonly [1 | -1, boolean]>> = {
   k: [-1, false],
   PageUp: [-1, true],
 };
+/** Those that name a side of the page: in a book that turns from right to left, the next is
+ *  the left. */
+const SIDES = new Set(['ArrowRight', 'ArrowLeft', 'l', 'h']);
 /** Choosing a paragraph from the keyboard (V, cursor.ts): its keys. */
 const CURSOR: Partial<Record<string, (c: Cursor) => void>> = {
   j: c => c.move(1),
@@ -93,12 +97,18 @@ export class ReaderInput {
     return !!s && !s.isCollapsed && !!s.anchorNode && this.r.stage.contains(s.anchorNode);
   }
 
+  /** What goes to the right (1) or the left (-1), as the way through the book. */
+  private way<T extends number>(right: T): T {
+    return (this.r.M.rtl ? -right : right) as T;
+  }
+
   private zoneAt(clientX: number): 'prev' | 'next' | 'focus' {
     const M = this.r.M,
       x = clientX - this.r.stage.getBoundingClientRect().left;
     const l = M.x0 - M.G / 2,
       r = M.x0 + M.focusW + M.G / 2;
-    return x < l ? 'prev' : x > r ? 'next' : 'focus';
+    if (x >= l && x <= r) return 'focus';
+    return this.way(x > r ? 1 : -1) > 0 ? 'next' : 'prev';
   }
 
   /** Reader keys. Returns true if handled. */
@@ -118,7 +128,7 @@ export class ReaderInput {
     }
     const turn = k === ' ' ? ([e.shiftKey ? -1 : 1, true] as const) : TURNS[k];
     if (turn) {
-      this.turnBy(e, turn[0], turn[1]);
+      this.turnBy(e, SIDES.has(k) ? this.way(turn[0]) : turn[0], turn[1]);
       return true;
     }
     return this.other(k);
@@ -234,11 +244,12 @@ export class ReaderInput {
     if (e.ctrlKey) return;
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1,
       across = Math.abs(e.deltaX) > Math.abs(e.deltaY);
-    const legacy =
-      (across
-        ? (e as WheelEvent & { wheelDeltaX?: number }).wheelDeltaX
-        : (e as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY) ?? 0;
-    this.wheel.feed({ delta: (across ? e.deltaX : e.deltaY) * unit, mode: e.deltaMode, legacy, t: performance.now() });
+    // (across, both go the book's way: which device it is, is read from their signs)
+    const legacy = across
+      ? this.way((e as WheelEvent & { wheelDeltaX?: number }).wheelDeltaX ?? 0)
+      : ((e as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY ?? 0);
+    const delta = (across ? this.way(e.deltaX) : e.deltaY) * unit;
+    this.wheel.feed({ delta, mode: e.deltaMode, legacy, t: performance.now() });
   }
 
   private bind() {
@@ -346,7 +357,7 @@ export class ReaderInput {
       }
       // the track follows the hand, one to one
       if (GS.dragging) {
-        this.r.motion.directBy(-(e.clientX - GS.xl) / this.r.M.P);
+        this.r.motion.directBy(this.way(-(e.clientX - GS.xl)) / this.r.M.P);
         GS.xl = e.clientX;
       }
     });
@@ -394,8 +405,7 @@ export class ReaderInput {
       if (g.touch && g.zone === 'focus') {
         const r = stage.getBoundingClientRect(),
           at = (e.clientX - r.left) / r.width;
-        if (at < 0.2) this.r.step(-1);
-        else if (at > 0.8) this.r.step(1);
+        if (at < 0.2 || at > 0.8) this.r.step(this.way(at > 0.8 ? 1 : -1));
         else ui.barToggle++;
         return;
       }

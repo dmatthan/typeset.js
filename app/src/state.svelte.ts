@@ -21,6 +21,8 @@ export const ui = $state({
   /** A book is showing ('reader'), or not yet or no longer (the app's library). */
   view: 'library' as 'library' | 'reader',
   title: '',
+  /** The open book's pages turn from right to left (`BookData.rtl`). */
+  rtl: false,
   /** Where the reader is: the chapter (the book's title in one without chapters), and the
    *  page (the first column in view) of how many. */
   runhead: '',

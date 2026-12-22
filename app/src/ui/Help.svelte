@@ -5,6 +5,7 @@
   import { embedded, features, type Features } from '../core/embed';
   import Dialog from './Dialog.svelte';
   import { touchUI } from './touch';
+  import { ui } from '../state.svelte';
   let { onclose }: { onclose: () => void } = $props();
   const touch = $derived(touchUI());
   /** What a row needs to mean anything: a feature the page may turn off, or the app. */
@@ -40,7 +41,7 @@
       'Reading',
       [
         ['Space | ⇧ Space', 'Next or previous page'],
-        ['→ | ←', 'Next or previous column'],
+        [ui.rtl && ui.view === 'reader' ? '← | →' : '→ | ←', 'Next or previous column'],
         ['] | [', 'Next or previous chapter'],
         ['⌫', 'Back to where you were'],
         ['M', 'Contents', 'contents'],

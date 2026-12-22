@@ -11,6 +11,7 @@
    *  is set again (`ui.settling`) the numbers stay as they were, with the page held over it,
    *  until the whole book's are known (a first pass only estimates the chapters before). */
   import type { Reader } from '../reader/reader.svelte';
+  import { slot } from '../reader/geometry';
   import { ui } from '../state.svelte';
 
   let { reader, shown, el = $bindable() }: { reader: Reader; shown: boolean; el?: HTMLElement } = $props();
@@ -32,7 +33,8 @@
   }
   function move(e: PointerEvent) {
     if (!press || e.pointerId !== press.id || !line) return;
-    const dx = e.clientX - press.x;
+    // (the line runs the way the pages do)
+    const dx = (e.clientX - press.x) * (ui.rtl ? -1 : 1);
     if (!dragging && Math.abs(dx) < SLOP) return;
     dragging = true;
     at = Math.max(
@@ -66,7 +68,7 @@
     ui.layoutVersion;
     ui.cols;
     const M = reader.M;
-    return M ? Array.from({ length: M.N }, (_, i) => M.x0 + i * M.P + M.colW / 2) : [];
+    return M ? Array.from({ length: M.N }, (_, i) => slot(M, i) + M.colW / 2) : [];
   });
 </script>
 
@@ -81,12 +83,14 @@
     <div class="grip" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={cancel}>
       <input
         type="range"
+        dir={ui.rtl ? 'rtl' : 'ltr'}
         bind:this={line}
         class:held={dragging}
         min="0"
         max={pages - 1}
         value={dragging ? at : page - 1}
         style:--fill="{fill}%"
+        style:--on={ui.rtl ? '270deg' : '90deg'}
         aria-label="Place in the book"
         aria-valuetext="Page {first} of {pages}{where ? `, ${where}` : ''}"
         oninput={e => {
@@ -165,7 +169,7 @@
     /* the line, read up to --fill: one value for both engines' tracks below (a rule naming
        both pseudo-elements would be dropped whole by each engine, for the other's name) */
     --track: linear-gradient(
-      to right,
+      var(--on),
       color-mix(in oklab, var(--ink) 35%, transparent) var(--fill),
       color-mix(in oklab, var(--ink) 9%, transparent) var(--fill)
     );

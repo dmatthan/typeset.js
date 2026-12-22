@@ -26,7 +26,7 @@ function whenIdle(f: () => void): () => void {
     clearTimeout(t);
   };
 }
-import type { Metrics } from './geometry';
+import { across, slot, type Metrics } from './geometry';
 import type { Strip } from './strip';
 
 export interface RenderSource {
@@ -56,7 +56,7 @@ export class Surface {
 
   private x(pos: number) {
     const { M } = this.src();
-    return M.x0 - (pos - this.base) * M.P;
+    return slot(M, 0) - across(M, pos - this.base);
   }
 
   /** The track's transform at `pos`; at a whole column the text lands on device pixels. */
@@ -194,7 +194,7 @@ export class Surface {
     // (a screen reader hears the page from spoken.ts; a leaf is heard while in focus)
     el.setAttribute('aria-hidden', 'true');
     el.dataset.col = String(col);
-    el.style.left = `${(col - this.base) * src.M.P}px`;
+    el.style.left = `${across(src.M, col - this.base)}px`;
     el.innerHTML = src.column(col);
     // in reading order among the others, so a selection across columns runs as the text does
     let next: HTMLElement | null = null,
@@ -215,7 +215,7 @@ export class Surface {
     this.stop();
     const { M } = this.src();
     this.base = col;
-    for (const [c, el] of this.cols) el.style.left = `${(c - this.base) * M.P}px`;
+    for (const [c, el] of this.cols) el.style.left = `${across(M, c - this.base)}px`;
   }
 
   /** Re-renders everything (after a relayout). */

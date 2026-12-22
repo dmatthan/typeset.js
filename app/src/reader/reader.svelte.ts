@@ -345,7 +345,7 @@ export class Reader {
         this.bookmarks.place(this.core),
       ]).catch(() => {});
       if (replaced()) return;
-      ui.title = book.title;
+      Object.assign(ui, { title: book.title, rtl: book.rtl });
       ui.view = 'reader';
       await new Promise(r => requestAnimationFrame(r));
       const look = this.appearance.wanted();

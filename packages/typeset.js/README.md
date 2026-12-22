@@ -139,7 +139,7 @@ the element (`border-radius`, `box-shadow`) to change them.
 
 | Attribute | |
 | --- | --- |
-| `src` | the book: EPUB, Word (`.docx`) or Markdown |
+| `src` | the book: EPUB, Word (`.docx`) or Markdown. An EPUB whose spine says `page-progression-direction="rtl"` turns from right to left |
 | `chapters` | only these: `3`, `1-3` |
 | `theme` | `book` (the default), `slate`, `linen`, `clear`, `warm` or `open` |
 | `paper` | the paper the book is set on: a colour, or `page` (whatever is behind the element); a dark one reads dark. Without it, the theme's own |
