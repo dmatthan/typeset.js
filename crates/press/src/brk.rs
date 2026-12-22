@@ -307,7 +307,7 @@ fn push_word(
         word.char_indices()
             .skip(1)
             .filter(|&(_, c)| !combining(c))
-            .map(|(i, _)| (cs + i, syl.contains(&(cs + i))))
+            .map(|(i, _)| (cs + i, syl.binary_search(&(cs + i)).is_ok()))
             .collect()
     } else {
         syl.iter().map(|&c| (c, true)).collect()
@@ -316,6 +316,47 @@ fn push_word(
         out.push(Item { k: K::Box, w: full, s: cs as u32, e: ce as u32 });
         return;
     }
+    if cuts.len() < 2 * STRETCH {
+        push_pieces(out, m, text, spans, (cs, ce), full, &cuts);
+        return;
+    }
+    // Each cut below is measured with all of the word either side of it, so a word of
+    // thousands of characters (encoded data, a page with no spaces) is taken a stretch at a
+    // time. What the letters either side of a stretch's end are kerned by is in the box
+    // after it, and taken back if the line is broken there.
+    let mut a = cs;
+    for part in cuts.chunks(STRETCH) {
+        let &(b, hyphen) = part.last().expect("a chunk is never empty");
+        let w = spans.width(m, text, a, b);
+        push_pieces(out, m, text, spans, (a, b), w, &part[..part.len() - 1]);
+        let near = |i: usize, by: isize| {
+            let step = |j: usize| if by < 0 { text.floor_char_boundary(j - 1) } else { text.ceil_char_boundary(j + 1) };
+            (0..by.abs()).fold(i, |j, _| if (by < 0 && j > cs) || (by > 0 && j < ce) { step(j) } else { j })
+        };
+        let (l, r) = (near(b, -4), near(b, 4));
+        let join = spans.width(m, text, l, r) - spans.width(m, text, l, b) - spans.width(m, text, b, r);
+        let (p, w) = if hyphen { (HYPHEN_PENALTY, m.hyphen) } else { (EMERGENCY_PENALTY, 0.0) };
+        out.push(Item { k: K::Pen { p, flag: hyphen, post: -join }, w, s: b as u32, e: b as u32 });
+        out.push(Item { k: K::Box, w: join, s: b as u32, e: b as u32 });
+        a = b;
+    }
+    let w = spans.width(m, text, a, ce);
+    out.push(Item { k: K::Box, w, s: a as u32, e: ce as u32 });
+}
+
+/// The most cuts of a word measured together (see `push_word`).
+const STRETCH: usize = 64;
+
+/// A word, or a stretch of a long one, `full` wide, as its pieces between `cuts`.
+fn push_pieces(
+    out: &mut Vec<Item>,
+    m: &mut Measurer,
+    text: &str,
+    spans: &Spans,
+    (cs, ce): (usize, usize),
+    full: f32,
+    cuts: &[(usize, bool)],
+) {
     let mut pieces: Vec<(usize, usize, f32)> = Vec::with_capacity(cuts.len() + 1);
     let mut a = cs;
     for c in cuts.iter().map(|c| c.0).chain(std::iter::once(ce)) {
@@ -568,6 +609,7 @@ fn first_fit(its: &[Item], sh: &Shape) -> Vec<usize> {
             }
             if forced {
                 out.push(b);
+                post = 0.0;
                 st = line_start(its, b);
                 line += 1;
                 last_ok = None;
@@ -646,7 +688,8 @@ pub fn break_lines(
             }
         }
         let hyph = matches!(its[b].k, K::Pen { flag: true, .. }) && its[b].w > 0.0;
-        if hyph {
+        // (a hyphen, or what the word's part before a cut is wider by, drawn on its own)
+        if let K::Pen { .. } = its[b].k {
             natural += its[b].w;
         }
         let forced = matches!(its[b].k, K::Pen { p, .. } if p <= -INF);
@@ -693,6 +736,30 @@ mod tests {
             }
         }
         assert!(m.width(" ", typeset_model::style::ITALIC) > m.width(" ", 0));
+    }
+
+    /// Encoded data, or a page of text with no spaces: twice as long takes twice the work,
+    /// not four times, and its lines are as wide as they are said to be.
+    #[test]
+    fn a_word_of_any_length_is_broken_in_time_that_grows_with_it() {
+        let f = faces();
+        let sh = Shape { first: 320.0, rest: 320.0, justify: true, hyphenate: false };
+        let mut work = Vec::new();
+        for n in [2_000, 4_000] {
+            let text: String = "QmFzZTY0IFRva2VuVAWo".chars().cycle().take(n).collect();
+            let mut m = Measurer::new(&f, Typo::plain(16.0, false), "en");
+            let lines = break_lines(&mut m, &text, &[(0, n, 0)], &sh, None);
+            work.push(m.measured());
+            let mut at = 0;
+            for l in &lines {
+                assert_eq!(l.s as usize, at);
+                at = l.e as usize;
+                let drawn = m.width(&text[l.s as usize..at], 0);
+                assert!(drawn <= 320.0 && (drawn - l.natural).abs() < 0.1, "{drawn} for {}", l.natural);
+            }
+            assert_eq!(at, n);
+        }
+        assert!(work[1] < work[0] * 3 && work[1] < 4_000 * 200, "{work:?}");
     }
 
     #[test]

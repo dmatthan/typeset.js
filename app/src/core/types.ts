@@ -24,7 +24,7 @@
  *  checks they agree).
  *  Books read by an earlier one are read again from their kept file
  *  (volumen/reader/reread.ts). */
-export const IMPORTER_VERSION = 7;
+export const IMPORTER_VERSION = 8;
 
 /** The book as the reader receives it (offsets are UTF-16). Mirrors typeset_model::js. */
 export interface BookData {

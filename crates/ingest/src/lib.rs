@@ -27,8 +27,11 @@ pub use typeset_model::Book;
 /// it (`Section::head`: its lines, sizes and space; an `hgroup`'s subtitle among them, not
 /// in the text). 7: as the book sets it, its text's leading (`Book::leading`), each head
 /// line's place across the measure, a paragraph ragged apart from a justified text, and a
-/// rule drawn as its `hr` is (`Block::rule`).
-pub const VERSION: u32 = 7;
+/// rule drawn as its `hr` is (`Block::rule`). 8: what a block holds beside its words kept:
+/// pictures however framed and SVG files, drawings, formulas (in a sentence, set in it),
+/// all a figure is made of; text beside blocks with its style, links and breaks; readings
+/// (ruby) in parentheses.
+pub const VERSION: u32 = 8;
 use typeset_model::{Block, Kind, Meta, Section, SectionKind};
 
 #[derive(Debug)]
