@@ -37,7 +37,7 @@
 //   button, a picture, any element) opens the book over the whole window; holding
 //   nothing, it shows the book's cover (an EPUB's own, read from the file; "cover" names
 //   another, "title" the book). The reader opens with × Close, which, as the browser's Back
-//   does, gives the page back as it was. Attributes as <typeset-book>'s. Events:
+//   does, gives the page back as it was. Attributes as <typeset-book>'s, but back. Events:
 //   "typeset-open", "typeset-close"; the reader's own come from the <typeset-book> it
 //   opens (its "book", while open).
 // open({ src, chapters, theme, … }): the same from a page's own script (import it from
@@ -49,7 +49,7 @@
 //   [{ "title", "author", "src", "cover" }], each opened in place. A book with no cover
 //   named shows its EPUB's own, read from the file as its tile comes into view (a few
 //   small range requests; a host that does not take them sends the file whole, read
-//   only up to 4 MB).
+//   only up to 4 MB). Its theme, remember, ui and off are each book's.
 
 // (imported on a server too, where a framework renders the page first: nothing is shown or
 // defined there, and the browser's own import does both)
