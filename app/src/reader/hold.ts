@@ -1,5 +1,5 @@
 /** The page as it was, faded into the new one at the moment the text is set again
- *  (another size, face or spacing, the notes' rail, the window resized): a copy of the
+ *  (another size, face or spacing, the window resized): a copy of the
  *  columns in view, taken in the frame the new page comes (the old one is whole until
  *  then: the new is worked out apart from it, reader.svelte.ts `commit`), over it, fading.
  *  The page underneath is the new one from the first frame, and takes every press.

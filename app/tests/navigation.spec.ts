@@ -83,10 +83,6 @@ test('the controls: Back, the title in the middle, a bookmark; the rest in one m
     'Type and appearance',
     'Keys and gestures',
   ]);
-  await expect(menu.getByRole('menuitemcheckbox', { name: 'Notes beside the text' })).toHaveAttribute(
-    'aria-checked',
-    'false',
-  );
   // the keys: the first item has focus; arrows go through them, Escape closes it and back to the button
   await expect(menu.getByRole('menuitem', { name: 'Contents' })).toBeFocused();
   await p.keyboard.press('ArrowDown');

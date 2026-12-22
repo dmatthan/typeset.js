@@ -66,9 +66,6 @@ export interface Look {
 }
 export const PLAIN_LOOK: Look = { size: 13, lineSpacing: 1.2, margins: 0 };
 
-/** Width of the notes' rail beside the text, when it shows (ui/SideNotes.svelte). */
-export const RAIL = 360;
-
 /** Room at either side of the text for the arrows a book on another site's page has
  *  (ReaderView draws them), so that a reader there sees at once that it is a book to turn:
  *  full ones (10 from the edge, 40 across, the rest clear of the text) where the text

@@ -160,8 +160,8 @@ export function noteHTML(t: string, r: number[]): string {
   return out;
 }
 
-/** Dots in the gutter beside the line where each noted highlight starts: the note itself
- *  shows beside them on demand (SideNotes). */
+/** Dots in the gutter beside the line where each noted highlight starts: a press on
+ *  one opens it (NoteDialog). */
 function noteDots(
   anns: Piece[] | undefined,
   s: number,

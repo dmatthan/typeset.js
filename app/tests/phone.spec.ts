@@ -674,9 +674,12 @@ test("a phone: two notes on one line, both dots in the column's half of the gutt
     [1, 'Two.'],
   ] as const) {
     await dots.nth(i).tap();
-    await expect(p.getByText(text, { exact: true })).toBeVisible();
-    await p.keyboard.press('Escape');
-    await expect(p.getByText(text, { exact: true })).toHaveCount(0);
+    const field = dialog.getByRole('textbox', { name: 'Your note' });
+    await expect(field).toHaveValue(text);
+    // (to read: the keyboard comes when the field is tapped)
+    await expect(field).not.toBeFocused();
+    await dialog.getByRole('button', { name: 'Done' }).tap();
+    await expect(dialog).toHaveCount(0);
   }
 });
 

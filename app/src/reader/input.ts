@@ -147,13 +147,11 @@ export class ReaderInput {
     }, CRUISE_AFTER);
   }
 
-  /** The rest: ; the notes beside the text (and away again); Escape puts away the notes in
-   *  view, or ends a search whose field is put away, which N steps through meanwhile. */
+  /** The rest: Escape ends a search whose field is put away, which N steps through
+   *  meanwhile. */
   private other(k: string): boolean {
     const f = this.r.finder;
-    if (k === ';' && features.highlights) this.r.toggleNotes();
-    else if (k === 'Escape' && ui.sideNotes) ui.sideNotes = null;
-    else if (f.open && (k === 'n' || k === 'N') && f.hits.length) k === 'n' ? f.next() : f.prev();
+    if (f.open && (k === 'n' || k === 'N') && f.hits.length) k === 'n' ? f.next() : f.prev();
     else if (f.open && k === 'Escape') f.hide();
     else return false;
     return true;
@@ -179,15 +177,22 @@ export class ReaderInput {
     ['a.xr', el => this.r.references.follow(el.dataset.b!)],
     ['a.ur', el => this.r.references.openLink(el.dataset.u!)],
     ['figure.img', el => this.r.references.openImage(+el.dataset.i!, el)],
-    // (with the rail, every note in view has its card already)
-    [
-      '.nd',
-      el => {
-        ui.chip = null;
-        if (!ui.railed) ui.sideNotes = { ids: [el.dataset.a!], pinned: true };
-      },
-    ],
+    ['.nd', el => this.openNote(el.dataset.a!)],
   ];
+  /** A note, one's own or another reader's, in its dialog. */
+  private openNote(id: string) {
+    ui.chip = null;
+    ui.noteFor = id;
+    ui.dialog = 'note';
+  }
+  /** Words another reader wrote a note on, pressed: the note (the first, where several are
+   *  on them: each has a dot of its own). */
+  private theirNote(t: EventTarget | null): boolean {
+    const words = (t as Element | null)?.closest?.('.fb[data-f]') as HTMLElement | null;
+    const id = words?.dataset.f!.split(' ').find(id => this.r.readersNotes?.find(id)?.n.note);
+    if (id) this.openNote(id);
+    return !!id;
+  }
   private opens(t: EventTarget | null): boolean {
     for (const [sel, run] of this.targets) {
       const el = (t as Element | null)?.closest?.(sel) as HTMLElement | null;
@@ -263,14 +268,13 @@ export class ReaderInput {
     };
     stage.addEventListener('pointerdown', e => {
       if (ui.contents || !this.r.strip || e.button > 0) return;
-      // a card over the page (a book's note, your notes) takes its own presses: never a
-      // turn or a selection of the page beneath it
-      if ((e.target as Element).closest?.('.bn, .sn')) return;
-      // controls handle themselves, wherever they are (a note's card, the rail's foot); links
-      // in the text (notes, references) are the reader's; the notes' rail is its own, its
-      // paper no side of the page to turn by
+      // a card over the page (a book's note) takes its own presses: never a turn or a
+      // selection of the page beneath it
+      if ((e.target as Element).closest?.('.bn')) return;
+      // controls handle themselves, wherever they are; links in the text (notes, references)
+      // are the reader's
       const ctl = (e.target as Element).closest?.('textarea, button, input, label, a:not(.nr):not(.xr):not(.ur)');
-      if (ctl || (ui.railed && e.clientX - stage.getBoundingClientRect().left >= this.r.M.W)) return;
+      if (ctl) return;
       const zone = this.zoneAt(e.clientX);
       // the text is selected as in any document, by the browser or the system: a mouse's drag
       // (the menu when the button is let go; it never moves the track there: the keys, the
@@ -398,8 +402,12 @@ export class ReaderInput {
         return;
       }
       // in the text: what was pressed opens (a note's marker, a reference, a link, a
-      // picture, a note's dot), or a highlight its menu
-      if (g.zone === 'focus' && (this.opens(g.down) || this.highlightMenu(g.down, e.clientX, g.touch))) return;
+      // picture, a note's dot), a highlight its menu, or another reader's words their note
+      if (
+        g.zone === 'focus' &&
+        (this.opens(g.down) || this.highlightMenu(g.down, e.clientX, g.touch) || this.theirNote(g.down))
+      )
+        return;
       // a finger, as phone readers expect: the outer fifth of the page turns it, the middle
       // shows or hides the bar (a mouse keeps the rule that tapping the text does nothing)
       if (g.touch && g.zone === 'focus') {
@@ -416,36 +424,6 @@ export class ReaderInput {
     // menu, or on lines rebuilt under the finger)
     addEventListener('pointerup', end, true);
     addEventListener('pointercancel', end, true);
-    // a note's dot, or its highlight, shows the note beside the line while the pointer rests
-    // on either (or on the card); a pinned note stays until put away
-    let hoverT = 0;
-    stage.addEventListener('pointerover', e => {
-      if (e.pointerType !== 'mouse' || GS || ui.chip || ui.railed) return;
-      const t = (e.target as Element).closest?.('.nd, mark.hl[data-a], .fb[data-f], .sn') as HTMLElement | null;
-      if (!t) return;
-      clearTimeout(hoverT);
-      if (t.classList.contains('sn') || ui.sideNotes?.pinned) return;
-      // a dot or a highlight names one note; another reader's underline, all on its words
-      const ids = (t.dataset.f ?? t.dataset.a!)
-        .split(' ')
-        .filter(id =>
-          id.includes('|')
-            ? !!this.r.readersNotes?.find(id)?.n.note
-            : this.r.ownNotes?.list.some(a => a.id === id && a.note),
-        );
-      if (!ids.length) return;
-      if (ui.sideNotes?.ids.join() !== ids.join()) ui.sideNotes = { ids, pinned: false };
-    });
-    stage.addEventListener('pointerout', e => {
-      if (!ui.sideNotes || ui.sideNotes.pinned) return;
-      const t = (e.target as Element).closest?.('.nd, mark.hl[data-a], .fb[data-f], .sn');
-      const to = (e.relatedTarget as Element | null)?.closest?.('.nd, mark.hl[data-a], .fb[data-f], .sn');
-      if (!t || to) return;
-      clearTimeout(hoverT);
-      hoverT = window.setTimeout(() => {
-        if (ui.sideNotes && !ui.sideNotes.pinned) ui.sideNotes = null;
-      }, 280);
-    });
     // a selection begins only in the book's text (beside it, a press moves the track)
     const inText = (t: EventTarget | null) => {
       const n = t as Node | null;

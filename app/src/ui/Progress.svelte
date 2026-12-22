@@ -114,7 +114,7 @@
   .progress {
     position: absolute;
     left: 0;
-    right: var(--rail, 0px);
+    right: 0;
     bottom: env(safe-area-inset-bottom);
     height: var(--foot, 52px);
     z-index: 4;

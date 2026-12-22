@@ -257,7 +257,7 @@ test('what a page does not show, its reader does not open: no key reaches what `
   page: p,
 }) => {
   test.setTimeout(240000);
-  const KEYS = ['s', 'c', 'm', '/', 'Control+f', '?', 'b', 'v', ';', 'f'];
+  const KEYS = ['s', 'c', 'm', '/', 'Control+f', '?', 'b', 'v', 'f'];
   // what each key may open, as the reader sees it
   const opened = (f: Frame) =>
     f.evaluate(() =>
@@ -265,7 +265,6 @@ test('what a page does not show, its reader does not open: no key reaches what `
         document.querySelector('[role=dialog]')?.getAttribute('aria-label') ?? '',
         document.querySelector('.contents') ? 'contents' : '',
         document.querySelector('.find') ? 'find' : '',
-        document.querySelector('.sns') ? 'notes' : '',
         document.querySelector('.pick') ? 'a paragraph chosen' : '',
         document.querySelector('.ribbon') ? 'a bookmark' : '',
         document.fullscreenElement ? 'full screen' : '',
@@ -348,14 +347,7 @@ test('Help lists the keys of what the page offers, and only those', async ({ pag
   const help = f.getByRole('dialog');
   await expect(help).toBeVisible();
   await expect(help).toContainText('Next or previous column');
-  for (const gone of [
-    'Contents',
-    'Find in the book',
-    'Columns',
-    'Highlight',
-    'Select a paragraph',
-    'Notes beside the text',
-  ])
+  for (const gone of ['Contents', 'Find in the book', 'Columns', 'Highlight', 'Select a paragraph'])
     await expect(help).not.toContainText(gone);
   // and the keys themselves do nothing (C changes the columns, a setting): the columns in
   // view stay as they were (all the columns would not: those either side are built at rest)

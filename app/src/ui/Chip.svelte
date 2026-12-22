@@ -63,9 +63,7 @@
     if (!chip) return;
     const id = chip.ann ?? (chip.sel ? reader.marking.highlight(chip.sel, 1) : null);
     done();
-    // written beside the text where the rail shows, else in a dialog (a phone's, from below)
-    if (id && ui.railed) ui.composing = id;
-    else if (id) {
+    if (id) {
       ui.noteFor = id;
       ui.dialog = 'note';
     }

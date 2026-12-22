@@ -423,17 +423,10 @@ export class Feedback {
     return out;
   }
 
-  /** Notes with something written that begin in a block: for the gutter's dots and their
-   *  cards (a note over several paragraphs has its dot at its first). */
+  /** Notes with something written that begin in a block: for the gutter's dots
+   *  (a note over several paragraphs has its dot at its first). */
   written(key: string) {
     return (this.byKey.get(key) ?? []).filter(x => x.first && x.n.note && x.n.kind === 'highlight');
-  }
-  /** Where every readers' note on the page is (those with words: each has a card). */
-  writtenAt(): { key: string; off: number }[] {
-    const out: { key: string; off: number }[] = [];
-    for (const [key, xs] of this.byKey)
-      for (const x of xs) if (x.first && x.n.note && x.n.kind === 'highlight') out.push({ key, off: x.a.s });
-    return out;
   }
   /** Paragraphs readers marked, in a block. */
   marked(key: string) {

@@ -177,30 +177,28 @@ for (const { size, use, axe, books } of SIZES)
         r.marking.refreshSection(sec);
       });
 
-      // the notes: the rail where there is room, else over the text
-      // (set again for the rail, the page where the first note is)
-      await p.keyboard.press(';');
+      // another reader's note, by its dot
       await p.evaluate(async () => {
-        const r = (window as any).__typeset.reader;
-        await r.whole;
-        const a = r.ownNotes.list[0].ranges[0];
-        r.jump(r.strip.resolve({ key: a.key, off: a.s }));
+        const r = (window as any).__typeset.reader,
+          a = r.ownNotes.list.at(-1).ranges[0],
+          t = r.book.sections[r.strip.itemAt(r.cur).sec].blocks.find((b: any) => b.key === a.key).t as string;
+        const at = { key: a.key, s: a.s, e: a.e, quote: t.slice(a.s, a.e), prefix: '', suffix: '' };
+        await r.receiveNotes(
+          JSON.stringify({
+            format: 'typeset-notes/1',
+            book: { id: r.book.id, title: r.book.title, author: '' },
+            from: { id: 'anna', name: 'Anna' },
+            sent: Date.now(),
+            notes: [{ id: 'a', kind: 'highlight', ...at, note: 'Is this needed?', created: 1, updated: Date.now() }],
+          }),
+        );
       });
-      const railed = await p.evaluate(() => (window as any).__typeset.ui.railed);
-      // (no rail: the move to the note put the notes away; ; shows those in view now)
-      if (!railed) await p.keyboard.press(';');
-      await expect(p.locator('.sn').first()).toBeVisible();
-      await check(railed ? 'rail' : 'notes', ['.sns', '.rail']);
-      if (railed) {
-        await selectWord(p, touch, 14);
-        await p.keyboard.press('n');
-        await expect(p.locator('.sn.open textarea')).toBeFocused();
-        await check('rail-writing', ['.sns']);
-        await p.keyboard.press('Escape');
-        await p.keyboard.press(';');
-        await p.evaluate(() => (window as any).__typeset.reader.whole);
-      } else await p.keyboard.press('Escape');
-      await expect(p.locator('.sn')).toHaveCount(0);
+      const dot = p.locator('.col .nd.fd').first();
+      if (touch) await dot.tap();
+      else await dot.click();
+      await expect(p.getByRole('dialog', { name: 'Note from Anna' })).toBeVisible();
+      await check('note-from-reader', ['.dialog']);
+      await esc('.dialog');
 
       // the contents and the highlights
       await p.keyboard.press('m');

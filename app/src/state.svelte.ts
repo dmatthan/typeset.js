@@ -32,11 +32,6 @@ export const ui = $state({
   dialog: null as DialogId,
   /** The contents and highlights are showing beside the text. */
   contents: false,
-  /** The notes' rail beside the text: asked for (kept), and showing (room for it). */
-  rail: false,
-  railed: false,
-  /** A highlight whose note is being written in the rail (its id). */
-  composing: '' as string,
   toast: '',
   toastOn: false,
   busy: '',
@@ -68,7 +63,8 @@ export const ui = $state({
    *  `finger`: a finger's (a selection, beside which the system shows a menu of its own, or
    *  a highlight tapped), which goes in a band of the reader's own (Chip.svelte). */
   chip: null as null | { x: number; y: number; b?: number; finger?: boolean; sel: Sel | null; ann: string | null },
-  /** The annotation whose note is being edited. */
+  /** The note open in the note dialog: one's own annotation's id, or another reader's note
+   *  (feedback.ts `find`), to read. */
   noteFor: '' as string,
   /** A book note shown beside its marker: its index, and where (stage px). */
   bookNote: null as null | { i: number; x: number; y: number; below: boolean },
@@ -76,9 +72,6 @@ export const ui = $state({
   lightbox: null as null | { i: number; rect: { x: number; y: number; w: number; h: number } },
   /** Bumps when annotations change (notebook, gauge). */
   annVersion: 0,
-  /** Notes shown beside their lines: on hover (one, until the pointer leaves) or pinned
-   *  (by a press on a dot, or ; for every note in view). Any movement puts them away. */
-  sideNotes: null as null | { ids: string[]; pinned: boolean },
 });
 
 let toastT = 0;
