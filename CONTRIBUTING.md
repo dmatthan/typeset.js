@@ -66,13 +66,24 @@ skips; locally, `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
 scripts/lint.sh            # the fast checks, as the commit hook runs them
 scripts/check.sh           # lint, crates, browser tests, the press (CI also runs Firefox, and fuzzes the importers)
 npm --prefix app test      # the browser tests alone
+npm --prefix app run test:unit && npm --prefix service test   # the unit tests alone (in the fast checks too)
 cargo test                 # the crates alone
 ```
 
+What a module does without a page (`app/src/core`, `app/src/reader`) and what the service
+answers are tested in Node, in under a second (`app/unit`, `service/unit`); what a reader
+sees and does, in a browser (`app/tests`).
+
 CI runs the fast checks, the crates' tests and each browser suite as jobs side by side;
 the pull request's `check` passes when all of them have. Every night CI also runs the reader
-in WebKit and `scripts/check.sh --slow`, makes the generated files again (below), and opens
-an issue when any of it fails.
+in WebKit and `scripts/check.sh --slow`, gives the importers ten times as many damaged
+files, makes the generated files again (below), and opens an issue when any of it fails.
+
+What the checks enforce: formatting, layers that import one way (dependency-cruiser), files
+under 800 lines, functions under 30 branches (TypeScript, by ESLint) and 100 lines (Rust),
+no promise left unhandled (ESLint), every module opening with what it is, no copied or
+unused code, no type error, no clippy warning, the package's download size. A failing
+check is fixed, not skipped: never commit with `--no-verify`.
 
 The press's layout is recorded for four books at two settings (`crates/engine/tests/baselines/`):
 a change that moves a line fails `cargo test` with the section and the line. When the change
@@ -94,12 +105,6 @@ python3 scripts/make-shadows.py   # assets/ui/shadow-*.png
 Each makes the same bytes every time, so running them and finding no difference
 (`git status`) shows the committed files are what the sources give. CI does so every night.
 Updating a font or the patterns is a change to the version pinned in its script.
-
-What the checks enforce: formatting, layers that import one way (dependency-cruiser), files
-under 800 lines, functions under 30 branches (TypeScript, by ESLint) and 100 lines (Rust),
-no promise left unhandled (ESLint), every module opening with what it is, no copied or
-unused code, no type error, no clippy warning, the package's download size. A failing
-check is fixed, not skipped: never commit with `--no-verify`.
 
 ## Measurements
 

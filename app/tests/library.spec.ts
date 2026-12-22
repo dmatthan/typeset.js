@@ -2,6 +2,7 @@
  *  backed up and removed. */
 import { SAMPLE, cur, expect, openSample, savedName, settled, test, toChapterOne } from './fixtures';
 import { epubOf } from './epub';
+import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
 test("a book's dialog in the library: the book, its collections, its actions as one list, Done", async ({
@@ -522,4 +523,105 @@ test('a book whose maker laid out its pages is added whole, and said to be read 
   await p.locator('.book[data-id]', { hasText: 'Night Fox' }).first().click();
   for (const t of ['Night Fox', 'For Ann.', 'The fox ran.', 'The end.'])
     await expect(p.locator('.col .ln', { hasText: t }).first()).toBeVisible();
+});
+
+test('the same book in two tabs: what is marked in one is not lost by marking in the other', async ({ page: a }) => {
+  const mark = (p: Page, n: number, note: string) =>
+    p.evaluate(
+      ([n, note]) => {
+        const r = (window as any).__typeset.reader;
+        const b = r.book.sections[3].blocks.filter((x: any) => x.t.length > 120)[n as number];
+        r.ownNotes.add([{ key: b.key, s: 0, e: 40 }], 1, note);
+        r.marking.toggleMark(b.key);
+      },
+      [n, note],
+    );
+  const stored = () =>
+    a.evaluate(() => {
+      const id = (window as any).__typeset.reader.book.id;
+      const of = (k: string) => JSON.parse(localStorage.getItem(`typeset.${k}.${id}`) ?? '[]');
+      return [of('ann').map((x: any) => x.note), of('marks').length];
+    });
+  await openSample(a);
+  await mark(a, 0, 'before');
+  await expect.poll(stored).toEqual([['before'], 1]);
+  const b = await a.context().newPage();
+  await b.goto('/');
+  await b.locator('.book[data-id]').first().click();
+  await b.waitForFunction(() => (window as any).__typeset.reader.reading);
+  await mark(a, 1, 'in one');
+  await expect.poll(stored).toEqual([['before', 'in one'], 2]);
+  await mark(b, 2, 'in the other');
+  await expect.poll(stored).toEqual([['before', 'in one', 'in the other'], 3]);
+  // one taken away in a tab, one written over in the other: each as it was left
+  await a.evaluate(() => {
+    const t = (window as any).__typeset.reader.ownNotes;
+    t.remove(t.list[0].id);
+  });
+  await expect.poll(stored).toEqual([['in one', 'in the other'], 3]);
+  await b.evaluate(() => {
+    const t = (window as any).__typeset.reader.ownNotes;
+    t.update(t.list[1].id, { note: 'there, again' });
+  });
+  await expect.poll(stored).toEqual([['in one', 'there, again'], 3]);
+  // and the book opened again has all of it, in a tab that was not loaded again
+  await b.keyboard.press('q');
+  await b.locator('.book[data-id]').first().click();
+  await b.waitForFunction(() => (window as any).__typeset.reader.reading);
+  expect(await b.evaluate(() => (window as any).__typeset.reader.ownNotes.list.map((x: any) => x.note))).toEqual([
+    'in one',
+    'there, again',
+  ]);
+  await b.close();
+});
+
+test('books added in two tabs at once are both in the library', async ({ page: a }) => {
+  const b = await a.context().newPage();
+  for (const p of [a, b]) {
+    await p.goto('/');
+    await p.locator('.book[data-id]').first().waitFor();
+  }
+  const add = (p: Page, tab: string) =>
+    p.evaluate(async tab => {
+      const db = await import(/* @vite-ignore */ '/src/core/db.ts' as string);
+      for (let i = 0; i < 40; i++) await db.changeList((l: any[]) => [...l, { ...l[0], id: tab + i }]);
+    }, tab);
+  await Promise.all([add(a, 'a'), add(b, 'b')]);
+  const ids = await a.evaluate(async () => {
+    const db = await import(/* @vite-ignore */ '/src/core/db.ts' as string);
+    return (await db.library()).filter((e: any) => /^[ab]\d+$/.test(e.id)).length;
+  });
+  expect(ids).toBe(80);
+  await b.close();
+});
+
+test('a shared book is kept while its link cannot be withdrawn, and goes once it can', async ({ page: p }) => {
+  let online = false;
+  const asked: string[] = [];
+  await p.route('**/api/**', r => {
+    if (!online) return r.abort();
+    asked.push(r.request().method() + ' ' + new URL(r.request().url()).pathname);
+    return r.fulfill({ json: { v: 1, turnstile: null, writer: { name: 'Ann' } } });
+  });
+  await p.goto('/');
+  const book = p.locator('.book[data-id]').first();
+  const id = await book.getAttribute('data-id');
+  await p.evaluate(id => {
+    (window as any).__typeset.kv.set('share.' + id, { id: 'the-link', key: 'k', expires: 0 });
+  }, id);
+  const remove = async () => {
+    await book.click({ button: 'right' });
+    await p.getByRole('button', { name: /^Remove from library/ }).click();
+    await p
+      .getByRole('dialog', { name: 'Remove a book' })
+      .getByRole('button', { name: /^Remove/ })
+      .click();
+  };
+  await remove();
+  await expect(p.locator('.toast')).toContainText('The book was kept.');
+  await expect(p.locator(`.book[data-id="${id}"]`)).toHaveCount(1);
+  online = true;
+  await remove();
+  await expect(p.locator('.toast')).toHaveText('Removed from the library.');
+  expect(asked).toContain('DELETE /api/shares/the-link');
 });

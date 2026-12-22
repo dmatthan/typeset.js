@@ -115,6 +115,11 @@ export class Appearance {
     return look;
   }
 
+  /** The faces last waited for did not all come: they are waited for again. */
+  askFontsAgain() {
+    this.fontsFor = '';
+  }
+
   /** What the press sets lines with: `look` at `M`, as this webview measures. */
   params(M: Metrics, L = this.look): LayoutParams {
     const o = L.options;

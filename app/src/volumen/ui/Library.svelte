@@ -407,7 +407,7 @@
     bind:this={file}
     accept={touchUI()
       ? undefined
-      : '.epub,.docx,.md,.markdown,.txt,.vnotes,.json,.jsonld,.vbackup,application/epub+zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown,text/plain'}
+      : '.epub,.docx,.md,.markdown,.txt,.vnotes,.json,.jsonld,.annotation,.vbackup,application/epub+zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown,text/plain'}
     multiple
     onchange={e => {
       const fs = (e.target as HTMLInputElement).files;

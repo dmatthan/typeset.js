@@ -9,7 +9,7 @@
 //     the press offers (hyph.mjs).
 //   - The app's dialogs are named only in the app (app/src/volumen/): the reader offers
 //     what the app adds through hooks the app sets (dialogs.mjs).
-//   - No source file grows past 800 lines, the browser tests among them (a Rust file's own
+//   - No source file grows past 800 lines, the tests among them (a Rust file's own
 //     tests and a Svelte file's <style> not counted: a stylesheet is one declaration a
 //     line): a file that long is doing more than one job, and is split by job before it
 //     gets there.
@@ -41,9 +41,11 @@ const src = join(root, 'app/src');
 const sources = [
   ...files(src, ['.ts', '.svelte']),
   ...files(join(root, 'app/tests'), ['.ts']),
+  ...files(join(root, 'app/unit'), ['.ts']),
   ...files(join(root, 'crates'), ['.rs']),
   ...files(join(root, 'src-tauri/src'), ['.rs']),
   ...files(join(root, 'service/src'), ['.ts']),
+  ...files(join(root, 'service/unit'), ['.ts']),
   ...SHIPPED.map(f => join(root, f)),
 ];
 for (const f of sources) {

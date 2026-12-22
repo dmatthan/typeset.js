@@ -523,3 +523,72 @@ test('a new draft to the same link: the writer sends it, the reader is offered i
   await lctx.close();
   await wctx.close();
 });
+
+test('a draft carried over takes the writer’s link with it, on each of their devices', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const ctx = await browser.newContext();
+  const w = await ctx.newPage();
+  await passkeys(ctx, w, true);
+  let puts = 0;
+  w.on('request', q => {
+    if (q.method() === 'PUT' && q.url().endsWith('/api/vault')) puts++;
+  });
+  await w.goto(invite('Iris').replace(/^https?:\/\/[^/]+/, ''));
+  await w.getByLabel('Your name, as your readers will know you').fill('Iris');
+  await w.getByRole('button', { name: /Make my passkey/ }).click();
+  await expect(w.locator('.toast')).toContainText('Welcome, Iris', { timeout: 30000 });
+  const first = readFileSync(new URL('../../bench/fixtures/manuscript.md', import.meta.url), 'utf8');
+  const add = (text: string) =>
+    w.setInputFiles('input[type=file]', {
+      name: 'manuscript.md',
+      mimeType: 'text/markdown',
+      buffer: Buffer.from(text),
+    });
+  const books = w.locator('.book[data-id]', { hasText: 'The Lantern Keeper' });
+  const shares = () =>
+    w.evaluate(() =>
+      Object.entries(localStorage)
+        .filter(([k, v]) => k.startsWith('typeset.share.') && v !== 'null')
+        .map(([k, v]) => [k.slice('typeset.share.'.length), JSON.parse(v).version]),
+    );
+  await add(first);
+  await expect(books).toHaveCount(1);
+  const one = await books.getAttribute('data-id');
+  await books.click({ button: 'right' });
+  await w.getByRole('button', { name: 'Share as a link…' }).click();
+  await w.getByRole('button', { name: 'Make the link' }).click();
+  await w.getByLabel('The link').waitFor();
+  await expect.poll(() => puts).toBe(1);
+  await closeDialog(w);
+  await add(first.replace('under the sums', 'beneath the sums'));
+  await w
+    .getByRole('dialog', { name: 'A new draft' })
+    .getByRole('button', { name: 'Carry over, and remove the earlier draft' })
+    .click();
+  await expect(w.locator('.toast')).toContainText('the share link');
+  await expect(books).toHaveCount(1);
+  const two = await books.getAttribute('data-id');
+  // the vault, which has the link with the earlier draft, is brought up to date
+  await w.reload();
+  await expect.poll(() => puts).toBe(2);
+  await expect.poll(shares).toEqual([[two, 1]]);
+  await expect(books).toHaveCount(1);
+  await books.click({ button: 'right' });
+  await w.getByRole('button', { name: 'Share as a link…' }).click();
+  await w.getByRole('button', { name: 'Send this draft to your readers' }).click();
+  await expect(w.locator('.toast')).toContainText('Draft 2 sent');
+  await w.reload();
+  await expect.poll(() => puts).toBe(3);
+  // another device, which has the link with the earlier draft still: the draft sent wins
+  await w.evaluate(
+    ([one, two]) => {
+      const s = JSON.parse(localStorage.getItem('typeset.share.' + two)!);
+      localStorage.setItem('typeset.share.' + one, JSON.stringify({ ...s, book: one, version: 1 }));
+      localStorage.removeItem('typeset.share.' + two);
+    },
+    [one, two],
+  );
+  await w.reload();
+  await expect.poll(shares).toEqual([[two, 2]]);
+  await ctx.close();
+});

@@ -4,7 +4,7 @@
  *  (bookmarks.svelte.ts), what a press on the text opens (references.ts), highlights and marks (marking.ts), find (find.svelte.ts),
  *  the keyboard's cursor (cursor.ts), pictures (images.ts). */
 import type { BookData, Core } from '../core/types';
-import { kv, flushKV } from '../core/kv';
+import { flushKV, kv, readAgain } from '../core/kv';
 import { nearest } from '../core/book';
 import { embedded, embedMoved, embedOpts } from '../core/embed';
 import { metrics, insets, RAIL, type Metrics } from './geometry';
@@ -102,7 +102,10 @@ export class Reader {
   onExportFeedback?: () => void;
 
   /* ---------- bookkeeping ---------- */
+  /** Bumps with each layout begun: one another has replaced gives way to it. */
   private gen = 0;
+  /** Bumps as a book is opened or closed: an opening another has replaced stops there. */
+  private openGen = 0;
   /** Bumps whenever the text is set with new parameters; a whole-book layout that
    *  arrives for older parameters is dropped, one for the current ones always applies. */
   private paramGen = 0;
@@ -110,7 +113,8 @@ export class Reader {
   /** The next relayout sets the text again even if the geometry is unchanged. */
   forceRelayout = false;
   private opening = false;
-  private resizedWhileOpening = false;
+  /** The page changed while a book was opening: it is laid out again once open. */
+  private relayoutDue = false;
   private resizeT = 0;
   private shownCol = -1;
   private saveT = 0;
@@ -162,7 +166,7 @@ export class Reader {
     new ResizeObserver(() => {
       if (!this.book) return;
       if (this.opening) {
-        this.resizedWhileOpening = true;
+        this.relayoutDue = true;
         return;
       }
       // (the page as it is, kept in the middle of the window until it rests, then set again)
@@ -305,21 +309,26 @@ export class Reader {
    *  search), and reading begins at once. Gives what stopped it, if anything did: the app's
    *  reader is told here, another site's page by what asked (Embed.svelte). */
   async open(id: string, at?: Anchor): Promise<Error | undefined> {
-    const gen = ++this.gen;
+    // (another book may be open: a link followed from it)
+    this.flush();
+    const gen = ++this.gen,
+      openGen = ++this.openGen;
+    const replaced = () => openGen !== this.openGen;
     // (a shell that says so already keeps its own words: the embed's)
     ui.busy ||= 'Opening…';
     performance.mark('open');
     this.opening = true;
-    this.resizedWhileOpening = false;
+    this.relayoutDue = false;
     try {
       const book = await this.core.open(id);
       performance.mark('open:book');
-      if (gen !== this.gen) return;
+      await readAgain(id);
+      if (replaced()) return;
       this.book = book;
       themes.leading = book.leading;
       this.images.reset();
       await this.images.measure(book).catch(() => {});
-      if (gen !== this.gen) return;
+      if (replaced()) return;
       this.markedKeys = new Set(kv.get<string[]>('marks.' + id, []));
       this.bookmarks.load(id);
       this.progress.load(id);
@@ -330,26 +339,31 @@ export class Reader {
       // notes made on another version of the text find their words again (one's own, and
       // other readers' that arrived since); if the engine cannot, they keep the places they
       // had, and the book opens
-      await Promise.all([this.ownNotes.place(this.core), this.readersNotes?.place(this.core)]).catch(() => {});
-      if (gen !== this.gen) return;
+      await Promise.all([
+        this.ownNotes.place(this.core),
+        this.readersNotes?.place(this.core),
+        this.bookmarks.place(this.core),
+      ]).catch(() => {});
+      if (replaced()) return;
       ui.title = book.title;
       ui.view = 'reader';
       await new Promise(r => requestAnimationFrame(r));
       const look = this.appearance.wanted();
       await this.layoutFrom(at ?? kv.get<Anchor | null>('pos.' + id, null), gen, look, this.measure(undefined, look));
-      if (gen !== this.gen) return;
+      if (replaced()) return;
       // (a shell that keeps a copy of the notebook and has none of this book's makes one)
       this.marking.tell(true);
       this.begin();
     } catch (e) {
-      ui.view = 'library';
+      if (replaced()) return;
+      this.putAway();
       if (!embedded) toast(`Couldn’t open the book: ${(e as Error).message}`, 5000);
       return e as Error;
     } finally {
-      if (gen === this.gen) {
+      if (!replaced()) {
         ui.busy = '';
         this.opening = false;
-        if (this.resizedWhileOpening && this.book) void this.relayout();
+        if (this.relayoutDue && this.book) void this.relayout();
       }
     }
   }
@@ -484,6 +498,11 @@ export class Reader {
 
   async relayout() {
     if (!this.book || !this.strip) return;
+    // (not a line set yet: the opening goes on to its place, then this)
+    if (this.opening && !this.strip.layouts.size) {
+      this.relayoutDue = true;
+      return;
+    }
     const gen = ++this.gen;
     const old = this.M,
       look = this.appearance.wanted(),
@@ -508,7 +527,16 @@ export class Reader {
       this.recompose(at, true);
       return;
     }
-    await this.layoutFrom(null, gen, look, M, true);
+    try {
+      await this.layoutFrom(null, gen, look, M, true);
+    } catch (e) {
+      // the page stays as it was, and the next change sets it
+      if (gen !== this.gen) return;
+      ui.settling = false;
+      this.forceRelayout = true;
+      this.appearance.askFontsAgain();
+      toast(`Couldn’t set the page: ${(e as Error).message}`, 5000);
+    }
   }
   async settingsChanged(kind: 'layout' | 'style') {
     if (!this.strip) return;
@@ -522,7 +550,16 @@ export class Reader {
     // (an embedded book is all there is: there is no library to go back to)
     if (!this.book || embedded) return;
     this.flush();
+    this.putAway();
+    this.onClose();
+  }
+
+  /** The open book, or one that failed to open, off the page: the library again. */
+  private putAway() {
     this.gen++;
+    this.openGen++;
+    this.opening = false;
+    ui.busy = '';
     this.motion.jump(0);
     if (this.finder.open) this.finder.hide();
     ui.bookNote = null;
@@ -533,6 +570,7 @@ export class Reader {
     this.readersNotes = null;
     this.reading = false;
     this.bookmarks.clear();
+    this.images.reset();
     themes.leading = null;
     ui.chip = null;
     this.cursor.end();
@@ -543,11 +581,11 @@ export class Reader {
     ui.settling = false;
     this.core.idle?.();
     ui.view = 'library';
-    this.onClose();
   }
 
   flush() {
-    if (!this.book || !this.strip) return;
+    // (nothing of it set yet: the reader has not come to their place, and has changed nothing)
+    if (!this.book || !this.strip?.layouts.size) return;
     clearTimeout(this.saveT);
     const id = this.book.id;
     kv.set('pos.' + id, this.strip.anchorAt(this.cur));
