@@ -334,6 +334,24 @@ test('the whole library backed up and restored into a browser with nothing in it
   await ctx.close();
 });
 
+test('asked whether to remove a book, Enter does what the button it is on says', async ({ page: p }) => {
+  await p.goto('/');
+  const books = p.locator('.book[data-id]');
+  await expect(books).toHaveCount(1);
+  const ask = p.getByRole('dialog', { name: 'Remove a book' });
+  await books.first().focus();
+  await p.keyboard.press('x');
+  await expect(ask.getByRole('button', { name: 'Keep it' })).toBeFocused();
+  await p.keyboard.press('Enter');
+  await expect(ask).toHaveCount(0);
+  await expect(books).toHaveCount(1);
+  await p.keyboard.press('x');
+  await p.keyboard.press('Tab');
+  await expect(ask.getByRole('button', { name: 'Remove', exact: true })).toBeFocused();
+  await p.keyboard.press('Enter');
+  await expect(books).toHaveCount(0);
+});
+
 test("a book removed takes everything kept about it: place, highlights, notes, readers' feedback, collections", async ({
   page: p,
 }) => {
