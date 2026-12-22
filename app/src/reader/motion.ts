@@ -199,7 +199,7 @@ export interface MotionHost {
   /** A move from `t0` (a frame's time), position `at(t)` seconds in, as keyframes at `times`. */
   glide(at: (t: number) => number, times: number[], t0: number): void;
   /** Called once when the track comes to rest on a boundary. */
-  rest(k: number): void;
+  rest(col: number): void;
 }
 
 export class Motion {
@@ -237,10 +237,10 @@ export class Motion {
     return Math.max(this.host.min(), Math.min(this.host.max(), x));
   }
 
-  /** Puts the track at k at once. */
-  jump(k: number) {
+  /** Puts the track at col at once. */
+  jump(col: number) {
     this.stopLoop();
-    this.p = this.clamp(k);
+    this.p = this.clamp(col);
     this.v = 0;
     this.a = 0;
     this.mode = 'rest';
@@ -426,13 +426,13 @@ export class Motion {
         [this.p, this.v, this.a] = this.traj.at(t);
         this.host.frame(this.p, this.v, true);
         if (t >= this.traj.T) {
-          const k = this.traj.p1;
+          const col = this.traj.p1;
           this.mode = 'rest';
           this.traj = null;
           this.v = 0;
           this.a = 0;
-          this.p = k;
-          this.host.rest(k);
+          this.p = col;
+          this.host.rest(col);
           return;
         }
       } else if (this.mode === 'cruise' && this.cruising) {

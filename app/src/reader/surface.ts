@@ -32,8 +32,8 @@ import type { Strip } from './strip';
 export interface RenderSource {
   strip: Strip;
   M: Metrics;
-  column(k: number): string;
-  isLeaf(k: number): boolean;
+  column(col: number): string;
+  isLeaf(col: number): boolean;
 }
 
 /** The track and the few columns that exist at any moment. Motion lives in motion.ts;
@@ -122,36 +122,36 @@ export class Surface {
     const [tLo, tHi] = Number.isFinite(to) ? this.seen(to) : [lo, hi];
     const aLo = Math.min(tLo, v < -0.05 ? Math.max(0, lo - ahead) : Math.max(0, lo - 2));
     const aHi = Math.max(tHi, v > 0.05 ? Math.min(strip.N - 1, hi + ahead) : Math.min(strip.N - 1, hi + 2));
-    for (const [k, el] of this.cols)
-      if (k < aLo - 2 || k > aHi + 2) {
+    for (const [col, el] of this.cols)
+      if (col < aLo - 2 || col > aHi + 2) {
         el.remove();
-        this.cols.delete(k);
+        this.cols.delete(col);
       }
-    for (let k = lo; k <= hi; k++) if (!this.cols.has(k)) this.make(k);
+    for (let col = lo; col <= hi; col++) if (!this.cols.has(col)) this.make(col);
     if (!v && Math.abs(pos - Math.round(pos)) < 1e-4) {
       this.prebuild(lo, hi);
       return;
     }
     if (Number.isFinite(to)) {
       const d = to > pos ? 1 : -1;
-      for (let k = d > 0 ? hi + 1 : lo - 1; k >= tLo && k <= tHi; k += d)
-        if (!this.cols.has(k)) {
-          this.make(k);
+      for (let col = d > 0 ? hi + 1 : lo - 1; col >= tLo && col <= tHi; col += d)
+        if (!this.cols.has(col)) {
+          this.make(col);
           return;
         }
       return;
     }
     // one column ahead per frame, nearest first
     for (let d = 0; d < ahead + 2; d++) {
-      const k = v >= 0 ? hi + 1 + d : lo - 1 - d;
-      if (k >= aLo && k <= aHi && !this.cols.has(k)) {
-        this.make(k);
+      const col = v >= 0 ? hi + 1 + d : lo - 1 - d;
+      if (col >= aLo && col <= aHi && !this.cols.has(col)) {
+        this.make(col);
         return;
       }
     }
-    for (const k of [lo - 1, hi + 1, lo - 2, hi + 2])
-      if (k >= aLo && k <= aHi && !this.cols.has(k)) {
-        this.make(k);
+    for (const col of [lo - 1, hi + 1, lo - 2, hi + 2])
+      if (col >= aLo && col <= aHi && !this.cols.has(col)) {
+        this.make(col);
         return;
       }
   }
@@ -166,9 +166,9 @@ export class Surface {
     const next = () => {
       // (the book may have closed, or another opened, while it waited)
       if (this.src().strip !== strip) return;
-      const k = want.find(c => c >= 0 && c < strip.N && !this.cols.has(c));
-      if (k === undefined) return;
-      this.make(k);
+      const col = want.find(c => c >= 0 && c < strip.N && !this.cols.has(c));
+      if (col === undefined) return;
+      this.make(col);
       this.unidle = whenIdle(next);
     };
     this.settle = window.setTimeout(() => (this.unidle = whenIdle(next)), SETTLE_MS);
@@ -184,37 +184,37 @@ export class Surface {
     const { strip } = this.src();
     lo = Math.max(0, lo);
     hi = Math.min(strip.N - 1, hi);
-    for (let k = lo; k <= hi; k++) if (!this.cols.has(k)) this.make(k);
+    for (let col = lo; col <= hi; col++) if (!this.cols.has(col)) this.make(col);
   }
 
-  private make(k: number) {
+  private make(col: number) {
     const src = this.src();
     const el = document.createElement('div');
-    el.className = src.isLeaf(k) ? 'col leafcol' : 'col';
+    el.className = src.isLeaf(col) ? 'col leafcol' : 'col';
     // (a screen reader hears the page from spoken.ts; a leaf is heard while in focus)
     el.setAttribute('aria-hidden', 'true');
-    el.dataset.k = String(k);
-    el.style.left = `${(k - this.base) * src.M.P}px`;
-    el.innerHTML = src.column(k);
+    el.dataset.col = String(col);
+    el.style.left = `${(col - this.base) * src.M.P}px`;
+    el.innerHTML = src.column(col);
     // in reading order among the others, so a selection across columns runs as the text does
     let next: HTMLElement | null = null,
-      nk = Infinity;
+      nextCol = Infinity;
     for (const [j, c] of this.cols)
-      if (j > k && j < nk) {
-        nk = j;
+      if (j > col && j < nextCol) {
+        nextCol = j;
         next = c;
       }
-    this.cols.set(k, el);
+    this.cols.set(col, el);
     this.track.insertBefore(el, next);
     fitColumn(el, src.M.fs);
   }
 
   /** Keeps coordinates small: far from the base, float precision would blur text. */
-  rebase(k: number) {
-    if (Math.abs(k - this.base) < 16) return;
+  rebase(col: number) {
+    if (Math.abs(col - this.base) < 16) return;
     this.stop();
     const { M } = this.src();
-    this.base = k;
+    this.base = col;
     for (const [c, el] of this.cols) el.style.left = `${(c - this.base) * M.P}px`;
   }
 
@@ -234,16 +234,16 @@ export class Surface {
     this.place(pos);
   }
 
-  refresh(k: number) {
-    const el = this.cols.get(k);
+  refresh(col: number) {
+    const el = this.cols.get(col);
     if (el) {
-      el.innerHTML = this.src().column(k);
+      el.innerHTML = this.src().column(col);
       fitColumn(el, this.src().M.fs);
     }
   }
 
-  columnEl(k: number) {
-    return this.cols.get(k);
+  columnEl(col: number) {
+    return this.cols.get(col);
   }
   rendered() {
     return this.cols.entries();

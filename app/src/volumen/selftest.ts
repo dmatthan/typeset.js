@@ -184,7 +184,7 @@ export async function selftest(reader: Reader, log: (s: string) => Promise<void>
     resetFitStats();
     for (let k = 0; k < N; k++) {
       reader.jump(k);
-      const col = document.querySelector(`.col[data-k="${k}"]`);
+      const col = document.querySelector(`.col[data-col="${k}"]`);
       if (!col) continue;
       for (const ln of col.querySelectorAll<HTMLElement>('.ln:not(.brk)')) {
         lines++;
@@ -400,11 +400,11 @@ export async function contentProbe(reader: Reader, log: (s: string) => Promise<v
     let k = -1;
     for (let c = 3; c < reader.strip!.N && k < 0; c++) {
       reader.jump(c);
-      if (document.querySelector(`.col[data-k="${c}"] ${want}`)) k = c;
+      if (document.querySelector(`.col[data-col="${c}"] ${want}`)) k = c;
     }
     r.found = k;
     if (want.startsWith('figure.img') && k >= 0) {
-      const img = document.querySelector(`.col[data-k="${k}"] ${want} img`) as HTMLImageElement;
+      const img = document.querySelector(`.col[data-col="${k}"] ${want} img`) as HTMLImageElement;
       await until(() => img.complete && img.naturalWidth > 0, 'an image through the volimg: scheme', 8000).catch(
         e => (r.imageError = String(e)),
       );
@@ -416,7 +416,7 @@ export async function contentProbe(reader: Reader, log: (s: string) => Promise<v
       ui.lightbox = null;
     }
     if (want === 'a.nr' && k >= 0) {
-      const a = document.querySelector(`.col[data-k="${k}"] a.nr`) as HTMLElement;
+      const a = document.querySelector(`.col[data-col="${k}"] a.nr`) as HTMLElement;
       reader.references.openNote(+a.dataset.n!, a);
       await wait(200);
       r.note = document.querySelector('.bn .body')?.textContent?.slice(0, 50);
@@ -432,7 +432,7 @@ export async function contentProbe(reader: Reader, log: (s: string) => Promise<v
     vf.resetFitStats();
     for (let c = 0; c < reader.strip!.N; c++) {
       reader.jump(c);
-      for (const ln of document.querySelectorAll<HTMLElement>(`.col[data-k="${c}"] .ln:not(.brk)`)) {
+      for (const ln of document.querySelectorAll<HTMLElement>(`.col[data-col="${c}"] .ln:not(.brk)`)) {
         lines++;
         if (ln.classList.contains('pre')) pre++;
         else if (ln.style.fontSize) sized++;
@@ -639,7 +639,7 @@ export async function scaleProbe(reader: Reader, log: (s: string) => Promise<voi
         over = 0;
       for (let c = 0; c < reader.strip!.N; c++) {
         reader.jump(c);
-        for (const ln of document.querySelectorAll<HTMLElement>(`.col[data-k="${c}"] .ln:not(.brk)`)) {
+        for (const ln of document.querySelectorAll<HTMLElement>(`.col[data-col="${c}"] .ln:not(.brk)`)) {
           lines++;
           if (vf.residual(ln) > 0.5) over++;
         }

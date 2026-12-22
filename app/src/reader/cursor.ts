@@ -16,17 +16,17 @@ export class Cursor {
   }
 
   /** Paragraphs with lines in the focus window, in reading order. */
-  private blocks(): { k: number; b: number }[] {
+  private blocks(): { col: number; b: number }[] {
     const r = this.r,
-      out: { k: number; b: number }[] = [];
-    for (const k of r.focusCols()) {
-      const L = r.strip?.linesAt(k);
+      out: { col: number; b: number }[] = [];
+    for (const col of r.focusCols()) {
+      const L = r.strip?.linesAt(col);
       if (!L) continue;
       for (let j = L.from; j < L.to; j++) {
         const b = L.sl.u[j * FIELDS + F.block];
         const last = out[out.length - 1];
         if (L.sl.u[j * FIELDS + F.flags] & Flag.Break) continue;
-        if (!last || last.b !== b || r.strip!.itemAt(last.k)!.sec !== L.sec) out.push({ k, b });
+        if (!last || last.b !== b || r.strip!.itemAt(last.col)!.sec !== L.sec) out.push({ col, b });
       }
     }
     return out;
@@ -36,8 +36,8 @@ export class Cursor {
   private chosen(): { sec: number; b: number } | null {
     const blocks = this.blocks();
     if (this.at === null || !blocks.length) return null;
-    const { k, b } = blocks[this.at];
-    return { sec: this.r.strip!.itemAt(k)!.sec, b };
+    const { col, b } = blocks[this.at];
+    return { sec: this.r.strip!.itemAt(col)!.sec, b };
   }
 
   start() {
@@ -64,8 +64,8 @@ export class Cursor {
       return;
     }
     this.at = Math.max(0, Math.min(blocks.length - 1, this.at + d));
-    const { k, b } = blocks[this.at];
-    const sec = r.strip!.itemAt(k)!.sec,
+    const { col, b } = blocks[this.at];
+    const sec = r.strip!.itemAt(col)!.sec,
       focus = r.focusCols();
     for (const [c, el] of r.surface.rendered()) {
       for (const ln of el.querySelectorAll('.pick')) ln.classList.remove('pick');

@@ -34,8 +34,8 @@ export function spokenPage(strip: Strip, cols: number[]): string {
     else html += `<p>${t}</p>`;
     open = null;
   };
-  for (const k of cols) {
-    const it = strip.itemAt(k);
+  for (const col of cols) {
+    const it = strip.itemAt(col);
     if (!it) continue;
     // (the title page and the end are leaves, with controls: read as themselves)
     if (it.type !== 'sect') {
@@ -43,12 +43,12 @@ export function spokenPage(strip: Strip, cols: number[]): string {
       continue;
     }
     const sec = book.sections[it.sec];
-    if (k === it.start && sec.k === 1) {
+    if (col === it.start && sec.k === 1) {
       close();
       const head = sec.label && sec.title ? `${sec.label} · ${sec.title}` : sec.title || chapName(book, it.sec);
       html += `<h2>${esc(sec.part ? `${sec.part}: ${head}` : head)}</h2>`;
     }
-    const L = strip.linesAt(k);
+    const L = strip.linesAt(col);
     if (!L) continue;
     const { u } = L.sl;
     for (let j = L.from; j < L.to; j++) {

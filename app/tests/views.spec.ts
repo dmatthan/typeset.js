@@ -33,7 +33,7 @@ const SIZES = [
  *  screen's selection being the system's own) the selection the system would make. */
 async function selectWord(p: Page, touch: boolean, line = 4) {
   const k = await p.evaluate(() => (window as any).__typeset.reader.cur);
-  const lns = p.locator(`.col[data-k="${k}"] .ln[data-b]`);
+  const lns = p.locator(`.col[data-col="${k}"] .ln[data-b]`);
   const n = Math.min(line, (await lns.count()) - 1);
   if (!touch) {
     // (the middle of a word: a point across the line may fall in a space)
@@ -105,7 +105,7 @@ for (const { size, use, axe, books } of SIZES)
         const r = (window as any).__typeset.reader;
         for (let k = 12; k < r.strip.N; k++) {
           r.jump(k);
-          if (document.querySelectorAll(`.col[data-k="${k}"] .ln[data-b]`).length >= 8) return;
+          if (document.querySelectorAll(`.col[data-col="${k}"] .ln[data-b]`).length >= 8) return;
         }
       });
       // reading, once the bar has gone (the head and the page's number have no paper of their
@@ -168,7 +168,7 @@ for (const { size, use, axe, books } of SIZES)
       await expect(p.locator('.chip-pop')).toHaveCount(0);
       await p.evaluate(() => {
         const r = (window as any).__typeset.reader;
-        const lns = document.querySelectorAll<HTMLElement>(`.col[data-k="${r.cur}"] .ln[data-b]`),
+        const lns = document.querySelectorAll<HTMLElement>(`.col[data-col="${r.cur}"] .ln[data-b]`),
           ln = lns[Math.min(9, lns.length - 1)];
         const sec = r.strip.itemAt(r.cur).sec,
           b = r.book.sections[sec].blocks[+ln.dataset.b!],
@@ -273,7 +273,7 @@ for (const { size, use, axe, books } of SIZES)
       });
       const k = await firstCol(p, `a.nr[data-n="${i}"]`);
       await still(p);
-      const nr = p.locator(`.col[data-k="${k}"] a.nr[data-n="${i}"]`).first();
+      const nr = p.locator(`.col[data-col="${k}"] a.nr[data-n="${i}"]`).first();
       if (touch) await nr.tap();
       else await nr.click();
       await expect(p.getByRole('dialog', { name: /^Note / })).toBeVisible();
@@ -283,7 +283,7 @@ for (const { size, use, axe, books } of SIZES)
       await openFile(p, '../bench/fixtures/beagle.epub', 'Beagle');
       const f = await firstCol(p, 'figure.img');
       await still(p);
-      const img = p.locator(`.col[data-k="${f}"] figure.img img`).first();
+      const img = p.locator(`.col[data-col="${f}"] figure.img img`).first();
       if (touch) await img.tap();
       else await img.click();
       await expect(p.locator('.lb.shown')).toBeVisible();

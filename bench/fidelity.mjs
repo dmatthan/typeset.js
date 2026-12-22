@@ -46,7 +46,7 @@ for (const theme of themes) {
     const rng = document.createRange();
     for (let k = 0; k < N; k++) {
       r.jump(k);
-      const col = document.querySelector(`.col[data-k="${k}"]`);
+      const col = document.querySelector(`.col[data-col="${k}"]`);
       if (!col) continue;
       for (const ln of col.querySelectorAll('.ln:not(.brk)')) {
         out.lines++;

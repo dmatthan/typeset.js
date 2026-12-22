@@ -106,10 +106,10 @@ export class Strip {
 
   compose() {
     const items: Item[] = [];
-    let k = 0;
+    let col = 0;
     const push = (type: ItemType, n: number, sec: number) => {
-      items.push({ type, start: k, n, sec });
-      k += n;
+      items.push({ type, start: col, n, sec });
+      col += n;
     };
     this.secStart = [];
     this.secEnd = [];
@@ -119,37 +119,37 @@ export class Strip {
       const n = lay
         ? lay.cols
         : Math.max(1, Math.ceil(s.blocks.reduce((a, b) => a + b.t.length / 5.9, 0) / this.wordsPerCol));
-      this.secStart[si] = k;
-      this.secEnd[si] = k + n - 1;
+      this.secStart[si] = col;
+      this.secEnd[si] = col + n - 1;
       push('sect', n, si);
     });
     push('colophon', 1, this.book.sections.length);
     this.items = items;
-    this.N = k;
-    this.colItem = new Int32Array(k);
+    this.N = col;
+    this.colItem = new Int32Array(col);
     items.forEach((it, i) => this.colItem.fill(i, it.start, it.start + it.n));
   }
 
-  itemAt(k: number): Item | undefined {
-    return this.items[this.colItem[k]];
+  itemAt(col: number): Item | undefined {
+    return this.items[this.colItem[col]];
   }
 
-  /** The lines of global column k, if it is a laid-out text column. */
-  linesAt(k: number): { sl: SecLayout; from: number; to: number; sec: number; local: number } | null {
-    const it = this.itemAt(k);
+  /** The lines of global column col, if it is a laid-out text column. */
+  linesAt(col: number): { sl: SecLayout; from: number; to: number; sec: number; local: number } | null {
+    const it = this.itemAt(col);
     if (!it || it.type !== 'sect') return null;
     const sl = this.layouts.get(it.sec);
     if (!sl) return null;
-    const local = k - it.start;
+    const local = col - it.start;
     if (local >= sl.cols) return null;
     return { sl, from: sl.colStart[local], to: sl.colStart[local + 1], sec: it.sec, local };
   }
 
-  anchorAt(k: number): Anchor | null {
-    const it = this.itemAt(k);
+  anchorAt(col: number): Anchor | null {
+    const it = this.itemAt(col);
     if (!it) return null;
     if (it.type !== 'sect') return { leaf: it.type, sec: it.sec };
-    const L = this.linesAt(k);
+    const L = this.linesAt(col);
     if (L) {
       for (let j = L.from; j < L.to; j++) {
         const o = j * FIELDS;
@@ -157,7 +157,7 @@ export class Strip {
         return { key: this.book.sections[L.sec].blocks[L.sl.u[o + F.block]].key, off: L.sl.u[o + F.s] };
       }
     }
-    return { leaf: 'sect', sec: it.sec, off: k - it.start };
+    return { leaf: 'sect', sec: it.sec, off: col - it.start };
   }
 
   resolve(a: Anchor | null): number {
@@ -186,8 +186,8 @@ export class Strip {
     return this.secStart[a.sec] ?? 0;
   }
 
-  /** Where in the book column k is, from 0 to 1. */
-  frac(k: number) {
-    return this.N > 1 ? k / (this.N - 1) : 0;
+  /** Where in the book column col is, from 0 to 1. */
+  frac(col: number) {
+    return this.N > 1 ? col / (this.N - 1) : 0;
   }
 }

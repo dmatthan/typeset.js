@@ -18,10 +18,10 @@
     ui.bookNote = null;
   }
   function goHome() {
-    const k = home;
-    if (k != null) {
+    const col = home;
+    if (col != null) {
       close();
-      void reader.travelTo(k);
+      void reader.travelTo(col);
     }
   }
   onMount(() => {

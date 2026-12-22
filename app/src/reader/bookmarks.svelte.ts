@@ -26,17 +26,17 @@ const WORDS = 80;
 export const loadBookmarks = (bookId: string) => kv.get<Bookmark[]>('bm.' + bookId, []);
 export const saveBookmarks = (bookId: string, list: Bookmark[]) => kv.set('bm.' + bookId, list);
 
-/** Where the page at column `k` begins, if it has text of its own to come back to (not
+/** Where the page at column `col` begins, if it has text of its own to come back to (not
  *  the title page, nor the colophon): a bookmark is that place and nothing else, so it is
  *  always found on its own page. */
-export function markable(strip: Strip, k: number) {
-  const a = strip.anchorAt(k);
+export function markable(strip: Strip, col: number) {
+  const a = strip.anchorAt(col);
   return a && 'key' in a && strip.keyIndex.has(a.key) ? a : null;
 }
 
-/** A bookmark for the page that begins at column `k`, if it can have one (`markable`). */
-export function bookmarkAt(book: BookData, strip: Strip, k: number): Bookmark | null {
-  const at = markable(strip, k);
+/** A bookmark for the page that begins at column `col`, if it can have one (`markable`). */
+export function bookmarkAt(book: BookData, strip: Strip, col: number): Bookmark | null {
+  const at = markable(strip, col);
   if (!at) return null;
   const h = strip.keyIndex.get(at.key)!;
   const t = book.sections[h[0]].blocks[h[1]].t;
@@ -58,8 +58,8 @@ export const openingOf = (b: Bookmark) => (b.quote.length < WORDS ? b.quote : b.
 /** The bookmarks on columns `from` to `to`. */
 export const bookmarksIn = (list: Bookmark[], strip: Strip, from: number, to: number) =>
   list.filter(b => {
-    const k = strip.resolve({ key: b.key, off: b.off });
-    return k >= from && k <= to;
+    const col = strip.resolve({ key: b.key, off: b.off });
+    return col >= from && col <= to;
   });
 
 /** A bookmark as an anchor to place on the book's text again (`Core.place`). */

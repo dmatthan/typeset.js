@@ -124,7 +124,7 @@ test('a drag from one paragraph into the next highlights it as one: a colour, a 
   // the last line of a paragraph and the first of the next, in the first column on that has both
   let k = await cur(p),
     i = -1;
-  const lines = () => p.locator(`.col[data-k="${k}"] .ln[data-b]`);
+  const lines = () => p.locator(`.col[data-col="${k}"] .ln[data-b]`);
   for (let tries = 0; tries < 12 && i < 1; tries++, k++) {
     await p.evaluate(k => (window as any).__typeset.reader.jump(k), k);
     await settled(p);
