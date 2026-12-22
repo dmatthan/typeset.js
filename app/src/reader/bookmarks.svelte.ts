@@ -5,7 +5,7 @@
  *  when. Kept per book (`bm.<id>`, bookstate.ts); they go with
  *  one's own notes (feedback.ts) and come back with them (restore.ts), never to a writer. */
 import { kv } from '../core/kv';
-import type { BookData, NoteAnchor } from '../core/types';
+import type { BookData, Core, NoteAnchor } from '../core/types';
 import { CTX } from './annotations';
 import type { Strip } from './strip';
 import type { Reader } from './reader.svelte';
@@ -82,6 +82,31 @@ export class Bookmarks {
   load(bookId: string) {
     this.list = loadBookmarks(bookId);
   }
+
+  /** Finds again, by their words, those whose words are no longer where they were (another
+   *  version of the book). One not found is kept, and not shown (`here`). */
+  async place(core: Core) {
+    const { book, strip } = this.r;
+    if (!book || !strip) return;
+    const off = this.list.filter(b => {
+      const h = strip.keyIndex.get(b.key);
+      return !h || !book.sections[h[0]].blocks[h[1]].t.startsWith(b.quote, b.off);
+    });
+    if (!off.length) return;
+    const placed = await core.place(book.id, off.map(anchorOfBookmark));
+    const now = new Map(off.map((b, i) => [b, placed[i]]));
+    this.list = this.list.map(b => {
+      const p = now.get(b);
+      return p && p.how !== 'lost' ? { ...b, key: p.key, off: p.s } : b;
+    });
+    saveBookmarks(book.id, this.list);
+  }
+
+  /** Those with a place in this version of the book. */
+  here(): Bookmark[] {
+    const { strip } = this.r;
+    return strip ? this.list.filter(b => strip.keyIndex.has(b.key)) : [];
+  }
   clear() {
     this.list = [];
   }
@@ -89,7 +114,7 @@ export class Bookmarks {
   /** The bookmarks on the columns in view. */
   inView(): Bookmark[] {
     const { strip, M, cur } = this.r;
-    return strip && M ? bookmarksIn(this.list, strip, cur, cur + M.N - 1) : [];
+    return strip && M ? bookmarksIn(this.here(), strip, cur, cur + M.N - 1) : [];
   }
 
   /** Whether the page in view has a bookmark, or can have one (`markable`). */
