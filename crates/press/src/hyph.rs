@@ -16,19 +16,29 @@ pub struct Patterns {
 /// The languages we have patterns for, by ISO 639-1 code.
 pub const LANGS: &[&str] = &["en", "de", "fr", "es", "it", "pt", "nl", "sv", "da", "no", "fi", "pl", "cs", "ru", "la"];
 
-/// The patterns a book's language takes: its two-letter code if we have it (`nb` and `nn`
-/// are Norwegian), English when a book does not say.
+/// The patterns a book's language takes, by its two-letter code or a three-letter one (a
+/// language's own or a library's), if we have them; English when a book does not say.
 pub fn lang_code(lang: &str) -> Option<&'static str> {
-    let b = lang.as_bytes();
-    if b.len() < 2 {
-        return Some("en");
-    }
-    let code = [b[0].to_ascii_lowercase(), b[1].to_ascii_lowercase()];
-    let code = match &code {
-        b"nb" | b"nn" => *b"no",
-        _ => code,
+    let primary = lang.split(['-', '_']).next().unwrap_or("").to_ascii_lowercase();
+    let code = match primary.as_str() {
+        "" | "eng" => "en",
+        "deu" | "ger" => "de",
+        "fra" | "fre" => "fr",
+        "spa" => "es",
+        "ita" => "it",
+        "por" => "pt",
+        "nld" | "dut" => "nl",
+        "swe" => "sv",
+        "dan" => "da",
+        "nb" | "nn" | "nor" | "nob" | "nno" => "no",
+        "fin" => "fi",
+        "pol" => "pl",
+        "ces" | "cze" => "cs",
+        "rus" => "ru",
+        "lat" => "la",
+        c => c,
     };
-    LANGS.iter().copied().find(|l| l.as_bytes() == code)
+    LANGS.iter().copied().find(|l| *l == code)
 }
 
 impl Patterns {
@@ -180,6 +190,26 @@ pub(crate) fn english() -> Patterns {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_language_by_any_of_its_codes() {
+        for (lang, code) in [
+            ("en-GB", Some("en")),
+            ("DE_at", Some("de")),
+            ("nb", Some("no")),
+            ("ger", Some("de")),
+            ("deu", Some("de")),
+            ("fra-CA", Some("fr")),
+            ("", Some("en")),
+            // Filipino is not Finnish, Estonian not Spanish
+            ("fil", None),
+            ("est", None),
+            ("enm", None),
+            ("ja", None),
+        ] {
+            assert_eq!(lang_code(lang), code, "{lang}");
+        }
+    }
 
     #[test]
     fn as_hypher_does() {

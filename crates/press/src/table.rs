@@ -25,7 +25,9 @@ pub(crate) fn set_table(m: &mut Measurer, b: &Block, bi: u32, p: &Params, lang: 
         Some(sm) => sm,
         None => m,
     };
-    let avail = (p.measure - gutter * t.gaps()).max(n as f32);
+    // (so many columns that the gaps alone would fill the measure: half of it is theirs)
+    let gutter = gutter.min(p.measure * 0.5 / t.gaps().max(1.0));
+    let avail = p.measure - gutter * t.gaps();
     let widths = widths(bounds, avail, m.size, gutter, n);
     t.rows(m, p, &widths, gutter, sized, shape.header_rows)
 }
@@ -300,7 +302,7 @@ impl Table<'_> {
 }
 
 /// The columns' widths in `avail`: their most if that fits, else shared between least and
-/// most, else their least scaled down; each at least an em; then a spanning cell wider than
+/// most, else their least scaled down; each at least an em, or its even share; then a spanning cell wider than
 /// its columns takes what room the table has left, spread over them, narrowest spans first.
 fn widths(bounds: Bounds, avail: f32, em: f32, gutter: f32, n: usize) -> Vec<f32> {
     let Bounds { lo, hi, mut spanning } = bounds;
@@ -315,9 +317,16 @@ fn widths(bounds: Bounds, avail: f32, em: f32, gutter: f32, n: usize) -> Vec<f32
     } else {
         vec![avail / n as f32; n]
     };
-    // a column with nothing in it still takes a sliver
+    // a column with nothing in it still takes a sliver, from what the wider ones have over it
+    let least = em.min(avail / n as f32);
     for w in widths.iter_mut() {
-        *w = w.max(em);
+        *w = w.max(least);
+    }
+    let (sum, over): (f32, f32) = (widths.iter().sum(), widths.iter().map(|w| w - least).sum());
+    if sum > avail && over > 0.0 {
+        for w in widths.iter_mut() {
+            *w -= (*w - least) * ((sum - avail) / over).min(1.0);
+        }
     }
     spanning.sort_by_key(|s| s.1 - s.0);
     for &(c, e, _, longest) in &spanning {

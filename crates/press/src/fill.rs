@@ -331,6 +331,27 @@ fn set_paras(
     out
 }
 
+/// The rows a paragraph kept with the next needs: its own and two more, or, if that is
+/// more, the space after it and all of a next kept whole, or what the next needs if it is
+/// kept with its own. (Where all that is more than a column, two rows must do.)
+fn with_next(paras: &[Para], rows: u32) -> u32 {
+    let height = |p: &Para| p.lines.iter().filter(|l| l.flags & flag::SAME_ROW == 0).count() as u32;
+    let mut need = 0;
+    for (p, next) in paras.iter().zip(&paras[1..]) {
+        need += height(p) + p.space_after.max(next.space_before);
+        if need > rows {
+            break;
+        }
+        if !next.keep_with_next {
+            let all = height(next);
+            need += if next.whole && all <= rows { all } else { all.min(2) };
+            break;
+        }
+    }
+    let least = height(&paras[0]) + 2;
+    if need > rows { least } else { need.max(least) }
+}
+
 /// Pours paragraphs into columns.
 fn pour(paras: Vec<Para>, p: &Params, head_rows: u32) -> SectionLayout {
     let rows = p.rows.max(4);
@@ -339,7 +360,7 @@ fn pour(paras: Vec<Para>, p: &Params, head_rows: u32) -> SectionLayout {
     let mut lines: Vec<PLine> = Vec::with_capacity(paras.iter().map(|x| x.lines.len()).sum());
     let mut pending_after = 0u32;
     let n = paras.len();
-    for (i, para) in paras.into_iter().enumerate() {
+    for (i, para) in paras.iter().enumerate() {
         let gap = para.space_before.max(pending_after);
         pending_after = para.space_after;
         if row > 0 && gap > 0 {
@@ -369,7 +390,7 @@ fn pour(paras: Vec<Para>, p: &Params, head_rows: u32) -> SectionLayout {
             col += 1;
             row = 0;
         }
-        if para.keep_with_next && i + 1 < n && total + 2 > rows - row && row > 0 {
+        if para.keep_with_next && i + 1 < n && with_next(&paras[i..], rows) > rows - row && row > 0 {
             col += 1;
             row = 0;
         }
