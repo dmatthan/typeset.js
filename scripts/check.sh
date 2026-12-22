@@ -22,7 +22,7 @@ step "lint (scripts/lint.sh)";   scripts/lint.sh
 # (the projects CI runs: the dev build, the production build, the service, the package)
 step "playwright";              (cd app && npm test -- --reporter=line)
 # the press's numbers on a long novel
-step "press: middlemarch.epub"; cargo run -q --release -p typeset-press --example setbook -- bench/fixtures/middlemarch.epub 20 610 23 | tail -2
+step "press: middlemarch.epub"; cargo run -q --release -p typeset-engine --example setbook -- bench/fixtures/middlemarch.epub 20 610 23 | tail -2
 if [[ " $* " == *" --slow "* ]]; then
   step "playwright, the CPU slowed 4×";   (cd app && npm run -s test:slow -- --reporter=line)
 fi

@@ -1,6 +1,6 @@
 //! Search across the library. Matching is find's (`find.rs`): folded text, a phrase at word
 //! starts, else paragraphs with every word. The desktop narrows the paragraphs to look in
-//! with SQLite FTS5 over the same folded text (`fts_rows`, `fts_queries`); the web build
+//! with SQLite FTS5 over the same folded text (src-tauri/src/fts.rs); the web build
 //! looks in every paragraph of every book. Both end here, so they find the same things.
 
 use crate::find::{fold_block, fold_str, phrase_in, words_in};
@@ -41,33 +41,6 @@ pub struct BookHits {
     /// The phrase was found (else these are paragraphs with every word).
     pub phrase: bool,
     pub hits: Vec<LibHit>,
-}
-
-/// Each paragraph's folded text, for the full-text index: (section, block, text).
-pub fn fts_rows(book: &Book) -> impl Iterator<Item = (u32, u32, String)> + '_ {
-    book.sections.iter().enumerate().flat_map(|(si, sec)| {
-        sec.blocks
-            .iter()
-            .enumerate()
-            .filter(|(_, b)| !b.text.is_empty())
-            .map(move |(bi, b)| (si as u32, bi as u32, fold_str(&b.text)))
-    })
-}
-
-/// FTS5 expressions over folded text for a query: the phrase (its last word may be the
-/// start of a longer one, as find allows), and every word anywhere in a paragraph. None
-/// for a query with no words (punctuation alone): such a query finds nothing here.
-pub fn fts_queries(query: &str) -> Option<(String, String)> {
-    let q = fold_str(query.trim());
-    // FTS5's tokenizer splits at anything not a letter or digit; the exact pass afterwards
-    // restores what the split loses ("don't" is "don" "t" here)
-    let tokens: Vec<&str> = q.split(|c: char| !c.is_alphanumeric()).filter(|t| !t.is_empty()).collect();
-    if tokens.is_empty() {
-        return None;
-    }
-    let phrase = format!("\"{}\" *", tokens.join(" "));
-    let words = tokens.iter().map(|t| format!("\"{t}\" *")).collect::<Vec<_>>().join(" AND ");
-    Some((phrase, words))
 }
 
 /// UTF-16 offset to a byte offset in `t`.
@@ -253,15 +226,5 @@ mod tests {
         assert_eq!(ids(rank(vec![h("a", 9, false), h("b", 1, true), h("c", 4, true)])), ["c", "b"]);
         assert_eq!(ids(rank(vec![h("a", 2, false), h("b", 7, false)])), ["b", "a"]);
         assert!(rank(vec![]).is_empty());
-    }
-
-    #[test]
-    fn fts_expressions() {
-        assert_eq!(
-            fts_queries("Anarchist  po").unwrap(),
-            ("\"anarchist po\" *".to_string(), "\"anarchist\" * AND \"po\" *".to_string())
-        );
-        assert_eq!(fts_queries("Don’t").unwrap().0, "\"don t\" *");
-        assert!(fts_queries("— …").is_none());
     }
 }

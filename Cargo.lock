@@ -3736,7 +3736,6 @@ dependencies = [
  "harfrust",
  "read-fonts",
  "rustc-hash",
- "typeset-ingest",
  "typeset-model",
  "unicode-linebreak",
 ]
@@ -3862,6 +3861,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "typeset-engine",
+ "typeset-model",
 ]
 
 [[package]]

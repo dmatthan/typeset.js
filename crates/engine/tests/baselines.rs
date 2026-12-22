@@ -4,7 +4,7 @@
 //! line, and the line's text as it was and as it is. When the change is meant, the record
 //! is written again and reviewed in the diff:
 //!
-//!   BLESS=1 cargo test -p typeset-press --test baselines
+//!   BLESS=1 cargo test -p typeset-engine --test baselines
 use std::fmt::Write;
 use typeset_model::{Block, Book, Kind, Rule, Section, SectionKind, Setting};
 use typeset_press::hyph::Patterns;
@@ -134,7 +134,7 @@ fn books_set_as_recorded() {
     }
     assert!(
         failed.is_empty(),
-        "the layout moved (BLESS=1 cargo test -p typeset-press --test baselines writes it, if meant):\n{}",
+        "the layout moved (BLESS=1 cargo test -p typeset-engine --test baselines writes it, if meant):\n{}",
         failed.join("\n")
     );
 }

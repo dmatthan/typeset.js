@@ -74,9 +74,9 @@ the pull request's `check` passes when all of them have. Every night CI also run
 in WebKit and `scripts/check.sh --slow`, makes the generated files again (below), and opens
 an issue when any of it fails.
 
-The press's layout is recorded for four books at two settings (`crates/press/tests/baselines/`):
+The press's layout is recorded for four books at two settings (`crates/engine/tests/baselines/`):
 a change that moves a line fails `cargo test` with the section and the line. When the change
-is meant, `BLESS=1 cargo test -p typeset-press --test baselines` writes the record again, and
+is meant, `BLESS=1 cargo test -p typeset-engine --test baselines` writes the record again, and
 the diff is reviewed with the code.
 
 ## Generated files

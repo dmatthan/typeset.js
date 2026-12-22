@@ -8,7 +8,8 @@ pub mod search;
 
 use rustc_hash::FxHashMap;
 use std::sync::Arc;
-pub use typeset_model::{Book, SectionKind, outward, percent_decode};
+pub use typeset_model::Book;
+use typeset_model::SectionKind;
 pub use typeset_press::Params;
 /// What the importer makes of a file, as a number (`typeset_ingest::VERSION`).
 pub const IMPORTER_VERSION: u32 = typeset_ingest::VERSION;
