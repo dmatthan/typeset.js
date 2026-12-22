@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Puts the reader in a folder of a site, to be served with it: `npx typeset.js [folder]`
-// (public/typeset when none is named). Run again, it puts the newer one there in its place;
-// a folder holding anything else is left alone.
-import { cpSync, existsSync, readdirSync, rmSync, statSync } from 'node:fs';
+// (public/typeset when none is named). Run again, it puts the newer one there in its place,
+// beside whatever the site has added; a folder without a reader, not empty, is left alone.
+import { cpSync, existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -22,7 +22,22 @@ if (existsSync(to) && readdirSync(to).length) {
     );
     process.exit(1);
   }
-  rmSync(to, { recursive: true });
+  // the last version's scripts and styles, which the new one's do not write over (each is
+  // named by its contents): those its page names, and those they name in turn; the rest of
+  // the folder may be the site's own
+  const assets = resolve(to, 'assets');
+  const named = existsSync(assets) ? readdirSync(assets).filter(f => /-[\w-]{8}\.(js|css|wasm)$/.test(f)) : [];
+  const left = new Set(named);
+  const drop = file => {
+    const text = readFileSync(file, 'utf8');
+    for (const name of left)
+      if (text.includes(name)) {
+        left.delete(name);
+        drop(resolve(assets, name));
+        rmSync(resolve(assets, name));
+      }
+  };
+  drop(resolve(to, 'embed.html'));
 }
 cpSync(from, to, { recursive: true });
 
