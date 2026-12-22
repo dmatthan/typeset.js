@@ -40,7 +40,10 @@ export interface TypesetBookEvents {
 
 /** <typeset-book>: a book in the box the page gives it. */
 export interface TypesetBook extends HTMLElement {
-  /** Once ready: to a chapter (counted from 1) or a place (0 to 1). */
+  /** Once ready: turns to the next page (or the next two, side by side), or back. */
+  next(): void;
+  prev(): void;
+  /** Once ready: to a chapter (counted from 1) or a place (0 to 1, as `typeset-progress` says it). */
   goTo(where: { chapter: number } | { at: number }): void;
   setTheme(theme: Theme): void;
   addEventListener<K extends keyof TypesetBookEvents>(

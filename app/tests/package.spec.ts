@@ -44,6 +44,31 @@ test('the page hears the reader open and moves it: to a chapter, to a place, int
     .toMatch(/^#f4ecd8|#1d1a16$/);
 });
 
+test('the page turns the pages with buttons of its own, and brings a reader back to just where they were', async ({
+  page: p,
+}) => {
+  // (wide enough for two pages side by side, whose last is what the page hears)
+  await hostPage(
+    p,
+    '<typeset-book id="b" ui="none" src="/books/meditations.epub" style="height: 600px"></typeset-book>',
+  );
+  await ready(p);
+  const at = () => heardOf(p, 'progress').then(a => a.at(-1)?.at as number);
+  const ask = (what: string, ...args: unknown[]) =>
+    p.evaluate(([what, args]) => (document.getElementById('b') as any)[what as string](...(args as [])), [what, args]);
+  await ask('goTo', { at: 0.5 });
+  await expect.poll(at, { timeout: 10000 }).toBeCloseTo(0.5, 1);
+  const here = await at();
+  await ask('next');
+  await expect.poll(at).toBeGreaterThan(here);
+  await ask('prev');
+  await expect.poll(at).toBe(here);
+  await ask('goTo', { chapter: 1 });
+  await expect.poll(at, { timeout: 10000 }).toBeLessThan(0.2);
+  await ask('goTo', { at: here });
+  await expect.poll(at, { timeout: 10000 }).toBe(here);
+});
+
 test('a page shows as much of the reader as it wants, and turns off what it does not offer', async ({ page: p }) => {
   await hostPage(p, '<typeset-book src="/books/meditations.epub" ui="none" style="height: 600px"></typeset-book>');
   await ready(p);
