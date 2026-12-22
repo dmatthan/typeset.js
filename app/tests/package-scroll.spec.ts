@@ -14,12 +14,13 @@ const open = async (p: Page) => {
   await p.evaluate(() => (document.querySelector('typeset-book') as any).goTo({ at: 0.3 }));
   await expect.poll(() => page(p)).toBeGreaterThan(20);
 };
-const page = (p: Page) =>
+const place = (p: Page) =>
   p
     .frameLocator('typeset-book iframe')
     .getByRole('slider', { name: 'Place in the book' })
     .getAttribute('aria-valuetext')
-    .then(t => Number(/^Page (\d+)/.exec(t ?? '')?.[1]));
+    .then(t => (/^Page (\d+) of (\d+)/.exec(t ?? '') ?? []).slice(1).map(Number));
+const page = async (p: Page) => (await place(p))[0];
 const scrolled = (p: Page) => p.evaluate(() => scrollY);
 const middle = async (p: Page) => {
   const b = (await p.locator('typeset-book').boundingBox())!;
@@ -66,13 +67,17 @@ test("a trackpad's scroll that wavers sideways goes on scrolling, and turns noth
 
 test('filling the window, the wheel turns the book; back in its box it scrolls the page again', async ({ page: p }) => {
   await open(p);
-  const at = await page(p);
+  const [, pages] = await place(p);
   await fullButton(p, 'Expand');
   await p.mouse.move(640, 400);
+  // (its pages are other ones there, two side by side)
+  await expect.poll(async () => (await place(p))[1]).not.toBe(pages);
+  const wide = await page(p);
   await p.mouse.wheel(0, 120);
-  await expect.poll(() => page(p)).toBeGreaterThan(at);
+  await expect.poll(() => page(p)).toBe(wide + 1);
   await fullButton(p, 'Close');
   await expect.poll(() => scrolled(p)).toBe(500);
+  await expect.poll(async () => (await place(p))[1]).toBe(pages);
   const then = await page(p);
   await p.mouse.move(...(await middle(p)));
   await p.mouse.wheel(0, 120);
