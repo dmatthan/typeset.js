@@ -6,17 +6,14 @@ use super::*;
 impl Extractor {
     /// A figure or a lone image: its images as image blocks, then its caption.
     pub(super) fn figure(&mut self, e: ElementRef) {
-        if let Some(id) = e.value().id() {
-            let full = format!("{}#{}", self.path, id);
-            self.see_id(full, false);
-        }
+        self.see_id(&e, false);
         let imgs: Vec<_> = if e.value().name().eq_ignore_ascii_case("img") {
             vec![e]
         } else {
             e.descendent_elements().filter(|d| d.value().name().eq_ignore_ascii_case("img")).collect()
         };
         for img in imgs {
-            if let Some(src) = image_src(&img, &self.path) {
+            if let Some(src) = image_src(&img, &self.doc.path) {
                 self.push_image(src);
             }
         }
@@ -29,11 +26,12 @@ impl Extractor {
         }
         if let Some(cap) = e.descendent_elements().find(|d| d.value().name().eq_ignore_ascii_case("figcaption")) {
             let mut b = TextBuilder::new();
-            let mut cx = Inl { path: &self.path, ids: vec![], images: vec![] };
+            let mut cx = Inl { path: &self.doc.path, ids: vec![], images: vec![] };
             // a caption in italic, as captions are set (its own styles may still undo it)
             inline(cap, &mut b, css::apply(style::ITALIC, css::of(&cap)), &mut cx);
             let cx = Inl { path: "", ids: cx.ids, images: vec![] };
-            self.absorb(cx);
+            let Inl { ids, images, .. } = cx;
+            self.absorb(ids, images);
             self.push(Kind::Center, b);
         }
     }
@@ -42,10 +40,7 @@ impl Extractor {
     /// order (a nested table is read as text in its cell); a row of `th` at the head is a
     /// header row, set in bold.
     pub(super) fn table(&mut self, e: ElementRef) {
-        if let Some(id) = e.value().id() {
-            let full = format!("{}#{}", self.path, id);
-            self.see_id(full, false);
-        }
+        self.see_id(&e, false);
         let is = |x: &ElementRef, n: &str| x.value().name().eq_ignore_ascii_case(n);
         // the rows of this table, not of tables nested in its cells
         let mut rows: Vec<ElementRef> = Vec::new();
@@ -104,17 +99,14 @@ impl Extractor {
             return;
         }
         if self.push(Kind::Table, b).is_some() {
-            self.sections.last_mut().unwrap().blocks.last_mut().unwrap().block.table = Some(shape);
+            self.last().table = Some(shape);
         }
     }
 
     /// Preformatted text: its lines and spaces as written (the leading newline HTML ignores
     /// is dropped, tabs become spaces to stops of eight, trailing spaces and blank lines go).
     pub(super) fn pre(&mut self, e: ElementRef) {
-        if let Some(id) = e.value().id() {
-            let full = format!("{}#{}", self.path, id);
-            self.see_id(full, false);
-        }
+        self.see_id(&e, false);
         fn gather(el: ElementRef, out: &mut String) {
             for c in el.children() {
                 match c.value() {

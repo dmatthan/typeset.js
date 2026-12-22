@@ -5,7 +5,7 @@
 
 use crate::builder::TextBuilder;
 use crate::heads;
-use crate::{Error, finish_book, fnv64};
+use crate::{Error, finish_book};
 use scraper::{ElementRef, Html, Node};
 use std::collections::{HashMap, HashSet};
 use std::io::{Cursor, Read};
@@ -18,11 +18,13 @@ mod links;
 mod package;
 mod rich;
 mod sections;
+mod state;
 mod xhtml;
 
 use images::*;
 use links::*;
 use sections::*;
+use state::*;
 use xhtml::*;
 
 struct Zip<'a> {
@@ -184,14 +186,14 @@ pub fn parse(bytes: &[u8]) -> Result<crate::Book, Error> {
     if sections.is_empty() {
         return Err(Error::Empty);
     }
-    let images = load_images(&mut z, &ex.images, &ex.rich, &mut sections);
-    let notes = resolve_links(&mut sections, &mut ex);
+    let images = load_images(&mut z, &ex.pictures.list, &ex.pictures.rich, &mut sections);
+    let notes = resolve_links(&mut sections, &ex.refs);
     let cover = package::cover(&mut z, &opf, &manifest);
     let mut book = finish_book(bytes, meta, sections);
     book.cover = cover;
     book.notes = notes;
     book.images = images;
-    book.leading = ex.leading();
+    book.leading = ex.spacing.leading();
     Ok(book)
 }
 
@@ -230,7 +232,7 @@ fn extract(z: &mut Zip, spine: &[String], toc: &[TocEntry]) -> Extractor {
         }
         let all: Vec<&css::Sheet> = linked.iter().filter_map(|p| sheets.get(p)).chain(own.iter()).collect();
         css::set(css::cascade(&doc, &all));
-        ex.rules = linked
+        let mut rules: Vec<(String, String)> = linked
             .iter()
             .flat_map(|p| {
                 raw_sheets
@@ -240,31 +242,28 @@ fn extract(z: &mut Zip, spine: &[String], toc: &[TocEntry]) -> Extractor {
             })
             .collect();
         for st in elements(&doc, "style") {
-            ex.rules.extend(css::raw_rules(&st.text().collect::<String>()));
+            rules.extend(css::raw_rules(&st.text().collect::<String>()));
         }
-        ex.file = fnv64(path.as_bytes());
-        ex.ordinal = 0;
-        ex.path = path.clone();
-        ex.targets.clear();
         let body = elements(&doc, "body").next().unwrap_or(doc.root_element());
         // the document's own semantics: its body's, or its first section's
-        ex.doc_matter = matter_of(&body)
+        let matter = matter_of(&body)
             || body
                 .descendants()
                 .filter_map(ElementRef::wrap)
                 .find(|e| matches!(e.value().name(), "section" | "article"))
                 .is_some_and(|e| matter_of(&e));
+        ex.doc = Doc::new(path, matter, rules);
         if let Some(es) = toc_by_file.get(path.as_str()) {
             for e in es {
                 match &e.frag {
                     Some(f) => {
-                        ex.targets.insert(f.clone(), e.label.clone());
+                        ex.doc.targets.insert(f.clone(), e.label.clone());
                     }
-                    None => ex.start_section(Some(e.label.clone()), ex.doc_matter),
+                    None => ex.start_section(Some(e.label.clone()), matter),
                 }
             }
         } else if toc.is_empty() {
-            ex.start_section(None, ex.doc_matter);
+            ex.start_section(None, matter);
         }
         ex.walk(body, Ctx::default());
         ex.flush_para(Ctx::default());
