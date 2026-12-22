@@ -8,7 +8,7 @@ use crate::heads;
 use crate::{Error, finish_book};
 use ego_tree::NodeRef;
 use scraper::{ElementRef, Html, Node};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{Cursor, Read};
 use typeset_model::{Block, Head, HeadLine, Kind, Meta, Section, SectionKind, percent_decode, style};
 
@@ -42,17 +42,10 @@ impl Zip<'_> {
         Some(out)
     }
 
+    /// A file as text: UTF-8, UTF-16 by its mark, or an older book's Latin-1 (`text::decode`).
     fn text(&mut self, path: &str) -> Option<String> {
-        let name = if self.z.index_for_name(path).is_some() { path.to_string() } else { percent_decode(path) };
-        let mut f = self.z.by_name(&name).ok()?;
-        let mut s = String::with_capacity(f.size() as usize);
-        let mut bytes = Vec::with_capacity(f.size() as usize);
-        f.read_to_end(&mut bytes).ok()?;
-        match String::from_utf8(bytes) {
-            Ok(t) => s.push_str(&t),
-            Err(e) => s.push_str(&String::from_utf8_lossy(e.as_bytes())),
-        }
-        Some(s)
+        let b = self.bytes(path)?;
+        Some(crate::text::decode(&b).unwrap_or_else(|| String::from_utf8_lossy(&b).into_owned()))
     }
 }
 
@@ -203,7 +196,7 @@ pub fn parse(bytes: &[u8]) -> Result<crate::Book, Error> {
         .find_map(|e| e.attr("full-path").map(str::to_string))
         .ok_or(Error::Unreadable("its container names no package file"))?;
     let opf_src = z.text(&opf_path).ok_or(Error::Unreadable("its package file is missing"))?;
-    let opf = document(&opf_src);
+    let opf = document(&expand_self_closing(&opf_src));
     let meta = package::meta(&opf);
     let manifest = package::manifest(&opf, &opf_path);
     let spine = package::spine(&opf, &manifest, true);

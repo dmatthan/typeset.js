@@ -33,27 +33,31 @@ impl Extractor {
         let mut b = TextBuilder::new();
         let mut shape = typeset_model::TableShape::default();
         let mut first_row = true;
+        // cells that go on from a row above, by their first column: rows to go, and columns
+        let mut tall: BTreeMap<u32, (u32, u8)> = BTreeMap::new();
         for tr in rows {
-            let cells: Vec<ElementRef> = tr.child_elements().filter(|c| is(c, "td") || is(c, "th")).collect();
-            if cells.is_empty() {
+            let own: Vec<ElementRef> = tr.child_elements().filter(|c| is(c, "td") || is(c, "th")).collect();
+            let cells = placed(&own, &mut tall);
+            // (a row of one empty cell only makes space)
+            if cells.is_empty() || (own.len() < 2 && own.iter().all(|c| text_of(*c).is_empty())) {
                 continue;
             }
             if !first_row {
                 b.newline();
             }
-            let header = first_row && cells.iter().all(|c| is(c, "th"));
+            let header = first_row && own.len() == cells.len() && own.iter().all(|c| is(c, "th"));
             let mut cols = 0u32;
-            for (i, c) in cells.iter().enumerate() {
+            for (i, (c, span)) in cells.into_iter().enumerate() {
                 if i > 0 {
                     b.cell();
                 }
-                let span = c.attr("colspan").and_then(|v| v.trim().parse::<u8>().ok()).unwrap_or(1).clamp(1, 20);
                 shape.spans.push(span);
                 cols += span as u32;
+                let Some(c) = c else { continue };
                 // a cell is built on its own: its line breaks are U+2028 (a forced break the
                 // breaker honours), so they never read as the table's row separators
                 let mut cb = TextBuilder::new();
-                self.collect(*c, &mut cb, if is(c, "th") { style::BOLD } else { 0 });
+                self.collect(c, &mut cb, if is(&c, "th") { style::BOLD } else { 0 });
                 let (t, mut r, mut l) = cb.finish_with_links();
                 // (U+2028 is three bytes where '\n' was one: what lies after each moves on)
                 let at = |o: u32| o + 2 * t.as_bytes()[..o as usize].iter().filter(|&&c| c == b'\n').count() as u32;
@@ -139,4 +143,43 @@ impl Extractor {
         b.append(&lines.iter().map(|l| l.get(common..).unwrap_or("")).collect::<Vec<_>>().join("\n"), &[], &[]);
         self.push(Kind::Pre, b);
     }
+}
+
+/// A row's cells in their places with the columns each takes: its own, and an empty one
+/// wherever a cell of a row above reaches down into it (`rowspan`), as `tall` keeps them.
+fn placed<'a>(own: &[ElementRef<'a>], tall: &mut BTreeMap<u32, (u32, u8)>) -> Vec<(Option<ElementRef<'a>>, u8)> {
+    let given = |c: &ElementRef, name: &str| c.attr(name).and_then(|v| v.trim().parse::<u32>().ok());
+    let mut cells = Vec::new();
+    let mut next = BTreeMap::new();
+    let (mut at, mut own) = (0, own.iter());
+    loop {
+        if let Some((rows, span)) = tall.remove(&at) {
+            if rows > 1 {
+                next.insert(at, (rows - 1, span));
+            }
+            cells.push((None, span));
+            at += u32::from(span);
+            continue;
+        }
+        if let Some(c) = own.next() {
+            let span = given(c, "colspan").unwrap_or(1).clamp(1, 20) as u8;
+            // (0: to the table's end)
+            let rows = given(c, "rowspan").map_or(1, |r| if r == 0 { u32::MAX } else { r });
+            if rows > 1 {
+                next.insert(at, (rows - 1, span));
+            }
+            cells.push((Some(*c), span));
+            at += u32::from(span);
+        } else if let Some(&to) = tall.keys().next() {
+            // (a short row: nothing up to the next tall cell)
+            if to > at {
+                cells.push((None, (to - at).min(20) as u8));
+            }
+            at = to;
+        } else {
+            break;
+        }
+    }
+    *tall = next;
+    cells
 }

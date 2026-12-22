@@ -118,7 +118,7 @@ fn ncx(z: &mut Zip, opf: &Html, manifest: &HashMap<String, Item>) -> Vec<TocEntr
     if let Some(p) = ncx
         && let Some(src) = z.text(&p)
     {
-        let d = document(&src);
+        let d = document(&expand_self_closing(&src));
         for np in elements(&d, "navpoint") {
             let label = np.descendent_elements().find(|e| e.value().name() == "text").map(text_of).unwrap_or_default();
             if let Some(src) =
