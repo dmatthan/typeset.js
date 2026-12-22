@@ -302,8 +302,9 @@ export class Reader {
 
   /* ---------- open, layout, close ---------- */
   /** Opens a book where it was left, or at `at` (from the library's notebook or a
-   *  search), and reading begins at once. */
-  async open(id: string, at?: Anchor) {
+   *  search), and reading begins at once. Gives what stopped it, if anything did: the app's
+   *  reader is told here, another site's page by what asked (Embed.svelte). */
+  async open(id: string, at?: Anchor): Promise<Error | undefined> {
     const gen = ++this.gen;
     // (a shell that says so already keeps its own words: the embed's)
     ui.busy ||= 'Opening…';
@@ -342,7 +343,8 @@ export class Reader {
       this.begin();
     } catch (e) {
       ui.view = 'library';
-      toast(`Couldn’t open the book: ${(e as Error).message}`, 5000);
+      if (!embedded) toast(`Couldn’t open the book: ${(e as Error).message}`, 5000);
+      return e as Error;
     } finally {
       if (gen === this.gen) {
         ui.busy = '';

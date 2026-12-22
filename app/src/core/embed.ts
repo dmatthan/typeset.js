@@ -204,7 +204,12 @@ export async function embeddedBook(core: Core): Promise<{ id: string } | { error
     return { id: known.id };
   }
   const bytes = new Uint8Array(await r.arrayBuffer());
-  const name = decodeURIComponent(new URL(src).pathname.split('/').pop() || 'book.epub');
+  let name = new URL(src).pathname.split('/').pop() || 'book.epub';
+  try {
+    name = decodeURIComponent(name);
+  } catch {
+    // (a % that escapes nothing: "100%.epub", as an address may have it, is the name itself)
+  }
   try {
     const e = await core.importFile(bytes, name, chapters);
     kv.set(memo, { id: e.id, tag });

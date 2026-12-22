@@ -521,3 +521,77 @@ test("a book's cover that opens it (the element with nothing in it), and open() 
   await p.evaluate(() => (window as any).h.close());
   await expect(p.locator('typeset-book')).toHaveCount(0);
 });
+
+test('a book changed on the page (its src, by a script or a framework) opens in place of the last, and is moved again', async ({
+  page: p,
+}) => {
+  await hostPage(p, '<typeset-book src="/books/meditations.epub" style="height: 460px"></typeset-book>');
+  await ready(p);
+  const steps = await p.evaluate(() => history.length);
+  await p.evaluate(() => document.querySelector('typeset-book')!.setAttribute('src', '/books/tables.epub'));
+  await expect.poll(() => heardOf(p, 'ready'), { timeout: 30000 }).toHaveLength(2);
+  expect((await heardOf(p, 'ready')).map((d: any) => d.title)).toEqual(['Meditations', 'Tables and Figures']);
+  await p.evaluate(() => (document.querySelector('typeset-book') as any).goTo({ at: 1 }));
+  await expect.poll(() => heardOf(p, 'progress').then(a => a.at(-1)?.at), { timeout: 10000 }).toBe(1);
+  // the browser's Back is still the page's own
+  expect(await p.evaluate(() => history.length)).toBe(steps);
+});
+
+test('a book that is read but cannot be set (its faces do not come) is an error to the page, never ready', async ({
+  page: p,
+}) => {
+  await p.route('**/typeset/fonts/**', r => r.abort());
+  await hostPage(p, '<typeset-book src="/books/meditations.epub" style="height: 400px"></typeset-book>');
+  await expect
+    .poll(async () => [await heardOf(p, 'ready'), await heardOf(p, 'error')].map(a => a.length), { timeout: 30000 })
+    .toEqual([0, 1]);
+  expect((await heardOf(p, 'error'))[0].message).toMatch(/^The book could not be opened \(.+\)\.$/);
+  await expect(p.frameLocator('typeset-book iframe').locator('.embed-wait')).toHaveText(/could not be opened/);
+});
+
+test('a book whose file name has a bare % in it opens', async ({ page: p }) => {
+  await p.route('**/books/100%.epub', async r =>
+    r.fulfill({ response: await r.fetch({ url: 'http://127.0.0.1:8791/books/meditations.epub' }) }),
+  );
+  await hostPage(p, '<typeset-book src="/books/100%.epub" style="height: 400px"></typeset-book>');
+  await expect
+    .poll(async () => [...(await heardOf(p, 'ready')), ...(await heardOf(p, 'error'))], { timeout: 30000 })
+    .toEqual([expect.objectContaining({ title: 'Meditations' })]);
+});
+
+test("a book opened as another closes stays open, and the browser's Back closes it, no further", async ({
+  page: p,
+}) => {
+  await p.goto('/');
+  await hostPage(p, '<p>The page.</p>');
+  const book = p.locator('typeset-book');
+  // (the step back a closing book asks of the browser lands after the next has opened)
+  await p.evaluate(() => addEventListener('popstate', () => (window as any).landed++));
+  const open = (how: string) =>
+    p.evaluate(async how => {
+      const w = window as any;
+      const { open } = await import('/typeset/typeset.js' as string);
+      const next = () => (w.next = open({ src: '/books/tables.epub' }));
+      w.landed = 0;
+      const first = open({ src: '/books/meditations.epub' }, how === 'onclose' ? next : undefined);
+      first.close();
+      if (how !== 'onclose') next();
+      if (how === 'closed at once') w.next.close();
+    }, how);
+  for (const how of ['onclose', 'after close()']) {
+    await open(how);
+    await expect.poll(() => p.evaluate(() => (window as any).landed)).toBe(1);
+    await expect(book, how).toHaveCount(1);
+    await expect(book).toHaveAttribute('src', '/books/tables.epub');
+    await p.goBack();
+    await expect(book).toHaveCount(0);
+    expect(p.url(), how).toMatch(/\/t\/page\.html$/);
+  }
+  // closed again before that step has landed: the page stays, one step taken back, not two
+  await open('closed at once');
+  await expect.poll(() => p.evaluate(() => (window as any).landed)).toBe(1);
+  await expect(book).toHaveCount(0);
+  // (a second step back leaves nothing to wait for but the page gone)
+  await p.waitForTimeout(500);
+  expect(p.url()).toMatch(/\/t\/page\.html$/);
+});

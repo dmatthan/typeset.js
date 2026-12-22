@@ -63,7 +63,8 @@
         error = r.error;
         return;
       }
-      await reader.open(r.id);
+      const failed = await reader.open(r.id);
+      if (failed) throw failed;
       tellPage('ready', {
         title: reader.book?.title ?? '',
         chapters: reader.book?.sections.filter(s => s.k === 1).length ?? 0,

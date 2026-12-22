@@ -78,6 +78,9 @@ the element (`border-radius`, `box-shadow`) to change them.
 | `ui` | the reader's own interface: `full` (the default: Back where asked for, a bookmark, Expand, and a menu with the contents, find, and type and theme; with a mouse, arrows at the sides), `minimal` (the title and page number only) or `none`. Keys follow what is shown: with `minimal` or `none` the book turns pages and follows links, nothing more |
 | `off` | features to turn off, any of `contents settings find highlights links` (`highlights` includes bookmarks); their buttons, keys and Help entries are removed |
 
+An attribute changed later (`src` too) opens the book again with it, and `typeset-ready` comes
+again.
+
 | Event | `detail` |
 | --- | --- |
 | `typeset-ready` | `title`, `chapters` |

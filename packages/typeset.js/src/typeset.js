@@ -25,6 +25,7 @@
 //   ui         how much of the reader's own interface shows: full (the default), minimal
 //              (the book's title above and the page's number below, alone) or none
 //   off        what the reader does not offer, any of: contents settings find highlights links
+// One changed later opens the book again with it ("typeset-ready" comes again).
 // Events: "typeset-ready" (detail.title, detail.chapters), "typeset-progress" (detail.at,
 // 0 to 1), "typeset-end", "typeset-error" (detail.message), "typeset-back" (cancelable),
 // "typeset-place" (detail.place: "box", or "window" when the reader's Expand fills the page's
@@ -80,6 +81,25 @@ const css = `
   :host([open]:not([papered])) { visibility: hidden; }
   :host([open]) { background: var(--paper, transparent); position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important; min-height: 0 !important; margin: 0 !important; border-radius: 0 !important; box-shadow: none !important; z-index: 2147483647 !important; }
 `;
+
+/** While a closed book's step back is on its way (the browser takes it later, and says so by
+ *  popstate): the books opened meanwhile, which would hear it as their own Back; each has
+ *  its step once that one is taken.
+ *  @type {Set<TypesetBook> | null} */
+let leaving = null;
+function leave() {
+  /** @type {Set<TypesetBook>} */
+  const next = (leaving = new Set());
+  addEventListener(
+    'popstate',
+    () => {
+      leaving = null;
+      for (const book of next) book.step();
+    },
+    { once: true },
+  );
+  history.back();
+}
 
 class TypesetBook extends Base {
   static observedAttributes = [
@@ -162,9 +182,15 @@ class TypesetBook extends Base {
     }
     this.tinted = { metas, root: document.documentElement.style.backgroundColor };
     this.tint();
+    if (leaving) leaving.add(this);
+    else this.step();
+    this.told();
+  }
+
+  /** The step in the page's history that the browser's Back takes back. */
+  step() {
     history.pushState({ typeset: 'place' }, '');
     addEventListener('popstate', this.onPop);
-    this.told();
   }
 
   /** Back in its box, from any height in one step (the reader's × Close, Escape, the
@@ -182,7 +208,9 @@ class TypesetBook extends Base {
       document.documentElement.style.backgroundColor = this.tinted.root;
       this.tinted = null;
     }
-    if (!byHistory && history.state?.typeset === 'place') history.back();
+    // (closed before it had its step: none to take back)
+    if (leaving) leaving.delete(this);
+    else if (!byHistory && history.state?.typeset === 'place') leave();
     this.told();
     this.closing?.();
   }
@@ -298,7 +326,12 @@ class TypesetBook extends Base {
     const url = `${reader.href}#${p.toString()}`;
     if (this.frame.src !== url) {
       this.ready = false;
-      this.frame.src = url;
+      // (a new frame each time: one already open would not load an address new only after its
+      // #, and going there would be a step in the page's history)
+      const next = /** @type {HTMLIFrameElement} */ (this.frame.cloneNode());
+      next.src = url;
+      this.frame.replaceWith(next);
+      this.frame = next;
     }
   }
 }
