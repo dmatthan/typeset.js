@@ -78,3 +78,20 @@ pub fn book_of(title: &str, author: &str, sections: &[(&str, String)], files: &[
     );
     zipped("content.opf", &all)
 }
+
+/// The same EPUB with one of its files changed.
+#[allow(dead_code)]
+pub fn edited(epub: &[u8], name: &str, change: impl Fn(String) -> String) -> Vec<u8> {
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(epub)).unwrap();
+    let files: Vec<(String, Vec<u8>)> = (0..z.len())
+        .map(|i| {
+            let mut f = z.by_index(i).unwrap();
+            let mut b = Vec::new();
+            std::io::Read::read_to_end(&mut f, &mut b).unwrap();
+            (f.name().unwrap().into_owned(), b)
+        })
+        .filter(|(n, _)| n != "mimetype" && n != "META-INF/container.xml")
+        .map(|(n, b)| if n == name { (n, change(String::from_utf8(b).unwrap()).into_bytes()) } else { (n, b) })
+        .collect();
+    zipped("content.opf", &files)
+}

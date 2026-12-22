@@ -107,6 +107,25 @@ test('a note marker opens its note; G goes to where it is printed', async ({ pag
   await settled(p);
 });
 
+test('a note on a chapter’s heading: its marker as those of the text, and it opens', async ({ page: p }) => {
+  await openFile(p, '../bench/fixtures/artofwar.epub', 'Art of War');
+  const marker = p.locator(`.col[data-col="${await firstCol(p, '.chead a.nr')}"] .chead a.nr`);
+  const look = (sel: string) =>
+    p
+      .locator(sel)
+      .first()
+      .evaluate(el => {
+        const s = getComputedStyle(el);
+        return [s.color, s.cursor, getComputedStyle(el.querySelector('sup')!).verticalAlign];
+      });
+  expect(await look('.chead a.nr')).toEqual(await look('.ln a.nr'));
+  await marker.click();
+  await p.screenshot({
+    clip: { x: 80, y: 60, width: 560, height: 330 },
+  });
+  await expect(p.getByRole('dialog', { name: /^Note/ })).toContainText('the only possible meaning');
+});
+
 test('a long note scrolls under the wheel; the page beneath stays, and a turn puts it away', async ({ page: p }) => {
   test.setTimeout(120000);
   await openFile(p, '../bench/fixtures/artofwar.epub', 'Art of War');

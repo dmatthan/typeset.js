@@ -57,10 +57,10 @@ pub(super) fn manifest(opf: &Html, opf_path: &str) -> HashMap<String, Item> {
     manifest
 }
 
-/// The documents read in order: the spine's, less those it marks not linear.
-pub(super) fn spine(opf: &Html, manifest: &HashMap<String, Item>) -> Vec<String> {
+/// The spine's documents: those read in order, or (not `linear`) those it says are not.
+pub(super) fn spine(opf: &Html, manifest: &HashMap<String, Item>, linear: bool) -> Vec<String> {
     elements(opf, "itemref")
-        .filter(|e| e.attr("linear") != Some("no"))
+        .filter(|e| (e.attr("linear") != Some("no")) == linear)
         .filter_map(|e| e.attr("idref"))
         .filter_map(|id| manifest.get(id))
         .filter(|m| m.media.contains("html") || m.media.contains("xml"))

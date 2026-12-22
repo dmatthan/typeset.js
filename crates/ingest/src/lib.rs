@@ -31,7 +31,8 @@ pub use typeset_model::Book;
 /// pictures however framed and SVG files, drawings, formulas (in a sentence, set in it),
 /// all a figure is made of; text beside blocks with its style, links and breaks; readings
 /// (ruby) in parentheses; short sections, and those named like a contents list or the book,
-/// kept when they say something.
+/// kept when they say something; notes kept together, in headings, in verse and out of the
+/// reading order; links to a heading to the text under it.
 pub const VERSION: u32 = 8;
 use typeset_model::{Block, Kind, Meta, Section, SectionKind};
 

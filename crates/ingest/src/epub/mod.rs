@@ -6,6 +6,7 @@
 use crate::builder::TextBuilder;
 use crate::heads;
 use crate::{Error, finish_book};
+use ego_tree::NodeRef;
 use scraper::{ElementRef, Html, Node};
 use std::collections::{HashMap, HashSet};
 use std::io::{Cursor, Read};
@@ -205,16 +206,18 @@ pub fn parse(bytes: &[u8]) -> Result<crate::Book, Error> {
     let opf = document(&opf_src);
     let meta = package::meta(&opf);
     let manifest = package::manifest(&opf, &opf_path);
-    let spine = package::spine(&opf, &manifest);
-    let toc = package::toc(&mut z, &opf, &manifest, &spine);
-    let mut ex = extract(&mut z, &spine, &toc);
+    let spine = package::spine(&opf, &manifest, true);
+    let apart = package::spine(&opf, &manifest, false);
+    let toc = package::toc(&mut z, &opf, &manifest, &[&spine[..], &apart].concat());
+    let mut ex = extract(&mut z, &spine, &apart, &toc);
     let raw = std::mem::take(&mut ex.sections);
-    let mut sections = shape_sections(raw, &meta);
+    let read: Vec<u64> = raw.iter().flat_map(|s| s.blocks.iter().map(|b| b.block.key)).collect();
+    let mut sections = shape_sections(raw, &meta, &ex.refs);
     if sections.is_empty() {
         return Err(Error::Empty);
     }
     let images = load_images(&mut z, &ex.pictures.list, &ex.pictures.rich, &mut sections);
-    let notes = resolve_links(&mut sections, &ex.refs);
+    let notes = resolve_links(&mut sections, &ex.refs, &read);
     let cover = package::cover(&mut z, &opf, &manifest);
     let mut book = finish_book(bytes, meta, sections);
     book.cover = cover;
@@ -226,8 +229,10 @@ pub fn parse(bytes: &[u8]) -> Result<crate::Book, Error> {
 
 /// The spine's documents walked in order into sections, each with the publisher's styles
 /// it links and holds, and starting the sections its table of contents entries name (each
-/// document one of its own when the book has no table of contents).
-fn extract(z: &mut Zip, spine: &[String], toc: &[TocEntry]) -> Extractor {
+/// document one of its own when the book has no table of contents). Then those the book says
+/// are not in the reading order (`apart`: notes, answers) that it names or links to, a
+/// section each at its end.
+fn extract(z: &mut Zip, spine: &[String], apart: &[String], toc: &[TocEntry]) -> Extractor {
     let mut ex = Extractor::default();
     let toc_by_file: HashMap<&str, Vec<&TocEntry>> = toc.iter().fold(HashMap::new(), |mut m, t| {
         m.entry(t.file.as_str()).or_default().push(t);
@@ -235,9 +240,17 @@ fn extract(z: &mut Zip, spine: &[String], toc: &[TocEntry]) -> Extractor {
     });
     let mut sheets: HashMap<String, css::Sheet> = HashMap::new();
     let mut raw_sheets: HashMap<String, Vec<(String, String)>> = HashMap::new();
-    for path in spine {
+    for (i, path) in spine.iter().chain(apart).enumerate() {
+        let (apart, named) = (i >= spine.len(), toc_by_file.contains_key(path.as_str()));
+        if apart && !named && !ex.refs.lead_to(path) {
+            continue;
+        }
         let Some(src) = z.text(path) else { continue };
         let doc = document(&expand_self_closing(&src));
+        // (a larger copy of a picture, a page of its own: the reader enlarges it itself)
+        if apart && !named && elements(&doc, "body").next().is_some_and(|b| text_of(b).is_empty()) {
+            continue;
+        }
         // the publisher's styles, as far as they hide text or style it (css.rs): the
         // sheets the document links, each read once, then its own <style> elements
         let mut own: Vec<css::Sheet> = Vec::new();
@@ -273,7 +286,8 @@ fn extract(z: &mut Zip, spine: &[String], toc: &[TocEntry]) -> Extractor {
         }
         let body = elements(&doc, "body").next().unwrap_or(doc.root_element());
         // the document's own semantics: its body's, or its first section's
-        let matter = matter_of(&body)
+        let matter = apart
+            || matter_of(&body)
             || body
                 .descendants()
                 .filter_map(ElementRef::wrap)
@@ -289,7 +303,7 @@ fn extract(z: &mut Zip, spine: &[String], toc: &[TocEntry]) -> Extractor {
                     None => ex.start_section(Some(e.label.clone()), matter),
                 }
             }
-        } else if toc.is_empty() {
+        } else if apart || toc.is_empty() {
             ex.start_section(None, matter);
         }
         ex.walk(body, Ctx::default());

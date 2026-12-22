@@ -4,7 +4,7 @@ use super::*;
 /// Turns found sections into chapters: headings become labels and titles; covers, title
 /// pages, lists of the chapters and headings with nothing under them are left out, a part's
 /// carried to the chapter after it. Whatever else a section says is kept, however short.
-pub(super) fn shape_sections(raw: Vec<RawSection>, meta: &Meta) -> Vec<Section> {
+pub(super) fn shape_sections(raw: Vec<RawSection>, meta: &Meta, refs: &Refs) -> Vec<Section> {
     let (nt, na) = (norm(&meta.title), norm(&meta.author));
     let mut out: Vec<Section> = Vec::new();
     let mut part = String::new();
@@ -15,7 +15,7 @@ pub(super) fn shape_sections(raw: Vec<RawSection>, meta: &Meta) -> Vec<Section> 
     let names: HashSet<String> = raw.iter().filter_map(|rs| rs.toc_label.as_deref()).map(norm).collect();
     for rs in raw {
         let mut blocks = rs.blocks;
-        let (heads_text, head) = take_heads(&mut blocks, rs.matter);
+        let (heads_text, head) = take_heads(&mut blocks, rs.matter, refs);
         let prose_words: usize =
             blocks.iter().filter(|b| b.block.kind != Kind::H).map(|b| typeset_model::words(&b.block.text)).sum();
         let label_src = rs.toc_label.clone().unwrap_or_else(|| heads_text.first().cloned().unwrap_or_default());
@@ -131,16 +131,15 @@ fn few(rs: &RawSection) -> bool {
 /// The headings a section opens with, as text, and (a chapter's) as the book wrote them,
 /// taken out of its blocks: its chapter head (`Section::head`). Apparatus has no chapter
 /// head, so its own heading stays in its text ("Colophon", an epigraph poem's title).
-fn take_heads(blocks: &mut Vec<RawBlock>, matter: bool) -> (Vec<String>, Option<Head>) {
+fn take_heads(blocks: &mut Vec<RawBlock>, matter: bool, refs: &Refs) -> (Vec<String>, Option<Head>) {
     let mut heads_text: Vec<String> = Vec::new();
     let mut head: Option<Head> = None;
     if matter {
-        heads_text
-            .extend(blocks.iter().take_while(|b| b.block.kind == Kind::H).map(|b| b.block.text.replace('\n', " ")));
+        heads_text.extend(blocks.iter().take_while(|b| b.block.kind == Kind::H).map(|b| named(&b.block, refs)));
     } else {
         while blocks.first().is_some_and(|b| b.block.kind == Kind::H) {
             let rb = blocks.remove(0);
-            heads_text.push(rb.block.text.replace('\n', " "));
+            heads_text.push(named(&rb.block, refs));
             let m = rb.head.unwrap_or(HeadMetrics { size: 1.5, above: 0.0, below: 0.0, align: 1 });
             // (the space above the first line, below the last)
             let h = head.get_or_insert(Head { lines: Vec::new(), above: m.above, below: m.below });
@@ -149,6 +148,19 @@ fn take_heads(blocks: &mut Vec<RawBlock>, matter: bool) -> (Vec<String>, Option<
         }
     }
     (heads_text, head)
+}
+
+/// A heading's text on one line, less the markers of its notes.
+fn named(b: &Block, refs: &Refs) -> String {
+    let mut text = b.text.clone();
+    for (s, e, to) in refs.links.get(&b.key).into_iter().flatten().rev() {
+        let (s, e) = (*s as usize, *e as usize);
+        let raised = b.spans().any(|(a, z, st)| a <= s && z >= e && st & style::SUP != 0);
+        if to.starts_with("1|") || raised {
+            text.replace_range(s..e, "");
+        }
+    }
+    text.replace('\n', " ").trim().to_string()
 }
 
 /// A section's label, number and title, from its contents entry (or first heading); the

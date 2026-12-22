@@ -177,12 +177,12 @@ pub(super) const BLOCK: &[&str] = &[
     "hr",
     "center",
     "address",
+    "aside",
     "body",
     "hgroup",
     "table",
 ];
-pub(super) const SKIP_CLASSES: &[&str] =
-    &["pg-boilerplate", "pagenum", "pageno", "page-number", "footnotes", "x-ebookmaker-cover"];
+pub(super) const SKIP_CLASSES: &[&str] = &["pg-boilerplate", "pagenum", "pageno", "page-number", "x-ebookmaker-cover"];
 
 pub(super) fn has_class(e: &ElementRef, list: &[&str]) -> bool {
     e.value().classes().any(|c| list.iter().any(|l| c.eq_ignore_ascii_case(l)))
@@ -314,14 +314,9 @@ impl Extractor {
                     {
                         continue;
                     }
-                    // a footnote kept out of the flow (EPUB 3): kept as a note
-                    if name == "aside" {
-                        if let (true, Some(id)) = (notelike(&e), e.value().id()) {
-                            let mut b = TextBuilder::new();
-                            let mut cx = Inl { path: &self.doc.path, ids: vec![], met: vec![] };
-                            inline(e, &mut b, 0, &mut cx);
-                            self.refs.asides.insert(self.doc.place(id), b.finish_with_links());
-                        }
+                    // footnotes kept out of the flow (EPUB 3's; a chapter's, together at
+                    // its end): kept as notes
+                    if (name == "aside" || has_class(&e, &["footnotes"])) && self.notes_apart(e) {
                         continue;
                     }
                     if name == "figcaption" {
@@ -376,6 +371,26 @@ impl Extractor {
                 _ => {}
             }
         }
+    }
+
+    /// Keeps `e` as notes to be opened from their references: itself, or each of what it
+    /// holds, when that is all it holds. Otherwise it is text like any other (false).
+    fn notes_apart(&mut self, e: ElementRef) -> bool {
+        let own = |e: &ElementRef| matches!(e.value().name(), "aside" | "li") && e.value().id().is_some();
+        let notes: Vec<ElementRef> =
+            if own(&e) && notelike(&e) { vec![e] } else { e.descendent_elements().filter(own).collect() };
+        let within = |t: &NodeRef<Node>| t.ancestors().any(|a| notes.iter().any(|n| n.id() == a.id()));
+        let said = |t: &NodeRef<Node>| t.value().as_text().is_some_and(|s| !s.trim().is_empty());
+        if notes.is_empty() || e.descendants().filter(said).any(|t| !within(&t)) {
+            return false;
+        }
+        for n in notes {
+            let mut b = TextBuilder::new();
+            let mut cx = Inl { path: &self.doc.path, ids: vec![], met: vec![] };
+            inline(n, &mut b, 0, &mut cx);
+            self.refs.asides.insert(self.doc.place(n.value().id().unwrap_or_default()), b.finish());
+        }
+        true
     }
 
     /// Text collected inline from `e`, with what it noticed absorbed.
@@ -457,18 +472,15 @@ impl Extractor {
         }
         let mut b = TextBuilder::new();
         self.collect(e, &mut b, 0);
-        let (text, runs) = b.finish();
+        let all = b.finish_with_links();
+        let text = &all.0;
         let (lines, attrib) = match text.rfind('\n') {
             Some(i) if text[i + 1..].trim_start().starts_with(['—', '-']) => (i, Some(i + 1)),
             _ => (text.len(), None),
         };
-        let mut v = TextBuilder::new();
-        push_slice(&mut v, &text, &runs, 0, lines);
-        self.push(Kind::Verse, v);
+        self.push(Kind::Verse, part(&all, 0, lines));
         if let Some(a) = attrib {
-            let mut t = TextBuilder::new();
-            push_slice(&mut t, &text, &runs, a, text.len());
-            self.push(Kind::Attrib, t);
+            self.push(Kind::Attrib, part(&all, a, text.len()));
         }
     }
 
@@ -577,31 +589,20 @@ pub(super) fn contains_target(e: &ElementRef, targets: &HashMap<String, String>)
         || e.descendent_elements().any(|d| d.value().id().is_some_and(|id| targets.contains_key(id)))
 }
 
-pub(super) fn push_slice(b: &mut TextBuilder, text: &str, runs: &[typeset_model::Run], from: usize, to: usize) {
-    let mut at = from;
-    for r in runs {
-        let (s, e) = ((r.start as usize).max(from), (r.end as usize).min(to));
-        if s >= e {
-            continue;
-        }
-        if s > at {
-            push_lines(b, &text[at..s], 0);
-        }
-        push_lines(b, &text[s..e], r.style);
-        at = e;
-    }
-    if at < to {
-        push_lines(b, &text[at..to], 0);
-    }
-}
-
-pub(super) fn push_lines(b: &mut TextBuilder, s: &str, st: u8) {
-    for (i, l) in s.split('\n').enumerate() {
-        if i > 0 {
-            b.newline();
-        }
-        b.push(l, st);
-    }
+/// The part of a text from `from` to `to`, with its styles and links.
+fn part((text, runs, links): &Collected, from: usize, to: usize) -> TextBuilder {
+    let within = |s: u32, e: u32| {
+        let (s, e) = ((s as usize).max(from), (e as usize).min(to));
+        (s < e).then(|| ((s - from) as u32, (e - from) as u32))
+    };
+    let runs: Vec<_> = runs
+        .iter()
+        .filter_map(|r| within(r.start, r.end).map(|(start, end)| typeset_model::Run { start, end, style: r.style }))
+        .collect();
+    let links: Vec<_> = links.iter().filter_map(|(s, e, to)| within(*s, *e).map(|(s, e)| (s, e, to.clone()))).collect();
+    let mut b = TextBuilder::new();
+    b.append(&text[from..to], &runs, &links);
+    b
 }
 
 /// The text inside `e`, in style `st`, with what it holds that is not text noted in `cx`.

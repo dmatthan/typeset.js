@@ -48,6 +48,8 @@ impl Doc {
 
 /// A link as found in a block: its range and payload (see `Inl::link`).
 pub(super) type RawLink = (u32, u32, String);
+/// A block's text as collected, its styles and its links.
+pub(super) type Collected = (String, Vec<Run>, Vec<RawLink>);
 
 struct IdInfo {
     /// The block it opens, once there is one.
@@ -68,7 +70,7 @@ pub(super) struct Refs {
     /// By the key of the block they are in.
     pub(super) links: HashMap<u64, Vec<RawLink>>,
     /// Footnotes printed nowhere in the flow (EPUB 3 asides): `path#id` → text.
-    pub(super) asides: HashMap<String, (String, Vec<Run>, Vec<RawLink>)>,
+    pub(super) asides: HashMap<String, (String, Vec<Run>)>,
 }
 
 impl Refs {
@@ -95,6 +97,12 @@ impl Refs {
     /// The block a link's target opens: an id's (`path#id`), or a document's first.
     pub(super) fn key_of(&self, target: &str) -> Option<u64> {
         if target.contains('#') { self.ids.get(target)?.key } else { self.first.get(target).copied() }
+    }
+
+    /// Whether a link leads into the document at `path`.
+    pub(super) fn lead_to(&self, path: &str) -> bool {
+        let into = |p: &str| p.split('|').nth(1).is_some_and(|t| t.split('#').next() == Some(path));
+        self.links.values().flatten().any(|(_, _, p)| into(p))
     }
 
     pub(super) fn notelike(&self, target: &str) -> bool {
