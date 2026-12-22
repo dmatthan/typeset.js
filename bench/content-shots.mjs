@@ -1,19 +1,25 @@
-// Screenshots of notes and images: node bench/content-shots.mjs outdir   (dev server on :5193)
-import { chromium } from '../app/node_modules/playwright/index.mjs';
-import path from 'node:path';
-const out = process.argv[2];
+// Screenshots of notes and images, to look at after a change to how they show (Chromium):
+// a page with a picture and the picture opened large (The Voyage of the Beagle), and a note
+// opened from its reference (The Art of War), both from bench/fixtures.
+//
+//   node bench/content-shots.mjs outdir
+//
+// Needs the dev server (npm --prefix app run dev).
+import { chromium, DEV, server, book, outdir } from './needs.mjs';
+const out = outdir(process.argv[2], 'node bench/content-shots.mjs outdir');
+await server();
 const b = await chromium.launch();
 const p = await b.newPage({ viewport: { width: 1440, height: 860 } });
 p.on('pageerror', e => console.log('pageerror', e.message));
-await p.goto('http://localhost:5193/');
+await p.goto(DEV);
 await p.evaluate(() => localStorage.clear());
-await p.goto('http://localhost:5193/');
+await p.goto(DEV);
 async function open(file, title) {
   await p.waitForSelector('.book[data-id]');
-  await p.setInputFiles('input[type=file]', path.resolve(file));
-  const book = p.locator('.book[data-id]', { hasText: title }).first();
-  await book.waitFor({ timeout: 90000 });
-  await book.click();
+  await p.setInputFiles('input[type=file]', file);
+  const entry = p.locator('.book[data-id]', { hasText: title }).first();
+  await entry.waitFor({ timeout: 90000 });
+  await entry.click();
   await p.waitForFunction(() => window.__typeset?.reader?.reading);
   await p.waitForFunction(
     () => {
@@ -24,8 +30,8 @@ async function open(file, title) {
     { timeout: 60000 },
   );
 }
-// Alice: a column with an image, then the lightbox
-await open('corpus/alice.epub', 'Alice');
+// the Beagle: a column with an image, then the lightbox
+await open(book(null, 'beagle.epub'), 'Beagle');
 const k = await p.evaluate(() => {
   const r = window.__typeset.reader,
     s = r.strip;
@@ -35,19 +41,19 @@ const k = await p.evaluate(() => {
   }
   return -1;
 });
-console.log('alice image column', k);
+console.log('image column', k);
 await p.waitForTimeout(900);
-await p.screenshot({ path: `${out}/alice-page.png` });
+await p.screenshot({ path: `${out}/image-page.png` });
 const fig = p.locator(`.col[data-k="${k}"] figure.img`).first();
 await fig.click();
 await p.waitForTimeout(600);
-await p.screenshot({ path: `${out}/alice-lightbox.png` });
+await p.screenshot({ path: `${out}/image-lightbox.png` });
 await p.keyboard.press('Escape');
 await p.waitForTimeout(400);
 await p.click('.bar .ibtn >> nth=0').catch(() => {});
 await p.evaluate(() => window.__typeset.reader.close());
 // Art of War: a note card
-await open('corpus/artofwar.epub', 'Art of War');
+await open(book(null, 'artofwar.epub'), 'Art of War');
 const kn = await p.evaluate(() => {
   const r = window.__typeset.reader,
     s = r.strip;

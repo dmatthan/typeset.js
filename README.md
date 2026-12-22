@@ -37,7 +37,7 @@ highlights and notes go back to the writer.
 | `packages/typeset.js` | The npm package: the elements (`src/typeset.js`), their types, and `npx typeset.js`, which puts the reader in a site |
 | `examples` | A chapter on a blog, a library from a list |
 | `scripts` | Build, deploy, and the checks every change passes |
-| `bench` | Measurements (speed, memory, fidelity) and the test books |
+| `bench` | Measurements (speed, memory, fidelity: [CONTRIBUTING](CONTRIBUTING.md#measurements) lists them) and the test books |
 
 ## Build
 

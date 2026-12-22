@@ -1,9 +1,15 @@
-// Compares press widths with the browser's natural widths, line by line, for a few columns.
-import { chromium } from '../app/node_modules/playwright/index.mjs';
-import path from 'node:path';
+// The press's widths beside the browser's natural widths, line by line, for a few columns
+// of the sample book (Chromium): the mean, largest and smallest difference, and the lines
+// that overflow their box.
+//
+//   node bench/fidelity-diag.mjs
+//
+// Needs the dev server (npm --prefix app run dev).
+import { chromium, DEV, server } from './needs.mjs';
+await server();
 const b = await chromium.launch();
 const p = await b.newPage({ viewport: { width: 1280, height: 820 } });
-await p.goto('http://localhost:5193/');
+await p.goto(DEV);
 await p.waitForSelector('.book[data-id]');
 await p.click('.book[data-id]');
 await p.waitForFunction(() => window.__typeset?.reader?.reading);
@@ -13,10 +19,10 @@ const res = await p.evaluate(async () => {
   const out = [];
   const probe = document.createElement('span');
   for (let k = 3; k < 30; k++) {
-    if (!r.roll.linesAt(k)) continue;
+    if (!r.strip.linesAt(k)) continue;
     r.jump(k);
     const col = document.querySelector(`.col[data-k="${k}"]`);
-    const L = r.roll.linesAt(k);
+    const L = r.strip.linesAt(k);
     let j = L.from;
     for (const ln of col.querySelectorAll('.ln[data-b]')) {
       const o = j * 9;

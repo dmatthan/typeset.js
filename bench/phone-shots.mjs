@@ -1,8 +1,18 @@
-// Every surface on an emulated phone: node bench/phone-shots.mjs outdir [webkit|chromium] [device] [light|dark]   (dev server on :5193)
-import { webkit, chromium, devices } from '../app/node_modules/playwright/index.mjs';
-const out = process.argv[2],
+// Every surface on an emulated phone, as screenshots: the library, its menu, the reader, its
+// bar, settings, Style, help, a note, sending, the contents and the highlights.
+//
+//   node bench/phone-shots.mjs outdir [webkit|chromium] [device] [light|dark]
+//
+// Needs the dev server (npm --prefix app run dev). The device is one of Playwright's
+// (iPhone 15 Pro). WebKit is not among the browsers scripts/setup.sh installs:
+// npx --prefix app playwright install webkit.
+import { webkit, chromium, devices, DEV, server, outdir, need } from './needs.mjs';
+const out = outdir(process.argv[2], 'node bench/phone-shots.mjs outdir [webkit|chromium] [device] [light|dark]'),
   eng = process.argv[3] === 'chromium' ? chromium : webkit;
-const { defaultBrowserType: _, ...dev } = devices[process.argv[4] || 'iPhone 15 Pro'];
+const device = process.argv[4] || 'iPhone 15 Pro';
+if (!devices[device]) need(`a device Playwright knows, such as 'iPhone 15 Pro' or 'Pixel 7': not '${device}'`);
+const { defaultBrowserType: _, ...dev } = devices[device];
+await server();
 const b = await eng.launch();
 const ctx = await b.newContext({ ...dev, colorScheme: process.argv[5] || 'light' });
 const p = await ctx.newPage();
@@ -12,9 +22,9 @@ const shot = async n => {
   await p.screenshot({ path: `${out}/${n}.png` });
 };
 const V = (f, a) => p.evaluate(f, a);
-await p.goto('http://localhost:5193/');
+await p.goto(DEV);
 await V(() => localStorage.clear());
-await p.goto('http://localhost:5193/');
+await p.goto(DEV);
 await p.locator('.book[data-id]').first().waitFor();
 await shot('01-library');
 const ov = await V(() => ({
@@ -29,7 +39,7 @@ await p
   .tap()
   .catch(e => console.log('more', e.message));
 await shot('02-more');
-await p.goto('http://localhost:5193/');
+await p.goto(DEV);
 await p.locator('.book[data-id]').first().tap();
 await p.waitForFunction(() => {
   const r = window.__typeset.reader;
@@ -58,7 +68,7 @@ await V(() => {
     ln = document.querySelectorAll(`.col[data-k="${r.cur}"] .ln[data-b]`)[3];
   const b = r.book.sections[r.strip.itemAt(r.cur).sec].blocks[+ln.dataset.b],
     s0 = +ln.dataset.s;
-  const a = r.ann.add(b.key, s0, Math.min(b.t.length, s0 + 60), 2, '');
+  const a = r.ann.add([{ key: b.key, s: s0, e: Math.min(b.t.length, s0 + 60) }], 2, '');
   r.marking.refreshSection(r.strip.itemAt(r.cur).sec);
   window.__typeset.ui.noteFor = a.id;
   window.__typeset.ui.sheet = 'note';

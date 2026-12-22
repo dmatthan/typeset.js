@@ -1,18 +1,23 @@
-// Spike 0.3: does the browser draw the press's lines at the press's widths?
-// For every column of a book: lines whose text overflows their box, and justified lines
-// whose text does not reach the right edge, in each theme.
-//   node bench/fidelity.mjs [book.epub] [theme,theme,…] [dpr] [chromium|firefox]   (dev server on :5193)
-import { chromium, firefox } from '../app/node_modules/playwright/index.mjs';
-import path from 'node:path';
-const file = path.resolve(process.argv[2] || 'corpus/middlemarch.epub');
+// Does the browser draw the press's lines at the press's widths? For every column of a
+// book, in each theme: lines whose text overflows their box, and justified lines whose text
+// does not reach the right edge; with what the reader's own check corrected, and how its
+// calibration came out.
+//
+//   node bench/fidelity.mjs [book.epub] [theme,theme,…] [dpr] [chromium|firefox]
+//
+// Needs the dev server (npm --prefix app run dev). Defaults: bench/fixtures/middlemarch.epub,
+// every theme, a display scale of 1, Chromium.
+import { chromium, firefox, DEV, server, book } from './needs.mjs';
+const file = book(process.argv[2], 'middlemarch.epub');
 const themes = (process.argv[3] || 'book,slate,linen,clear,warm,open').split(',');
 // display scale (devicePixelRatio): node bench/fidelity.mjs book themes 1.5
 const dpr = +(process.argv[4] || 1);
 // browser: node bench/fidelity.mjs book themes dpr firefox
 const engine = process.argv[5] === 'firefox' ? firefox : chromium;
+await server();
 const b = await engine.launch();
 const p = await b.newPage({ viewport: { width: 1280, height: 820 }, deviceScaleFactor: dpr });
-await p.goto('http://localhost:5193/');
+await p.goto(DEV);
 await p.waitForSelector('.book[data-id]');
 await p.setInputFiles('input[type=file]', file);
 await p.waitForFunction(n => document.querySelectorAll('.book[data-id]').length >= n, 2, { timeout: 60000 });
@@ -70,9 +75,9 @@ for (const theme of themes) {
     out.maxCorrection = v.fitStats.maxPx;
     out.theme = theme;
     out.dpr = devicePixelRatio;
-    out.round = r.round;
-    out.appUnits = r.appUnits;
-    out.calibErr = +r.calibErr.toFixed(3);
+    out.round = r.appearance.round;
+    out.appUnits = r.appearance.appUnits;
+    out.calibErr = +r.appearance.calibErr.toFixed(3);
     return out;
   }, theme);
   console.log(JSON.stringify(res));

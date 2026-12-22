@@ -1,16 +1,23 @@
 // Changing the type size: from the change to the sentence set again on screen (the
-// budget: under 100 ms). node bench/resize.mjs [chromium|webkit] [book.epub]  (dev server on :5193)
-import { chromium, webkit } from '../app/node_modules/playwright/index.mjs';
+// budget: under 100 ms), a step at a time, with when the fonts, the calibration, the first
+// layout and the page came.
+//
+//   node bench/resize.mjs [chromium|webkit] [book.epub]
+//
+// Needs the dev server (npm --prefix app run dev). Without a book, the sample.
+import { chromium, webkit, DEV, server, book } from './needs.mjs';
 import path from 'node:path';
 const eng = process.argv[2] === 'webkit' ? webkit : chromium;
+const file = process.argv[3] && book(process.argv[3]);
+await server();
 const b = await eng.launch();
 const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
-await p.goto('http://localhost:5193/');
+await p.goto(DEV);
 await p.evaluate(() => localStorage.clear());
-await p.goto('http://localhost:5193/');
+await p.goto(DEV);
 await p.locator('.book[data-id]').first().waitFor();
-if (process.argv[3]) {
-  await p.setInputFiles('input[type=file]', path.resolve(process.argv[3]));
+if (file) {
+  await p.setInputFiles('input[type=file]', file);
   await p.waitForFunction(() => document.querySelectorAll('.book[data-id]').length >= 2, null, { timeout: 60000 });
 }
 await p.locator('.book[data-id]').first().click();
@@ -42,7 +49,7 @@ for (const size of [21, 22, 21, 20, 19, 20]) {
 }
 console.log(
   eng.name(),
-  path.basename(process.argv[3] || 'thursday'),
+  file ? path.basename(file) : 'the sample',
   'size change to text on screen, ms:\n  ' + out.join('\n  '),
 );
 await b.close();
