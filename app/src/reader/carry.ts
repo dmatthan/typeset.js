@@ -29,7 +29,7 @@ function anchorAt(book: BookData, key: string, off: number): NoteAnchor | null {
   return null;
 }
 
-export type Place = { key?: string; off?: number };
+type Place = { key?: string; off?: number };
 
 /** A place and marked paragraphs in `old` (an earlier reading or draft of a book), found
  *  again by their words in the book now kept as `to`; those not found are left out. */
@@ -64,6 +64,16 @@ export async function placeAgain(
     else out.markedKeys.push(p.key);
   });
   return out;
+}
+
+/** The place and marked paragraphs of a book read again (`old`: as it was read before),
+ *  found again in it as it is now. Highlights and bookmarks find their words as it opens. */
+export async function carryPlace(core: Core, old: BookData) {
+  const id = old.id;
+  const markedKeys = kv.get<string[]>('marks.' + id, []);
+  const r = await placeAgain(core, old, id, kv.get<Place | null>('pos.' + id, null), markedKeys);
+  if (r.pos) kv.set('pos.' + id, r.pos);
+  if (markedKeys.length) kv.set('marks.' + id, r.markedKeys);
 }
 
 /** One's own in `old`, added to what the book now kept as `to` has: its place unless it has
