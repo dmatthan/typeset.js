@@ -8,6 +8,7 @@ import type { Core } from './core/types';
 import { initKV } from './core/kv';
 import { at, PACKAGE } from './core/root';
 import { embedded, embedOpts } from './core/embed';
+import { toast } from './state.svelte';
 import { watchTouch, noPageZoom, followKeyboard } from './ui/touch';
 import { ringFollowsKeys } from './ui/ring';
 
@@ -22,7 +23,14 @@ export async function start(shell: () => Promise<{ default: Component<{ core: Co
   let core: Core | undefined;
   try {
     // (a book on someone else's page keeps nothing, unless it was asked to: core/embed.ts)
-    await initKV({ memory: embedded && !embedOpts.remember });
+    await initKV({
+      memory: embedded && !embedOpts.remember,
+      // (someone else's page is not the place to say so)
+      onfail: () => {
+        if (!embedded)
+          toast('There is no room left here for your latest changes: they last while this page is open.', 8000);
+      },
+    });
     core = await makeCore();
     const { default: Shell } = await shell();
     mount(Shell, { target: document.getElementById('app')!, props: { core } });

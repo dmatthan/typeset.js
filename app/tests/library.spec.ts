@@ -435,6 +435,33 @@ test('a sample of some chapters saved as an EPUB holds only those, and reads bac
   ]);
 });
 
+test('what the browser has no room for is said, the rest is kept, and it is written once there is room', async ({
+  page: p,
+}) => {
+  await p.goto('/');
+  await p.locator('.book[data-id]').first().waitFor();
+  const kept = () => p.evaluate(() => [localStorage.getItem('typeset.large'), localStorage.getItem('typeset.small')]);
+  await p.evaluate(() => {
+    const w = window as any;
+    w.full = true;
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k: string, v: string) {
+      if (w.full && k === 'typeset.large') throw new DOMException('full', 'QuotaExceededError');
+      set.call(this, k, v);
+    };
+    w.__typeset.kv.set('large', 'a note');
+    w.__typeset.kv.set('small', 1);
+  });
+  await expect(p.locator('.toast')).toContainText('no room left');
+  expect(await kept()).toEqual([null, '1']);
+  await p.evaluate(() => {
+    const w = window as any;
+    w.full = false;
+    w.__typeset.kv.set('small', 2);
+  });
+  await expect.poll(kept).toEqual(['"a note"', '2']);
+});
+
 test('adding a book asks the browser to keep the library for good', async ({ page: p }) => {
   await p.addInitScript(() => {
     (window as any).asked = 0;
