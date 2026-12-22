@@ -8,16 +8,25 @@ use crate::builder::add_style;
 /// reference (Gutenberg's "return"). A note's text runs from its target to the block that
 /// links back (at most a few blocks on). Everything else that lands in the book is a
 /// cross-reference; links to the web are kept as such.
-pub(super) fn resolve_links(sections: &mut [Section], refs: &Refs) -> Vec<typeset_model::Note> {
+/// `read`: every block's key as read, those of headings and of pages left out among them: a
+/// link to one of these leads to the text after it.
+pub(super) fn resolve_links(sections: &mut [Section], refs: &Refs, read: &[u64]) -> Vec<typeset_model::Note> {
     use typeset_model::{Link, Note, Target};
-    // where every block is, in reading order
+    // where every block is, in reading order (a chapter's head first, its lines by place;
+    // its text's blocks after them)
     let mut order: Vec<(usize, usize)> = Vec::new();
     let mut pos: HashMap<u64, usize> = HashMap::new();
     for (si, sec) in sections.iter().enumerate() {
-        for (bi, b) in sec.blocks.iter().enumerate() {
-            pos.insert(b.key, order.len());
+        for bi in 0..heads(sec) + sec.blocks.len() {
+            pos.insert(block(sec, bi).key, order.len());
             order.push((si, bi));
         }
+    }
+    let mut text_at: HashMap<u64, u64> = HashMap::new();
+    let mut next = None;
+    for k in read.iter().rev() {
+        next = pos.get(k).filter(|&&i| order[i].1 >= heads(&sections[order[i].0])).map(|_| *k).or(next);
+        text_at.extend(next.map(|n| (*k, n)));
     }
     // which blocks link to which ids (to find links back)
     let mut back: HashMap<&str, Vec<u64>> = HashMap::new();
@@ -36,7 +45,7 @@ pub(super) fn resolve_links(sections: &mut [Section], refs: &Refs) -> Vec<typese
     let mut note_of: HashMap<String, u32> = HashMap::new();
     let mut resolved: Vec<(u64, Vec<Link>, Vec<(u32, u32)>)> = Vec::new();
     for &(si, bi) in &order {
-        let b = &sections[si].blocks[bi];
+        let b = block(&sections[si], bi);
         let Some(raw) = refs.links.get(&b.key) else { continue };
         let mut links = Vec::new();
         let mut sup = Vec::new();
@@ -53,8 +62,8 @@ pub(super) fn resolve_links(sections: &mut [Section], refs: &Refs) -> Vec<typese
             // a note: printed nowhere (an aside), or printed in the book
             let note_idx = if let Some(i) = note_of.get(target) {
                 Some(*i)
-            } else if let Some((t, r, _)) = refs.asides.get(target).filter(|_| explicit || short(label)) {
-                notes.push(Note { label: label.trim().to_string(), text: t.clone(), runs: r.clone(), at: None });
+            } else if let Some((t, r)) = refs.asides.get(target).filter(|_| explicit || short(label)) {
+                notes.push(trimmed(t.clone(), r.clone(), label));
                 Some(notes.len() as u32 - 1)
             } else if let Some(tk) = refs.key_of(target) {
                 let start = pos.get(&tk).copied();
@@ -62,16 +71,16 @@ pub(super) fn resolve_links(sections: &mut [Section], refs: &Refs) -> Vec<typese
                 let back_at = start.and_then(|st| {
                     let from = back.get(own).filter(|_| !own.is_empty())?;
                     (st..(st + 8).min(order.len()))
-                        .find(|&i| from.contains(&sections[order[i].0].blocks[order[i].1].key))
+                        .find(|&i| from.contains(&block(&sections[order[i].0], order[i].1).key))
                 });
                 let marked = refs.notelike(target);
                 if let Some(st) = start.filter(|_| explicit || (short(label) && (back_at.is_some() || marked))) {
                     let end = back_at.unwrap_or(st);
                     notes.push(note_text(sections, &order[st..=end], label));
-                    notes.last_mut().unwrap().at = Some(tk);
+                    notes.last_mut().unwrap().at = text_at.get(&tk).copied();
                     Some(notes.len() as u32 - 1)
                 } else {
-                    links.push(Link { start: *s, end: *e, to: Target::Block(tk) });
+                    links.extend(text_at.get(&tk).map(|k| Link { start: *s, end: *e, to: Target::Block(*k) }));
                     None
                 }
             } else {
@@ -80,14 +89,21 @@ pub(super) fn resolve_links(sections: &mut [Section], refs: &Refs) -> Vec<typese
             if let Some(i) = note_idx {
                 note_of.insert(target.to_string(), i);
                 links.push(Link { start: *s, end: *e, to: Target::Note(i) });
-                sup.push((*s, *e));
+                if explicit || short(label) {
+                    sup.push((*s, *e));
+                }
             }
         }
         resolved.push((b.key, links, sup));
     }
     for (key, links, sup) in resolved {
         let (si, bi) = order[pos[&key]];
-        let b = &mut sections[si].blocks[bi];
+        let sec = &mut sections[si];
+        let n = heads(sec);
+        let b = match &mut sec.head {
+            Some(h) if bi < n => &mut h.lines[bi].block,
+            _ => &mut sec.blocks[bi - n],
+        };
         for (s, e) in sup {
             // a note marker is set as a superscript unless it is already raised
             if !b.spans().any(|(a, z, st)| a < e as usize && z > s as usize && st & (style::SUP | style::SUB) != 0) {
@@ -99,12 +115,24 @@ pub(super) fn resolve_links(sections: &mut [Section], refs: &Refs) -> Vec<typese
     notes
 }
 
-/// A note's text from the blocks it is printed in: their text joined by line breaks, with
-/// the link back to the reference and the printed label at its head left out.
+/// The lines of a section's head.
+fn heads(sec: &Section) -> usize {
+    sec.head.as_ref().map_or(0, |h| h.lines.len())
+}
+
+/// A section's block by its place, its head's lines counted before its text.
+fn block(sec: &Section, i: usize) -> &Block {
+    match &sec.head {
+        Some(h) if i < h.lines.len() => &h.lines[i].block,
+        _ => &sec.blocks[i - heads(sec)],
+    }
+}
+
+/// A note's text from the blocks it is printed in, joined by line breaks.
 pub(super) fn note_text(sections: &[Section], blocks: &[(usize, usize)], label: &str) -> typeset_model::Note {
     let mut b = TextBuilder::new();
     for (n, &(si, bi)) in blocks.iter().enumerate() {
-        let blk = &sections[si].blocks[bi];
+        let blk = block(&sections[si], bi);
         if n > 0 {
             b.newline();
         }
@@ -112,7 +140,13 @@ pub(super) fn note_text(sections: &[Section], blocks: &[(usize, usize)], label: 
             b.push(blk.text.get(s..e).unwrap_or(""), st);
         }
     }
-    let (mut text, mut runs) = b.finish();
+    let (text, runs) = b.finish();
+    trimmed(text, runs, label)
+}
+
+/// A note of this text, the link back to its reference and the printed label at its head
+/// left out.
+fn trimmed(mut text: String, mut runs: Vec<typeset_model::Run>, label: &str) -> typeset_model::Note {
     // the printed label and backlink words at the head or end: "101 (return)", "↩︎"
     let lab = label.trim().trim_matches(['[', ']', '(', ')']);
     let mut cut = 0;
