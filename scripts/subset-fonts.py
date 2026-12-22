@@ -16,7 +16,7 @@ character the original did, to glyphs of the same width.
 
 Also app/src/styles/previews.css, the faces a theme may be set in as Aa shows them before
 any is chosen: "<name> preview", each only the letters of "Aa" and of its own name, in the
-file itself (some 40 KB for all, where the faces are megabytes).
+file itself (some 65 KB for all, where the faces are megabytes).
 
 The output is the same bytes every time from the same sources and fontTools (each file
 keeps its source's timestamp, not the hour it was made): regenerating and finding no
@@ -161,7 +161,7 @@ def preview(name, text):
         f = instancer.instantiateVariableFont(f, at)
     opts = subset.Options()
     opts.layout_features = ['kern']
-    opts.hinting = False
+    opts.hinting = True                # (as in `cut`)
     opts.name_IDs = []
     s = subset.Subsetter(opts)
     s.populate(text=text)

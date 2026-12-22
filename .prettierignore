@@ -8,6 +8,7 @@
 *.html
 app/src/core/pkg/
 app/src/styles/fonts.css
+app/src/styles/previews.css
 app/dist*/
 app/package-site/
 app/test-results/
