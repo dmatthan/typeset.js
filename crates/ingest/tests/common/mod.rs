@@ -1,6 +1,23 @@
 //! What the importer's tests share: a book made to order.
 use std::io::Write;
 
+/// A zip of these files, an EPUB's first two before them; its package file is `opf`.
+pub fn zipped(opf: &str, files: &[(String, Vec<u8>)]) -> Vec<u8> {
+    let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let o = zip::write::SimpleFileOptions::default();
+    let mut put = |name: &str, b: &[u8]| {
+        z.start_file(name, o).unwrap();
+        z.write_all(b).unwrap();
+    };
+    put("mimetype", b"application/epub+zip");
+    let container = r#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OPF" media-type="application/oebps-package+xml"/></rootfiles></container>"#;
+    put("META-INF/container.xml", container.replace("OPF", opf).as_bytes());
+    for (name, bytes) in files {
+        put(name, bytes);
+    }
+    z.finish().unwrap().into_inner()
+}
+
 /// A minimal EPUB of one chapter (a page of text, then `body`) under `heading`, with a style
 /// sheet the chapter links.
 #[allow(dead_code)]
@@ -9,25 +26,17 @@ pub fn epub_full(title: &str, heading: &str, body: &str, css: Option<&str>) -> V
 }
 
 /// The same with files of its own beside the chapter.
+#[allow(dead_code)]
 pub fn epub_with(title: &str, heading: &str, body: &str, css: Option<&str>, files: &[(&str, Vec<u8>)]) -> Vec<u8> {
-    let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    let o = zip::write::SimpleFileOptions::default();
-    let mut put = |name: &str, s: &str| {
-        z.start_file(name, o).unwrap();
-        z.write_all(s.as_bytes()).unwrap();
-    };
-    put("mimetype", "application/epub+zip");
-    put(
-        "META-INF/container.xml",
-        r#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#,
-    );
+    let mut all: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut put = |name: &str, s: &str| all.push((name.into(), s.into()));
     put(
         "OEBPS/content.opf",
         &format!(
             r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">t</dc:identifier><dc:title>{title}</dc:title><dc:language>en</dc:language></metadata><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/><item id="s" href="css/style.css" media-type="text/css"/></manifest><spine><itemref idref="c"/></spine></package>"#
         ),
     );
-    // (with a page of text: the importer leaves out sections too short to be chapters)
+    // (with a page of text: the importer leaves out a heading with nothing under it)
     let page = "<p>".to_string() + &"Words of a chapter long enough to be one. ".repeat(60) + "</p>";
     put("OEBPS/css/style.css", css.unwrap_or(""));
     put(
@@ -36,9 +45,36 @@ pub fn epub_with(title: &str, heading: &str, body: &str, css: Option<&str>, file
             r#"<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title><link rel="stylesheet" type="text/css" href="css/style.css"/></head><body><h1>{heading}</h1>{page}{body}</body></html>"#
         ),
     );
-    for (name, bytes) in files {
-        z.start_file(format!("OEBPS/{name}"), o).unwrap();
-        z.write_all(bytes).unwrap();
+    all.extend(files.iter().map(|(name, bytes)| (format!("OEBPS/{name}"), bytes.clone())));
+    zipped("OEBPS/content.opf", &all)
+}
+
+/// An EPUB of these sections, each a document (its body): named in the book's contents, or
+/// not where the name is empty.
+#[allow(dead_code)]
+pub fn book_of(title: &str, author: &str, sections: &[(&str, String)], files: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut all: Vec<(String, Vec<u8>)> = files.iter().map(|(name, b)| (name.to_string(), b.to_vec())).collect();
+    let mut put = |name: &str, s: String| all.push((name.into(), s.into()));
+    let html = |body: &str| {
+        format!(
+            r#"<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>T</title></head><body>{body}</body></html>"#
+        )
+    };
+    let (mut items, mut refs, mut nav) = (String::new(), String::new(), String::new());
+    for (i, (name, body)) in sections.iter().enumerate() {
+        items += &format!(r#"<item id="c{i}" href="c{i}.xhtml" media-type="application/xhtml+xml"/>"#);
+        refs += &format!(r#"<itemref idref="c{i}"/>"#);
+        if !name.is_empty() {
+            nav += &format!(r#"<li><a href="c{i}.xhtml">{name}</a></li>"#);
+        }
+        put(&format!("c{i}.xhtml"), html(body));
     }
-    z.finish().unwrap().into_inner()
+    put("nav.xhtml", html(&format!(r#"<nav epub:type="toc"><ol>{nav}</ol></nav>"#)));
+    put(
+        "content.opf",
+        format!(
+            r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">t</dc:identifier><dc:title>{title}</dc:title><dc:creator>{author}</dc:creator><dc:language>en</dc:language></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>{items}</manifest><spine>{refs}</spine></package>"#
+        ),
+    );
+    zipped("content.opf", &all)
 }

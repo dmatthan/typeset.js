@@ -1,8 +1,9 @@
 //! Sections as found, made into the book's chapters and front matter.
 use super::*;
 
-/// Turns found sections into chapters: headings become labels and titles, title pages,
-/// contents lists and part-only sections are folded away.
+/// Turns found sections into chapters: headings become labels and titles; covers, title
+/// pages, lists of the chapters and headings with nothing under them are left out, a part's
+/// carried to the chapter after it. Whatever else a section says is kept, however short.
 pub(super) fn shape_sections(raw: Vec<RawSection>, meta: &Meta) -> Vec<Section> {
     let (nt, na) = (norm(&meta.title), norm(&meta.author));
     let mut out: Vec<Section> = Vec::new();
@@ -11,6 +12,7 @@ pub(super) fn shape_sections(raw: Vec<RawSection>, meta: &Meta) -> Vec<Section> 
     // a picture with a few words or none, and those are its pages, not title pages
     let pictured = raw.iter().filter(|rs| few(rs) && rs.blocks.iter().any(|b| b.block.kind == Kind::Image)).count();
     let pictures = pictured > raw.iter().filter(|rs| !few(rs)).count();
+    let names: HashSet<String> = raw.iter().filter_map(|rs| rs.toc_label.as_deref()).map(norm).collect();
     for rs in raw {
         let mut blocks = rs.blocks;
         let (heads_text, head) = take_heads(&mut blocks, rs.matter);
@@ -21,19 +23,49 @@ pub(super) fn shape_sections(raw: Vec<RawSection>, meta: &Meta) -> Vec<Section> 
         // a section named after the book (or its author) is its title page, unless it is
         // long enough to be the work itself: a story printed whole under its title
         let whole = prose_words >= 1000;
-        if lt.contains("contents") || (!lt.is_empty() && (lt == nt || lt == na) && !whole) {
+        let named_book = !lt.is_empty() && (lt == nt || lt == na);
+        if matches!(lt.as_str(), "contents" | "tableofcontents")
+            || ((named_book && !whole || says_contents(&label_src)) && lists_chapters(&blocks, &names, &lt))
+        {
             continue;
         }
         let mut h = name(&label_src, &heads_text);
-        let picture = pictures && blocks.iter().any(|b| b.block.kind == Kind::Image);
-        if prose_words < 15 && !picture {
-            // a part heading ("Book I. Miss Brooke") or a title page: carry the part on
-            if !h.label.is_empty()
-                && blocks.iter().all(|b| b.block.kind == Kind::H || typeset_model::words(&b.block.text) < 8)
-            {
-                part = if h.title.is_empty() { h.label.clone() } else { format!("{} · {}", h.label, h.title) };
+        let unnamed = h.label.is_empty() && h.title.is_empty() && h.num.is_empty();
+        let read = out.iter().any(|s| s.kind == SectionKind::Chapter);
+        let picture = blocks.iter().any(|b| b.block.kind == Kind::Image);
+        let short = prose_words < 15 && !(pictures && picture);
+        if short {
+            // a part's heading ("Book I. Miss Brooke"): carried on, with a line under it
+            if !h.label.is_empty() && (prose_words == 0 || (h.title.is_empty() && is_part(&h.label))) {
+                let mut lines = blocks.iter().map(|b| b.block.text.trim()).filter(|t| !t.is_empty());
+                if let (line, None) = (lines.next(), lines.next()) {
+                    let title = if h.title.is_empty() { line.unwrap_or("") } else { &h.title };
+                    part = if title.is_empty() { h.label } else { format!("{} · {title}", h.label) };
+                    continue;
+                }
             }
-            continue;
+            let cover = matches!(
+                lt.as_str(),
+                "cover"
+                    | "coverpage"
+                    | "frontcover"
+                    | "backcover"
+                    | "title"
+                    | "titlepage"
+                    | "halftitle"
+                    | "halftitlepage"
+            );
+            let names_book = named_book
+                || blocks.iter().map(|b| norm(&b.block.text)).any(|t| {
+                    (!nt.is_empty() && t == nt) || (!na.is_empty() && (t == na || t.strip_prefix("by") == Some(&na)))
+                });
+            // (before the first chapter: a page with the author's name after it is about them)
+            if cover || (!read && names_book) {
+                continue;
+            }
+            if prose_words == 0 && (!picture || (unnamed && !read)) {
+                continue;
+            }
         }
         let mut blocks: Vec<Block> = blocks.into_iter().map(|b| b.block).collect();
         // no scene break at a section's edges (a rule under a title, before a footer)
@@ -44,21 +76,27 @@ pub(super) fn shape_sections(raw: Vec<RawSection>, meta: &Meta) -> Vec<Section> 
             blocks.pop();
         }
         // a section named after the book is its title page; what survives of it (a
-        // dedication, an epigraph) is front matter, not a chapter
-        let title_page = !nt.is_empty() && lt.starts_with(&nt) && !whole;
-        let front = title_page || rs.matter || matches!(lt.as_str(), "dedication" | "epigraph" | "frontispiece");
+        // dedication, an epigraph) is front matter, not a chapter. Once chapters have begun it
+        // is one of them: the title poem, or story
+        let title_page = !whole && if named_book { !read } else { names_title(&label_src, meta) };
+        let front = title_page
+            || rs.matter
+            || matches!(lt.as_str(), "dedication" | "epigraph" | "frontispiece")
+            || (short && unnamed && !read);
         if title_page {
-            match title_page_rest(&mut blocks, &nt, &na) {
+            match title_page_rest(&mut blocks, meta) {
                 Some(named) => h = named,
                 None => continue,
             }
+        } else if short && unnamed && !read {
+            h = front_name(&blocks);
         }
         // (no opening in small capitals the book did not ask for: a book's own is in its text
         // and styles; the reader's house opening is for Word and Markdown)
-        // a page of pictures with no name of its own goes on from the one before
-        if picture
-            && h.label.is_empty()
-            && h.title.is_empty()
+        // a page of pictures, or of a few words, with no name of its own goes on from the
+        // one before
+        if (short && read || picture && pictures)
+            && unnamed
             && rs.toc_label.is_none()
             && let Some(last) = out.last_mut()
         {
@@ -129,19 +167,67 @@ fn name(label_src: &str, heads_text: &[String]) -> heads::Head {
     h
 }
 
+/// Whether a name says it is a list of what the book holds ("Detailed Contents").
+fn says_contents(label: &str) -> bool {
+    label.split(|c: char| !c.is_alphanumeric()).any(|w| w.eq_ignore_ascii_case("contents"))
+}
+
+/// Whether most of a section's paragraphs (a table's rows) begin with the name of another
+/// section, or as a chapter's does: a list of them. (Verse never is.)
+fn lists_chapters(blocks: &[RawBlock], names: &HashSet<String>, own: &str) -> bool {
+    let entry = |line: &str| {
+        let n = norm(line);
+        (n != own && names.contains(&n)) || !heads::parse(line.split(". ").next().unwrap_or(line)).label.is_empty()
+    };
+    let (mut all, mut listed) = (0, 0);
+    for b in blocks.iter().filter(|b| !matches!(b.block.kind, Kind::Break | Kind::Image)) {
+        let rows = if b.block.kind == Kind::Table { usize::MAX } else { 1 };
+        for line in b.block.text.lines().take(rows) {
+            all += 1;
+            listed += usize::from(b.block.kind != Kind::Verse && entry(line));
+        }
+    }
+    listed > 1 && listed * 2 > all
+}
+
+/// Whether a label is of a division that holds chapters.
+fn is_part(label: &str) -> bool {
+    ["Part", "Book", "Volume", "Act"].iter().any(|w| label.strip_prefix(w).is_some_and(|r| r.starts_with(' ')))
+}
+
+/// Whether `text` is the book's title, alone or with more of a title page after it (its
+/// subtitle, "by" its author, whatever a colon or a full stop sets off), and not words that
+/// only begin as it does ("She Walks Alone" in the book "She").
+fn names_title(text: &str, meta: &Meta) -> bool {
+    let (words, title) = (text.split_whitespace().collect::<Vec<_>>(), meta.title.split_whitespace().count());
+    if title == 0 || words.len() < title || norm(&words[..title].concat()) != norm(&meta.title) {
+        return false;
+    }
+    let (last, rest) = (words[title - 1], &words[title..]);
+    let sub = norm(&meta.subtitle);
+    rest.is_empty()
+        || (!sub.is_empty() && norm(&rest.concat()).starts_with(&sub))
+        || (rest.len() <= 15
+            && (last.ends_with([':', '.', ';']) || rest[0].eq_ignore_ascii_case("by") || norm(rest[0]).is_empty()))
+}
+
 /// A title page's blocks less the book's title and author at their head: a dedication or
 /// front matter, named so, if what is left has words enough (15); none if not.
-fn title_page_rest(blocks: &mut Vec<Block>, nt: &str, na: &str) -> Option<heads::Head> {
-    while blocks.first().is_some_and(|b| norm(&b.text).starts_with(nt) || (!na.is_empty() && norm(&b.text) == na)) {
+fn title_page_rest(blocks: &mut Vec<Block>, meta: &Meta) -> Option<heads::Head> {
+    let na = norm(&meta.author);
+    let title = |b: &Block| {
+        let t = norm(&b.text);
+        names_title(&b.text, meta) || (!na.is_empty() && (t == na || t.strip_prefix("by") == Some(&na)))
+    };
+    while blocks.first().is_some_and(title) {
         blocks.remove(0);
     }
-    if blocks.iter().map(|b| typeset_model::words(&b.text)).sum::<usize>() < 15 {
-        return None;
-    }
-    let ded = blocks.first().is_some_and(|b| b.text.starts_with("To ") || b.text.starts_with("TO "));
-    Some(heads::Head {
-        label: String::new(),
-        num: String::new(),
-        title: if ded { "Dedication".into() } else { "Front matter".into() },
-    })
+    (blocks.iter().map(|b| typeset_model::words(&b.text)).sum::<usize>() >= 15).then(|| front_name(blocks))
+}
+
+/// What front matter with no name of its own is called.
+fn front_name(blocks: &[Block]) -> heads::Head {
+    let first = blocks.iter().map(|b| b.text.to_lowercase()).find(|t| !t.is_empty()).unwrap_or_default();
+    let title = if first.starts_with("to ") || first.starts_with("for ") { "Dedication" } else { "Front matter" };
+    heads::Head { label: String::new(), num: String::new(), title: title.into() }
 }

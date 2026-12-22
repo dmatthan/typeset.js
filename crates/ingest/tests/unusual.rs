@@ -1,6 +1,6 @@
 //! Books of kinds a reader meets less often (bench/fixtures/unusual.py makes fuller ones):
 //! writing without spaces, pictures only, locked by a shop.
-use std::io::Write;
+mod common;
 use typeset_model::Kind;
 
 /// A PNG's header, 600 × 800 (the importer reads a picture's size, and leaves out one
@@ -9,14 +9,8 @@ const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x02\x58\0\0\x03\x20\x08\x
 
 /// An EPUB of these chapters (file body, without the html around it), and other files.
 fn epub(lang: &str, chapters: &[String], extra: &[(&str, &[u8])]) -> Vec<u8> {
-    let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    let o = zip::write::SimpleFileOptions::default();
-    let mut put = |name: &str, b: &[u8]| {
-        z.start_file(name, o).unwrap();
-        z.write_all(b).unwrap();
-    };
-    put("mimetype", b"application/epub+zip");
-    put("META-INF/container.xml", br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#);
+    let mut all: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut put = |name: &str, b: &[u8]| all.push((name.into(), b.into()));
     let items: String = (0..chapters.len())
         .map(|i| format!(r#"<item id="c{i}" href="c{i}.xhtml" media-type="application/xhtml+xml"/>"#))
         .collect();
@@ -29,7 +23,7 @@ fn epub(lang: &str, chapters: &[String], extra: &[(&str, &[u8])]) -> Vec<u8> {
     for (name, b) in extra {
         put(name, b);
     }
-    z.finish().unwrap().into_inner()
+    common::zipped("OEBPS/content.opf", &all)
 }
 
 #[test]
