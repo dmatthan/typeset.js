@@ -25,11 +25,10 @@
     exportTheme,
     FACES,
     typeOf,
-    chainOf,
-    cssFamily,
     type Options,
     type Theme,
   } from '../reader/themes.svelte';
+  import { loadPreviews, previewFace, previewFamily, previewsHere } from './previews.svelte';
   import { editor } from './editor.svelte';
   import { shell } from '../core/shell';
 
@@ -205,19 +204,21 @@
   const face = (t: Theme) => {
     const r = resolve(t, dark);
     const ax = r.axes.map(([k, v]) => `"${k}" ${v}, `).join('');
-    return `font-family:${r.css};font-weight:${r.wght};font-variation-settings:${ax}"wght" ${r.wght}`;
+    return `font-family:${previewFamily(typeOf(t))};font-weight:${r.wght};font-variation-settings:${ax}"wght" ${r.wght}`;
   };
-  // the cards' faces come in together once all have (or after a moment, for one slow to
-  // come), not one by one as each arrives; at once where all are here already
+  // the cards' faces come in together once all have (or after a moment, for a reader's own
+  // face slow to come), not one by one as each arrives; at once where all are here already
   const cardFaces = () =>
     allThemes().map(t => {
       const r = resolve(t, dark);
-      return `${r.wght} 21px ${r.css}`;
+      return `${r.wght} 21px ${previewFace(typeOf(t))}`;
     });
-  let facesIn = $state(cardFaces().every(f => document.fonts.check(f, 'Aa')));
+  let facesIn = $state(previewsHere() && cardFaces().every(f => document.fonts.check(f, 'Aa')));
   $effect(() => {
     if (facesIn) return;
-    const all = Promise.all(cardFaces().map(f => document.fonts.load(f, 'Aa').catch(() => [])));
+    const all = loadPreviews().then(() =>
+      Promise.all(cardFaces().map(f => document.fonts.load(f, 'Aa').catch(() => []))),
+    );
     void Promise.race([all, new Promise(r => setTimeout(r, 1000))]).then(() => (facesIn = true));
   });
 </script>
@@ -363,7 +364,7 @@
         <div class="faces" role="radiogroup" aria-label="Font">
           {#each faces as f (f.family)}
             <button role="radio" aria-checked={o.face === f.family} onclick={() => opt('face', f.family)}>
-              <span style="font-family: {cssFamily(chainOf(f), f.fallback)}">{f.family}</span>
+              <span style="font-family: {previewFamily(f)}">{f.family}</span>
               {#if f.family === theme.type.family}<span class="own">{theme.name}’s</span>{/if}
             </button>
           {/each}
