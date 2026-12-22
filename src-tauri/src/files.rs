@@ -5,7 +5,7 @@ use crate::store::LibEntry;
 use crate::{App, Held, Res, add, guarded};
 use tauri::State;
 use tauri::ipc::{Request, Response};
-use typeset_engine::percent_decode;
+use typeset_model::percent_decode;
 
 /// The backup just chosen in the picker, once.
 #[tauri::command]

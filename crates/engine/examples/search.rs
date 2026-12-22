@@ -1,6 +1,7 @@
 //! Library search on corpus books, timed: cargo run --release -p typeset-engine --example search -- "query" a.epub b.epub …
 use std::time::Instant;
-use typeset_engine::search::{fts_rows, in_book};
+use typeset_engine::find::fold_str;
+use typeset_engine::search::in_book;
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
@@ -12,7 +13,8 @@ fn main() {
         let back = typeset_engine::Book::restore(&saved).unwrap();
         let restore = t.elapsed();
         let t = Instant::now();
-        let rows = fts_rows(&back).count();
+        let paras = back.sections.iter().flat_map(|s| &s.blocks).filter(|b| !b.text.is_empty());
+        let rows = paras.map(|b| fold_str(&b.text)).collect::<Vec<_>>().len();
         let fold = t.elapsed();
         let t = Instant::now();
         let hits = in_book(&back, None, query, 3);

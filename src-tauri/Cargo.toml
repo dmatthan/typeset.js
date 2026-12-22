@@ -16,6 +16,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 rusqlite = { version = "0.44", features = ["bundled"] }
 typeset-engine = { path = "../crates/engine", features = ["parallel"] }
+typeset-model = { path = "../crates/model" }
 fontdb = "0.24"
 
 [features]

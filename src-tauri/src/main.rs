@@ -6,6 +6,7 @@ mod desktop;
 mod dev;
 mod files;
 mod fonts;
+mod fts;
 mod store;
 
 use fonts::{BUNDLED, SysFile};
@@ -14,7 +15,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use store::{LibEntry, Store};
 use tauri::ipc::{Request, Response};
 use tauri::{Manager, State};
-use typeset_engine::{Engine, Request as LayoutRequest, percent_decode};
+use typeset_engine::{Engine, Request as LayoutRequest};
+use typeset_model::percent_decode;
 
 static SAMPLE: &[u8] = include_bytes!("../../assets/sample.epub");
 
@@ -143,7 +145,7 @@ fn start_indexer(dir: std::path::PathBuf) -> std::sync::mpsc::Sender<String> {
         let index = |store: &mut Store, id: &str| {
             let Ok(Some(model)) = store.model(id) else { return };
             let Ok(book) = typeset_engine::Book::restore(&model) else { return };
-            if let Err(e) = store.index(id, typeset_engine::search::fts_rows(&book)) {
+            if let Err(e) = store.index(id, fts::rows(&book)) {
                 eprintln!("indexing {id}: {e}");
             }
         };
@@ -162,8 +164,8 @@ fn start_indexer(dir: std::path::PathBuf) -> std::sync::mpsc::Sender<String> {
 /// each match. Books with the most matches first.
 #[tauri::command]
 async fn search_library(query: String, app: State<'_, App>) -> Res<String> {
-    use typeset_engine::search::{fts_queries, in_book};
-    let Some((phrase, words)) = fts_queries(&query) else { return Ok("[]".into()) };
+    use typeset_engine::search::in_book;
+    let Some((phrase, words)) = fts::queries(&query) else { return Ok("[]".into()) };
     let found = {
         let store = app.store.held();
         let p = store.search(&phrase, 20000).map_err(|e| e.to_string())?;

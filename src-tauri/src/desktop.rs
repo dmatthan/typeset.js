@@ -7,7 +7,7 @@ use tauri::Emitter;
 /// addresses only (`typeset_model::outward`), handed over as one argument, never through a shell.
 #[tauri::command]
 pub fn open_url(url: String) -> Result<(), String> {
-    if !typeset_engine::outward(&url) || url.chars().any(|c| c.is_control() || c.is_whitespace()) {
+    if !typeset_model::outward(&url) || url.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return Err("Only web and mail addresses are opened.".into());
     }
     #[cfg(target_os = "linux")]

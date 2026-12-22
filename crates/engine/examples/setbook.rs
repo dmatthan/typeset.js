@@ -1,4 +1,4 @@
-//! cargo run --release -p typeset-press --example setbook -- book.epub [size] [measure] [rows]
+//! cargo run --release -p typeset-engine --example setbook -- book.epub [size] [measure] [rows]
 use std::time::Instant;
 use typeset_press::{Params, Press, Typeface, Typo};
 
