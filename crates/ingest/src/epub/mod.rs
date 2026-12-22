@@ -29,22 +29,34 @@ use sections::*;
 use state::*;
 use xhtml::*;
 
+/// The most a book's files may unpack to, all told.
+const BOOK_LIMIT: u64 = 1 << 30;
+
 struct Zip<'a> {
     z: zip::ZipArchive<Cursor<&'a [u8]>>,
+    /// What is left of `BOOK_LIMIT`, and whether a file went past it, or its own limit.
+    left: u64,
+    over: bool,
 }
 
 impl Zip<'_> {
     fn bytes(&mut self, path: &str) -> Option<Vec<u8>> {
+        self.unpack(path, crate::FILE_LIMIT)
+    }
+
+    fn unpack(&mut self, path: &str, most: u64) -> Option<Vec<u8>> {
         let name = if self.z.index_for_name(path).is_some() { path.to_string() } else { percent_decode(path) };
-        let mut f = self.z.by_name(&name).ok()?;
-        let mut out = Vec::with_capacity(f.size() as usize);
-        f.read_to_end(&mut out).ok()?;
-        Some(out)
+        let most = most.min(self.left);
+        let mut out = Vec::new();
+        self.z.by_name(&name).ok()?.take(most + 1).read_to_end(&mut out).ok()?;
+        self.over |= out.len() as u64 > most;
+        self.left = self.left.saturating_sub(out.len() as u64);
+        (!self.over).then_some(out)
     }
 
     /// A file as text: UTF-8, UTF-16 by its mark, or an older book's Latin-1 (`text::decode`).
     fn text(&mut self, path: &str) -> Option<String> {
-        let b = self.bytes(path)?;
+        let b = self.unpack(path, crate::TEXT_LIMIT)?;
         Some(crate::text::decode(&b).unwrap_or_else(|| String::from_utf8_lossy(&b).into_owned()))
     }
 }
@@ -184,7 +196,7 @@ struct TocEntry {
 
 pub fn parse(bytes: &[u8]) -> Result<crate::Book, Error> {
     let z = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| Error::Unreadable("it is not a zip archive"))?;
-    let mut z = Zip { z };
+    let mut z = Zip { z, left: BOOK_LIMIT, over: false };
     let container = z.text("META-INF/container.xml").ok_or(Error::Unreadable("it has no META-INF/container.xml"))?;
     if locked(&mut z) {
         return Err(Error::Unreadable(
@@ -203,6 +215,9 @@ pub fn parse(bytes: &[u8]) -> Result<crate::Book, Error> {
     let apart = package::spine(&opf, &manifest, false);
     let toc = package::toc(&mut z, &opf, &manifest, &[&spine[..], &apart].concat());
     let mut ex = extract(&mut z, &spine, &apart, &toc);
+    if z.over {
+        return Err(Error::Unreadable(crate::TOO_LARGE));
+    }
     let raw = std::mem::take(&mut ex.sections);
     let read: Vec<u64> = raw.iter().flat_map(|s| s.blocks.iter().map(|b| b.block.key)).collect();
     let mut sections = shape_sections(raw, &meta, &ex.refs);
@@ -212,6 +227,9 @@ pub fn parse(bytes: &[u8]) -> Result<crate::Book, Error> {
     let images = load_images(&mut z, &ex.pictures.list, &ex.pictures.rich, &mut sections);
     let notes = resolve_links(&mut sections, &ex.refs, &read);
     let cover = package::cover(&mut z, &opf, &manifest);
+    if z.over {
+        return Err(Error::Unreadable(crate::TOO_LARGE));
+    }
     let mut book = finish_book(bytes, meta, sections);
     book.cover = cover;
     book.notes = notes;

@@ -213,3 +213,19 @@ fn a_page_nested_thousands_deep_is_read_in_order() {
     // (which words are a paragraph is not kept so deep, only their order)
     assert_eq!(text[at..].join(" "), "Before. one Two. three A four b. Five. After.");
 }
+
+#[test]
+fn a_small_file_that_unpacks_to_far_more_than_a_book_is_refused() {
+    // (a chapter of spaces packs a thousand times smaller: 80 MB of it is refused before it
+    // is read as a page, which would take many times that)
+    let spaces = " ".repeat(80 << 20);
+    let book = epub_of(&format!("<p>{spaces}</p>"));
+    let word = common::docx(&format!("<w:p><w:r><w:t>{spaces}</w:t></w:r></w:p>"), "T", "A");
+    for (bytes, name) in [(book, "a.epub"), (word, "a.docx")] {
+        assert!(bytes.len() < 1 << 20);
+        let start = std::time::Instant::now();
+        let e = typeset_ingest::any(&bytes, name).unwrap_err().to_string();
+        assert!(e.contains("unpacks to"), "{name}: {e}");
+        assert!(start.elapsed().as_secs() < 5, "{name}: {:?}", start.elapsed());
+    }
+}
