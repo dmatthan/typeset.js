@@ -595,3 +595,16 @@ test("a book opened as another closes stays open, and the browser's Back closes 
   await p.waitForTimeout(500);
   expect(p.url()).toMatch(/\/t\/page\.html$/);
 });
+
+test('an element with only white space in it shows the cover, one with something in it that alone', async ({
+  page: p,
+}) => {
+  await hostPage(
+    p,
+    '<typeset-open src="/books/meditations.epub" title="Meditations">\n  </typeset-open><typeset-open src="/books/tables.epub" title="Tables"> Read it </typeset-open>',
+  );
+  await expect(p.getByRole('button', { name: 'Read Meditations' })).toBeVisible();
+  await expect(p.getByRole('button', { name: 'Read Tables' })).toBeHidden();
+  await p.getByText('Read it').click();
+  await expect(p.locator('typeset-book')).toHaveCount(1);
+});

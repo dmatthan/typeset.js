@@ -613,8 +613,15 @@ class TypesetOpen extends Base {
       :host { display: inline-block; }
       .cover { all: unset; box-sizing: border-box; display: block; width: 160px; cursor: pointer; }
       .cover:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 4px; }
+      .cover[hidden] { display: none; }
       ${COVER}
-    </style><slot><button class="cover" part="cover"><span class="c"></span></button></slot>`;
+    </style><slot></slot><button class="cover" part="cover"><span class="c"></span></button>`;
+    // (not the slot's own fallback: the white space of a tag closed on the next line fills it)
+    const slot = /** @type {HTMLSlotElement} */ (this.root.querySelector('slot')),
+      cover = /** @type {HTMLButtonElement} */ (this.root.querySelector('.cover'));
+    slot.onslotchange = () => {
+      cover.hidden = slot.assignedNodes().some(n => n instanceof Element || n.textContent?.trim());
+    };
     this.addEventListener('click', () => this.open());
     // (what it holds that cannot take the keyboard, a picture alone: the element takes it)
     this.addEventListener('keydown', e => {
