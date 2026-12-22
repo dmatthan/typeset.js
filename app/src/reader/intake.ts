@@ -19,9 +19,9 @@ export interface BookNotebook {
 /** The book open in the reader, whose notes are live. */
 export interface OpenBook {
   book: BookData;
-  ann: Annotations;
-  marks: Set<string>;
-  fb: Feedback;
+  ownNotes: Annotations;
+  markedKeys: Set<string>;
+  readersNotes: Feedback;
 }
 
 /** Takes notes files in. `names` name the files, for the message about any that were not
@@ -67,7 +67,7 @@ export async function takeNotes(
     const live = open && t.id === open.book.id ? open : null;
     if (isMine(f)) {
       try {
-        if (live) said.push(restored(t.title, await restoreInto(f, live.book, core, live.ann, live.marks)));
+        if (live) said.push(restored(t.title, await restoreInto(f, live.book, core, live.ownNotes, live.markedKeys)));
         else {
           const own = await restoreOwn(f, t.id, core);
           notebooks.push({ book: own.book, entries: own.entries });
@@ -79,7 +79,7 @@ export async function takeNotes(
       }
       continue;
     }
-    if (!(live ? live.fb.add(f) : receive(f, t.id))) continue;
+    if (!(live ? live.readersNotes.add(f) : receive(f, t.id))) continue;
     changed = true;
     const b = theirs.get(t.id) ?? { title: t.title, readers: new Map<string, string>(), notes: 0 };
     b.readers.set(f.from.id, f.from.name || 'A reader');
@@ -90,8 +90,8 @@ export async function takeNotes(
   for (const [id, b] of theirs) {
     const who = b.readers.size === 1 ? [...b.readers.values()][0] : count(b.readers.size, 'reader', 'readers');
     if (open && id === open.book.id) {
-      await open.fb.place(core);
-      const rs = open.fb.list().filter(x => b.readers.has(x.id));
+      await open.readersNotes.place(core);
+      const rs = open.readersNotes.list().filter(x => b.readers.has(x.id));
       const placed = rs.reduce((k, x) => k + x.count, 0),
         lost = rs.reduce((k, x) => k + x.lost, 0);
       said.push(`Notes from ${who}: ${placed} placed${lost ? `, ${lost} not found in this version` : ''}.`);

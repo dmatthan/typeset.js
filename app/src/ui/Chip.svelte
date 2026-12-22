@@ -49,7 +49,7 @@
     ui.chip = null;
     unselect(reader.stage);
   };
-  const ann = $derived(ui.chip?.ann ? (reader.ann?.list.find(a => a.id === ui.chip!.ann) ?? null) : null);
+  const ann = $derived(ui.chip?.ann ? (reader.ownNotes?.list.find(a => a.id === ui.chip!.ann) ?? null) : null);
 
   function color(c: number) {
     const chip = ui.chip;
@@ -97,7 +97,7 @@
     if (!chip) return;
     const id = reader.marking.react(chip, r);
     done();
-    const a = id ? reader.ann?.list.find(x => x.id === id) : null;
+    const a = id ? reader.ownNotes?.list.find(x => x.id === id) : null;
     if (a) toast(a.react ? `${REACTION_LABEL[r]}: noted for the writer.` : 'Reaction taken off.', 2400);
   }
 

@@ -65,7 +65,7 @@ export async function carryOver(core: Core, from: LibEntry, to: LibEntry): Promi
     kv.get<string[]>('marks.' + from.id, []),
   );
   if (found.pos) kv.set('pos.' + to.id, found.pos);
-  kv.set('marks.' + to.id, [...new Set([...kv.get<string[]>('marks.' + to.id, []), ...found.marks])]);
+  kv.set('marks.' + to.id, [...new Set([...kv.get<string[]>('marks.' + to.id, []), ...found.markedKeys])]);
 
   // one's own highlights: copied, then placed on the new words
   const had = kv.get<Annotation[]>('ann.' + to.id, []);
@@ -77,20 +77,20 @@ export async function carryOver(core: Core, from: LibEntry, to: LibEntry): Promi
       .filter(a => !ids.has(a.id))
       .map(a => ({ ...a })),
   ]);
-  const ann = await placeOwnNotes(core, book, keyIndex);
+  const ownNotes = await placeOwnNotes(core, book, keyIndex);
 
   // readers' feedback, and what the writer decided about it
-  const fbOld = kv.get<Record<string, { sent: number }>>('fb.' + from.id, {});
-  const fbNew = kv.get<Record<string, { sent: number }>>('fb.' + to.id, {});
-  for (const [r, v] of Object.entries(fbOld)) if (!fbNew[r] || fbNew[r].sent < v.sent) fbNew[r] = v;
-  kv.set('fb.' + to.id, fbNew);
+  const readersOld = kv.get<Record<string, { sent: number }>>('fb.' + from.id, {});
+  const readersNew = kv.get<Record<string, { sent: number }>>('fb.' + to.id, {});
+  for (const [r, v] of Object.entries(readersOld)) if (!readersNew[r] || readersNew[r].sent < v.sent) readersNew[r] = v;
+  kv.set('fb.' + to.id, readersNew);
   kv.set('fbst.' + to.id, {
     ...kv.get<Record<string, string>>('fbst.' + from.id, {}),
     ...kv.get<Record<string, string>>('fbst.' + to.id, {}),
   });
-  const fb = new Feedback(book, keyIndex);
-  await fb.place(core);
-  const rs = fb.list();
+  const readersNotes = new Feedback(book, keyIndex);
+  await readersNotes.place(core);
+  const rs = readersNotes.list();
 
   // the share: notes still arriving on the earlier draft come to this one
   // (it still carries the earlier draft until the writer sends this one: ShareSheet)
@@ -111,8 +111,8 @@ export async function carryOver(core: Core, from: LibEntry, to: LibEntry): Promi
 
   core.idle?.();
   return {
-    mine: ann.list.filter(a => !a.lost).length,
-    mineLost: ann.list.filter(a => a.lost).length,
+    mine: ownNotes.list.filter(a => !a.lost).length,
+    mineLost: ownNotes.list.filter(a => a.lost).length,
     readers: rs.length,
     theirs: rs.reduce((n, r) => n + r.count, 0),
     theirsLost: rs.reduce((n, r) => n + r.lost, 0),

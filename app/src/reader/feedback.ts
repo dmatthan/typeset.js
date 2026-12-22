@@ -71,10 +71,15 @@ function opening(b: { key: string; t: string }, pos: number | undefined): NoteAn
 
 /** Everything this reader added to a book, as notes that travel: highlights as they
  *  are, marked paragraphs by their opening words. */
-export function fileNotes(book: BookData, ann: Annotation[], marks: Iterable<string>, keyIndex: KeyIndex): FileNote[] {
+export function fileNotes(
+  book: BookData,
+  ownNotes: Annotation[],
+  markedKeys: Iterable<string>,
+  keyIndex: KeyIndex,
+): FileNote[] {
   const posOf = (key: string) => shareOf(book, keyIndex, key);
   const notes: FileNote[] = [];
-  for (const a of ann) {
+  for (const a of ownNotes) {
     if (a.lost) continue;
     const at = a.ranges.map(r => ({ ...r, pos: r.pos ?? posOf(r.key) }));
     notes.push({
@@ -90,7 +95,7 @@ export function fileNotes(book: BookData, ann: Annotation[], marks: Iterable<str
     });
   }
   const now = Date.now();
-  for (const key of marks) {
+  for (const key of markedKeys) {
     const h = keyIndex.get(key);
     if (!h) continue;
     notes.push({
@@ -108,8 +113,8 @@ export function fileNotes(book: BookData, ann: Annotation[], marks: Iterable<str
  *  bookmarks. */
 export function notesFile(
   book: BookData,
-  ann: Annotation[],
-  marks: Iterable<string>,
+  ownNotes: Annotation[],
+  markedKeys: Iterable<string>,
   keyIndex: KeyIndex,
   bookmarks: Bookmark[] = [],
 ): NotesFile {
@@ -127,7 +132,7 @@ export function notesFile(
     book: { id: book.id, title: book.title, author: book.author },
     from: { id: m.id, name: m.name },
     sent: Date.now(),
-    notes: [...fileNotes(book, ann, marks, keyIndex), ...bms],
+    notes: [...fileNotes(book, ownNotes, markedKeys, keyIndex), ...bms],
   };
 }
 

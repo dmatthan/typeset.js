@@ -8,7 +8,7 @@
 
   let { reader }: { reader: Reader } = $props();
   // svelte-ignore state_referenced_locally
-  const a = reader.ann?.list.find(x => x.id === ui.noteFor);
+  const a = reader.ownNotes?.list.find(x => x.id === ui.noteFor);
   let text = $state(a?.note ?? '');
   let ta: HTMLTextAreaElement | undefined = $state();
   $effect(() => {

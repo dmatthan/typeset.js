@@ -37,12 +37,12 @@
   }
   function noteOf(id: string): Omit<Card, 'id' | 'top' | 'left' | 'width' | 'x'> | null {
     if (id.includes('|')) {
-      const f = reader.fb?.find(id);
+      const f = reader.readersNotes?.find(id);
       return f?.n.note
         ? { note: f.n.note, color: 0, who: f.reader, at: f.n.updated, reader: f.reader, rc: f.colour }
         : null;
     }
-    const a = reader.ann?.list.find(x => x.id === id);
+    const a = reader.ownNotes?.list.find(x => x.id === id);
     return a && (a.note || id === ui.composing) ? { note: a.note, color: a.color, who: 'You', at: a.updated } : null;
   }
   let cards: Card[] = $state([]);
@@ -197,7 +197,7 @@
   }
   /** Another reader's note settled: off the page, kept (and reopened) among the readers' notes. */
   function resolve(id: string) {
-    reader.fb?.resolve(id);
+    reader.readersNotes?.resolve(id);
     reader.redraw();
     toast('Resolved.');
   }

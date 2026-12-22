@@ -33,27 +33,33 @@ const anchorOf = (n: FileNote) => ({
 
 /** One's own notes put back on a book: highlights merged (by id) and found in its text
  *  (exactly on the same book; by their words on another version of it), marked
- *  paragraphs and bookmarks found by their opening words. `ann` and `marks` are the
+ *  paragraphs and bookmarks found by their opening words. `ownNotes` and `markedKeys` are the
  *  book's own, saved as they change (bookmarks are read and saved here: `bm.<id>`).
  *  Returns how many came back and how many were not found. */
-export async function restoreInto(f: NotesFile, book: BookData, core: Core, ann: Annotations, marks: Set<string>) {
-  const fresh = ann.merge(f.notes.filter(n => n.kind === 'highlight').map(annotationOf));
-  await ann.place(core);
+export async function restoreInto(
+  f: NotesFile,
+  book: BookData,
+  core: Core,
+  ownNotes: Annotations,
+  markedKeys: Set<string>,
+) {
+  const fresh = ownNotes.merge(f.notes.filter(n => n.kind === 'highlight').map(annotationOf));
+  await ownNotes.place(core);
   const ids = new Set(fresh.map(a => a.id));
-  let lost = ann.list.filter(a => ids.has(a.id) && a.lost).length;
+  let lost = ownNotes.list.filter(a => ids.has(a.id) && a.lost).length;
   let back = fresh.length - lost + (fresh.updated ?? 0);
   const mk = f.notes.filter(n => n.kind === 'mark');
   if (mk.length) {
     const placed = await core.place(book.id, mk.map(anchorOf));
     for (const p of placed) {
       if (p && p.how !== 'lost') {
-        if (!marks.has(p.key)) {
-          marks.add(p.key);
+        if (!markedKeys.has(p.key)) {
+          markedKeys.add(p.key);
           back++;
         }
       } else lost++;
     }
-    kv.set('marks.' + book.id, [...marks]);
+    kv.set('marks.' + book.id, [...markedKeys]);
   }
   const bk = f.notes.filter(n => n.kind === 'bookmark');
   if (bk.length) {
@@ -86,10 +92,10 @@ export async function restoreInto(f: NotesFile, book: BookData, core: Core, ann:
 export async function restoreOwn(f: NotesFile, bookId: string, core: Core) {
   const book = await core.open(bookId);
   const keyIndex = keyIndexOf(book);
-  const ann = new Annotations(book, keyIndex);
-  const marks = new Set(kv.get<string[]>('marks.' + bookId, []));
-  const r = await restoreInto(f, book, core, ann, marks);
-  return { ...r, book, entries: notebookOf(book, keyIndex, ann.list, marks) };
+  const ownNotes = new Annotations(book, keyIndex);
+  const markedKeys = new Set(kv.get<string[]>('marks.' + bookId, []));
+  const r = await restoreInto(f, book, core, ownNotes, markedKeys);
+  return { ...r, book, entries: notebookOf(book, keyIndex, ownNotes.list, markedKeys) };
 }
 
 /** What came back, said plainly. */

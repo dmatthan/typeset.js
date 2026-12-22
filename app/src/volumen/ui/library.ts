@@ -21,8 +21,8 @@ import { addToShelf, forgetBook } from './shelves.svelte';
  *  finished), and, on a writer's book, how many readers have sent notes on it. */
 export function progressOf(b: LibEntry): string {
   const s = kv.get<{ where: string; done: boolean } | null>('state.' + b.id, null);
-  const fb = Object.keys(kv.get<Record<string, unknown>>('fb.' + b.id, {})).length;
-  const notes = fb ? ` · notes from ${fb} reader${fb === 1 ? '' : 's'}` : '';
+  const readers = Object.keys(kv.get<Record<string, unknown>>('fb.' + b.id, {})).length;
+  const notes = readers ? ` · notes from ${readers} reader${readers === 1 ? '' : 's'}` : '';
   if (!s) return 'Not started' + notes;
   return (s.done ? 'Finished' : s.where) + notes;
 }

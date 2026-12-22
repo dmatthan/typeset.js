@@ -12,7 +12,7 @@
   let { reader }: { reader: Reader } = $props();
   // svelte-ignore state_referenced_locally
   const book = reader.book!,
-    fb = reader.fb!;
+    readersNotes = reader.readersNotes!;
   let open = $state(false),
     busy = $state(false);
   let source: { name: string; bytes: Uint8Array } | null = $state(null);
@@ -25,7 +25,7 @@
   const base = (name: string) => name.replace(/\.[^.]+$/, '');
   const notes = $derived.by(() => {
     open;
-    return wordComments(fb, open).length;
+    return wordComments(readersNotes, open).length;
   });
   let other: HTMLInputElement | undefined = $state();
 
@@ -42,7 +42,7 @@
     }
     busy = true;
     try {
-      const cs = wordComments(fb, open);
+      const cs = wordComments(readersNotes, open);
       let bytes: Uint8Array, placed: number, lost: number;
       if (k === 'docx') {
         const r = await reader.core.annotateDocx(file.bytes, cs);
@@ -75,13 +75,15 @@
     if (f) await into({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
   }
   async function report() {
-    if (await shell.saveText(`${book.title} — feedback.md`, feedbackMarkdown(book, fb, open), 'md')) {
+    if (await shell.saveText(`${book.title} — feedback.md`, feedbackMarkdown(book, readersNotes, open), 'md')) {
       toast('Saved the report.', 3000);
       close();
     }
   }
   async function sheet() {
-    if (await shell.saveBytes(`${book.title} — feedback.csv`, new TextEncoder().encode(feedbackCsv(fb, open)))) {
+    if (
+      await shell.saveBytes(`${book.title} — feedback.csv`, new TextEncoder().encode(feedbackCsv(readersNotes, open)))
+    ) {
       toast('Saved the spreadsheet.', 3000);
       close();
     }
@@ -93,8 +95,11 @@
     <p class="eyebrow">Export feedback</p>
     <h2>{book.title}</h2>
     <p class="where">
-      {count(fb.list().filter(r => !fb.hidden.has(r.id)).length, 'reader', 'readers')}, {count(notes, 'note', 'notes')}.
-      Readers you have hidden are left out.
+      {count(readersNotes.list().filter(r => !readersNotes.hidden.has(r.id)).length, 'reader', 'readers')}, {count(
+        notes,
+        'note',
+        'notes',
+      )}. Readers you have hidden are left out.
     </p>
   </div>
   <div class="ways">

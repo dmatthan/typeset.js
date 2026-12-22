@@ -31,12 +31,12 @@ export interface NoteEntry {
 export function notebookOf(
   book: BookData,
   keyIndex: KeyIndex,
-  ann: Annotation[],
-  marks: Iterable<string>,
+  ownNotes: Annotation[],
+  markedKeys: Iterable<string>,
 ): NoteEntry[] {
   const out: NoteEntry[] = [];
-  const files = new Map(fileNotes(book, ann, marks, keyIndex).map(f => [f.id, f]));
-  for (const a of ann) {
+  const files = new Map(fileNotes(book, ownNotes, markedKeys, keyIndex).map(f => [f.id, f]));
+  for (const a of ownNotes) {
     if (a.lost) continue;
     // (a highlight over several blocks is listed where it begins)
     const first = a.ranges[0],
@@ -55,7 +55,7 @@ export function notebookOf(
       file: files.get(a.id),
     });
   }
-  for (const key of marks) {
+  for (const key of markedKeys) {
     const hit = keyIndex.get(key);
     if (!hit) continue;
     out.push({
