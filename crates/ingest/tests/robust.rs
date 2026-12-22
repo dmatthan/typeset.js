@@ -81,7 +81,28 @@ fn files_that_are_not_books_say_what_they_are() {
     assert!(err(b"\xff\xd8\xff\xe0\x00\x10JFIF", "book.epub").starts_with("it is an image"));
     let mut mobi = vec![0u8; 80];
     mobi[60..68].copy_from_slice(b"BOOKMOBI");
-    assert!(err(&mobi, "b.azw3").starts_with("it is a Kindle book"));
+    assert!(err(&mobi, "b.azw3").starts_with("it is a Kindle book;"));
+    // (its first record, at the place its table gives, says whether it is locked; a table that
+    // points past the end says nothing)
+    mobi.resize(82, 0);
+    mobi[78..82].copy_from_slice(&82u32.to_be_bytes());
+    assert!(err(&mobi, "b.azw3").starts_with("it is a Kindle book;"));
+    mobi.resize(100, 0);
+    assert!(err(&mobi, "b.azw3").starts_with("it is a Kindle book;"));
+    mobi[95] = 2;
+    assert!(err(&mobi, "b.azw3").starts_with("it is a Kindle book with copy protection"));
+    // markup that is no Markdown: its tags were read as the book's words
+    let fb2 = "<?xml version=\"1.0\"?>\n<FictionBook xmlns=\"http://www.gribuser.ru/xml/fictionbook/2.0\"><body/></FictionBook>";
+    assert!(err(fb2.as_bytes(), "a.fb2").starts_with("it is a FictionBook"));
+    assert!(err(&common::archive(&[("a.fb2", fb2.as_bytes())]), "a.fb2.zip").starts_with("it is a FictionBook"));
+    assert!(err(b"\xef\xbb\xbf\n<!DOCTYPE html><html><p>Hello.</p></html>", "a.html").starts_with("it is a web page"));
+    assert!(err(b"<html><p>Hello.</p></html>", "a.txt").starts_with("it is a web page"));
+    assert!(err(b"<?xml version=\"1.0\"?><html/>", "a.xhtml").starts_with("it is a web page"));
+    assert!(err(b"<?xml version=\"1.0\"?><note/>", "a.xml").starts_with("it is an XML file"));
+    let pages = common::archive(&[("1.jpg", b"JPG"), ("in/2.PNG", b"PNG")]);
+    assert!(err(&pages, "a.cbz").starts_with("it is an archive of pictures"));
+    // (Markdown may begin with a piece of HTML)
+    assert!(typeset_ingest::any(b"<div align=\"center\">\n\n# One\n\n</div>\n\nWords.", "a.md").is_ok());
     assert!(err(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1\x00\x00", "draft.doc").starts_with("it is an older Word document"));
     assert!(err(b"{\\rtf1\\ansi hello}", "draft.rtf").starts_with("it is in Rich Text Format"));
     // bytes that are no text at all

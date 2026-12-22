@@ -115,7 +115,10 @@ fn foreign(b: &[u8]) -> Option<&'static str> {
             "it is a PDF, which fixes its text on pages; books are read here from text that can be set anew (EPUB, Word, Markdown or plain text)",
         );
     }
-    if at(60, b"BOOKMOBI") || at(60, b"TEXtREAd") || at(0, b"\xeaDRMION\xee") {
+    if at(0, b"\xeaDRMION\xee") || (at(60, b"BOOKMOBI") && kindle_locked(b)) {
+        return Some("it is a Kindle book with copy protection, which only Amazon's apps and readers open");
+    }
+    if at(60, b"BOOKMOBI") || at(60, b"TEXtREAd") {
         return Some(
             "it is a Kindle book; books are read here as EPUB (Calibre converts Kindle books that have no copy protection)",
         );
@@ -147,8 +150,43 @@ fn foreign(b: &[u8]) -> Option<&'static str> {
         if mime.as_deref().is_some_and(|m| m.starts_with("application/vnd.oasis.opendocument")) {
             return Some("it is an OpenDocument file; save it as Word (.docx)");
         }
+        let all = |ends: &[&str]| {
+            let names = z.file_names().filter_map(|n| Some(n.ok()?.to_ascii_lowercase()));
+            let mut files = names.filter(|n| !n.ends_with('/')).peekable();
+            files.peek().is_some() && files.all(|n| ends.iter().any(|e| n.ends_with(e)))
+        };
+        if all(&[".fb2"]) {
+            return Some(FICTION_BOOK);
+        }
+        if all(&[".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", "comicinfo.xml"]) {
+            return Some("it is an archive of pictures (a comic, perhaps), with no text to set");
+        }
     }
-    None
+    markup(b)
+}
+
+const FICTION_BOOK: &str = "it is a FictionBook file (.fb2); books are read here as EPUB (Calibre converts it)";
+
+/// Whether a Kindle book is locked: its first record, whose place is the first in the
+/// file's table, says how it is encrypted (0: it is not).
+fn kindle_locked(b: &[u8]) -> bool {
+    let first = b.get(78..82).map_or(0, |x| u32::from_be_bytes([x[0], x[1], x[2], x[3]]) as usize);
+    first >= 82 && first.checked_add(12).and_then(|o| b.get(o..o + 2)).is_some_and(|x| x != [0, 0])
+}
+
+/// Markup other than an EPUB's: read as text, its tags would be the book's words. (Told by
+/// how the file begins; Markdown may begin with a piece of HTML, but not with these.)
+fn markup(b: &[u8]) -> Option<&'static str> {
+    let b = b.strip_prefix(b"\xef\xbb\xbf").unwrap_or(b).trim_ascii_start();
+    let head = String::from_utf8_lossy(&b[..b.len().min(1000)]).to_ascii_lowercase();
+    let xml = head.starts_with("<?xml");
+    if head.starts_with("<fictionbook") || (xml && head.contains("<fictionbook")) {
+        Some(FICTION_BOOK)
+    } else if ["<!doctype html", "<html"].iter().any(|t| head.starts_with(t) || (xml && head.contains(t))) {
+        Some("it is a web page; save its text as Word (.docx), Markdown or plain text")
+    } else {
+        xml.then_some("it is an XML file, not a book")
+    }
 }
 
 fn is_docx(bytes: &[u8]) -> bool {
