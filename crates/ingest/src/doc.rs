@@ -5,7 +5,7 @@
 
 use crate::builder::{TextBuilder, apply_lead_in};
 use crate::{Error, finish_book, fnv64, heads};
-use typeset_model::{Block, Kind, Link, Meta, Note, Section, SectionKind, Target};
+use typeset_model::{Block, Kind, Link, Meta, Note, Section, SectionKind, TableShape, Target};
 
 pub(crate) enum Para {
     /// A heading of this level (1 the highest; a document title is 0).
@@ -15,6 +15,8 @@ pub(crate) enum Para {
     Item(TextBuilder),
     /// Code or preformatted text: lines and spaces kept.
     Pre(String),
+    /// A table: its cells by rows, as `Kind::Table` has them.
+    Table(TextBuilder, TableShape),
     /// A scene break.
     Break,
 }
@@ -63,7 +65,7 @@ pub(crate) fn assemble(source: &[u8], name: &str, mut doc: Doc) -> Result<crate:
     let chap = doc.paras.iter().filter_map(|p| if let Para::Heading(l, _) = p { Some(*l) } else { None }).min();
     let mut sections = chapters(doc.paras, chap, fnv64(name.as_bytes()));
     trim_breaks(&mut sections);
-    sections.retain(|s| !s.blocks.is_empty());
+    let mut sections = crate::parted(sections);
     // a manuscript with no headings: parts of about 2,600 words, as plain text
     if sections.len() == 1 && chap.is_none() {
         let all: Vec<Block> = sections.drain(..).flat_map(|s| s.blocks).collect();
@@ -135,6 +137,7 @@ fn headings_as_text(paras: &mut [Para]) {
     if !paras.iter().any(|p| match p {
         Para::P(b) | Para::Quote(b) | Para::Item(b) => !b.is_empty(),
         Para::Pre(t) => !t.trim().is_empty(),
+        Para::Table(..) => true,
         _ => false,
     }) {
         for p in paras {
@@ -188,6 +191,11 @@ fn chapters(paras: Vec<Para>, chap: Option<u8>, file: u64) -> Vec<Section> {
             Para::Quote(b) => block(b, Kind::Q, key()),
             Para::Item(b) => block(b, Kind::Li, key()),
             Para::Pre(t) => Block::new(key(), Kind::Pre, t, vec![]),
+            Para::Table(b, shape) => {
+                let mut t = block(b, Kind::Table, key());
+                t.table = Some(shape);
+                t
+            }
             Para::Break => Block::new(0, Kind::Break, String::new(), vec![]),
         };
         if blk.kind != Kind::Break && blk.text.is_empty() {

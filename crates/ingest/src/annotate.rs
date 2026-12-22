@@ -7,7 +7,7 @@
 //! one the readers read. A note not found is said so, never guessed. Only the body is
 //! annotated (`word/document.xml`); the file is otherwise copied as it was.
 
-use crate::docx::{local, read};
+use crate::docx::{entity, local, read, toggle};
 use quick_xml::events::Event;
 use quick_xml::reader::Reader;
 use std::io::Write;
@@ -73,7 +73,7 @@ struct Para {
     pieces: Vec<Piece>,
 }
 
-/// The body's paragraphs: their text (as the importer reads it: deletions and field codes
+/// The body's paragraphs: their text (as the importer reads it: what is not shown
 /// left out) and where each piece of it stands in the XML.
 fn paragraphs(xml: &str) -> Vec<Para> {
     let mut r = Reader::from_str(xml);
@@ -98,25 +98,17 @@ fn paragraphs(xml: &str) -> Vec<Para> {
                     }
                 }
                 // (as the importer reads them: a tab or a line break is a space)
-                "tab" | "br" | "cr" if sc.deleted == 0 && !sc.field_code && !sc.in_ppr => sc.push_char(' '),
-                "noBreakHyphen" if sc.deleted == 0 && !sc.field_code => sc.push_char('-'),
+                "vanish" if sc.rpr_start.is_some() && toggle(&e) => sc.hidden = true,
+                "tab" | "br" | "cr" if sc.shown() && !sc.in_ppr => sc.push_char(' '),
+                "noBreakHyphen" if sc.shown() => sc.push_char('-'),
                 _ => {}
             },
             Ok(Event::End(e)) => sc.end(local(e.name().as_ref()), &xml[..after]),
-            Ok(Event::Text(t)) if sc.in_t && sc.deleted == 0 && !sc.field_code => {
+            Ok(Event::Text(t)) if sc.in_t && sc.shown() => {
                 sc.text(&t.xml10_content(), before, after);
             }
-            Ok(Event::GeneralRef(g)) if sc.in_t && sc.deleted == 0 && !sc.field_code => {
-                let name: &str = &g;
-                let c = match name {
-                    "amp" => '&',
-                    "lt" => '<',
-                    "gt" => '>',
-                    "quot" => '"',
-                    "apos" => '\'',
-                    _ => '\u{FFFD}',
-                };
-                sc.entity(c, before, after);
+            Ok(Event::GeneralRef(g)) if sc.in_t && sc.shown() => {
+                sc.entity(entity(&g).unwrap_or('\u{FFFD}'), before, after);
             }
             Ok(Event::Eof) | Err(_) => break,
             _ => {}
@@ -132,6 +124,10 @@ fn paragraphs(xml: &str) -> Vec<Para> {
 struct Scan {
     out: Vec<Para>,
     para: Option<Para>,
+    /// The paragraphs a text box interrupts, each with its run as far as it was read.
+    outer: Vec<(Para, usize, String, Vec<usize>)>,
+    /// In what the file gives older programs in place of something (a text box again).
+    fallback: usize,
     run_start: usize,
     rpr: String,
     rpr_start: Option<usize>,
@@ -142,14 +138,31 @@ struct Scan {
     /// the pieces of the run being read: their run ends where it does
     open_pieces: Vec<usize>,
     in_ppr: bool,
+    /// The run is hidden text.
+    hidden: bool,
 }
 
 impl Scan {
+    /// Whether text here is the document's, as the importer reads it.
+    fn shown(&self) -> bool {
+        self.fallback == 0 && self.deleted == 0 && !self.field_code && !self.hidden
+    }
+
     fn start(&mut self, name: &str, before: usize, after: usize) {
+        self.fallback += usize::from(name == "Fallback");
+        if self.fallback > 0 {
+            return;
+        }
         match name {
-            "p" => self.para = Some(Para { text: Vec::new(), pieces: Vec::new() }),
+            "p" => {
+                if let Some(p) = self.para.replace(Para { text: Vec::new(), pieces: Vec::new() }) {
+                    let run = (std::mem::take(&mut self.rpr), std::mem::take(&mut self.open_pieces));
+                    self.outer.push((p, self.run_start, run.0, run.1));
+                }
+            }
             "r" => {
                 self.run_start = before;
+                self.hidden = false;
                 self.rpr.clear();
                 self.open_pieces.clear();
             }
@@ -167,6 +180,10 @@ impl Scan {
     /// An element closed, the XML read up to its end (`upto`).
     fn end(&mut self, name: &str, upto: &str) {
         let after = upto.len();
+        if self.fallback > 0 {
+            self.fallback -= usize::from(name == "Fallback");
+            return;
+        }
         match name {
             "pPr" => self.in_ppr = false,
             "rPr" => {
@@ -187,6 +204,9 @@ impl Scan {
             "p" => {
                 if let Some(p) = self.para.take() {
                     self.out.push(p);
+                }
+                if let Some((p, start, rpr, open)) = self.outer.pop() {
+                    (self.para, self.run_start, self.rpr, self.open_pieces) = (Some(p), start, rpr, open);
                 }
             }
             _ => {}

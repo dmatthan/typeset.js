@@ -1,5 +1,6 @@
 //! Manuscripts as writers send them: Word (written by LibreOffice) and Markdown, the same
 //! text (bench/fixtures/manuscript.py). Both come out as the same book.
+mod common;
 use typeset_model::{Kind, SectionKind, Target, style};
 
 fn book(name: &str) -> typeset_model::Book {
@@ -77,4 +78,153 @@ fn markdown_front_matter_is_only_a_block_of_fields_and_a_rule_between_parts_is_n
     let b = typeset_ingest::any(md.as_bytes(), "post.md").unwrap();
     assert_eq!((b.meta.title.as_str(), b.meta.author.as_str()), ("The Harbour", "A. Writer"));
     assert!(b.sections.iter().all(|s| s.blocks.iter().all(|b| !b.text.contains("title:"))));
+}
+
+/// A file's sections as read: each its part, label and title, then its blocks by kind and text.
+fn told(bytes: &[u8], name: &str) -> Vec<(String, Vec<String>)> {
+    let b = typeset_ingest::any(bytes, name).unwrap();
+    let names = |s: &typeset_model::Section| {
+        [&s.part, &s.label, &s.title].into_iter().filter(|x| !x.is_empty()).cloned().collect::<Vec<_>>().join(" / ")
+    };
+    b.sections
+        .iter()
+        .map(|s| (names(s), s.blocks.iter().map(|b| format!("{:?} {}", b.kind, b.text)).collect()))
+        .collect()
+}
+/// The blocks of a file of one section.
+fn blocks(bytes: &[u8], name: &str) -> Vec<String> {
+    told(bytes, name).swap_remove(0).1
+}
+/// The text a style is on, throughout.
+fn styled(bytes: &[u8], name: &str, style: u8) -> Vec<String> {
+    let b = typeset_ingest::any(bytes, name).unwrap();
+    let all = b.sections.iter().flat_map(|s| &s.blocks);
+    all.flat_map(|b| b.spans().filter(|s| s.2 & style != 0).map(|(s, e, _)| b.text[s..e].to_string())).collect()
+}
+
+fn para(inside: &str) -> String {
+    format!("<w:p>{inside}</w:p>")
+}
+fn run(text: &str) -> String {
+    format!("<w:r><w:t xml:space=\"preserve\">{text}</w:t></w:r>")
+}
+/// A text box, as Word writes it: once for itself, and once for older programs.
+fn boxed(inside: &str) -> String {
+    let b = format!("<w:txbxContent>{inside}</w:txbxContent>");
+    format!(
+        "<w:r><mc:AlternateContent><mc:Choice><w:drawing>{b}</w:drawing></mc:Choice><mc:Fallback><w:pict>{b}</w:pict></mc:Fallback></mc:AlternateContent></w:r>"
+    )
+}
+
+#[test]
+fn a_text_box_in_word_keeps_the_paragraph_it_is_in() {
+    let body = para(
+        &(run("Before the box, ") + &boxed(&(para(&run("Boxed.")) + &para(&run("Twice.")))) + &run("and after it.")),
+    );
+    let z = common::docx(&body, "T", "A");
+    assert_eq!(blocks(&z, "a.docx"), ["P Before the box, and after it.", "P Boxed.", "P Twice."]);
+    // and a reader's comment on it is placed
+    let note = typeset_ingest::annotate::Comment {
+        quote: "after it".into(),
+        prefix: "Before the box, and ".into(),
+        author: "Ann".into(),
+        text: "Which?".into(),
+        ..Default::default()
+    };
+    assert_eq!(typeset_ingest::annotate::annotate(&z, &[note]).unwrap().placed, 1);
+}
+
+#[test]
+fn a_word_files_characters_by_number_hidden_text_and_ended_lists() {
+    let hidden = r#"<w:r><w:rPr><w:vanish/></w:rPr><w:t>Hidden. </w:t></w:r>"#;
+    let listed = |id: u8, text: &str| {
+        para(&format!(r#"<w:pPr><w:pStyle w:val="L"/><w:numPr><w:numId w:val="{id}"/></w:numPr></w:pPr>{}"#, run(text)))
+    };
+    let body = para(&(run("It&#8217;s Caf&#xE9; &amp; bar. ") + hidden + &run("Shown.")))
+        + &listed(3, "An item")
+        + &listed(0, "No item");
+    let z = common::docx(&body, "War &amp; Peace &#8212; I", "Smith &amp; Jones");
+    assert_eq!(blocks(&z, "a.docx"), ["P It’s Café & bar. Shown.", "Li An item", "P No item"]);
+    let note = typeset_ingest::annotate::Comment { quote: "It’s Café & bar. Shown.".into(), ..Default::default() };
+    assert_eq!(typeset_ingest::annotate::annotate(&z, &[note]).unwrap().placed, 1);
+    let b = typeset_ingest::any(&z, "a.docx").unwrap();
+    assert_eq!((&*b.meta.title, &*b.meta.author), ("War & Peace — I", "Smith & Jones"));
+}
+
+#[test]
+fn a_heading_with_nothing_under_it_is_the_next_ones_part() {
+    let md = "# Part One\n\n# Chapter 1\n\nWords.\n\n# Chapter 2\n\nMore.\n\n# Part Two\n\n# The Return\n\n# Chapter 3\n\nStill more.\n\n# The End\n";
+    let want = [
+        ("Part One / Chapter 1", "P Words."),
+        ("Chapter 2", "P More."),
+        ("Part Two · The Return / Chapter 3", "P Still more."),
+    ];
+    let got = told(md.as_bytes(), "a.md");
+    let firsts: Vec<(&str, &str)> = got.iter().map(|(n, b)| (&**n, &*b[0])).collect();
+    assert_eq!(firsts, want);
+    // (one at the end has no next: it is the last line)
+    assert_eq!(got[2].1[1], "H The End");
+    let txt = "Someone called.\n\nHELP!\n\nCOME HERE!\n\nNobody came.";
+    let got = told(txt.as_bytes(), "a.txt");
+    assert_eq!(got[1], ("Help! / Come Here!".into(), vec!["P Nobody came.".into()]));
+}
+
+#[test]
+fn a_markdown_item_keeps_its_text_beside_what_is_inside_it() {
+    let md = "- parent\n  - child\n- quoting\n  > said\n- coding\n  ```\n  x = 1\n  ```\n  and after\n\nEnd.[^1]\n\n[^1]: A note\n    - with an item\n";
+    assert_eq!(
+        blocks(md.as_bytes(), "a.md"),
+        ["Li parent", "Li child", "Li quoting", "Q said", "Li coding", "Pre x = 1", "Li and after", "P End.1"]
+    );
+    assert_eq!(typeset_ingest::any(md.as_bytes(), "a.md").unwrap().notes[0].text, "A note\nwith an item");
+}
+
+#[test]
+fn markdown_front_matter_with_a_list_and_the_item_after_it() {
+    let md = "---\ntitle: The Harbour\ntags:\n  - sea\n- land\n# a remark\nauthor: A. Writer\n---\n- An item first\n\nThen words.\n";
+    let b = typeset_ingest::any(md.as_bytes(), "a.md").unwrap();
+    assert_eq!((&*b.meta.title, &*b.meta.author), ("The Harbour", "A. Writer"));
+    assert_eq!(blocks(md.as_bytes(), "a.md"), ["Li An item first", "P Then words."]);
+}
+
+#[test]
+fn markdowns_html_and_tables_are_read() {
+    let md = "One<br>two <sup>up</sup>.\n\n<div align=\"center\">\n<p>In a <b>block</b></p><p>of HTML</p>\n</div>\n\n<!-- not this -->\n\n| Name | Born |\n|---|---|\n| Ann | *1800* |\n| Bob | |\n";
+    assert_eq!(
+        blocks(md.as_bytes(), "a.md"),
+        ["P One\ntwo up.", "P In a block", "P of HTML", "Table Name\tBorn\nAnn\t1800\nBob\t"]
+    );
+    let b = typeset_ingest::any(md.as_bytes(), "a.md").unwrap();
+    let t = b.sections[0].blocks[3].table.as_ref().unwrap();
+    assert_eq!((t.cols, t.header_rows, &t.spans[..]), (2, 1, &[1, 1, 1, 1, 1, 1][..]));
+    assert_eq!(styled(md.as_bytes(), "a.md", typeset_model::style::SUP), ["up"]);
+}
+
+#[test]
+fn a_plain_texts_header_is_only_at_its_start() {
+    let txt = "Title: The Interview\nDate: May\nAuthor: B. Writer\n\nHe sat down.\n\nInterviewer: Why?\n\nAuthor: Because it was there.\n\nTitle: a word I dislike.";
+    let b = typeset_ingest::any(txt.as_bytes(), "a.txt").unwrap();
+    assert_eq!((&*b.meta.title, &*b.meta.author), ("The Interview", "B. Writer"));
+    assert_eq!(
+        blocks(txt.as_bytes(), "a.txt"),
+        ["P He sat down.", "P Interviewer: Why?", "P Author: Because it was there.", "P Title: a word I dislike."]
+    );
+}
+
+#[test]
+fn a_word_of_roman_letters_is_no_number_and_a_files_name_no_italics() {
+    let txt = "The colours were\n\nVivid.\n\nMild.\n\nIn my_notes.txt and your_notes.txt, he _did_ say (_so_), ____ and all.\n\nIV.\n\nThe fourth part, at last, of what there was to say.";
+    let got = told(txt.as_bytes(), "a.txt");
+    assert_eq!(
+        got[0].1,
+        [
+            "P The colours were",
+            "P Vivid.",
+            "P Mild.",
+            "P In my_notes.txt and your_notes.txt, he did say (so), ____ and all."
+        ]
+    );
+    assert_eq!(got.len(), 2);
+    let italic = styled(txt.as_bytes(), "a.txt", typeset_model::style::ITALIC);
+    assert_eq!(italic, ["did", "so"]);
 }

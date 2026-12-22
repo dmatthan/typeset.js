@@ -55,8 +55,7 @@ pub fn parse(bytes: &[u8], name: &str) -> Result<crate::Book, Error> {
     let raw = raw.replace("\r\n", "\n").replace('\r', "\n");
     let (meta, text) = header(&raw, name);
     let paras = paragraphs(text);
-    let mut sections = chapters(&paras, fnv64(name.as_bytes()));
-    sections.retain(|s| !s.blocks.is_empty());
+    let mut sections = crate::parted(chapters(&paras, fnv64(name.as_bytes())));
     // one long unbroken text: cut it into parts of about 2,600 words
     if sections.len() < 2 && paras.len() > 60 {
         let all: Vec<Block> = sections.drain(..).flat_map(|s| s.blocks).collect();
@@ -73,22 +72,21 @@ pub fn parse(bytes: &[u8], name: &str) -> Result<crate::Book, Error> {
     Ok(finish_book(bytes, meta, sections))
 }
 
-/// The text's metadata (a "Title:" and "Author:" in its first lines; else the title from
-/// the file's name), and the text itself: between Gutenberg's start and end markers, where
-/// it has them.
+/// The text's metadata ("Title:" and "Author:" in its header; else the title from the
+/// file's name), and the text itself: after the header, and between Gutenberg's start and
+/// end markers, where it has them.
 fn header<'a>(raw: &'a str, name: &str) -> (Meta, &'a str) {
     let mut meta = Meta { lang: "en".into(), ..Meta::default() };
-    for l in raw.lines().take(80) {
+    let (head, mut text) = match find_marker(raw, "*** START OF") {
+        Some(s) => (&raw[..s], raw[s..].split_once('\n').map_or("", |x| x.1)),
+        None => raw.split_at(fields(raw)),
+    };
+    for l in head.lines() {
         if let Some(t) = l.strip_prefix("Title:") {
             meta.title = t.trim().to_string();
         } else if let Some(a) = l.strip_prefix("Author:") {
             meta.author = a.trim().to_string();
         }
-    }
-    let mut text: &str = raw;
-    if let Some(s) = find_marker(text, "*** START OF") {
-        text = &text[s..];
-        text = text.split_once('\n').map(|x| x.1).unwrap_or("");
     }
     if let Some(e) = find_marker(text, "*** END OF") {
         text = &text[..e];
@@ -101,8 +99,31 @@ fn header<'a>(raw: &'a str, name: &str) -> (Meta, &'a str) {
     (meta, text)
 }
 
+/// Where the header a text opens with ends: its first lines, each a field ("Title: …",
+/// "Date: …"), the title or the author among them; 0 if it has none.
+fn fields(raw: &str) -> usize {
+    let field = |l: &str| {
+        l.split_once(": ").is_some_and(|(k, v)| {
+            k.len() < 24 && v.len() < 100 && k.starts_with(char::is_uppercase) && !k.contains(['.', ',', '"'])
+        })
+    };
+    let ours = |l: &str| l.starts_with("Title:") || l.starts_with("Author:");
+    let (mut at, mut end, mut parted) = (0, 0, false);
+    for l in raw.split_inclusive('\n') {
+        at += l.len();
+        // (a blank line may part the title from the author, nothing else)
+        if ours(l) || (field(l) && !parted) {
+            end = at;
+        } else if !l.trim().is_empty() {
+            break;
+        }
+        parted = l.trim().is_empty();
+    }
+    if raw[..end].lines().any(ours) { end } else { 0 }
+}
+
 /// The text's paragraphs: parted by blank lines, their lines joined; in a text with
-/// hardly a blank line, one a line. A bare "Title: … Author: …" header is metadata, not text.
+/// hardly a blank line, one a line.
 fn paragraphs(text: &str) -> Vec<String> {
     let lines: Vec<&str> = text.lines().collect();
     let blank = lines.iter().filter(|l| l.trim().is_empty()).count() as f32 / lines.len().max(1) as f32;
@@ -122,7 +143,6 @@ fn paragraphs(text: &str) -> Vec<String> {
             }
         }
     }
-    paras.retain(|p| !(p.starts_with("Title:") || p.starts_with("Author:")));
     paras
 }
 
@@ -198,15 +218,27 @@ fn find_marker(t: &str, m: &str) -> Option<usize> {
         .filter(|&i| t[i..].lines().next().is_some_and(|l| l.contains("PROJECT GUTENBERG")))
 }
 
-/// _underscored_ text is italic.
+/// _underscored_ text is italic: from an underscore before a word to the next one after a
+/// word (those in a file's name, or a line to write on, are what they are).
 fn push_marked(b: &mut TextBuilder, s: &str) {
-    let mut italic = false;
-    for (i, part) in s.split('_').enumerate() {
-        if i > 0 {
-            italic = !italic;
+    let cs: Vec<char> = s.chars().collect();
+    let around = |i: usize| (if i == 0 { ' ' } else { cs[i - 1] }, *cs.get(i + 1).unwrap_or(&' '));
+    let word = |c: char| !c.is_whitespace() && c != '_';
+    let opens = |i: usize| cs[i] == '_' && !around(i).0.is_alphanumeric() && around(i).0 != '_' && word(around(i).1);
+    let closes = |i: usize| cs[i] == '_' && word(around(i).0) && !around(i).1.is_alphanumeric() && around(i).1 != '_';
+    let (mut i, mut from) = (0, 0);
+    while i < cs.len() {
+        if opens(i)
+            && let Some(end) = (i + 1..cs.len()).find(|&j| closes(j))
+        {
+            b.push(&cs[from..i].iter().collect::<String>(), 0);
+            b.push(&cs[i + 1..end].iter().collect::<String>(), style::ITALIC);
+            (i, from) = (end + 1, end + 1);
+        } else {
+            i += 1;
         }
-        b.push(part, if italic { style::ITALIC } else { 0 });
     }
+    b.push(&cs[from..].iter().collect::<String>(), 0);
 }
 
 pub fn smart_quotes(s: &str) -> String {
