@@ -1,4 +1,4 @@
-//! Fonts and measurement. Words are shaped once per (style, size) and cached by hash.
+//! Fonts and measurement. Words are shaped once per (style, size) and their widths kept.
 //!
 //! A theme's type is a chain of families: the first that has a character sets it, as a
 //! browser picks fallback fonts by cmap. Each family holds any number of files, static or
@@ -7,7 +7,6 @@
 use harfrust::{Direction, Feature, Font, Language, Script, ShapeOptions, ShapePlan, ShaperFont, Tag};
 use read_fonts::TableProvider;
 use rustc_hash::FxHashMap;
-use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 use typeset_model::style;
 
@@ -225,7 +224,9 @@ pub struct Measurer {
     /// Which family sets a character, upright and italic.
     cover: FxHashMap<(bool, char), u8>,
     lang: Option<Language>,
-    cache: FxHashMap<u64, f32>,
+    /// Widths by style (the index), then by the text itself: a hash alone is not enough to
+    /// tell words apart (32 bits in WebAssembly, where some of a long book's words share one).
+    cache: Vec<FxHashMap<Box<str>, f32>>,
     buf: Option<harfrust::Buffer>,
     /// The first family has no small capitals: they are synthesised.
     pub synth_sc: bool,
@@ -297,7 +298,7 @@ impl Measurer {
             insts: FxHashMap::default(),
             cover: FxHashMap::default(),
             lang: language,
-            cache: FxHashMap::default(),
+            cache: Vec::new(),
             buf: Some(harfrust::Buffer::new()),
             synth_sc,
             size: typo.size,
@@ -318,7 +319,7 @@ impl Measurer {
             insts: FxHashMap::default(),
             cover: FxHashMap::default(),
             lang: self.lang.clone(),
-            cache: FxHashMap::default(),
+            cache: Vec::new(),
             buf: Some(harfrust::Buffer::new()),
             synth_sc: self.synth_sc,
             size,
@@ -400,15 +401,14 @@ impl Measurer {
         if text.is_empty() {
             return 0.0;
         }
-        let mut h = rustc_hash::FxHasher::default();
-        st.hash(&mut h);
-        text.hash(&mut h);
-        let key = h.finish();
-        if let Some(&w) = self.cache.get(&key) {
+        if let Some(&w) = self.cache.get(st as usize).and_then(|widths| widths.get(text)) {
             return w;
         }
         let w = self.measure(text, st);
-        self.cache.insert(key, w);
+        if self.cache.len() <= st as usize {
+            self.cache.resize_with(st as usize + 1, FxHashMap::default);
+        }
+        self.cache[st as usize].insert(text.into(), w);
         w
     }
 
@@ -565,7 +565,7 @@ impl Measurer {
     }
 
     pub fn cached(&self) -> usize {
-        self.cache.len()
+        self.cache.iter().map(FxHashMap::len).sum()
     }
 }
 
