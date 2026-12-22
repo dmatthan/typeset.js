@@ -82,6 +82,25 @@ const css = `
   :host([open]) { background: var(--paper, transparent); position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important; min-height: 0 !important; margin: 0 !important; border-radius: 0 !important; box-shadow: none !important; z-index: 2147483647 !important; }
 `;
 
+/** While a closed book's step back is on its way (the browser takes it later, and says so by
+ *  popstate): the books opened meanwhile, which would hear it as their own Back; each has
+ *  its step once that one is taken.
+ *  @type {Set<TypesetBook> | null} */
+let leaving = null;
+function leave() {
+  /** @type {Set<TypesetBook>} */
+  const next = (leaving = new Set());
+  addEventListener(
+    'popstate',
+    () => {
+      leaving = null;
+      for (const book of next) book.step();
+    },
+    { once: true },
+  );
+  history.back();
+}
+
 class TypesetBook extends Base {
   static observedAttributes = [
     'src',
@@ -163,9 +182,15 @@ class TypesetBook extends Base {
     }
     this.tinted = { metas, root: document.documentElement.style.backgroundColor };
     this.tint();
+    if (leaving) leaving.add(this);
+    else this.step();
+    this.told();
+  }
+
+  /** The step in the page's history that the browser's Back takes back. */
+  step() {
     history.pushState({ typeset: 'place' }, '');
     addEventListener('popstate', this.onPop);
-    this.told();
   }
 
   /** Back in its box, from any height in one step (the reader's × Close, Escape, the
@@ -183,7 +208,9 @@ class TypesetBook extends Base {
       document.documentElement.style.backgroundColor = this.tinted.root;
       this.tinted = null;
     }
-    if (!byHistory && history.state?.typeset === 'place') history.back();
+    // (closed before it had its step: none to take back)
+    if (leaving) leaving.delete(this);
+    else if (!byHistory && history.state?.typeset === 'place') leave();
     this.told();
     this.closing?.();
   }

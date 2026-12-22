@@ -558,3 +558,40 @@ test('a book whose file name has a bare % in it opens', async ({ page: p }) => {
     .poll(async () => [...(await heardOf(p, 'ready')), ...(await heardOf(p, 'error'))], { timeout: 30000 })
     .toEqual([expect.objectContaining({ title: 'Meditations' })]);
 });
+
+test("a book opened as another closes stays open, and the browser's Back closes it, no further", async ({
+  page: p,
+}) => {
+  await p.goto('/');
+  await hostPage(p, '<p>The page.</p>');
+  const book = p.locator('typeset-book');
+  // (the step back a closing book asks of the browser lands after the next has opened)
+  await p.evaluate(() => addEventListener('popstate', () => (window as any).landed++));
+  const open = (how: string) =>
+    p.evaluate(async how => {
+      const w = window as any;
+      const { open } = await import('/typeset/typeset.js' as string);
+      const next = () => (w.next = open({ src: '/books/tables.epub' }));
+      w.landed = 0;
+      const first = open({ src: '/books/meditations.epub' }, how === 'onclose' ? next : undefined);
+      first.close();
+      if (how !== 'onclose') next();
+      if (how === 'closed at once') w.next.close();
+    }, how);
+  for (const how of ['onclose', 'after close()']) {
+    await open(how);
+    await expect.poll(() => p.evaluate(() => (window as any).landed)).toBe(1);
+    await expect(book, how).toHaveCount(1);
+    await expect(book).toHaveAttribute('src', '/books/tables.epub');
+    await p.goBack();
+    await expect(book).toHaveCount(0);
+    expect(p.url(), how).toMatch(/\/t\/page\.html$/);
+  }
+  // closed again before that step has landed: the page stays, one step taken back, not two
+  await open('closed at once');
+  await expect.poll(() => p.evaluate(() => (window as any).landed)).toBe(1);
+  await expect(book).toHaveCount(0);
+  // (a second step back leaves nothing to wait for but the page gone)
+  await p.waitForTimeout(500);
+  expect(p.url()).toMatch(/\/t\/page\.html$/);
+});
