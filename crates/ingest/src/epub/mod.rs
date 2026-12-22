@@ -15,6 +15,7 @@ mod blocks;
 mod css;
 mod images;
 mod links;
+mod math;
 mod package;
 mod rich;
 mod sections;

@@ -14,7 +14,7 @@
 use crate::find::{fold_block, fold_str};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use typeset_model::Book;
+use typeset_model::{Book, unspaced, weight, within_word};
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
@@ -110,8 +110,12 @@ fn fold_ctx(s: &str) -> String {
     if s.starts_with(char::is_whitespace) { format!(" {f}") } else { f }
 }
 
-/// A quote this long is its own evidence; a shorter one needs its surroundings to agree.
+/// A quote this long (in letters: `weight`) is its own evidence; a shorter one needs its
+/// surroundings to agree.
 const LONG: usize = 24;
+/// How far a short paragraph marked whole may have moved, in paragraphs (or a tenth of the
+/// book, if that is more): it has no surroundings to tell it from another's same words.
+const NEAR: f32 = 20.0;
 /// Characters of context a note keeps either side (annotations.ts `CTX`): one with fewer
 /// reached its paragraph's edge.
 const EDGE: usize = 32;
@@ -131,6 +135,11 @@ fn words(t: &str) -> Vec<(usize, usize)> {
         out.push((s, t.len()));
     }
     out
+}
+
+/// Whether two characters side by side, if both are there, are in one word.
+fn joined(a: Option<char>, b: Option<char>) -> bool {
+    a.zip(b).is_some_and(|(a, b)| within_word(a, b))
 }
 
 impl<'a> Anchorer<'a> {
@@ -203,32 +212,37 @@ impl<'a> Anchorer<'a> {
         // (by characters only: nothing near it may have changed for this shortcut;
         // otherwise the search below weighs every candidate)
         let ctx = tail_agree(&before, &a.prefix) + head_agree(&after, &a.suffix);
-        let long = a.quote.chars().count() >= LONG;
+        let long = weight(&a.quote) >= LONG;
         (ctx >= if long { 1.2 } else { 1.8 }).then(|| Placed { key: a.key.clone(), s: a.s, e: a.e, how: How::Same })
     }
 
-    /// 2. Exactly, in its block or anywhere: only blocks with its rarest word can have it
-    ///    (a quote is whole words; if that finds nothing, every block is looked at). Found
-    ///    once and long enough to be itself, or where its surroundings agree (its old key is
-    ///    no evidence here: in a later draft it may name another paragraph).
+    /// 2. Exactly, in its block or anywhere: only blocks with its rarest word can have it (if
+    ///    it is whole words, and the book has each as one). Found once and long enough to be
+    ///    itself, or where its surroundings agree (its old key is no evidence here: in a later
+    ///    draft it may name another paragraph); or, a whole paragraph, the only one of its
+    ///    words, near its old place.
     fn moved(&self, note: &Note, ix: &Index) -> Option<Placed> {
         let q = note.q.as_str();
         let qw = note.words();
-        let rare = qw.iter().filter_map(|w| ix.postings.get(*w)).min_by_key(|p| p.len());
-        let look: Vec<&Folded> = match rare {
-            Some(p) if !qw.is_empty() => p.iter().map(|&b| &ix.blocks[b as usize]).collect(),
+        let whole_words = note.starts_word && note.ends_word && !q.chars().any(|c| unspaced(c) != 0);
+        let found: Option<Vec<&Vec<u32>>> = qw.iter().map(|w| ix.postings.get(*w)).collect();
+        let look: Vec<&Folded> = match found.and_then(|f| f.into_iter().min_by_key(|p| p.len())) {
+            Some(p) if whole_words => p.iter().map(|&b| &ix.blocks[b as usize]).collect(),
             _ => ix.blocks.iter().collect(),
         };
         let mut best: Option<(f32, f32, &Folded, usize, usize)> = None;
         let mut count = 0;
-        let starts_word = q.chars().next().is_some_and(char::is_alphanumeric);
-        let ends_word = q.chars().next_back().is_some_and(char::is_alphanumeric);
+        // paragraphs that are the quote and nothing else, for a note on one
+        let mut alike: Vec<&Folded> = Vec::new();
         for f in look {
             // (a quote is whole words: "a" is the word, not every letter a)
             let at_edge = |i: usize, j: usize| {
-                (!starts_word || !f.text[..i].chars().next_back().is_some_and(char::is_alphanumeric))
-                    && (!ends_word || !f.text[j..].chars().next().is_some_and(char::is_alphanumeric))
+                !(note.starts_word && joined(f.text[..i].chars().next_back(), q.chars().next()))
+                    && !(note.ends_word && joined(q.chars().next_back(), f.text[j..].chars().next()))
             };
+            if note.whole && f.text == q {
+                alike.push(f);
+            }
             for (i, _) in f.text.match_indices(q).filter(|&(i, _)| at_edge(i, i + q.len())) {
                 count += 1;
                 let c = note.ctx(ix, f, i, i + q.len());
@@ -237,6 +251,11 @@ impl<'a> Anchorer<'a> {
                     best = Some((rank, c, f, i, i + q.len()));
                 }
             }
+        }
+        if let [f] = alike[..]
+            && note.pos.is_none_or(|at| (f.n as f32 - at * note.total).abs() <= NEAR.max(note.total / 10.0))
+        {
+            return Some(Placed { key: format!("{:016x}", f.key), s: f.map[0], e: f.map[q.len()], how: How::Moved });
         }
         let (_, c, f, i, j) = best?;
         let tiny = q.chars().count() < 4;
@@ -328,6 +347,11 @@ struct Note {
     total: f32,
     /// A quote long enough to be its own evidence.
     long: bool,
+    /// The quote is all its paragraph says.
+    whole: bool,
+    /// Whether the quote began and ended where a word does (a reader may mark part of one).
+    starts_word: bool,
+    ends_word: bool,
     q: String,
     pre: String,
     suf: String,
@@ -359,7 +383,10 @@ impl Note {
             key: u64::from_str_radix(&a.key, 16).ok(),
             pos: a.pos,
             total: total as f32,
-            long: a.quote.chars().count() >= LONG,
+            long: weight(&a.quote) >= LONG,
+            whole: a.prefix.is_empty() && a.suffix.is_empty(),
+            starts_word: !joined(a.prefix.chars().next_back(), a.quote.chars().next()),
+            ends_word: !joined(a.quote.chars().next_back(), a.suffix.chars().next()),
             pre_w: pick(&pre, true),
             suf_w: pick(&suf, false),
             pre_edge: !pre.is_empty() && a.prefix.chars().count() < EDGE,
@@ -551,5 +578,55 @@ mod tests {
         };
         let p = Anchorer::new(&b).place(&a);
         assert_eq!((p.how, p.key.as_str()), (How::Changed, "0000000000000002"));
+    }
+
+    fn anchor(quote: &str, prefix: &str, suffix: &str, pos: f32) -> Anchor {
+        let (key, e) = (format!("{:016x}", 99u64), quote.encode_utf16().count() as u32);
+        Anchor { key, s: 0, e, quote: quote.into(), prefix: prefix.into(), suffix: suffix.into(), pos: Some(pos) }
+    }
+
+    /// Where a note lands: the number of its paragraph and the words it is on.
+    fn lands(texts: &[&str], a: &Anchor) -> Option<(usize, String)> {
+        let p = Anchorer::new(&book(texts)).place(a);
+        let n = u64::from_str_radix(&p.key, 16).unwrap() as usize;
+        (p.how != How::Lost).then(|| {
+            let u: Vec<u16> = texts[n - 1].encode_utf16().collect();
+            (n, String::from_utf16(&u[p.s as usize..p.e as usize]).unwrap())
+        })
+    }
+
+    #[test]
+    fn a_whole_short_paragraph_is_followed_if_it_is_the_only_one() {
+        let a = anchor("“No, never.”", "", "", 0.5);
+        let on = |n| Some((n, "“No, never.”".to_string()));
+        assert_eq!(lands(&["One more line.", "Will you?", "“No, never.”", "He left."], &a), on(3));
+        // the words inside another paragraph are not it, nor do they stand in its way
+        assert_eq!(lands(&["“No, never.” He sat.", "Will you?", "“No, never.”", "He left."], &a), on(3));
+        assert_eq!(lands(&["He said “No, never.” and left.", "Will you?", "He left."], &a), None);
+        // one of two alike: which is not known
+        assert_eq!(lands(&["“No, never.”", "Will you?", "“No, never.”"], &a), None);
+        // far from where it was, it is more likely another's words
+        let mut far = vec!["Something else was said."; 80];
+        far[79] = "“No, never.”";
+        assert_eq!(lands(&far, &a), None);
+    }
+
+    /// Chinese, Japanese and Thai put no spaces between words, so a quote's neighbours are
+    /// letters; and a reader may select part of a word.
+    #[test]
+    fn a_quote_inside_a_run_of_letters_is_followed() {
+        let a = anchor("時習", "子曰：學而", "之，不亦說乎？", 0.0);
+        assert_eq!(lands(&["新序。", "子曰：學而時習之，不亦說乎？"], &a), Some((2, "時習".into())));
+        // (though another paragraph has the words as a run of their own)
+        let a = anchor("猫、名前", "吾輩は", "はまだ無い。", 0.0);
+        assert_eq!(lands(&["猫。", "吾輩は猫、名前はまだ無い。"], &a), Some((2, "猫、名前".into())));
+        let a = anchor("graph", "It was a type set by photo", "ic means, as they said.", 0.0);
+        assert_eq!(
+            lands(&["New.", "It was a type set by photographic means, as they said."], &a),
+            Some((2, "graph".into()))
+        );
+        // a whole word is still not found inside another
+        let a = anchor("he", "and then ", " went", 0.0);
+        assert_eq!(lands(&["and then the went"], &a), None);
     }
 }
