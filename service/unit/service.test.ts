@@ -102,6 +102,18 @@ test('a book comes back as it was sent, in pieces or not, and a new draft takes 
   expect(rows('chunks')).toBe(2);
 });
 
+test('a book replaced while a reader fetches it fails there, and is never half of each draft', async () => {
+  const ann = await s.writer('ann');
+  const id = await share(ann, sealed('TSB', LIMITS.chunk * 4, 3));
+  const reading = (await s.ask('GET', `/api/books/${id}`)).body!.getReader();
+  await reading.read();
+  await s.ask('PUT', `/api/shares/${id}/draft`, ann, sealed('TSB', LIMITS.chunk * 4, 4));
+  const rest = async () => {
+    for (let r = await reading.read(); !r.done; r = await reading.read()) expect(r.value.at(-1)).toBe(3);
+  };
+  await expect(rest()).rejects.toThrow('replaced');
+});
+
 test('what the app did not seal, what is too large and what passes the room there is are not kept', async () => {
   const ann = await s.writer('ann', { books: 1, bytes: 100 });
   const post = { ...ann, 'x-post': await sha256(TOKEN) };

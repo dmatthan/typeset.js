@@ -18,6 +18,7 @@ interface Book {
   chunks: number;
   post: string;
   expires: number;
+  version: number;
 }
 
 const ID = /^[\w-]{22}$/;
@@ -26,7 +27,7 @@ const READER = /^[0-9a-f]{32}$/;
 async function live(env: Env, id: string): Promise<Book> {
   if (!ID.test(id)) throw new Fail(404, 'This link leads nowhere: it may be mistyped.');
   const b = await env.DB.prepare(
-    'SELECT id, writer, size, chunks, post, expires FROM books WHERE id = ?1 AND complete = 1',
+    'SELECT id, writer, size, chunks, post, expires, version FROM books WHERE id = ?1 AND complete = 1',
   )
     .bind(id)
     .first<Book>();
@@ -39,7 +40,9 @@ async function live(env: Env, id: string): Promise<Book> {
  *  daily sweep takes it). */
 async function owned(env: Env, w: Writer, id: string): Promise<Book> {
   const b = ID.test(id)
-    ? await env.DB.prepare('SELECT id, writer, size, chunks, post, expires FROM books WHERE id = ?1 AND complete = 1')
+    ? await env.DB.prepare(
+        'SELECT id, writer, size, chunks, post, expires, version FROM books WHERE id = ?1 AND complete = 1',
+      )
         .bind(id)
         .first<Book>()
     : null;
@@ -98,8 +101,8 @@ export async function publish(env: Env, req: Request, w: Writer): Promise<Respon
 }
 
 /** A new draft to the same link: sealed with the link's own key by the app, it takes
- *  the place of the one before, all at once (a reader fetching meanwhile gets one or the
- *  other, whole), and the book's version goes up. */
+ *  the place of the one before, all at once (a reader fetching meanwhile gets one, whole, or
+ *  has to ask again: `fetchBook`), and the book's version goes up. */
 export async function newDraft(env: Env, req: Request, w: Writer, id: string): Promise<Response> {
   await rate(env.RL_WRITE, req, 'w:' + w.id);
   const b = await owned(env, w, id);
@@ -139,9 +142,7 @@ export async function newDraft(env: Env, req: Request, w: Writer, id: string): P
 /** The version of a shared book, for a reader to know there is a newer draft. */
 export async function bookVersion(env: Env, req: Request, id: string): Promise<Response> {
   await rate(env.RL_READ, req);
-  const b = await live(env, id);
-  const v = await env.DB.prepare('SELECT version FROM books WHERE id = ?1').bind(b.id).first<{ version: number }>();
-  return json({ version: v?.version ?? 1 });
+  return json({ version: (await live(env, id)).version });
 }
 
 export async function renew(env: Env, req: Request, w: Writer, id: string): Promise<Response> {
@@ -200,7 +201,8 @@ export async function readerNotes(env: Env, w: Writer, id: string, reader: strin
 
 /* ---------- readers ---------- */
 
-/** The sealed book, to whoever has its link (the id; the key never comes here). */
+/** The sealed book, to whoever has its link (the id; the key never comes here). Its pieces
+ *  are all of one draft: if a new one takes its place on the way, the answer breaks off. */
 export async function fetchBook(env: Env, req: Request, id: string): Promise<Response> {
   await rate(env.RL_READ, req);
   const b = await live(env, id);
@@ -211,11 +213,13 @@ export async function fetchBook(env: Env, req: Request, id: string): Promise<Res
         c.close();
         return;
       }
-      const r = await env.DB.prepare('SELECT data FROM chunks WHERE book = ?1 AND n = ?2')
-        .bind(b.id, i++)
+      const r = await env.DB.prepare(
+        'SELECT c.data FROM chunks c JOIN books b ON b.id = c.book WHERE c.book = ?1 AND c.n = ?2 AND b.version = ?3',
+      )
+        .bind(b.id, i++, b.version)
         .first<{ data: ArrayBuffer | number[] }>();
       if (!r) {
-        c.error(new Error('missing piece'));
+        c.error(new Error('the book was replaced or withdrawn'));
         return;
       }
       c.enqueue(new Uint8Array(r.data));
