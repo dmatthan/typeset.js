@@ -17,7 +17,8 @@
   label="Remove a book"
   {onclose}
   onkey={e => {
-    if (e.key !== 'y' && e.key !== 'Enter') return false;
+    // (Enter is the button's it is on, and that is Keep it)
+    if (e.key !== 'y') return false;
     remove();
     return true;
   }}

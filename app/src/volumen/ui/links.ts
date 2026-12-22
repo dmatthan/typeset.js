@@ -2,7 +2,7 @@
 import type { Core } from '../../core/types';
 import { kv } from '../../core/kv';
 import { linkOf, canSeal, unseal } from '../core/share';
-import { fetchSealed, joinedOf } from '../core/service';
+import { draftAt, fetchSealed, joinedOf } from '../core/service';
 import { ui, toast } from '../../state.svelte';
 import { app } from '../state.svelte';
 import type { Reader } from '../../reader/reader.svelte';
@@ -29,8 +29,12 @@ export async function openFromLink(core: Core, reader: Reader) {
   toast('Opening the book you were sent…', 15000);
   try {
     let sealed: Uint8Array;
-    if (l.at === 'service') sealed = await fetchSealed(l.id);
-    else {
+    let version: number | undefined;
+    if (l.at === 'service') {
+      // (asked first: of a draft sent between the two, the reader is told again, never not)
+      version = await draftAt(l.id);
+      sealed = await fetchSealed(l.id);
+    } else {
       const r = await fetch(l.url);
       if (!r.ok) throw new Error(`it is not where the link says (${r.status})`);
       sealed = new Uint8Array(await r.arrayBuffer());
@@ -43,7 +47,8 @@ export async function openFromLink(core: Core, reader: Reader) {
     const e = await core.importFile(f.bytes, f.name);
     // (a writer opening their own link is not one of its readers)
     const own = !!kv.get('share.' + e.id, null);
-    if (l.at === 'service' && !own) kv.set('joined.' + e.id, { ...(joinedOf(e.id) ?? {}), id: l.id, key: l.key });
+    if (l.at === 'service' && !own)
+      kv.set('joined.' + e.id, { ...(joinedOf(e.id) ?? {}), id: l.id, key: l.key, version });
     app.libVersion++;
     ui.toastOn = false;
     await reader.open(e.id);

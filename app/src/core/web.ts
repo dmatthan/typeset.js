@@ -14,7 +14,7 @@ const IDLE_MS = 5 * 60_000;
  *  covers and images are read from IndexedDB here and need no engine. */
 export function webCore(): Core & {
   importSample(bytes: Uint8Array): Promise<LibEntry>;
-  faultForTest(): Promise<void>;
+  faultForTest(overflow?: boolean): Promise<void>;
   memory(): Promise<{ wasm: number }>;
   idle(ms?: number): void;
   running(): boolean;
@@ -180,7 +180,7 @@ export function webCore(): Core & {
     },
     imageBytes: async (id, idx) => (await db.image(id, idx))?.bytes ?? new ArrayBuffer(0),
     loadFamily: name => call('loadFamily', [name]),
-    faultForTest: () => call('faultForTest', []),
+    faultForTest: (overflow = false) => call('faultForTest', [overflow]),
     memory: async () => (w ? call('memory', []) : { wasm: 0 }),
     /** No book is open: the engine ends after a while unless asked for something. */
     idle: (ms: number = IDLE_MS) => {
