@@ -125,7 +125,7 @@ test("nothing of the pages either side shows past the curtains, a box with arrow
   }
 });
 
-test("on an author's page, quiet arrows at its sides turn it for a mouse; not in full screen, nor with less of the reader", async ({
+test("on an author's page, quiet arrows at its sides turn it; not in full screen, nor with less of the reader", async ({
   page: p,
 }) => {
   await hostPage(p, '<typeset-book src="/books/meditations.epub" style="height: 560px; width: 640px"></typeset-book>');
@@ -160,20 +160,35 @@ test("on an author's page, quiet arrows at its sides turn it for a mouse; not in
   await expect(next).toHaveCount(0);
   await fullButton(p, 'Close');
   await expect(next).toBeVisible();
-  // a box narrower than a desktop's spread has them too, while the text keeps a measure the
-  // layout would take; one narrower still keeps its measure instead
-  for (const [w, shown] of [
-    [560, 1],
-    [440, 0],
+  // a narrower box has them too, smaller, still clear of the text; not one with no margins
+  // to hold them, nor where the page turned them off, whose margins are then its own
+  const margin = () => f.locator('.reader').evaluate(el => parseFloat(getComputedStyle(el).getPropertyValue('--fl')));
+  for (const [w, shown, off] of [
+    [560, 1, ''],
+    [440, 1, ''],
+    [320, 1, ''],
+    [240, 0, ''],
+    [640, 0, 'arrows'],
   ] as const) {
     await hostPage(
       p,
-      `<typeset-book src="/books/meditations.epub" style="height: 560px; width: ${w}px"></typeset-book>`,
+      `<typeset-book src="/books/meditations.epub" off="${off}" style="height: 560px; width: ${w}px"></typeset-book>`,
     );
     await ready(p);
     await expect(f.locator('.col .ln').first()).toBeVisible();
-    await expect(f.getByRole('button', { name: 'Next page' })).toHaveCount(shown);
+    await expect(next, `${w} ${off}`).toHaveCount(shown);
+    await expect(prev, `${w} ${off}`).toHaveCount(shown);
+    if (shown) {
+      const [l, r] = await Promise.all([prev, next].map(b => b.evaluate(el => el.getBoundingClientRect().toJSON())));
+      expect(l.left).toBeGreaterThanOrEqual(0);
+      expect(l.right).toBeLessThanOrEqual(await margin());
+      expect(w - r.left).toBeLessThanOrEqual(await margin());
+      expect(Math.min(l.width, l.height)).toBeGreaterThanOrEqual(24);
+      await next.click();
+      await expect.poll(at).toMatch(/^Page 2 of/);
+    }
   }
+  expect(await margin()).toBeLessThan(sides[0]);
   // a book that turns from right to left: the next page is the left arrow's
   await p.route('**/books/he.epub', r => r.fulfill({ body: hebrew(), contentType: 'application/epub+zip' }));
   await hostPage(p, '<typeset-book src="/books/he.epub" style="height: 560px; width: 640px"></typeset-book>');
@@ -190,6 +205,24 @@ test("on an author's page, quiet arrows at its sides turn it for a mouse; not in
     await expect(f.locator('.col .ln').first()).toBeVisible();
     await expect(f.getByRole('button', { name: 'Next page' })).toHaveCount(0);
   }
+});
+
+test("on an author's page, a finger finds the arrows too", async ({ browser }, info) => {
+  const ctx = await browser.newContext({
+    baseURL: info.project.use.baseURL,
+    hasTouch: true,
+    viewport: { width: 390, height: 800 },
+  });
+  const p = await ctx.newPage();
+  await hostPage(p, '<typeset-book src="/books/meditations.epub"></typeset-book>');
+  await ready(p);
+  const f = p.frameLocator('typeset-book iframe');
+  const at = () => f.getByRole('slider', { name: 'Place in the book' }).getAttribute('aria-valuetext');
+  await f.getByRole('button', { name: 'Next page' }).tap();
+  await expect.poll(at).toMatch(/^Page 2 of/);
+  await f.getByRole('button', { name: 'Previous page' }).tap();
+  await expect.poll(at).toMatch(/^Page 1 of/);
+  await ctx.close();
 });
 
 test("in a box narrower than its menu (a sidebar), the selection's menu stays inside it", async ({ page: p }) => {
@@ -388,8 +421,7 @@ for (const [size, use] of [
         for (const x of await layout(fr, roots, touch)) found.push(`${where}: ${x}`);
       };
       await expect(f.locator('.bar')).toHaveClass(/away/, { timeout: 10_000 });
-      // (a finger taps the page's outer fifth to turn it: no arrows on a phone)
-      await expect(f.getByRole('button', { name: 'Next page' })).toHaveCount(touch ? 0 : 1);
+      await expect(f.getByRole('button', { name: 'Next page' })).toHaveCount(1);
       await check('reading', ['.bar', '.progress', '.arrow']);
       const box = (await p.locator('typeset-book').boundingBox())!;
       if (touch) await p.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);

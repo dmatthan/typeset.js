@@ -24,7 +24,7 @@
 //   remember   the reader's place and highlights kept in this browser (off by default)
 //   ui         how much of the reader's own interface shows: full (the default), minimal
 //              (the book's title above and the page's number below, alone) or none
-//   off        what the reader does not offer, any of: contents settings find highlights links
+//   off        what the reader does not offer, any of: contents settings find highlights links arrows
 // One changed later opens the book again with it ("typeset-ready" comes again).
 // Events: "typeset-ready" (detail.title, detail.chapters), "typeset-progress" (detail.at,
 // 0 to 1), "typeset-end", "typeset-error" (detail.message), "typeset-back" (cancelable),
