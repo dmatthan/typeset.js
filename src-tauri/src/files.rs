@@ -42,7 +42,7 @@ pub async fn pick_book(window: tauri::Window, app: State<'_, App>) -> Res<Option
         .file()
         .add_filter(
             "Books, manuscripts, notes and backups",
-            &["epub", "docx", "md", "markdown", "txt", "vnotes", "json", "jsonld", "vbackup"],
+            &["epub", "docx", "md", "markdown", "txt", "vnotes", "json", "jsonld", "annotation", "vbackup"],
         )
         .blocking_pick_file();
     let Some(path) = picked.and_then(|p| p.into_path().ok()) else { return Ok(None) };

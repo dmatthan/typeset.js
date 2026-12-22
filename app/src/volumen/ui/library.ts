@@ -13,7 +13,7 @@ import { saveDigest } from '../reader/digests';
 import { parseNotes, receive } from '../../reader/feedback';
 import { takeNotes as takeNotesIn } from '../../reader/intake';
 import { isNotesMarkdown } from '../../reader/notesmd';
-import { isWebAnno } from '../../reader/webanno';
+import { ANNOTATIONS, isWebAnno } from '../../reader/webanno';
 import { stale, reread } from '../reader/reread';
 import { addToShelf, forgetBook } from './shelves.svelte';
 
@@ -101,9 +101,10 @@ export async function addFiles(
       continue;
     }
     // notes exported as Markdown (rather than a manuscript), or as Web Annotations
-    if (/\.(md|markdown|txt|json|jsonld)$/i.test(f.name) && f.size < 8e6) {
+    const annotations = ANNOTATIONS.test(f.name);
+    if ((annotations || /\.(md|markdown|txt)$/i.test(f.name)) && f.size < 8e6) {
       const text = await f.text();
-      if (isNotesMarkdown(text) || isWebAnno(text) || /\.(json|jsonld)$/i.test(f.name)) {
+      if (isNotesMarkdown(text) || isWebAnno(text) || annotations) {
         notes.push(text);
         names.push(f.name);
         continue;
