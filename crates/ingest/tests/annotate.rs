@@ -138,6 +138,7 @@ fn a_comment_on_a_common_word_is_placed_where_the_words_around_it_are_or_not_at_
         note("Yes", "", "."),
         note("other man", "", ""), // (nothing kept of what was around it)
         note("then he smiled at it all", "And ", ""),
+        note("laughed ", "then he", "at it."), // (a space taken with the words, or left out)
     ];
     let out = annotate(&docx, &notes).unwrap();
     assert_eq!(out.unplaced, [0, 4]);
