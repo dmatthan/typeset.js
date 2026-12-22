@@ -3,7 +3,7 @@
 //! UTF-16 offsets the reader uses. A query is folded the same way, so "naive" finds
 //! "naïve", "dont" does not find "don't" but "don't" finds "don’t", and so on.
 
-use typeset_model::Book;
+use typeset_model::{Book, within_word};
 use unicode_normalization::char::decompose_compatible;
 
 struct FoldedBlock {
@@ -158,26 +158,20 @@ impl Index {
 }
 
 /// Occurrences of `q` in `t` that begin a word (they may end inside one: "pain" finds
-/// "painful", not "Spain").
+/// "painful", not "Spain"); anywhere in writing that puts no spaces between its words.
 fn word_starts<'a>(t: &'a str, q: &'a str) -> impl Iterator<Item = (usize, &'a str)> + 'a {
-    let first_alnum = q.chars().next().is_some_and(|c| c.is_alphanumeric());
+    let first = q.chars().next();
     t.match_indices(q)
-        .filter(move |&(i, _)| !first_alnum || !t[..i].chars().next_back().is_some_and(|c| c.is_alphanumeric()))
+        .filter(move |&(i, _)| !t[..i].chars().next_back().zip(first).is_some_and(|(a, b)| within_word(a, b)))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn folding() {
-        assert_eq!(fold_str("Naïve CAFÉ — “don’t” ﬁne Straße ſo"), "naive cafe - \"don't\" fine strasse so");
-    }
-
-    #[test]
-    fn finds_at_word_starts_and_maps_back() {
-        let text = "In Spain the pain was naïve; “Pain,” he said.".to_string();
-        let block = typeset_model::Block::new(1, typeset_model::Kind::P, text, vec![]);
+    /// A book of one paragraph.
+    fn book(text: &str) -> Book {
+        let block = typeset_model::Block::new(1, typeset_model::Kind::P, text.into(), vec![]);
         let sec = typeset_model::Section {
             kind: typeset_model::SectionKind::Chapter,
             part: String::new(),
@@ -187,7 +181,7 @@ mod tests {
             blocks: vec![block],
             head: None,
         };
-        let book = Book {
+        Book {
             id: "t".into(),
             meta: Default::default(),
             sections: vec![sec],
@@ -195,7 +189,18 @@ mod tests {
             images: vec![],
             leading: None,
             cover: None,
-        };
+        }
+    }
+
+    #[test]
+    fn folding() {
+        assert_eq!(fold_str("Naïve CAFÉ — “don’t” ﬁne Straße ſo"), "naive cafe - \"don't\" fine strasse so");
+    }
+
+    #[test]
+    fn finds_at_word_starts_and_maps_back() {
+        let text = "In Spain the pain was naïve; “Pain,” he said.".to_string();
+        let book = book(&text);
         let ix = Index::build(&book);
         let f = ix.find("pain", 10);
         assert_eq!(f.total, 2);
@@ -208,5 +213,18 @@ mod tests {
         // no phrase: paragraphs with every word
         let near = ix.find("said spain", 10);
         assert!(!near.phrase && near.total == 1 && near.hits.len() == 2);
+    }
+
+    /// Writing with no spaces between words has no word starts to ask for.
+    #[test]
+    fn finds_inside_a_run_of_letters_where_words_are_not_spaced() {
+        for (text, q, n) in [
+            ("學而時習之", "時習", 1),
+            ("吾輩は猫である。猫だ。", "猫", 2),
+            ("ภาษาไทยง่าย", "ไทย", 1),
+            ("한국말", "국", 0),
+        ] {
+            assert_eq!(Index::build(&book(text)).find(q, 10).total, n, "{q} in {text}");
+        }
     }
 }

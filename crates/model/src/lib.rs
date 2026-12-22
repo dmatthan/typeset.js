@@ -425,8 +425,20 @@ pub fn words(s: &str) -> usize {
     n + han.div_ceil(2) + sea.div_ceil(5)
 }
 
+/// Whether `b` after `a` goes on with the same word, as far as letters tell: writing without
+/// spaces does not say where its words begin.
+pub fn within_word(a: char, b: char) -> bool {
+    a.is_alphanumeric() && b.is_alphanumeric() && unspaced(a) == 0 && unspaced(b) == 0
+}
+
+/// How much text is there, in letters: a Chinese or Japanese character says about what two
+/// letters do.
+pub fn weight(s: &str) -> usize {
+    s.chars().map(|c| if unspaced(c) == 1 { 2 } else { 1 }).sum()
+}
+
 /// 1: Han and kana; 2: the scripts of South-East Asia written without spaces; 0: others.
-fn unspaced(c: char) -> u8 {
+pub fn unspaced(c: char) -> u8 {
     match c as u32 {
         0x3040..=0x30FF
         | 0x31F0..=0x31FF

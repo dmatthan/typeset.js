@@ -292,6 +292,55 @@ fn notes_carry_to_a_revised_draft() {
     }
 }
 
+/// Short paragraphs marked whole ("“Never!” he said."), with nothing around them to go by:
+/// on their own words in the second draft or not placed, and on them where the first draft
+/// has the paragraph once.
+#[test]
+fn a_short_paragraph_marked_whole_is_carried_or_lost_never_on_another() {
+    for (name, seed) in [("thursday.epub", 1), ("thursday.epub", 2), ("middlemarch.epub", 4)] {
+        let mut v1 = book(name);
+        rekey(&mut v1);
+        let (v2, truth, _) = revise(&v1, seed);
+        let mut often: std::collections::HashMap<&str, usize> = Default::default();
+        for b in v1.sections.iter().flat_map(|s| &s.blocks) {
+            *often.entry(&b.text).or_default() += 1;
+        }
+        let a = Anchorer::new(&v2);
+        let (mut right, mut wrong, mut lost, mut once) = (0, 0, 0, 0);
+        for (si, sec) in v1.sections.iter().enumerate() {
+            for (bi, b) in sec.blocks.iter().enumerate() {
+                if b.text.is_empty() || b.text.chars().count() >= 24 {
+                    continue;
+                }
+                let (fate, key) = truth[si][bi];
+                let p = a.place(&Anchor {
+                    key: format!("{:016x}", b.key),
+                    s: 0,
+                    e: b.text.encode_utf16().count() as u32,
+                    quote: b.text.clone(),
+                    pos: pos_of(&v1, b.key),
+                    ..Default::default()
+                });
+                let kept = fate == Fate::Kept && often[&*b.text] == 1;
+                once += kept as usize;
+                match p.how {
+                    How::Lost => lost += kept as usize,
+                    _ if p.key == format!("{key:016x}") => right += kept as usize,
+                    _ => {
+                        wrong += 1;
+                        eprintln!("{fate:?}, placed {:?} on another: {:?}", p.how, b.text);
+                    }
+                }
+            }
+        }
+        println!(
+            "{name}: {once} short paragraphs kept and like no other; {right} right, {lost} lost; {wrong} on another"
+        );
+        assert!(once > 10 && lost * 50 <= once, "{name}: {lost} lost of {once}");
+        assert_eq!(wrong, 0, "{name}");
+    }
+}
+
 /// The second draft rebuilt rather than reworded: paragraphs split at a sentence, pairs of
 /// paragraphs joined into one, two chapters swapped. No note's words change: every note
 /// lands on its own words wherever they now are (one cut across a split, on the larger
