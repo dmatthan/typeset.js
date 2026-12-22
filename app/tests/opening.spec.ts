@@ -110,3 +110,33 @@ test('a book that fails to open late leaves the one opened since alone', async (
   await expect(p.locator('.shelf')).toBeVisible();
   await expect(p.locator('.busy')).toHaveCount(0);
 });
+
+test('a typeface that did not come is said, and comes the next time it is chosen', async ({ page: p }) => {
+  let down = true;
+  await p.route('**/fonts/Newsreader*.ttf', r => (down ? r.fulfill({ status: 503, body: 'down' }) : r.continue()));
+  await openSample(p);
+  await toChapterOne(p);
+  const choose = (theme: string) =>
+    p.evaluate(theme => {
+      const v = (window as any).__typeset;
+      v.settings.theme = theme;
+      return v.reader.settingsChanged('layout');
+    }, theme);
+  const face = () => p.evaluate(() => getComputedStyle(document.querySelector('.col .ln')!).fontFamily);
+  const before = await face();
+  await choose('slate');
+  await expect(p.locator('.toast')).toContainText('typeface');
+  // the page is as it was, its number shown
+  expect(await face()).toBe(before);
+  expect(await p.evaluate(() => (window as any).__typeset.ui.settling)).toBe(false);
+  down = false;
+  await choose('slate');
+  await expect.poll(face).toContain('Newsreader');
+  // drawn in it, not only measured in it
+  const widths = await p.evaluate(() => {
+    const c = document.createElement('canvas').getContext('2d')!;
+    const w = (f: string) => ((c.font = `40px ${f}`), c.measureText('Hamburgefons').width);
+    return [w('Newsreader, monospace'), w('monospace')];
+  });
+  expect(widths[0]).not.toBe(widths[1]);
+});

@@ -522,7 +522,16 @@ export class Reader {
       this.recompose(at, true);
       return;
     }
-    await this.layoutFrom(null, gen, look, M, true);
+    try {
+      await this.layoutFrom(null, gen, look, M, true);
+    } catch (e) {
+      // the page stays as it was, and the next change sets it
+      if (gen !== this.gen) return;
+      ui.settling = false;
+      this.forceRelayout = true;
+      this.appearance.askFontsAgain();
+      toast(`Couldn’t set the page: ${(e as Error).message}`, 5000);
+    }
   }
   async settingsChanged(kind: 'layout' | 'style') {
     if (!this.strip) return;
