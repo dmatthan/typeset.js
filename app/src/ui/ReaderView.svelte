@@ -7,6 +7,7 @@
   import { isNotesMarkdown } from '../reader/notesmd';
   import { ANNOTATIONS, isWebAnno } from '../reader/webanno';
   import { onMount, untrack } from 'svelte';
+  import { slot } from '../reader/geometry';
   import type { Reader } from '../reader/reader.svelte';
   import { ui, toast } from '../state.svelte';
   import type { Contents as ContentsCtl } from '../reader/contents.svelte';
@@ -73,7 +74,7 @@
     const at = new Set(reader.bookmarks.inView().map(b => strip.resolve({ key: b.key, off: b.off })));
     return Array.from({ length: M.N }, (_, i) => i)
       .filter(i => at.has(reader.cur + i))
-      .map(i => M.x0 + i * M.P + M.colW);
+      .map(i => slot(M, i) + M.colW);
   });
   const show = () => {
     clearTimeout(hideT);
@@ -254,24 +255,21 @@
     <!-- a book on another site's page, for a mouse: quiet arrows say it turns (geometry.ts
        says when, and keeps them their room); a page at a time, as an arrow key -->
     {#if ui.arrows}
-      <button
-        class="arrow prev"
-        onclick={() => reader.step(-1, 1)}
-        disabled={ui.page <= 1}
-        aria-label="Previous page"
-        title="Previous page (←)"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-      </button>
-      <button
-        class="arrow next"
-        onclick={() => reader.step(1, 1)}
-        disabled={ui.page + ui.cols - 1 >= ui.pages}
-        aria-label="Next page"
-        title="Next page (→)"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
-      </button>
+      {#each ['left', 'right'] as side (side)}
+        {@const on = (side === 'right') !== ui.rtl}
+        {@const name = on ? 'Next page' : 'Previous page'}
+        <button
+          class="arrow {side}"
+          onclick={() => reader.step(on ? 1 : -1, 1)}
+          disabled={on ? ui.page + ui.cols - 1 >= ui.pages : ui.page <= 1}
+          aria-label={name}
+          title="{name} ({side === 'left' ? '←' : '→'})"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d={side === 'left' ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'} />
+          </svg>
+        </button>
+      {/each}
     {/if}
     {#if ui.lightbox && reader.book}<Lightbox {reader} />{/if}
     {#if !hidden && reader.finder.open}<FindBar {reader} bind:this={findBar} />{/if}
@@ -425,10 +423,10 @@
       background-color var(--quick),
       opacity var(--quick);
   }
-  .arrow.prev {
+  .arrow.left {
     left: 10px;
   }
-  .arrow.next {
+  .arrow.right {
     right: calc(var(--rail, 0px) + 10px);
   }
   .arrow:hover:not(:disabled) {

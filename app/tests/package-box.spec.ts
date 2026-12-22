@@ -1,5 +1,6 @@
 /** The reader in its box on a page, in the window and over the screen: arrows, edges, menus,
  *  a phone; every view walked. */
+import { hebrew } from './epub';
 import { devices, type Page } from '@playwright/test';
 import { expect, test } from './base';
 import { layout, still } from './audit';
@@ -173,6 +174,15 @@ test("on an author's page, quiet arrows at its sides turn it for a mouse; not in
     await expect(f.locator('.col .ln').first()).toBeVisible();
     await expect(f.getByRole('button', { name: 'Next page' })).toHaveCount(shown);
   }
+  // a book that turns from right to left: the next page is the left arrow's
+  await p.route('**/books/he.epub', r => r.fulfill({ body: hebrew(), contentType: 'application/epub+zip' }));
+  await hostPage(p, '<typeset-book src="/books/he.epub" style="height: 560px; width: 640px"></typeset-book>');
+  await ready(p);
+  await expect(prev).toBeDisabled();
+  const x = (b: typeof next) => b.evaluate(el => el.getBoundingClientRect().x);
+  expect(await x(next)).toBeLessThan(await x(prev));
+  await next.click();
+  await expect.poll(at).toMatch(/^Page 2 of/);
   // nor where the page asked for less of the reader
   for (const ui of ['minimal', 'none']) {
     await hostPage(p, `<typeset-book src="/books/meditations.epub" ui="${ui}" style="height: 560px"></typeset-book>`);

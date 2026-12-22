@@ -234,10 +234,21 @@ pub fn parse(bytes: &[u8]) -> Result<crate::Book, Error> {
     let mut book = finish_book(bytes, meta, sections);
     book.cover = cover;
     book.fixed = fixed;
+    book.rtl = package::rtl(&opf) && !down_the_page(&book);
     book.notes = notes;
     book.images = images;
     book.leading = ex.spacing.leading();
     Ok(book)
+}
+
+/// Whether most of a book's letters are Han or kana. One whose pages turn from right to left
+/// is then set in vertical lines, and as it is set across here, left to right, so its pages turn.
+fn down_the_page(book: &crate::Book) -> bool {
+    let letters = book.sections.iter().flat_map(|s| &s.blocks).flat_map(|b| b.text.chars());
+    let (all, han) = letters
+        .filter(|c| c.is_alphabetic())
+        .fold((0, 0), |(all, han), c| (all + 1, han + usize::from(typeset_model::unspaced(c) == 1)));
+    han * 2 > all
 }
 
 /// The spine's documents walked in order into sections, each with the publisher's styles

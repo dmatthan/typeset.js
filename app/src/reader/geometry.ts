@@ -38,7 +38,16 @@ export interface Metrics {
   pad: number;
   /** Arrows at the sides to turn by (an embed's, for a mouse: `ARROWS`). */
   arrows: boolean;
+  /** The first column in view is the right one, the next to its left (`BookData.rtl`). The
+   *  position (motion.ts) counts columns either way: only what puts them on the page
+   *  (`across`) and what the hand means by a side (input.ts) differ. */
+  rtl: boolean;
 }
+
+/** `n` columns on, across the page, in px. */
+export const across = (M: Metrics, n: number) => (M.rtl ? -n : n) * M.P;
+/** The left edge of the `i`th column in view. */
+export const slot = (M: Metrics, i: number) => (M.rtl ? M.x0 + (M.N - 1) * M.P : M.x0) + across(M, i);
 
 interface Across {
   N: number;
@@ -143,8 +152,8 @@ export function metrics(
 
   // the columns keep clear of the insets at the sides (a phone held sideways)
   const side = Math.max(ins.l, ins.r);
-  const across = spread(W - 2 * side, fs, phone, look.margins, layout);
-  const { N, colW, G, arrows } = across;
+  const columns = spread(W - 2 * side, fs, phone, look.margins, layout);
+  const { N, colW, G, arrows } = columns;
   const focusW = N * colW + (N - 1) * G;
   const cx = Math.round(W / 2);
   const x0 = Math.round(cx - focusW / 2);
@@ -190,5 +199,6 @@ export function metrics(
     foot: botM - ins.b,
     pad,
     arrows,
+    rtl: ui.rtl,
   };
 }

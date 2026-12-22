@@ -198,6 +198,7 @@ mod tests {
             leading: None,
             cover: None,
             fixed: false,
+            rtl: false,
         }
     }
 

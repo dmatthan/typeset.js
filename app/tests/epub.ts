@@ -1,8 +1,20 @@
 /** Small EPUBs made for a test. */
 import { crc32 } from 'node:zlib';
 
-/** An EPUB of these pages (each its body), its metadata as given: a zip, its files stored. */
-export function epubOf(title: string, meta: string, pages: string[]): Buffer {
+/** A book in Hebrew whose pages turn from right to left, as its spine says. */
+export const hebrew = () =>
+  epubOf(
+    'בראשית',
+    '<dc:language>he</dc:language>',
+    [1, 2, 3, 4, 5, 6].map(
+      i => `<h1>פרק ${i}</h1>` + '<p>בראשית ברא אלהים את השמים ואת הארץ והארץ היתה תהו ובהו.</p>'.repeat(60),
+    ),
+    'page-progression-direction="rtl"',
+  );
+
+/** An EPUB of these pages (each its body), its metadata and what its spine says as given: a
+ *  zip, its files stored. */
+export function epubOf(title: string, meta: string, pages: string[], spine = ''): Buffer {
   const each = (f: (i: number) => string) => pages.map((_, i) => f(i)).join('');
   const files: [string, string][] = [
     ['mimetype', 'application/epub+zip'],
@@ -11,7 +23,7 @@ export function epubOf(title: string, meta: string, pages: string[]): Buffer {
       'b.opf',
       `<package><metadata><dc:title>${title}</dc:title>${meta}</metadata>
        <manifest>${each(i => `<item id="p${i}" href="p${i}.xhtml" media-type="application/xhtml+xml"/>`)}</manifest>
-       <spine>${each(i => `<itemref idref="p${i}"/>`)}</spine></package>`,
+       <spine ${spine}>${each(i => `<itemref idref="p${i}"/>`)}</spine></package>`,
     ],
     ...pages.map((b, i): [string, string] => [`p${i}.xhtml`, `<html><body>${b}</body></html>`]),
   ];

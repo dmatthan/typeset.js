@@ -30,6 +30,7 @@ fn book_of(sec: Section) -> Book {
         leading: None,
         cover: None,
         fixed: false,
+        rtl: false,
     }
 }
 

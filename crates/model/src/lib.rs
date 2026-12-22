@@ -30,6 +30,9 @@ pub struct Book {
     /// found at import: here their pictures and words follow one another. Never serialised.
     #[serde(skip)]
     pub fixed: bool,
+    /// Whether its pages turn from right to left: its first is the right one of two, and the
+    /// next lies to the left (an EPUB's spine says so: Hebrew, Arabic, manga).
+    pub rtl: bool,
 }
 
 /// A note a marker in the text refers to.
@@ -108,8 +111,9 @@ pub fn percent_decode(s: &str) -> String {
 }
 
 /// Saved books start with this tag and a format number; the first format had neither.
-/// 2 added notes, links and images; 3 tables.
-pub const SAVE_MAGIC: &[u8; 4] = b"VOL\x05";
+/// 2 added notes, links and images; 3 tables; 5 heads and the leading; 6 which way the pages turn.
+pub const SAVE_MAGIC: &[u8; 4] = b"VOL\x06";
+const SAVE_MAGIC_V5: &[u8; 4] = b"VOL\x05";
 const SAVE_MAGIC_V3: &[u8; 4] = b"VOL\x03";
 
 /// `[start, end)` moved onto `text`'s characters: inside it, on character boundaries
@@ -203,6 +207,10 @@ impl Book {
     pub fn restore(bytes: &[u8]) -> Result<Book, String> {
         if let Some(rest) = bytes.strip_prefix(SAVE_MAGIC) {
             return postcard::from_bytes(rest).map_err(|e| e.to_string());
+        }
+        if let Some(rest) = bytes.strip_prefix(SAVE_MAGIC_V5) {
+            // (this form less its last field, `rtl`: not so)
+            return postcard::from_bytes(&[rest, &[0]].concat()).map_err(|e| e.to_string());
         }
         if let Some(rest) = bytes.strip_prefix(SAVE_MAGIC_V3) {
             let v3: earlier::V3 = postcard::from_bytes(rest).map_err(|e| e.to_string())?;
@@ -487,6 +495,7 @@ mod repair_tests {
             leading: None,
             cover: None,
             fixed: false,
+            rtl: false,
         };
         assert_eq!(book.repair(), 3);
         let b = &book.sections[0].blocks[0];

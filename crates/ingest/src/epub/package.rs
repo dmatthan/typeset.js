@@ -50,6 +50,11 @@ pub(super) fn fixed(opf: &Html) -> bool {
     })
 }
 
+/// Whether the spine says its pages turn from right to left.
+pub(super) fn rtl(opf: &Html) -> bool {
+    elements(opf, "spine").any(|e| e.attr("page-progression-direction") == Some("rtl"))
+}
+
 /// The manifest's files by id, their paths resolved from the package file's.
 pub(super) fn manifest(opf: &Html, opf_path: &str) -> HashMap<String, Item> {
     let mut manifest = HashMap::new();

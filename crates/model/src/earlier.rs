@@ -1,5 +1,6 @@
 //! The saved forms of earlier releases, read into this one. Form 3 was written by every
-//! release from the first (0.1.0) to 0.3.0, and is read; form 5 is this one (0.4.0 on).
+//! release from the first (0.1.0) to 0.3.0, and form 5 by 0.4.0 (this one, less which way the
+//! pages turn: `Book::restore`): both are read. Form 6 is this one.
 //! Forms 1, 2 and 4 were never written by a release, and are refused. What an earlier
 //! form lacks (heads as the book wrote them, the book's leading) comes with the next
 //! import of the book's file.
@@ -70,6 +71,7 @@ impl From<V3> for super::Book {
             leading: None,
             cover: None,
             fixed: false,
+            rtl: false,
         }
     }
 }
@@ -110,9 +112,13 @@ fn a_book_saved_by_an_earlier_release_is_read_and_this_form_keeps_what_it_adds()
         ),
         ("c", "One", "Third.", true)
     );
-    // and this form keeps the book's leading
-    let b = super::Book { leading: Some(1.5), ..b };
-    assert_eq!(super::Book::restore(&b.save().unwrap()).unwrap().leading, Some(1.5));
+    // and this form keeps the book's leading, and which way its pages turn
+    let b = super::Book { leading: Some(1.5), rtl: true, ..b };
+    let saved = b.save().unwrap();
+    assert_eq!(super::Book::restore(&saved).unwrap(), b);
+    // (form 5, as 0.4.0 wrote it: all but the last)
+    let five = [&super::SAVE_MAGIC_V5[..], &saved[4..saved.len() - 1]].concat();
+    assert_eq!(super::Book::restore(&five).unwrap(), super::Book { rtl: false, ..b });
 }
 
 #[test]

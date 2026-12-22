@@ -39,6 +39,8 @@ export interface BookData {
   words: number;
   /** The leading the book sets its text in, where it sets one (an EPUB's styles). */
   leading: number | null;
+  /** Its pages turn from right to left: its first is the right one of two. */
+  rtl: boolean;
   sections: SectionData[];
   notes: NoteData[];
   /** Each image's width, height (0 for a rich block not yet measured), description, type. */

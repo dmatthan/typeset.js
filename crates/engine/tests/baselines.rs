@@ -60,6 +60,7 @@ fn every_kind() -> Book {
         leading: None,
         cover: None,
         fixed: false,
+        rtl: false,
     }
 }
 

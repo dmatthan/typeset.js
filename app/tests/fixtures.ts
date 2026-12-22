@@ -23,7 +23,11 @@ export const savedName = (dl: Download) => {
 
 /** A book from the fixtures opened (added to the library first when it is not there),
  *  laid out whole. */
-export async function openFile(p: Page, file: string, title: string) {
+export async function openFile(
+  p: Page,
+  file: string | { name: string; mimeType: string; buffer: Buffer },
+  title: string,
+) {
   await p.goto('/');
   await p.waitForSelector('.book[data-id]');
   const book = p.locator('.book[data-id]', { hasText: title }).first();

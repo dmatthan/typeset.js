@@ -22,6 +22,8 @@ pub struct JsBook<'a> {
     pub ext: String,
     /// The leading the book sets its text in, where it sets one (`Book::leading`).
     pub leading: Option<f32>,
+    /// Its pages turn from right to left (`Book::rtl`).
+    pub rtl: bool,
 }
 
 #[derive(Serialize)]
@@ -92,6 +94,7 @@ pub fn to_js(book: &Book) -> JsBook<'_> {
         lang: &book.meta.lang,
         words: book.words(),
         leading: book.leading,
+        rtl: book.rtl,
         sections: book
             .sections
             .iter()
