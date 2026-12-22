@@ -55,8 +55,8 @@
     ui.layoutVersion;
     return ui.railed ? reader.noteCols() : [];
   });
-  const prev = $derived(cols.findLast(k => k < ui.page - 1) ?? null);
-  const next = $derived(cols.find(k => k > ui.page - 1 + ui.cols - 1) ?? null);
+  const prev = $derived(cols.findLast(col => col < ui.page - 1) ?? null);
+  const next = $derived(cols.find(col => col > ui.page - 1 + ui.cols - 1) ?? null);
   /** The card being written in, and what it says so far. */
   let editing = $state(''),
     text = $state('');
@@ -65,8 +65,8 @@
   function ids(): string[] {
     if (!ui.railed) return ui.sideNotes?.ids ?? [];
     const out: string[] = [];
-    for (const k of reader.focusCols())
-      for (const d of reader.surface.columnEl(k)?.querySelectorAll<HTMLElement>('.nd') ?? []) out.push(d.dataset.a!);
+    for (const col of reader.focusCols())
+      for (const d of reader.surface.columnEl(col)?.querySelectorAll<HTMLElement>('.nd') ?? []) out.push(d.dataset.a!);
     if (ui.composing && !out.includes(ui.composing)) out.push(ui.composing);
     return out;
   }

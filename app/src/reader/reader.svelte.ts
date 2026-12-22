@@ -112,7 +112,7 @@ export class Reader {
   private opening = false;
   private resizedWhileOpening = false;
   private resizeT = 0;
-  private shownK = -1;
+  private shownCol = -1;
   private saveT = 0;
   /** A trip's way back: where the reader was and where the trip ended, as places in the
    *  text (a relayout keeps them). Offered until the reader moves from where it ended. */
@@ -136,8 +136,8 @@ export class Reader {
     this.surface = new Surface(track, () => ({
       strip: this.strip!,
       M: this.M,
-      column: k => this.columnHTML(k),
-      isLeaf: k => this.strip!.itemAt(k)?.type !== 'sect',
+      column: col => this.columnHTML(col),
+      isLeaf: col => this.strip!.itemAt(col)?.type !== 'sect',
     }));
     this.motion = new Motion({
       min: () => 0,
@@ -148,7 +148,7 @@ export class Reader {
       glide: (at, times, t0) => {
         if (this.strip) this.surface.glide(at, times, t0);
       },
-      rest: k => this.rest(k),
+      rest: col => this.rest(col),
     });
     this.input = new ReaderInput(this);
     window.addEventListener('pagehide', () => {
@@ -200,7 +200,7 @@ export class Reader {
   /** Every column in view built again from what is on the book, and what lists it told:
    *  after notes arrive, or readers' notes are shown, hidden, removed or settled. */
   redraw() {
-    for (const [k] of this.surface.rendered()) this.surface.refresh(k);
+    for (const [col] of this.surface.rendered()) this.surface.refresh(col);
     ui.annVersion++;
   }
 
@@ -223,44 +223,44 @@ export class Reader {
     if (this.strip) this.surface.reset(this.cur);
   }
 
-  /** Brings column k into view: a short way on a calm curve; a long way with a quick
+  /** Brings column col into view: a short way on a calm curve; a long way with a quick
    *  fade, as the surface cannot build a hundred columns in passing. A trip past the
    *  columns in view (the contents, the progress line, a link, a search) leaves a way back
    *  to where the reader was (`goBack`); a trip the page around the reader asked for
    *  (`trip` false) does not. */
-  async travelTo(k: number, trip = true) {
+  async travelTo(col: number, trip = true) {
     if (!this.strip) return;
-    k = Math.max(0, Math.min(Math.max(0, this.strip.N - this.M.N), k));
-    const d = Math.abs(k - this.cur);
+    col = Math.max(0, Math.min(Math.max(0, this.strip.N - this.M.N), col));
+    const d = Math.abs(col - this.cur);
     if (!d) return;
-    this.trip = trip && d >= this.M.N ? { from: this.strip.anchorAt(this.cur)!, to: this.strip.anchorAt(k)! } : null;
+    this.trip = trip && d >= this.M.N ? { from: this.strip.anchorAt(this.cur)!, to: this.strip.anchorAt(col)! } : null;
     if (d <= 6) {
-      this.go(k);
+      this.go(col);
       return;
     }
     const t = this.surface.track;
     if (reduceMotion()) {
-      this.jump(k);
+      this.jump(col);
       return;
     }
     t.style.transition = 'opacity .11s ease-in';
     t.style.opacity = '0';
     await new Promise(r => setTimeout(r, 115));
-    this.jump(k);
+    this.jump(col);
     requestAnimationFrame(() => {
       t.style.transition = 'opacity .2s ease-out';
       t.style.opacity = '1';
     });
   }
 
-  private columnHTML(k: number): string {
+  private columnHTML(col: number): string {
     const strip = this.strip!;
-    const it = strip.itemAt(k);
+    const it = strip.itemAt(col);
     if (!it) return '';
     if (it.type === 'sect')
       return columnHTML(
         strip,
-        k,
+        col,
         this.M,
         this.markedKeys,
         this.highlightsOf,
@@ -575,9 +575,9 @@ export class Reader {
   }
 
   /* ---------- position and movement ---------- */
-  headFor(k: number) {
+  headFor(col: number) {
     const strip = this.strip!,
-      it = strip.itemAt(k),
+      it = strip.itemAt(col),
       b = strip.book;
     if (!it) return '';
     if (it.type === 'title') return b.title;
@@ -591,7 +591,7 @@ export class Reader {
   /** Columns in the focus window at rest. */
   focusCols(): number[] {
     const out: number[] = [];
-    for (let k = this.cur; k < Math.min(this.strip!.N, this.cur + this.M.N); k++) out.push(k);
+    for (let col = this.cur; col < Math.min(this.strip!.N, this.cur + this.M.N); col++) out.push(col);
     return out;
   }
 
@@ -605,42 +605,42 @@ export class Reader {
     if (ui.chip) ui.chip = null;
     unselect(this.stage);
     this.surface.place(p, v, glided, this.motion.target);
-    const k = Math.round(p);
-    if (k !== this.shownK) {
-      this.shownK = k;
-      ui.runhead = this.headFor(k);
-      ui.page = k + 1;
+    const col = Math.round(p);
+    if (col !== this.shownCol) {
+      this.shownCol = col;
+      ui.runhead = this.headFor(col);
+      ui.page = col + 1;
       // the paper's tint changes only at rest: changing it in motion repainted the whole
       // window (background, curtains) every few frames
     }
   }
 
   /** The track came to rest on a boundary. */
-  private rest(k: number) {
+  private rest(col: number) {
     if (!this.strip) return;
-    this.cur = k;
-    this.surface.rebase(k);
-    this.surface.place(k);
-    this.arrive(k);
+    this.cur = col;
+    this.surface.rebase(col);
+    this.surface.place(col);
+    this.arrive(col);
   }
 
   /** Back to where the reader was before the last trip. */
   goBack() {
     if (!this.strip || !this.trip) return;
-    const k = this.strip.resolve(this.trip.from);
+    const col = this.strip.resolve(this.trip.from);
     this.trip = null;
     this.returnTo = null;
-    void this.travelTo(k, false);
+    void this.travelTo(col, false);
   }
 
-  private arrive(k: number, quiet = false) {
+  private arrive(col: number, quiet = false) {
     const strip = this.strip!;
-    this.shownK = k;
+    this.shownCol = col;
     // (the way back stays while the reader is where the trip ended)
-    if (this.trip && strip.resolve(this.trip.to) !== k) this.trip = null;
+    if (this.trip && strip.resolve(this.trip.to) !== col) this.trip = null;
     this.returnTo = this.trip ? strip.resolve(this.trip.from) : null;
-    ui.runhead = this.headFor(k);
-    ui.page = k + 1;
+    ui.runhead = this.headFor(col);
+    ui.page = col + 1;
     ui.pages = strip.N;
     const focus = this.focusCols();
     this.progress.arrive(focus);
@@ -651,7 +651,7 @@ export class Reader {
       kv.set('far.' + this.book.id, this.progress.furthest);
     }, 400);
     // (by the view's last column: a spread ends with the book's last on its right)
-    const last = focus[focus.length - 1] ?? k;
+    const last = focus[focus.length - 1] ?? col;
     if (embedded) embedMoved(strip.frac(last), last >= strip.N - 1);
     // controls in leaves are reachable only while their leaf is in focus, and a screen
     // reader hears a leaf only then; the text in view it hears as a document (spoken.ts)
@@ -671,9 +671,9 @@ export class Reader {
     if (this.cursor.active) this.cursor.move(0);
   }
 
-  /** Moves to column k on a calm curve. */
-  go(k: number) {
-    if (this.strip) this.motion.toward(k);
+  /** Moves to column col on a calm curve. */
+  go(col: number) {
+    if (this.strip) this.motion.toward(col);
   }
 
   /** A turn: the whole set in view (or `n` columns) on or back. */
@@ -684,8 +684,8 @@ export class Reader {
 
   /** Lands on a column at once, with no animation of its own (what calls it animates, or
    *  nothing should move: a book opening, a relayout). */
-  jump(k: number) {
-    this.cur = Math.max(0, Math.min(Math.max(0, this.strip!.N - this.M.N), k));
+  jump(col: number) {
+    this.cur = Math.max(0, Math.min(Math.max(0, this.strip!.N - this.M.N), col));
     this.motion.jump(this.cur);
     this.surface.reset(this.cur);
     this.arrive(this.cur);
@@ -723,8 +723,8 @@ export class Reader {
       return;
     }
     const ids: string[] = [];
-    for (const k of this.focusCols())
-      for (const d of this.surface.columnEl(k)?.querySelectorAll<HTMLElement>('.nd') ?? []) ids.push(d.dataset.a!);
+    for (const col of this.focusCols())
+      for (const d of this.surface.columnEl(col)?.querySelectorAll<HTMLElement>('.nd') ?? []) ids.push(d.dataset.a!);
     if (!ids.length) {
       toast('No notes on this page.');
       return;

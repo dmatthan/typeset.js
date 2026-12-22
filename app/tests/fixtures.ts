@@ -42,7 +42,7 @@ export const firstCol = (p: Page, sel: string) =>
       s = r.strip;
     for (let k = 3; k < s.N; k++) {
       r.jump(k);
-      if (document.querySelector(`.col[data-k="${k}"] ${sel}`)) return k;
+      if (document.querySelector(`.col[data-col="${k}"] ${sel}`)) return k;
     }
     return -1;
   }, sel);

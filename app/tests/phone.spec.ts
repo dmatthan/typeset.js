@@ -28,7 +28,7 @@ async function select(p: Page, line: number | 'last', from = 1, to = 4) {
   return p.evaluate(
     ({ line, from, to }) => {
       const r = (window as any).__typeset.reader;
-      const lns = [...document.querySelectorAll<HTMLElement>(`.col[data-k="${r.cur}"] .ln[data-b]`)];
+      const lns = [...document.querySelectorAll<HTMLElement>(`.col[data-col="${r.cur}"] .ln[data-b]`)];
       const ln = lns[line === 'last' ? lns.length - 1 : line];
       const t = [...ln.childNodes].find(n => n.nodeType === 3 && /\S+\s+\S+\s+\S+\s+\S+/.test(n.textContent!)) as Text;
       const words = [...t.data.matchAll(/\S+/g)];
@@ -69,7 +69,7 @@ test('a phone: justified as the theme or the reader says, at any size, however f
   await p.evaluate(() => (window as any).__typeset.reader.whole);
   await settled(p);
   // (the reading columns' lines, not a probe's: the classes the page draws from the press's)
-  const justified = () => p.evaluate(() => document.querySelectorAll('.col[data-k] .ln.j').length);
+  const justified = () => p.evaluate(() => document.querySelectorAll('.col[data-col] .ln.j').length);
   expect(await justified()).toBeGreaterThan(5);
   // the switch: none
   await set("v.setOption(b, 'justify', false)");
@@ -144,7 +144,7 @@ test('a phone: a highlight tapped has its menu in one row, in a band, over none 
   // a highlight over three lines in the middle of the page
   const id = await p.evaluate(() => {
     const r = (window as any).__typeset.reader;
-    const lns = [...document.querySelectorAll<HTMLElement>(`.col[data-k="${r.cur}"] .ln[data-b]`)];
+    const lns = [...document.querySelectorAll<HTMLElement>(`.col[data-col="${r.cur}"] .ln[data-b]`)];
     const sec = r.strip.itemAt(r.cur).sec,
       blocks = r.book.sections[sec].blocks;
     // (from the middle on, the first line with 120 characters of its paragraph still to come)
@@ -281,7 +281,7 @@ test("a phone: a picture tapped opens large and stays (the tap's own click does 
   const clicked = p.evaluate(
     () => new Promise<void>(r => addEventListener('click', () => r(), { capture: true, once: true })),
   );
-  await p.locator(`.col[data-k="${k}"] figure.img img`).first().tap();
+  await p.locator(`.col[data-col="${k}"] figure.img img`).first().tap();
   await clicked;
   await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
   await expect(p.locator('.lb.shown')).toBeVisible();

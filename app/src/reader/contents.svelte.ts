@@ -14,7 +14,7 @@ import type { Reader } from './reader.svelte';
 import { chapName, chapTitle } from './render';
 
 /** A notebook entry with the column it is in now. */
-export type NoteItem = NoteEntry & { k: number };
+export type NoteItem = NoteEntry & { col: number };
 export interface Chapter {
   sec: number;
   title: string;
@@ -26,7 +26,7 @@ export interface Chapter {
 /** A bookmark as the contents list it: the page it marks now, its chapter, its words. */
 export interface BookmarkItem {
   id: string;
-  k: number;
+  col: number;
   page: number;
   where: string;
   quote: string;
@@ -73,10 +73,10 @@ export class Contents {
     if (!strip) return [];
     return r.bookmarks.list
       .map(b => {
-        const k = strip.resolve({ key: b.key, off: b.off });
-        return { id: b.id, k, page: k + 1, where: r.headFor(k), quote: openingOf(b), at: b.at };
+        const col = strip.resolve({ key: b.key, off: b.off });
+        return { id: b.id, col, page: col + 1, where: r.headFor(col), quote: openingOf(b), at: b.at };
       })
-      .sort((a, z) => a.k - z.k);
+      .sort((a, z) => a.col - z.col);
   }
 
   setTab(t: typeof cs.tab) {
@@ -107,9 +107,9 @@ export class Contents {
   }
 
   /** To a column, and the contents put away. */
-  go(k: number) {
+  go(col: number) {
     this.close();
-    void this.r.travelTo(k);
+    void this.r.travelTo(col);
   }
 
   /** The chapters: each by the page it starts on, the one the reader is in, those read. */
@@ -144,7 +144,7 @@ export class Contents {
     const r = this.r,
       strip = r.strip;
     if (!strip) return;
-    cs.notes = r.marking.notebook().map(e => ({ ...e, k: strip.resolve(e.at) }));
+    cs.notes = r.marking.notebook().map(e => ({ ...e, col: strip.resolve(e.at) }));
   }
 
   /** The notebook as Markdown, grouped by chapter, that can be put back on the book. */

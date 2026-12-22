@@ -21,7 +21,7 @@ const res = await p.evaluate(async () => {
   for (let k = 3; k < 30; k++) {
     if (!r.strip.linesAt(k)) continue;
     r.jump(k);
-    const col = document.querySelector(`.col[data-k="${k}"]`);
+    const col = document.querySelector(`.col[data-col="${k}"]`);
     const L = r.strip.linesAt(k);
     let j = L.from;
     for (const ln of col.querySelectorAll('.ln[data-b]')) {

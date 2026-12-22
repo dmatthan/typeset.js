@@ -53,8 +53,8 @@ export class Marking {
     const hit = this.r.strip?.keyIndex.get(key);
     if (!hit) return;
     const on = this.r.markedKeys.has(key);
-    for (const [k, el] of this.r.surface.rendered()) {
-      const it = this.r.strip!.itemAt(k);
+    for (const [col, el] of this.r.surface.rendered()) {
+      const it = this.r.strip!.itemAt(col);
       if (!it || it.sec !== hit[0] || it.type !== 'sect') continue;
       for (const ln of el.querySelectorAll(`.ln[data-b="${hit[1]}"]`)) ln.classList.toggle('mk', on);
     }
@@ -63,7 +63,8 @@ export class Marking {
   /* ---------- highlights and notes ---------- */
   /** Re-renders every visible column of a section after its annotations changed. */
   refreshSection(sec: number) {
-    for (const [k] of this.r.surface.rendered()) if (this.r.strip!.itemAt(k)?.sec === sec) this.r.surface.refresh(k);
+    for (const [col] of this.r.surface.rendered())
+      if (this.r.strip!.itemAt(col)?.sec === sec) this.r.surface.refresh(col);
     ui.annVersion++;
     this.notebookChanged();
   }

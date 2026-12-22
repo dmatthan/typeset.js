@@ -61,7 +61,7 @@
     if (await shell.saveText(fileName('annotations.json'), JSON.stringify(toWebAnno(f), null, 1), 'json'))
       toast('Highlights exported as Web Annotations.');
   }
-  const go = (it: NoteItem) => contents.go(Math.floor(it.k));
+  const go = (it: NoteItem) => contents.go(Math.floor(it.col));
   const marked = $derived.by(() => {
     ui.layoutVersion;
     return contents.bookmarks();
@@ -123,7 +123,7 @@
         {#if !marked.length}<p class="empty">No bookmarks yet.</p>{/if}
         {#each marked as b (b.id)}
           <div class="bmk">
-            <button class="go" onclick={() => contents.go(b.k)}>
+            <button class="go" onclick={() => contents.go(b.col)}>
               <span class="w"><span class="t">{b.where}</span><span class="p">{b.page}</span></span>
               <span class="q">{b.quote}</span>
               <span class="d">{when(b.at)}</span>

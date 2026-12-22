@@ -480,10 +480,10 @@ export class ReaderInput {
     const track = this.r.surface.track;
     track.addEventListener('focusin', e => {
       stage.scrollLeft = 0;
-      const col = (e.target as Element).closest('.col') as HTMLElement | null;
-      if (!col) return;
-      const k = +col.dataset.k!;
-      if (!this.r.focusCols().includes(k)) this.r.go(k);
+      const el = (e.target as Element).closest('.col') as HTMLElement | null;
+      if (!el) return;
+      const col = +el.dataset.col!;
+      if (!this.r.focusCols().includes(col)) this.r.go(col);
     });
   }
 }

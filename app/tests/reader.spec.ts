@@ -465,7 +465,7 @@ test('set again (a size, a face, the window): the page as it was until the new o
         old = new WeakSet(stage.querySelectorAll(':scope > .track .col'));
       const inView = () =>
         [...stage.querySelectorAll<HTMLElement>(':scope > .track .col')].filter(
-          c => +c.dataset.k! >= r.cur && +c.dataset.k! < r.cur + r.M.N,
+          c => +c.dataset.col! >= r.cur && +c.dataset.col! < r.cur + r.M.N,
         );
       const check = () => {
         if (!w.watching) return;
@@ -574,7 +574,7 @@ test('set again (a size, a face, the window): the page as it was until the new o
     p.evaluate(() => {
       const r = (window as any).__typeset.reader;
       return [...document.querySelectorAll<HTMLElement>('.stage > .track .col')]
-        .filter(c => +c.dataset.k! >= r.cur && +c.dataset.k! < r.cur + r.M.N)
+        .filter(c => +c.dataset.col! >= r.cur && +c.dataset.col! < r.cur + r.M.N)
         .map(c => c.getBoundingClientRect())
         .every(b => b.left >= 0 && b.right <= innerWidth);
     });
@@ -633,7 +633,7 @@ test('set again, the line being read travels to its new place as the old page fa
     const first = document.querySelector('.held .col .ln:not(.brk)')!.getBoundingClientRect();
     const lines = [...document.querySelectorAll<HTMLElement>('.stage > .track .col')]
       .filter(c => {
-        const k = +c.dataset.k!;
+        const k = +c.dataset.col!;
         return k >= r.cur && k < r.cur + r.M.N && r.strip.itemAt(k)?.sec === at.sec;
       })
       .flatMap(c => [...c.querySelectorAll<HTMLElement>(`.ln[data-b="${at.b}"]`)])
@@ -664,10 +664,10 @@ test('the page number alone while reading; with the bar, a hairline and N of Tot
     const r = (window as any).__typeset.reader,
       M = r.M;
     const cols = [
-      ...document.querySelectorAll<HTMLElement>(`.col[data-k="${r.cur}"], .col[data-k="${r.cur + 1}"]`),
+      ...document.querySelectorAll<HTMLElement>(`.col[data-col="${r.cur}"], .col[data-col="${r.cur + 1}"]`),
     ].map(c => c.getBoundingClientRect());
     const text = Math.max(
-      ...[...document.querySelectorAll(`.col[data-k="${r.cur}"] .ln, .col[data-k="${r.cur + 1}"] .ln`)].map(
+      ...[...document.querySelectorAll(`.col[data-col="${r.cur}"] .ln, .col[data-col="${r.cur + 1}"] .ln`)].map(
         l => l.getBoundingClientRect().bottom,
       ),
     );
@@ -963,11 +963,11 @@ test('a highlight over lines set close (the tightest spacing) is a band to each 
   await p.keyboard.press('h');
   await p.keyboard.press('Escape');
   const k = await cur(p);
-  await expect(p.locator(`.col[data-k="${k}"] mark.hl`).nth(2)).toBeVisible();
+  await expect(p.locator(`.col[data-col="${k}"] mark.hl`).nth(2)).toBeVisible();
   // each line's band (drawn behind it) shorter than the lines are apart, by a visible gap
   const bands = await p.evaluate(
     k =>
-      [...document.querySelectorAll(`.col[data-k="${k}"] mark.hl`)].map(m =>
+      [...document.querySelectorAll(`.col[data-col="${k}"] mark.hl`)].map(m =>
         parseFloat(getComputedStyle(m, '::before').height),
       ),
     k,
@@ -981,7 +981,7 @@ test('a double click selects the word under it; V then H highlights a paragraph'
   await openSample(p);
   await toChapterOne(p);
   const k = await cur(p);
-  const box = await p.locator(`.col[data-k="${k}"] .ln[data-b]`).nth(8).boundingBox();
+  const box = await p.locator(`.col[data-col="${k}"] .ln[data-b]`).nth(8).boundingBox();
   await p.mouse.dblclick(box!.x + box!.width / 2, box!.y + box!.height / 2);
   await expect(p.locator('.chip-pop')).toBeVisible();
   const word = await p.evaluate(() => {
@@ -995,7 +995,7 @@ test('a double click selects the word under it; V then H highlights a paragraph'
   await p.keyboard.press('h');
   await p.keyboard.press('Escape');
   await expect.poll(() => p.evaluate(() => (window as any).__typeset.reader.ownNotes.list.length)).toBe(1);
-  await expect(p.locator(`.col[data-k="${k}"] mark.hl`).first()).toBeVisible();
+  await expect(p.locator(`.col[data-col="${k}"] mark.hl`).first()).toBeVisible();
 });
 
 test('resize and type size keep the sentence', async ({ page: p }) => {
@@ -1093,7 +1093,7 @@ test('a paragraph written right to left is set from the right edge', async ({ pa
     const out = { rtl: 0, ltr: 0, over: 0, misplaced: [] as string[] };
     for (let k = 0; k < rd.strip.N; k++) {
       rd.jump(k);
-      for (const ln of document.querySelectorAll<HTMLElement>(`.col[data-k="${k}"] .ln:not(.brk)`)) {
+      for (const ln of document.querySelectorAll<HTMLElement>(`.col[data-col="${k}"] .ln:not(.brk)`)) {
         if ((window as any).__typeset.residual(ln) > 0.5) out.over++;
         const rtl = ln.classList.contains('rtl');
         if (rtl) out.rtl++;
@@ -1129,7 +1129,7 @@ test('a screen reader hears the page in view as a document, not as lines', async
     const inView: string[] = [],
       beside: string[] = [];
     for (const el of document.querySelectorAll<HTMLElement>('.col')) {
-      const k = +el.dataset.k!,
+      const k = +el.dataset.col!,
         lines = [...el.querySelectorAll<HTMLElement>('.ln:not(.brk)')]
           .map(l => words(l.textContent!))
           .filter(t => t.length > 30);
@@ -1174,7 +1174,7 @@ test('every line fits its box (Thursday)', async ({ page: p }) => {
       lines = 0;
     for (let k = 0; k < rd.strip.N; k++) {
       rd.jump(k);
-      for (const ln of document.querySelectorAll(`.col[data-k="${k}"] .ln:not(.brk)`)) {
+      for (const ln of document.querySelectorAll(`.col[data-col="${k}"] .ln:not(.brk)`)) {
         lines++;
         if ((window as any).__typeset.residual(ln) > 0.5) over++;
       }
@@ -1216,7 +1216,7 @@ test('in a book sent by link, the chip offers reactions for its writer; 5 to 8 g
   await toChapterOne(p);
   const k = await cur(p);
   const hold = async (n: number) => {
-    const box = (await p.locator(`.col[data-k="${k}"] .ln[data-b]`).nth(n).boundingBox())!;
+    const box = (await p.locator(`.col[data-col="${k}"] .ln[data-b]`).nth(n).boundingBox())!;
     const y = box.y + box.height / 2;
     await p.mouse.move(box.x + 20, y);
     await p.mouse.down();
@@ -1242,7 +1242,7 @@ test('in a book sent by link, the chip offers reactions for its writer; 5 to 8 g
     'confused',
   ]);
   // its highlight's chip shows it chosen; the same key again takes it off
-  await p.locator(`.col[data-k="${k}"] mark.hl`).first().click();
+  await p.locator(`.col[data-col="${k}"] mark.hl`).first().click();
   await expect(p.locator('.chip-pop .reacts [aria-pressed="true"]')).toHaveText(/Confused/);
   await p.keyboard.press('6');
   expect(
@@ -1255,7 +1255,7 @@ test('a mouse selects as in any document: the menu above, 2 highlights it, acros
   await toChapterOne(p);
   const k = await cur(p);
   // a drag along a line, at once (no hold): the browser's own selection, and the track stays
-  const ln = p.locator(`.col[data-k="${k}"] .ln[data-b]`).nth(4);
+  const ln = p.locator(`.col[data-col="${k}"] .ln[data-b]`).nth(4);
   const box = (await ln.boundingBox())!;
   const y = box.y + box.height / 2;
   await p.mouse.move(box.x + 4, y);
@@ -1279,7 +1279,7 @@ test('a mouse selects as in any document: the menu above, 2 highlights it, acros
   expect(ann[0].quote).toContain(chosen.trim());
   expect(await p.evaluate(() => getSelection()!.isCollapsed)).toBe(true);
   // a highlight's own menu copies it with the book's reference
-  await p.locator(`.col[data-k="${k}"] mark.hl`).first().click();
+  await p.locator(`.col[data-col="${k}"] mark.hl`).first().click();
   await expect(p.locator('.chip-pop').getByRole('button', { name: 'Copy' })).toBeVisible();
   await p.keyboard.press('Escape');
   // the page moving takes the menu and the selection with it
@@ -1305,8 +1305,8 @@ test('a mouse selects as in any document: the menu above, 2 highlights it, acros
   }
   expect(await cur(p)).toBe(k);
   const [last, first] = [
-    p.locator(`.col[data-k="${k}"] .ln[data-b]`).last(),
-    p.locator(`.col[data-k="${k + 1}"] .ln[data-b]`).first(),
+    p.locator(`.col[data-col="${k}"] .ln[data-b]`).last(),
+    p.locator(`.col[data-col="${k + 1}"] .ln[data-b]`).first(),
   ];
   const [a, z] = [(await last.boundingBox())!, (await first.boundingBox())!];
   await p.mouse.move(a.x + a.width * 0.5, a.y + a.height / 2);
@@ -1331,7 +1331,7 @@ test('a drag selects; 2 highlights it, whole words; N adds a note; the notebook 
   await toChapterOne(p);
   // a drag along a line in the focus column, from inside a word to inside another
   const k = await cur(p);
-  const box = await p.locator(`.col[data-k="${k}"] .ln[data-b]`).nth(3).boundingBox();
+  const box = await p.locator(`.col[data-col="${k}"] .ln[data-b]`).nth(3).boundingBox();
   const y = box!.y + box!.height / 2;
   await p.mouse.move(box!.x + 20, y);
   await p.mouse.down();
@@ -1344,14 +1344,14 @@ test('a drag selects; 2 highlights it, whole words; N adds a note; the notebook 
   expect(quote).toMatch(/^[\p{L}“‘]/u);
   expect(quote).toMatch(/[\p{L}’”.,;:!?]$/u);
   expect(quote.length).toBeGreaterThan(8);
-  await expect(p.locator(`.col[data-k="${k}"] mark.hl.h2`).first()).toBeVisible();
+  await expect(p.locator(`.col[data-col="${k}"] mark.hl.h2`).first()).toBeVisible();
   // tap the highlight: its chip; N: a note
-  await p.locator(`.col[data-k="${k}"] mark.hl`).first().click();
+  await p.locator(`.col[data-col="${k}"] mark.hl`).first().click();
   await expect(p.locator('.chip-pop')).toBeVisible();
   await p.keyboard.press('n');
   await p.keyboard.type('Gregory is all paradox.');
   await p.keyboard.press('Control+Enter');
-  await expect(p.locator(`.col[data-k="${k}"] mark.hl.nt`)).toHaveCount(1);
+  await expect(p.locator(`.col[data-col="${k}"] mark.hl.nt`)).toHaveCount(1);
   // the paragraph picker highlights from the keyboard; a whole-paragraph highlight absorbs
   // the one inside it and keeps its note
   await p.keyboard.press('v');
@@ -1417,7 +1417,7 @@ async function fitAll(p: Page) {
       worst = 0;
     for (let k = 0; k < rd.strip.N; k++) {
       rd.jump(k);
-      for (const ln of document.querySelectorAll(`.col[data-k="${k}"] .ln:not(.brk)`)) {
+      for (const ln of document.querySelectorAll(`.col[data-col="${k}"] .ln:not(.brk)`)) {
         lines++;
         const d = v.residual(ln);
         if (d > 0.5) {
@@ -1506,7 +1506,7 @@ test("a selection of a space alone (a justified line's wide one) is no text: no 
   // a space between two words of a full line, dragged across from edge to edge
   const at = await p.evaluate(() => {
     const r = (window as any).__typeset.reader;
-    for (const ln of document.querySelectorAll<HTMLElement>(`.col[data-k="${r.cur}"] .ln[data-b]`)) {
+    for (const ln of document.querySelectorAll<HTMLElement>(`.col[data-col="${r.cur}"] .ln[data-b]`)) {
       const t = [...ln.childNodes].find(n => n.nodeType === 3 && / \S/.test(n.textContent!)) as Text | undefined;
       if (!t) continue;
       const i = t.data.indexOf(' ', 2),
@@ -1555,7 +1555,7 @@ test("a chapter opens with its head as the book wrote it, in the text's face, an
   const head = await p.evaluate(() => {
     const r = (window as any).__typeset.reader,
       k = r.cur,
-      col = document.querySelector<HTMLElement>(`.col[data-k="${k}"]`)!;
+      col = document.querySelector<HTMLElement>(`.col[data-col="${k}"]`)!;
     const h = col.querySelector<HTMLElement>('.chead')!,
       lines = [...h.querySelectorAll<HTMLElement>('.hline')];
     const text = (col.querySelector('.ln[data-b]') as HTMLElement).getBoundingClientRect();
@@ -1584,7 +1584,7 @@ test("a chapter opens with its head as the book wrote it, in the text's face, an
   // and the first paragraph as the book sets it: indented an em, opening as written
   const first = await p.evaluate(() => {
     const r = (window as any).__typeset.reader,
-      ln = document.querySelector<HTMLElement>(`.col[data-k="${r.cur}"] .ln[data-b]`)!;
+      ln = document.querySelector<HTMLElement>(`.col[data-col="${r.cur}"] .ln[data-b]`)!;
     return { indent: Math.round(parseFloat(ln.style.left) * 10) / 10, em: r.M.fs, caps: !!ln.querySelector('.sc') };
   });
   expect(first).toEqual({ indent: first.em, em: first.em, caps: false });
@@ -1919,7 +1919,7 @@ test("a book's own head is set where the book sets it: a small press's at the co
       await p.evaluate(k => (window as any).__typeset.reader.jump(k), k);
       await settled(p);
       const x = await p.evaluate(k => {
-        const c = document.querySelector(`.col[data-k="${k}"]`),
+        const c = document.querySelector(`.col[data-col="${k}"]`),
           l = c?.querySelector('.chead.own .hline');
         if (!c || !l) return null;
         const cr = c.querySelector('.chead')!.getBoundingClientRect(),
@@ -1938,7 +1938,7 @@ test("a book's own head is set where the book sets it: a small press's at the co
   const k0 = await cur(p);
   expect(
     await p.evaluate(k => {
-      const c = document.querySelector(`.col[data-k="${k}"]`)!,
+      const c = document.querySelector(`.col[data-col="${k}"]`)!,
         r = c.querySelector('.trule');
       if (!r) return null;
       const cw = c.querySelector('.chead')!.getBoundingClientRect(),
@@ -1948,7 +1948,7 @@ test("a book's own head is set where the book sets it: a small press's at the co
   ).toEqual([0, 0.3]);
   expect(
     await p.evaluate(k => {
-      const ls = [...document.querySelectorAll(`.col[data-k="${k}"] .ln`)];
+      const ls = [...document.querySelectorAll(`.col[data-col="${k}"] .ln`)];
       const credit = ls.find(l => l.textContent!.startsWith('Set for'));
       return [credit?.classList.contains('j'), ls.some(l => l.classList.contains('j'))];
     }, k0),
@@ -1963,7 +1963,7 @@ test("a book's own head is set where the book sets it: a small press's at the co
   await toChapterOne(p);
   const k = await cur(p);
   const [l, r] = await p.evaluate(k => {
-    const c = document.querySelector(`.col[data-k="${k}"] .chead`)!,
+    const c = document.querySelector(`.col[data-col="${k}"] .chead`)!,
       h = c.querySelector('.hline')!;
     const cr = c.getBoundingClientRect(),
       hr = h.getBoundingClientRect();
@@ -2244,7 +2244,7 @@ test("the library notebook lists every book's entries, filters, and opens a book
   });
   await expect(p.locator('.sheet')).toHaveCount(0);
   expect(await cur(p)).toBe(want.col);
-  await expect(p.locator(`.col[data-k="${want.col}"] mark.hl`).first()).toBeVisible();
+  await expect(p.locator(`.col[data-col="${want.col}"] mark.hl`).first()).toBeVisible();
 });
 
 test("the library keeps each book's notebook and where it stands: as a mark is made, as the book closes and opens", async ({
@@ -2255,7 +2255,7 @@ test("the library keeps each book's notebook and where it stands: as a mark is m
   // a paragraph on the page marked: the library's copy of the notebook has it a moment later
   const { id, key } = await p.evaluate(() => {
     const r = (window as any).__typeset.reader,
-      ln = document.querySelector<HTMLElement>(`.col[data-k="${r.cur}"] .ln[data-b]`)!,
+      ln = document.querySelector<HTMLElement>(`.col[data-col="${r.cur}"] .ln[data-b]`)!,
       sec = r.strip.itemAt(r.cur).sec;
     return { id: r.book.id as string, key: r.book.sections[sec].blocks[+ln.dataset.b!].key as string };
   });
@@ -2291,7 +2291,7 @@ test("a highlight's menu covers none of the highlight, whichever of its lines is
   await toChapterOne(p);
   const id = await p.evaluate(() => {
     const r = (window as any).__typeset.reader;
-    const lns = [...document.querySelectorAll<HTMLElement>(`.col[data-k="${r.cur}"] .ln[data-b]`)];
+    const lns = [...document.querySelectorAll<HTMLElement>(`.col[data-col="${r.cur}"] .ln[data-b]`)];
     const ln = lns[Math.floor(lns.length / 2)],
       sec = r.strip.itemAt(r.cur).sec,
       b = r.book.sections[sec].blocks[+ln.dataset.b!],
@@ -2333,7 +2333,7 @@ test('notes beside their lines: a dot in the gutter, ; shows them all, hover sho
   // two noted highlights in the column in view
   await p.evaluate(() => {
     const r = (window as any).__typeset.reader;
-    const lines = [...document.querySelectorAll<HTMLElement>(`.col[data-k="${r.cur}"] .ln[data-b]`)];
+    const lines = [...document.querySelectorAll<HTMLElement>(`.col[data-col="${r.cur}"] .ln[data-b]`)];
     const sec = r.strip.itemAt(r.cur).sec,
       blocks = r.book.sections[sec].blocks;
     for (const [i, note] of [
@@ -2348,14 +2348,14 @@ test('notes beside their lines: a dot in the gutter, ; shows them all, hover sho
     r.marking.refreshSection(sec);
   });
   const k = await cur(p);
-  const dots = p.locator(`.col[data-k="${k}"] .nd`);
+  const dots = p.locator(`.col[data-col="${k}"] .nd`);
   await expect(dots).toHaveCount(2);
   // in the gutter: past the column's edge, never over its text
   const geo = await p.evaluate(k => {
-    const col = document.querySelector(`.col[data-k="${k}"]`)!.getBoundingClientRect();
+    const col = document.querySelector(`.col[data-col="${k}"]`)!.getBoundingClientRect();
     return {
       right: col.right,
-      dots: [...document.querySelectorAll(`.col[data-k="${k}"] .nd`)].map(d => d.getBoundingClientRect().left),
+      dots: [...document.querySelectorAll(`.col[data-col="${k}"] .nd`)].map(d => d.getBoundingClientRect().left),
     };
   }, k);
   expect(geo.dots.every(x => x > geo.right)).toBe(true);
@@ -2397,7 +2397,7 @@ const laidOut = async (p: Page) => {
 async function twoNotes(p: Page) {
   await p.evaluate(() => {
     const r = (window as any).__typeset.reader;
-    const lines = [...document.querySelectorAll<HTMLElement>(`.col[data-k="${r.cur}"] .ln[data-b]`)];
+    const lines = [...document.querySelectorAll<HTMLElement>(`.col[data-col="${r.cur}"] .ln[data-b]`)];
     const sec = r.strip.itemAt(r.cur).sec,
       blocks = r.book.sections[sec].blocks;
     for (const [i, note] of [
@@ -2433,7 +2433,7 @@ test('the notes rail: ; sets the text in one column with every note in view besi
   const level = () =>
     p.evaluate(() => {
       const r = (window as any).__typeset.reader;
-      const el = document.querySelector(`.col[data-k="${r.cur}"]`)!,
+      const el = document.querySelector(`.col[data-col="${r.cur}"]`)!,
         col = el.getBoundingClientRect();
       const inView = el.querySelectorAll('.nd').length;
       let below = -Infinity;
@@ -2442,7 +2442,7 @@ test('the notes rail: ; sets the text in one column with every note in view besi
         cards: [...document.querySelectorAll<HTMLElement>('.sn')].map(c => {
           const card = c.getBoundingClientRect(),
             dot = document
-              .querySelector(`.col[data-k="${r.cur}"] .nd[data-a="${CSS.escape(c.dataset.a!)}"]`)
+              .querySelector(`.col[data-col="${r.cur}"] .nd[data-a="${CSS.escape(c.dataset.a!)}"]`)
               ?.getBoundingClientRect();
           const ok =
             !!dot &&
@@ -2581,7 +2581,7 @@ test('a note is written beside its passage where the rail shows: N in the menu, 
   await laidOut(p);
   const k = await cur(p);
   const pick = async (i: number, from = 0, to = 0.5) => {
-    const box = (await p.locator(`.col[data-k="${k}"] .ln[data-b]`).nth(i).boundingBox())!;
+    const box = (await p.locator(`.col[data-col="${k}"] .ln[data-b]`).nth(i).boundingBox())!;
     await p.mouse.move(box.x + 4 + box.width * from, box.y + box.height / 2);
     await p.mouse.down();
     await p.mouse.move(box.x + box.width * to, box.y + box.height / 2, { steps: 6 });
@@ -2598,7 +2598,7 @@ test('a note is written beside its passage where the rail shows: N in the menu, 
   await p.locator('.sn.open').getByRole('button', { name: 'Save' }).click();
   await expect(p.locator('.sn.open')).toHaveCount(0);
   await expect(p.locator('.sn')).toContainText('Written in place.');
-  await expect(p.locator(`.col[data-k="${k}"] .nd`)).toHaveCount(1);
+  await expect(p.locator(`.col[data-col="${k}"] .nd`)).toHaveCount(1);
   // Escape leaves the highlight without a note, and no card for it
   await pick(9);
   await expect(p.locator('.sn.open textarea')).toBeFocused();
@@ -2816,7 +2816,7 @@ test('a reader sends notes, the writer sees them in place: underlined, dotted, g
   await settled(p);
   await p.evaluate(() => {
     const r = (window as any).__typeset.reader,
-      lines = [...document.querySelectorAll<HTMLElement>(`.col[data-k="${r.cur}"] .ln[data-b]`)];
+      lines = [...document.querySelectorAll<HTMLElement>(`.col[data-col="${r.cur}"] .ln[data-b]`)];
     const sec = r.strip.itemAt(r.cur).sec,
       blocks = r.book.sections[sec].blocks;
     const ln = lines[3],
@@ -2876,10 +2876,10 @@ test('a reader sends notes, the writer sees them in place: underlined, dotted, g
   const col = await p.evaluate(w => (window as any).__typeset.reader.strip.resolve({ key: w.key, off: w.s }), where);
   await p.evaluate(k => (window as any).__typeset.reader.jump(k), col);
   await settled(p);
-  await expect(p.locator(`.col[data-k="${col}"] .fb`).first()).toBeVisible();
-  await expect(p.locator(`.col[data-k="${col}"] .nd.fd`)).toHaveCount(1);
+  await expect(p.locator(`.col[data-col="${col}"] .fb`).first()).toBeVisible();
+  await expect(p.locator(`.col[data-col="${col}"] .nd.fd`)).toHaveCount(1);
   await expect(p.locator('.fmb').first()).toBeAttached();
-  await p.locator(`.col[data-k="${col}"] .nd.fd`).hover();
+  await p.locator(`.col[data-col="${col}"] .nd.fd`).hover();
   await expect(p.locator('.sn.theirs')).toContainText('Anna');
   await expect(p.locator('.sn.theirs')).toContainText('This slowed me down');
   // gathered on the highlights' Readers’ side; hiding her takes her notes off the page
@@ -2955,7 +2955,7 @@ test('a note marker opens its note; G goes to where it is printed', async ({ pag
   const k = await firstCol(p, 'a.nr');
   expect(k).toBeGreaterThan(0);
   await settled(p);
-  await p.locator(`.col[data-k="${k}"] a.nr`).first().click();
+  await p.locator(`.col[data-col="${k}"] a.nr`).first().click();
   const card = p.getByRole('dialog', { name: /^Note / });
   await expect(card).toContainText('Published at Paris in 1782.');
   const before = await cur(p);
@@ -2984,7 +2984,7 @@ test('a long note scrolls under the wheel; the page beneath stays, and a turn pu
   const k = await firstCol(p, `a.nr[data-n="${i}"]`);
   expect(k).toBeGreaterThan(0);
   await settled(p);
-  await p.locator(`.col[data-k="${k}"] a.nr[data-n="${i}"]`).first().click();
+  await p.locator(`.col[data-col="${k}"] a.nr[data-n="${i}"]`).first().click();
   const body = p.getByRole('dialog', { name: /^Note / }).locator('.body');
   await expect(body).toBeVisible();
   const before = await cur(p);
@@ -3011,9 +3011,9 @@ test('an image opens large and goes back; the keyboard can open it too', async (
   const k = await firstCol(p, 'figure.img');
   expect(k).toBeGreaterThan(0);
   await settled(p);
-  const img = p.locator(`.col[data-k="${k}"] figure.img img`).first();
+  const img = p.locator(`.col[data-col="${k}"] figure.img img`).first();
   await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBeGreaterThan(0);
-  await p.locator(`.col[data-k="${k}"] figure.img`).first().click();
+  await p.locator(`.col[data-col="${k}"] figure.img`).first().click();
   const lb = p.locator('.lb');
   await expect(lb).toBeVisible();
   await p.keyboard.press('Escape');
@@ -3759,7 +3759,7 @@ test('a notes file that would put markup on the page is drawn as text: its ids e
   await p.evaluate(async () => {
     const r = (window as any).__typeset.reader,
       f = r.myNotes();
-    const lns = [...document.querySelectorAll<HTMLElement>(`.col[data-k="${r.cur}"] .ln[data-b]`)];
+    const lns = [...document.querySelectorAll<HTMLElement>(`.col[data-col="${r.cur}"] .ln[data-b]`)];
     const sec = r.strip.itemAt(r.cur).sec,
       b = r.book.sections[sec].blocks[+lns[3].dataset.b!],
       s0 = +lns[3].dataset.s!;

@@ -45,7 +45,7 @@ export function pointAt(strip: Strip, node: Node | null, off: number): Point | n
   const ln = el?.closest?.('.ln[data-b]') as HTMLElement | null;
   const col = ln?.closest('.col') as HTMLElement | null;
   if (!ln || !col) return null;
-  const it = strip.itemAt(+col.dataset.k!);
+  const it = strip.itemAt(+col.dataset.col!);
   if (!it || it.type !== 'sect') return null;
   let n = 0;
   const tw = document.createTreeWalker(ln, NodeFilter.SHOW_TEXT);

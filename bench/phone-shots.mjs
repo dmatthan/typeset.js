@@ -65,7 +65,7 @@ await shot('08-help');
 // a note on the first full line in view: the sheet with the passage quoted
 await V(() => {
   const r = window.__typeset.reader,
-    ln = document.querySelectorAll(`.col[data-k="${r.cur}"] .ln[data-b]`)[3];
+    ln = document.querySelectorAll(`.col[data-col="${r.cur}"] .ln[data-b]`)[3];
   const b = r.book.sections[r.strip.itemAt(r.cur).sec].blocks[+ln.dataset.b],
     s0 = +ln.dataset.s;
   const a = r.ownNotes.add([{ key: b.key, s: s0, e: Math.min(b.t.length, s0 + 60) }], 2, '');

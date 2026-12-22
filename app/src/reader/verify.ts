@@ -83,7 +83,7 @@ export function fitColumn(col: HTMLElement, fs: number) {
     // a little more than the deficit, so the line ends inside its box, never on its edge
     const d = d0 + 0.25;
     // an overrun under a quarter pixel cannot be seen: corrected, but not counted as a miss
-    const id = `${col.dataset.k}/${ln.dataset.b}/${ln.dataset.s}`;
+    const id = `${col.dataset.col}/${ln.dataset.b}/${ln.dataset.s}`;
     const fresh = !counted.has(id);
     counted.add(id);
     if (fresh) {

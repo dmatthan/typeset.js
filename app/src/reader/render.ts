@@ -242,18 +242,18 @@ interface Line {
 
 export function columnHTML(
   strip: Strip,
-  k: number,
+  col: number,
   M: Metrics,
   markedKeys: Set<string>,
   highlightsOf?: (key: string) => Piece[] | undefined,
   imgSrc?: (i: number) => string,
   readersNotes?: FbView,
 ): string {
-  const L = strip.linesAt(k);
+  const L = strip.linesAt(col);
   let html = '';
-  const it = strip.itemAt(k)!;
+  const it = strip.itemAt(col)!;
   const sec = strip.book.sections[it.sec];
-  if (it.type === 'sect' && k === it.start && sec.k === 1)
+  if (it.type === 'sect' && col === it.start && sec.k === 1)
     html += headHTML(strip.book, it.sec, M, strip.layouts.get(it.sec)?.headRows ?? M.headRows);
   if (!L) return html;
   const { u, f } = L.sl,

@@ -38,7 +38,7 @@ export class ReadingProgress {
    *  in view a moment, and the furthest point moves on to the end of the page. */
   arrive(focus: number[]) {
     clearTimeout(this.dwellT);
-    this.dwellT = window.setTimeout(() => focus.forEach(k => this.see(k)), DWELL);
+    this.dwellT = window.setTimeout(() => focus.forEach(col => this.see(col)), DWELL);
     this.furthest = Math.max(this.furthest, this.viewEnd());
   }
 
@@ -58,10 +58,10 @@ export class ReadingProgress {
     };
   }
 
-  /** The paragraphs on column k, read. */
-  private see(k: number) {
+  /** The paragraphs on column col, read. */
+  private see(col: number) {
     const { strip, book } = this.r;
-    const L = strip?.linesAt(k);
+    const L = strip?.linesAt(col);
     if (!L || !book) return;
     let changed = false;
     const sec = book.sections[L.sec];
@@ -84,13 +84,13 @@ export class ReadingProgress {
     return this.share(Math.min(strip!.N - 1, cur + M.N - 1));
   }
 
-  /** How far through the book's text column k is: its first paragraph's place among all
+  /** How far through the book's text column col is: its first paragraph's place among all
    *  of them (0 to 1). By the text, not by columns, which are estimates until the whole
    *  book is laid out: the same in any layout, size or device. */
-  private share(k: number): number {
+  private share(col: number): number {
     const strip = this.r.strip!,
       book = this.r.book!,
-      a = strip.anchorAt(k);
+      a = strip.anchorAt(col);
     if (!a) return 0;
     if ('key' in a) return shareOf(book, strip.keyIndex, a.key) ?? 0;
     return a.leaf === 'colophon' ? 1 : a.leaf === 'title' ? 0 : shareAt(book, a.sec, 0);
