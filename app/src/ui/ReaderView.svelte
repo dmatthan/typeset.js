@@ -252,14 +252,14 @@
     <!-- a marked page's ribbon, at its top corner, while reading (with the bar, its button says it) -->
     {#each marked as x (x)}<span class="ribbon" class:hid={!stepped} style:left="{x - 22}px" aria-hidden="true"
       ></span>{/each}
-    <!-- a book on another site's page, for a mouse: quiet arrows say it turns (geometry.ts
+    <!-- a book on another site's page: quiet arrows say it turns (geometry.ts
        says when, and keeps them their room); a page at a time, as an arrow key -->
     {#if ui.arrows}
       {#each ['left', 'right'] as side (side)}
         {@const on = (side === 'right') !== ui.rtl}
         {@const name = on ? 'Next page' : 'Previous page'}
         <button
-          class="arrow {side}"
+          class="arrow {side} {ui.arrows}"
           onclick={() => reader.step(on ? 1 : -1, 1)}
           disabled={on ? ui.page + ui.cols - 1 >= ui.pages : ui.page <= 1}
           aria-label={name}
@@ -428,6 +428,18 @@
   }
   .arrow.right {
     right: calc(var(--rail, 0px) + 10px);
+  }
+  .arrow.small {
+    top: calc(var(--y0) + var(--colH) / 2 - 22px);
+    width: 24px;
+    height: 44px;
+    border-radius: 12px;
+  }
+  .arrow.small.left {
+    left: 2px;
+  }
+  .arrow.small.right {
+    right: calc(var(--rail, 0px) + 2px);
   }
   .arrow:hover:not(:disabled) {
     color: var(--ink);

@@ -22,7 +22,7 @@ export interface BookOptions {
   /** The reader's own interface; what it does not show, no key opens (`minimal`, `none`: turning
    *  pages and following links alone). */
   ui?: 'full' | 'minimal' | 'none';
-  /** Any of "contents settings find highlights links", space separated. */
+  /** Any of "contents settings find highlights links arrows", space separated. */
   off?: string;
   title?: string;
 }

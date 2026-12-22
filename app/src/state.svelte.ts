@@ -1,6 +1,7 @@
 /** The reader's shared state: what is on the screen (the view, the dialog, the contents,
  *  the chip and cards over the page), and the toast. The reader and the interface's parts
  *  read and set it; the app keeps its own beside it (`volumen/state.svelte.ts`). */
+import type { Arrows } from './reader/geometry';
 import type { Sel } from './reader/selection';
 
 /** The dialogs, by id: the reader's own here. A shell may show dialogs of its own in the same
@@ -51,7 +52,7 @@ export const ui = $state({
    *  the whole book's is known (a first pass counts the chapters before by estimate). */
   settling: false,
   /** Arrows at the text's sides to turn by (geometry.ts says when). */
-  arrows: false,
+  arrows: null as Arrows,
   /** Where a book on another site's page is (the page says; core/embed.ts): in its box on
    *  the page, filling the page's window, or past it the screen (the browser's full screen,
    *  the frame's own). */

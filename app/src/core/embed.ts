@@ -28,7 +28,7 @@ export const PROTOCOL = 1;
 /** How much of the reader's own interface shows around the text: all of it, the running
  *  head alone, or nothing (the page around it does the rest). */
 export type Chrome = 'full' | 'minimal' | 'none';
-/** What the reader offers. An embedding page may turn any of the first five off (`off`);
+/** What the reader offers. An embedding page may turn any of the first six off (`off`);
  *  with less than the full interface (`ui`) all but links are off, Help and full screen
  *  too: what the page does not show, its reader does not open, by a key or any other way. */
 export interface Features {
@@ -42,19 +42,22 @@ export interface Features {
   highlights: boolean;
   /** following the book's links out of it */
   links: boolean;
+  /** arrows at the text's sides, in its box on the page */
+  arrows: boolean;
   /** the keys and gestures (?) */
   help: boolean;
   /** full screen (F) */
   fullscreen: boolean;
 }
 /** What `off` may name. */
-const OFF: readonly (keyof Features)[] = ['contents', 'settings', 'find', 'highlights', 'links'];
+const OFF: readonly (keyof Features)[] = ['contents', 'settings', 'find', 'highlights', 'links', 'arrows'];
 const ALL: Features = {
   contents: true,
   settings: true,
   find: true,
   highlights: true,
   links: true,
+  arrows: true,
   help: true,
   fullscreen: true,
 };

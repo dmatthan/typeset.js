@@ -36,8 +36,8 @@ export interface Metrics {
   /** What the bands above and below the text gain in a box with an edge of its own (a
    *  book on another site's page): the controls in its corners as far from either edge. */
   pad: number;
-  /** Arrows at the sides to turn by (an embed's, for a mouse: `ARROWS`). */
-  arrows: boolean;
+  /** Arrows at the sides to turn by (an embed's: `ROOM`). */
+  arrows: Arrows;
   /** The first column in view is the right one, the next to its left (`BookData.rtl`). The
    *  position (motion.ts) counts columns either way: only what puts them on the page
    *  (`across`) and what the hand means by a side (input.ts) differ. */
@@ -53,7 +53,7 @@ interface Across {
   N: number;
   colW: number;
   G: number;
-  arrows: boolean;
+  arrows: Arrows;
 }
 
 /** What a theme contributes to the geometry. */
@@ -69,15 +69,16 @@ export const PLAIN_LOOK: Look = { size: 13, lineSpacing: 1.2, margins: 0 };
 /** Width of the notes' rail beside the text, when it shows (ui/SideNotes.svelte). */
 export const RAIL = 360;
 
-/** Room at either side of the text for the arrows a book on another site's page shows a
- *  mouse (ReaderView: 10 from the edge, 40 across, the rest clear of the text), so that a
- *  reader there sees at once that it is a book to turn. Not on a touch screen (a tap in the
- *  page's outer fifth turns it), not when bigger than its box (the reader as it is meant to be), not
- *  where the page asked for less of the reader, nor where their room would leave the text
- *  a measure narrower than the layout ever takes (`spread`). */
-export const ARROWS = 56;
-const arrowed = () =>
-  embedded && embedOpts.ui === 'full' && ui.place === 'box' && matchMedia('(hover: hover) and (pointer: fine)').matches;
+/** Room at either side of the text for the arrows a book on another site's page has
+ *  (ReaderView draws them), so that a reader there sees at once that it is a book to turn:
+ *  full ones (10 from the edge, 40 across, the rest clear of the text) where the text
+ *  beside them keeps the narrowest measure the layout ever takes, else small ones (2 from
+ *  the edge, 24 across), about what a narrow box's margins are anyway. None when bigger than
+ *  its box (the reader as it is meant to be), nor where the page asked for less of the
+ *  reader or turned them off, nor in a box with no room for even the small. */
+const ROOM = { full: 56, small: 28 };
+export type Arrows = keyof typeof ROOM | null;
+const arrowed = () => embedded && embedOpts.features.arrows && ui.place === 'box';
 
 /** A spread of exactly the chosen columns filling the window, like an open book, each column
  *  a page. A page's margins are a tenth of its width (a phone's, as Apple Books sets them;
@@ -93,22 +94,23 @@ function spread(W: number, fs: number, phone: boolean, q: number, layout: Layout
   const comfortable = Math.round(fs * 25),
     minMeasure = Math.round(fs * 21),
     cap = Math.round(fs * 32);
-  const room = ARROWS + Math.ceil(G / 2);
   // for n columns and the reader's steps: the margin, and the column's width
-  const set = (n: number, arrows: boolean, steps = q) => {
+  const set = (n: number, arrows: Arrows, steps = q) => {
+    const room = arrows ? ROOM[arrows] + Math.ceil(G / 2) : 0;
     const page = Math.round(W / n / 10),
-      base = arrows ? Math.max(page, room) : page;
-    const margin = Math.max(arrows ? room : 0, Math.round(page * 0.3), Math.round(base * (1 + 0.08 * steps)));
+      base = Math.max(page, room);
+    const margin = Math.max(room, Math.round(page * 0.3), Math.round(base * (1 + 0.08 * steps)));
     const width = Math.floor((W - 2 * margin - (n - 1) * G) / n);
     // (the line capped: the step takes from it what it would have given the margins)
     return { margin, width, measure: Math.min(width, cap - 2 * (margin - base)) };
   };
-  // arrows only where a column beside them keeps the narrowest measure; how many columns
-  // by the design's margins (the reader's steps change a page's margins, never their count)
-  const arrows = arrowed() && set(1, true, 0).width >= minMeasure;
   // a column 200 wide at the least, but never wider than the box with 12 to spare each side
   // (a sidebar's box on someone's page)
   const floor = Math.min(200, W - 24);
+  // which arrows, and how many columns, by the design's margins (the reader's steps change
+  // a page's margins, never these)
+  const beside = (a: Arrows, least: number) => arrowed() && set(1, a, 0).width >= least;
+  const arrows: Arrows = beside('full', minMeasure) ? 'full' : beside('small', floor) ? 'small' : null;
   const done = (n: number) => ({ N: n, colW: Math.max(floor, set(n, arrows).measure), G, arrows });
   // auto: two columns when each still gets a comfortable measure, else one
   if (layout === 'auto') return done(set(2, arrows, 0).width >= comfortable ? 2 : 1);
