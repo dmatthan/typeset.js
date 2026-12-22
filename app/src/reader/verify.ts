@@ -46,13 +46,8 @@ export function fitColumn(col: HTMLElement, fs: number) {
   const over: [HTMLElement, number][] = [];
   for (const ln of lines) {
     // scrollWidth is whole px (rounded up): a candidate is measured exactly
-    // (both are whole px; at a fractional display scale the box itself is not, so the
-    // exact comparison is with the width the line was given, not clientWidth)
     if (ln.scrollWidth > ln.clientWidth) {
-      const r = document.createRange();
-      r.selectNodeContents(ln);
-      const box = parseFloat(ln.style.width) || ln.getBoundingClientRect().width;
-      const d = r.getBoundingClientRect().width + (ln.classList.contains('hy') ? hyphenWidth(ln) : 0) - box;
+      const d = past(ln);
       if (d > 0) over.push([ln, d]);
     }
   }
@@ -78,7 +73,7 @@ export function fitColumn(col: HTMLElement, fs: number) {
     }
   }
   // write: spacing first
-  const tight: HTMLElement[] = [];
+  const again: HTMLElement[] = [];
   for (const [ln, d0] of over) {
     // a little more than the deficit, so the line ends inside its box, never on its edge
     const d = d0 + 0.25;
@@ -106,42 +101,55 @@ export function fitColumn(col: HTMLElement, fs: number) {
       ln.style.setProperty('--fit', `${(was - take / spaces).toFixed(3)}px`);
       left -= take;
     }
-    if (left > 0.01 && chars > 1) {
+    if (left > 0.01) {
       const take = Math.min(left, (chars - 1) * MAX_LS_EM * fs);
-      ln.style.setProperty('--lfit', `${(-take / chars).toFixed(3)}px`);
-      left -= take;
+      if (take) ln.style.setProperty('--lfit', `${(-take / chars).toFixed(3)}px`);
+      again.push(ln);
     }
-    if (left > 0.01) tight.push(ln);
   }
-  // a line that tightening could not save (one unbreakable string): measured again as it
-  // now stands, and squeezed by exactly what remains
-  for (const ln of tight) {
-    const r = document.createRange();
-    r.selectNodeContents(ln);
-    const natural = r.getBoundingClientRect().width,
-      w = parseFloat(ln.style.width) || ln.clientWidth;
-    if (natural <= w - 0.5) continue;
+  // a line its word spaces could not save is measured again as it now stands, and squeezed by
+  // exactly what remains: letters spaced at all lose their ligatures (whose letters
+  // apart can be wider), and one unbreakable string may be past both limits
+  for (const ln of again) {
+    const d = past(ln),
+      w = widthOf(ln);
+    if (d <= 0) continue;
     fitStats.squeezed++;
-    ln.style.transformOrigin = '0 0';
-    ln.style.transform = `scaleX(${((w - 0.75) / natural).toFixed(4)})`;
+    ln.style.transformOrigin = ln.classList.contains('rtl') ? '100% 0' : '0 0';
+    ln.style.transform = `scaleX(${((w - 0.75) / (w + d)).toFixed(4)})`;
   }
 }
 
-/** The width of the hyphen a hyphenated line draws after its text. */
-function hyphenWidth(ln: HTMLElement) {
-  return parseFloat(getComputedStyle(ln, '::after').width) || 0;
+/** Where a line's text is drawn, the hyphen of a hyphenated one with it: no range reaches a
+ *  pseudo-element, nor is its width ever said, so the same hyphen stands in for it. */
+function drawn(ln: HTMLElement): DOMRect {
+  const r = document.createRange();
+  if (!ln.classList.contains('hy')) {
+    r.selectNodeContents(ln);
+    return r.getBoundingClientRect();
+  }
+  const hyphen = document.createElement('span');
+  hyphen.textContent = '-';
+  ln.classList.remove('hy');
+  ln.append(hyphen);
+  r.selectNodeContents(ln);
+  const box = r.getBoundingClientRect();
+  hyphen.remove();
+  ln.classList.add('hy');
+  return box;
 }
 
-/** How far a line's text ends past its box, px, as drawn (transforms included): what the
- *  reader would see. Zero for every line is the rule. */
-export function residual(ln: HTMLElement): number {
-  const r = document.createRange();
-  r.selectNodeContents(ln);
-  const rects = r.getClientRects();
-  if (!rects.length) return 0;
-  let right = -Infinity;
-  for (const x of rects) right = Math.max(right, x.right);
-  // the hyphen drawn after a hyphenated line is part of it
-  if (ln.classList.contains('hy')) right += hyphenWidth(ln);
-  return Math.max(0, right - ln.getBoundingClientRect().right);
+/** The width a line was given (at a fractional display scale its box's is not quite it). */
+const widthOf = (ln: HTMLElement) => parseFloat(ln.style.width) || ln.offsetWidth;
+
+/** How far a line's text ends past its box, px, as drawn (less than 0: inside it): on the
+ *  right, or the left where it is written right to left. (From where the line starts, which
+ *  a squeeze keeps; a bullet hangs before that, and is no part of it.) */
+function past(ln: HTMLElement): number {
+  const box = ln.getBoundingClientRect(),
+    text = drawn(ln);
+  return (ln.classList.contains('rtl') ? box.right - text.left : text.right - box.left) - widthOf(ln);
 }
+
+/** What the reader would see of it. Zero for every line is the rule. */
+export const residual = (ln: HTMLElement): number => Math.max(0, past(ln));
