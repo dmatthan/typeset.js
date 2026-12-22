@@ -111,12 +111,11 @@ pub(crate) fn entity(g: &BytesRef) -> Option<char> {
     }
 }
 
-/// A part of the file, as text.
+/// A part of the file, as text (none if it unpacks to more than a book's page may).
 pub(crate) fn read(z: &mut zip::ZipArchive<std::io::Cursor<&[u8]>>, path: &str) -> Option<String> {
-    let mut f = z.by_name(path).ok()?;
     let mut s = String::new();
-    f.read_to_string(&mut s).ok()?;
-    Some(s)
+    z.by_name(path).ok()?.take(crate::TEXT_LIMIT + 1).read_to_string(&mut s).ok()?;
+    (s.len() as u64 <= crate::TEXT_LIMIT).then_some(s)
 }
 
 fn styles(xml: &str) -> (HashMap<String, Style>, String) {
@@ -418,7 +417,9 @@ impl Walk<'_> {
 pub fn parse(bytes: &[u8], name: &str) -> Result<crate::Book, Error> {
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes))
         .map_err(|_| Error::Unreadable("it is not a Word document"))?;
-    let body = read(&mut z, "word/document.xml").ok_or(Error::Unreadable("it is not a Word document"))?;
+    let none =
+        if z.index_for_name("word/document.xml").is_some() { crate::TOO_LARGE } else { "it is not a Word document" };
+    let body = read(&mut z, "word/document.xml").ok_or(Error::Unreadable(none))?;
     let (styles, lang) = read(&mut z, "word/styles.xml").map(|x| styles(&x)).unwrap_or_default();
     let mut refs: Vec<(bool, String)> = Vec::new();
     let paras = Walk { styles: &styles, refs: &mut refs }

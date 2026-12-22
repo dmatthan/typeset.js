@@ -37,6 +37,7 @@ pub use typeset_model::Book;
 /// Word's text boxes, hidden text and numbered characters, Markdown's tables, HTML and
 /// nested lists, headings with nothing under them as parts.
 pub const VERSION: u32 = 8;
+use std::io::Read;
 use typeset_model::{Block, Kind, Meta, Section, SectionKind};
 
 #[derive(Debug)]
@@ -58,6 +59,13 @@ impl std::fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+/// The most one of a book's files may unpack to: a picture, or a page or a stylesheet,
+/// which takes many times its size to read. (A file of a megabyte can unpack to a
+/// thousand; what its directory says of its size is only what it says.)
+pub(crate) const FILE_LIMIT: u64 = 256 << 20;
+pub(crate) const TEXT_LIMIT: u64 = 64 << 20;
+pub(crate) const TOO_LARGE: &str = "it unpacks to more than a book can hold";
 
 /// Reads an EPUB file.
 pub fn epub(bytes: &[u8]) -> Result<Book, Error> {
@@ -131,9 +139,9 @@ fn foreign(b: &[u8]) -> Option<&'static str> {
         if z.by_name("Index/Document.iwa").is_ok() || z.by_name("index.xml").is_ok() {
             return Some("it is a Pages document; in Pages, export it as Word or EPUB");
         }
-        let mime = z.by_name("mimetype").ok().and_then(|mut f| {
+        let mime = z.by_name("mimetype").ok().and_then(|f| {
             let mut s = String::new();
-            std::io::Read::read_to_string(&mut f, &mut s).ok()?;
+            f.take(200).read_to_string(&mut s).ok()?;
             Some(s)
         });
         if mime.as_deref().is_some_and(|m| m.starts_with("application/vnd.oasis.opendocument")) {
