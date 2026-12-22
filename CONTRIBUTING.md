@@ -66,8 +66,13 @@ skips; locally, `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
 scripts/lint.sh            # the fast checks, as the commit hook runs them
 scripts/check.sh           # lint, crates, browser tests, the press (CI also runs Firefox, and fuzzes the importers)
 npm --prefix app test      # the browser tests alone
+npm --prefix app run test:unit && npm --prefix service test   # the unit tests alone (in the fast checks too)
 cargo test                 # the crates alone
 ```
+
+What a module does without a page (`app/src/core`, `app/src/reader`) and what the service
+answers are tested in Node, in under a second (`app/unit`, `service/unit`); what a reader
+sees and does, in a browser (`app/tests`).
 
 CI runs the fast checks, the crates' tests and each browser suite as jobs side by side;
 the pull request's `check` passes when all of them have. Every night CI also runs the reader
