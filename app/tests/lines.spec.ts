@@ -140,6 +140,40 @@ for (const id of ['book', 'slate', 'linen', 'clear', 'warm', 'open']) {
   });
 }
 
+test('a line far wider than its box is brought inside it: its hyphen counted, its ligatures split, either way it runs', async ({
+  page: p,
+}) => {
+  await openSample(p);
+  await toChapterOne(p);
+  // lines the press got wrong by more than their word spaces can give, each a pixel worse
+  const { unseen, over } = await p.evaluate(async () => {
+    const { fitColumn, residual } = await import('/src/reader/verify.ts' as string);
+    const rd = (window as any).__typeset.reader;
+    const col = document.createElement('div');
+    col.className = 'col';
+    rd.surface.track.append(col);
+    const lines = ['', ' hy', ' rtl'].flatMap(hy =>
+      [1, 2, 3, 4, 5, 6].map(more => {
+        const ln = document.createElement('div');
+        ln.className = `ln j${hy}`;
+        ln.textContent = 'flat fluffy flags, the first office, a fifth affliction';
+        col.append(ln);
+        const natural = ln.getBoundingClientRect().width;
+        ln.style.width = `${natural - 8 * 0.12 * rd.M.fs - more}px`;
+        return ln;
+      }),
+    );
+    const wrong = 8 * 0.12 * rd.M.fs;
+    const unseen = lines.map((ln, i) => Math.abs(residual(ln) - wrong - 1 - (i % 6))).filter(d => d > 0.5);
+    fitColumn(col, rd.M.fs);
+    const over = lines.map(residual);
+    col.remove();
+    return { unseen, over };
+  });
+  expect(unseen).toEqual([]);
+  expect(over).toEqual(over.map(() => 0));
+});
+
 test("each theme its own size, a step of the reader's carried to every theme, and a face chosen in a theme keeps its size", async ({
   page: p,
 }) => {
