@@ -3,12 +3,9 @@
 //! small stylesheet. What it is for first: a sample of a few chapters, so an author puts
 //! only those online (typeset.js); and it reads back as the same book.
 
+use crate::esc;
 use std::io::Write;
 use typeset_model::{Block, Book, Kind, Section, SectionKind, Target, style};
-
-fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
-}
 
 /// A block's text as XHTML: styles as elements, notes as note references (`notes` gathers
 /// the ones this chapter refers to), outside links as links; line breaks as `<br/>`.
@@ -72,12 +69,7 @@ fn table(b: &Block, notes: &mut Vec<u32>) -> String {
         for c in row.split('\t') {
             let span = shape.spans.get(cell).copied().unwrap_or(1);
             let tag = if (ri as u32) < shape.header_rows { "th" } else { "td" };
-            let sub = Block {
-                text: c.to_string(),
-                runs: shift(b, at, at + c.len()),
-                links: Vec::new(),
-                ..Block::new(0, Kind::P, String::new(), Vec::new())
-            };
+            let sub = part(b, at, at + c.len());
             let span_attr = if span > 1 { format!(" colspan=\"{span}\"") } else { String::new() };
             out.push_str(&format!("<{tag}{span_attr}>{}</{tag}>", inline(&sub, notes)));
             at += c.len() + 1;
@@ -90,17 +82,22 @@ fn table(b: &Block, notes: &mut Vec<u32>) -> String {
     out
 }
 
-/// The runs of a block inside [s, e), counted from s.
-fn shift(b: &Block, s: usize, e: usize) -> Vec<typeset_model::Run> {
-    b.runs
+/// The part of a block in [s, e): its text, styles and links, counted from s.
+fn part(b: &Block, s: usize, e: usize) -> Block {
+    let within = |from: u32, to: u32| {
+        let (a, z) = ((from as usize).max(s), (to as usize).min(e));
+        (a < z).then(|| ((a - s) as u32, (z - s) as u32))
+    };
+    let runs = b
+        .runs
         .iter()
-        .filter(|r| (r.end as usize) > s && (r.start as usize) < e)
-        .map(|r| typeset_model::Run {
-            start: (r.start as usize).max(s) as u32 - s as u32,
-            end: (r.end as usize).min(e) as u32 - s as u32,
-            style: r.style,
-        })
-        .collect()
+        .filter_map(|r| within(r.start, r.end).map(|(start, end)| typeset_model::Run { start, end, style: r.style }));
+    let links = b.links.iter().filter_map(|l| {
+        within(l.start, l.end).map(|(start, end)| typeset_model::Link { start, end, to: l.to.clone() })
+    });
+    let mut out = Block::new(0, Kind::P, b.text[s..e].to_string(), runs.collect());
+    out.links = links.collect();
+    out
 }
 
 fn ext(mime: &str) -> &str {
@@ -196,10 +193,10 @@ fn names(sec: &Section, si: usize) -> (String, String) {
 /// `images_used`.
 fn chapter(book: &Book, sec: &Section, heading: &str, toc: &str, lang: &str, images_used: &mut Vec<u32>) -> String {
     let mut body = String::new();
-    if !heading.is_empty() && sec.kind == SectionKind::Chapter {
-        body.push_str(&format!("<h1>{heading}</h1>\n"));
-    }
     let mut notes: Vec<u32> = Vec::new();
+    if !heading.is_empty() && sec.kind == SectionKind::Chapter {
+        body.push_str(&format!("<h1>{heading}{}</h1>\n", markers(book, sec, &mut notes)));
+    }
     let mut in_list = false;
     for b in &sec.blocks {
         if in_list && b.kind != Kind::Li {
@@ -222,6 +219,21 @@ fn chapter(book: &Book, sec: &Section, heading: &str, toc: &str, lang: &str, ima
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\" xml:lang=\"{lang}\" lang=\"{lang}\">\n<head><title>{}</title><link rel=\"stylesheet\" href=\"style.css\"/></head>\n<body><section epub:type=\"{epub_type}\">\n{body}</section></body>\n</html>\n",
         esc(toc)
     )
+}
+
+/// The markers of the notes on a chapter's heading as its book wrote it (its label and
+/// title are without them).
+fn markers(book: &Book, sec: &Section, notes: &mut Vec<u32>) -> String {
+    let links = sec.head.iter().flat_map(|h| &h.lines).flat_map(|l| &l.block.links);
+    links
+        .filter_map(|l| if let Target::Note(n) = l.to { Some((n, book.notes.get(n as usize)?)) } else { None })
+        .map(|(n, note)| {
+            if !notes.contains(&n) {
+                notes.push(n);
+            }
+            format!("<a epub:type=\"noteref\" href=\"#n{n}\"><sup>{}</sup></a>", esc(&note.label))
+        })
+        .collect()
 }
 
 /// A block as XHTML (a list item as its `<li>`: the list around it is the chapter's).

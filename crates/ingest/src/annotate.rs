@@ -8,6 +8,7 @@
 //! annotated (`word/document.xml`); the file is otherwise copied as it was.
 
 use crate::docx::{entity, local, read, toggle};
+use crate::esc;
 use quick_xml::events::Event;
 use quick_xml::reader::Reader;
 use std::io::Write;
@@ -302,16 +303,21 @@ fn find_all(hay: &[char], needle: &[char]) -> Vec<usize> {
     (0..=hay.len() - needle.len()).filter(|&i| hay[i..i + needle.len()] == *needle).collect()
 }
 
-/// How far two strings agree from their ends (the words before) or starts (after).
+/// How far two strings agree from their ends (the words before) or starts (after), a space
+/// there aside: a reader may have taken it with the words.
 fn agree_back(a: &[char], b: &[char]) -> usize {
-    a.iter().rev().zip(b.iter().rev()).take_while(|(x, y)| x == y).count()
+    agree(a.iter().rev(), b.iter().rev())
 }
 fn agree_fwd(a: &[char], b: &[char]) -> usize {
-    a.iter().zip(b.iter()).take_while(|(x, y)| x == y).count()
+    agree(a.iter(), b.iter())
+}
+fn agree<'a>(a: impl Iterator<Item = &'a char>, b: impl Iterator<Item = &'a char>) -> usize {
+    let (a, b) = (a.skip_while(|c| **c == ' '), b.skip_while(|c| **c == ' '));
+    a.zip(b).take_while(|(x, y)| x == y).count()
 }
 
 /// Where a note's words are: (paragraph, first character, end), the best agreeing with
-/// the words either side; or none.
+/// the words either side; or none. (A short quotation must agree with some of them.)
 fn locate(paras: &[Para], c: &Comment) -> Option<(usize, usize, usize)> {
     let q: Vec<char> = c.quote.trim().chars().collect();
     if q.is_empty() {
@@ -321,6 +327,9 @@ fn locate(paras: &[Para], c: &Comment) -> Option<(usize, usize, usize)> {
         let (qf, _) = folded(&q, digits);
         let (pf, _) = folded(&c.prefix.chars().collect::<Vec<_>>(), digits);
         let (sf, _) = folded(&c.suffix.chars().collect::<Vec<_>>(), digits);
+        // a few common words are in many places: only what was around them says which
+        let letters = |s: &[char]| s.iter().filter(|c| **c != ' ').count();
+        let around = if qf.len() < 24 { (letters(&pf) + letters(&sf)).min(8) } else { 0 };
         if qf.iter().filter(|c| !c.is_whitespace()).count() < 2 {
             continue;
         }
@@ -328,7 +337,19 @@ fn locate(paras: &[Para], c: &Comment) -> Option<(usize, usize, usize)> {
         for (pi, p) in paras.iter().enumerate() {
             let (hay, at) = folded(&p.text, digits);
             for i in find_all(&hay, &qf) {
-                let score = agree_back(&hay[..i], &pf) + agree_fwd(&hay[i + qf.len()..], &sf);
+                let (before, after) = (&hay[..i], &hay[i + qf.len()..]);
+                let (back, fwd) = (agree_back(before, &pf), agree_fwd(after, &sf));
+                let score = back + fwd;
+                // (part of a longer word only where the note was on part of it)
+                let inside = |a: Option<&char>, b: Option<&char>| {
+                    a.is_some_and(|c| c.is_alphanumeric()) && b.is_some_and(|c| c.is_alphanumeric())
+                };
+                if score < around
+                    || (back == 0 && inside(before.last(), qf.first()))
+                    || (fwd == 0 && inside(qf.last(), after.first()))
+                {
+                    continue;
+                }
                 let start = at[i];
                 let end = at[i + qf.len() - 1] + 1;
                 if best.is_none_or(|b| score > b.0) {
@@ -358,10 +379,6 @@ fn byte_at(xml: &str, piece: &Piece, ch: usize) -> usize {
         n += 1;
     }
     i
-}
-
-fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
 /// The readers' notes, as Word comments in the writer's file.
