@@ -44,6 +44,20 @@ export async function barUp(p: Page, touch = false) {
   }).toPass();
 }
 
+/** The full-screen button at the foot (as a finger taps it, where it is drawn). */
+export async function fullButton(p: Page, name: string, touch = false) {
+  const f = p.frameLocator('typeset-book iframe');
+  await barUp(p, touch);
+  const b = f.getByRole('button', { name, exact: true });
+  await expect(b).toBeVisible();
+  if (!touch) {
+    await b.click();
+    return;
+  }
+  const r = (await b.boundingBox())!;
+  await p.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2);
+}
+
 export const ready = (p: Page) => expect.poll(() => heardOf(p, 'ready'), { timeout: 30000 }).toHaveLength(1);
 
 /** A colour as its three channels, from a hex or what a page computes (rgb()). */

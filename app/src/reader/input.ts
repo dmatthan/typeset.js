@@ -7,7 +7,9 @@
  *  does nothing, a tap in a page's outer fifth turns it; the text is selected as anywhere
  *  (a mouse's drag, a finger's hold: the browser's and the system's own), and while
  *  something is selected a finger's press only puts it away. In a book that turns from right
- *  to left, what names a side is mirrored (tests/direction.spec.ts); up, down and Space are not. */
+ *  to left, what names a side is mirrored (tests/direction.spec.ts); up, down and Space are not.
+ *  In a box on another site's page, a finger or the wheel up and down is that page's
+ *  (tests/package-scroll.spec.ts): the book has what goes across, the sides and the keys. */
 import { features } from '../core/embed';
 import { ui } from '../state.svelte';
 import { kv } from '../core/kv';
@@ -54,6 +56,7 @@ const ENDS_CHOICE = new Set(['l', 'ArrowRight', 'ArrowLeft']);
 /** Interaction constants: these are the point of the reader. */
 const CRUISE_AFTER = 260; // ms a key or press is held before the tap flows into a cruise
 const HOLD = 450; // ms a finger rests before it is no longer a tap (the system's selecting)
+const GESTURE = 200; // ms without a wheel event that end its gesture
 const SETTLED = 300; // ms a finger's selection is still before the menu comes (handles move it)
 
 export class ReaderInput {
@@ -241,14 +244,26 @@ export class ReaderInput {
     d => this.r.motion.notch(d),
     log => kv.set('diag.input', log),
   );
+  /** The wheel's gesture in a box, across or up and down as it began (a trackpad's wavers),
+   *  and when it was last heard. */
+  private gesture = { across: false, t: -Infinity };
+  /** Whether a wheel event over a book in its box is the page's: up and down, it scrolls that
+   *  page, as over anything else on it. */
+  private forPage(e: WheelEvent): boolean {
+    if (!ui.boxed || e.ctrlKey) return false;
+    const g = this.gesture;
+    if (e.timeStamp - g.t > GESTURE) g.across = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+    g.t = e.timeStamp;
+    return !g.across;
+  }
   private onWheel(e: WheelEvent) {
-    if (this.scrolls(e.target)) return;
+    if (this.scrolls(e.target) || this.forPage(e)) return;
     e.preventDefault();
     if (!this.r.strip || ui.contents || ui.dialog) return;
     // (a trackpad's pinch: the page does not zoom, and nothing else answers it)
     if (e.ctrlKey) return;
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1,
-      across = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+      across = ui.boxed || Math.abs(e.deltaX) > Math.abs(e.deltaY);
     // (across, both go the book's way: which device it is, is read from their signs)
     const legacy = across
       ? this.way((e as WheelEvent & { wheelDeltaX?: number }).wheelDeltaX ?? 0)
@@ -380,9 +395,10 @@ export class ReaderInput {
           return;
         }
       }
-      // what a finger's press did while something was selected: put it away, and no more
+      // what a finger's press did while something was selected: put it away, and no more (not
+      // one the browser took, to scroll the page around a book in its box)
       if (g.clearing) {
-        if (!g.moved) getSelection()?.removeAllRanges();
+        if (!g.moved && e.type !== 'pointercancel') getSelection()?.removeAllRanges();
         return;
       }
       if (g.holding) {

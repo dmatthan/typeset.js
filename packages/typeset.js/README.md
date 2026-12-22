@@ -165,6 +165,12 @@ Once ready: `book.next()` and `book.prev()` turn the pages; `book.goTo({ chapter
 `book.goTo({ at: 0.5 })` (a place as `typeset-progress` gives it); and `book.setTheme(theme)`, a theme's name or a theme as Volumen exports one
 (`{ "format": "typeset-theme/1", … }`).
 
+In its box, a finger or a mouse wheel moving up or down over the book scrolls the page
+around it, as over anything else there; the book turns by its arrows, a tap at its edges, a
+swipe or a trackpad sideways, and the keys. Filling the window or the screen, it turns by
+the wheel and by swipes up and down too. (For a book that is the whole page, link to it with
+`<typeset-open>`, below.)
+
 **Expand**, at the bottom left, fills the page's window with the book; the page behind it
 keeps its scroll position (an ancestor with a `transform` confines the element to its box).
 From there the same control is **Full screen**, the browser's, where the frame allows it
