@@ -5,7 +5,7 @@
   import { embedded, embedOpts, features, wayBack } from '../core/embed';
   import { bigger, biggerName, closeOut } from './keys';
   import { isNotesMarkdown } from '../reader/notesmd';
-  import { isWebAnno } from '../reader/webanno';
+  import { ANNOTATIONS, isWebAnno } from '../reader/webanno';
   import { onMount, untrack } from 'svelte';
   import type { Reader } from '../reader/reader.svelte';
   import { ui, toast } from '../state.svelte';
@@ -138,7 +138,7 @@
       if (embedded) return;
       const texts: string[] = [];
       for (const f of await droppedFiles(e.dataTransfer)) {
-        if (!/\.(vnotes|md|markdown|json|jsonld)$/i.test(f.name) || f.size > 8e6) continue;
+        if (!(/\.(vnotes|md|markdown)$/i.test(f.name) || ANNOTATIONS.test(f.name)) || f.size > 8e6) continue;
         const text = await f.text();
         if (/\.vnotes$/i.test(f.name) || isNotesMarkdown(text) || isWebAnno(text)) texts.push(text);
       }

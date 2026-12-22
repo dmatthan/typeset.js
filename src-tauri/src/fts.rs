@@ -4,22 +4,37 @@
 use typeset_engine::find::fold_str;
 use typeset_model::Book;
 
-/// Each paragraph's folded text, for the full-text index: (section, block, text).
+/// Text as it is indexed and looked for: folded, and each character of a script written
+/// without spaces a word of its own (FTS5 takes a run of them for one word, and finds
+/// a word only by its beginning).
+fn words(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in fold_str(s).chars() {
+        if typeset_model::unspaced(c) > 0 {
+            out.extend([' ', c, ' ']);
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Each paragraph's text for the full-text index: (section, block, text).
 pub fn rows(book: &Book) -> impl Iterator<Item = (u32, u32, String)> + '_ {
     book.sections.iter().enumerate().flat_map(|(si, sec)| {
         sec.blocks
             .iter()
             .enumerate()
             .filter(|(_, b)| !b.text.is_empty())
-            .map(move |(bi, b)| (si as u32, bi as u32, fold_str(&b.text)))
+            .map(move |(bi, b)| (si as u32, bi as u32, words(&b.text)))
     })
 }
 
-/// FTS5 expressions over folded text for a query: the phrase (its last word may be the
+/// FTS5 expressions for a query: the phrase (its last word may be the
 /// start of a longer one, as find allows), and every word anywhere in a paragraph. None
 /// for a query with no words (punctuation alone): such a query finds nothing here.
 pub fn queries(query: &str) -> Option<(String, String)> {
-    let q = fold_str(query.trim());
+    let q = words(query);
     // FTS5's tokenizer splits at anything not a letter or digit; the exact pass afterwards
     // restores what the split loses ("don't" is "don" "t" here)
     let tokens: Vec<&str> = q.split(|c: char| !c.is_alphanumeric()).filter(|t| !t.is_empty()).collect();
@@ -42,6 +57,7 @@ mod tests {
             ("\"anarchist po\" *".to_string(), "\"anarchist\" * AND \"po\" *".to_string())
         );
         assert_eq!(queries("Don’t").unwrap().0, "\"don t\" *");
+        assert_eq!(queries("時習").unwrap().0, "\"時 習\" *");
         assert!(queries("— …").is_none());
     }
 }

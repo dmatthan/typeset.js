@@ -595,3 +595,118 @@ test("a book opened as another closes stays open, and the browser's Back closes 
   await p.waitForTimeout(500);
   expect(p.url()).toMatch(/\/t\/page\.html$/);
 });
+
+test('an element with only white space in it shows the cover, one with something in it that alone', async ({
+  page: p,
+}) => {
+  await hostPage(
+    p,
+    '<typeset-open src="/books/meditations.epub" title="Meditations">\n  </typeset-open><typeset-open src="/books/tables.epub" title="Tables"> Read it </typeset-open>',
+  );
+  await expect(p.getByRole('button', { name: 'Read Meditations' })).toBeVisible();
+  await expect(p.getByRole('button', { name: 'Read Tables' })).toBeHidden();
+  await p.getByText('Read it').click();
+  await expect(p.locator('typeset-book')).toHaveCount(1);
+});
+
+test('a link that opens a book is not followed too, but in a tab of its own when the reader asks', async ({
+  page: p,
+}) => {
+  await hostPage(
+    p,
+    '<typeset-open src="/books/meditations.epub"><a href="/books/meditations.epub?file">Read</a></typeset-open>',
+  );
+  const link = p.getByRole('link', { name: 'Read' }),
+    book = p.locator('typeset-book');
+  const followed: string[] = [];
+  p.on('request', r => r.url().endsWith('?file') && followed.push(r.url()));
+  await link.click();
+  await ready(p);
+  await expect(book).toHaveCount(1);
+  expect(followed).toEqual([]);
+  await p.goBack();
+  await expect(book).toHaveCount(0);
+  const tab = p.context().waitForEvent('page');
+  await link.click({ modifiers: ['ControlOrMeta'] });
+  await tab;
+  await expect(book).toHaveCount(0);
+});
+
+/** The books kept in this site's storage: their titles. */
+const kept = (p: Page) =>
+  p.evaluate(async () => {
+    const req = indexedDB.open('typeset');
+    const d: IDBDatabase = await new Promise(r => (req.onsuccess = () => r(req.result)));
+    const got = d.transaction(['meta', 'books']).objectStore('meta').get('library');
+    await new Promise(r => (got.onsuccess = r));
+    d.close();
+    return (got.result ?? []).map((e: any) => e.title as string).sort();
+  });
+
+test('a book its author changed: a reader who is remembered keeps their place, highlights and bookmarks', async ({
+  page: p,
+}) => {
+  const para = (i: number) =>
+    `Paragraph ${i} of the story, which has words of its own to be known by, ${i * 7919}. `.repeat(4);
+  const book = (more: string) => `# One\n\n${more}${Array.from({ length: 60 }, (_, i) => para(i)).join('\n\n')}\n`;
+  let text = book('');
+  await p.route('**/books/story.md', r =>
+    r.fulfill({ body: text, contentType: 'text/markdown', headers: { etag: `"${text.length}"` } }),
+  );
+  const body = '<typeset-book src="/books/story.md" remember style="height: 500px"></typeset-book>';
+  await hostPage(p, body);
+  await ready(p);
+  const f = p.frameLocator('typeset-book iframe');
+  const slider = f.getByRole('slider', { name: 'Place in the book' });
+  await p.evaluate(() => (document.querySelector('typeset-book') as any).goTo({ at: 0.5 }));
+  await expect(slider).not.toHaveAttribute('aria-valuetext', /^Page [12] /);
+  await f.locator('.reader').press('b');
+  const first = () =>
+    f.locator('.ln').evaluateAll(ls => {
+      const seen = ls.filter(l => l.getBoundingClientRect().left > 0 && l.getBoundingClientRect().left < innerWidth);
+      return /Paragraph (\d+)/.exec(seen.map(l => l.textContent).join(' '))?.[1];
+    });
+  const was = Number(await first());
+  expect(was).toBeGreaterThan(10);
+  const own = (k: string) =>
+    p.evaluate(
+      k =>
+        Object.entries(localStorage)
+          .filter(([n]) => n.startsWith('typeset.' + k))
+          .map(([, v]) => JSON.parse(v)),
+      k,
+    );
+  await expect.poll(() => own('bm.')).toHaveLength(1);
+  await expect.poll(() => own('pos.')).toHaveLength(1);
+  text = book('A new beginning, which the author added later on.\n\n'.repeat(3));
+  await p.goto('about:blank');
+  await hostPage(p, body);
+  await ready(p);
+  await expect.poll(async () => Math.abs(Number(await first()) - was), { timeout: 10000 }).toBeLessThanOrEqual(2);
+  // (one book, one bookmark: what was kept of the earlier text is not kept twice)
+  expect(await kept(p)).toHaveLength(1);
+  expect((await own('bm.')).flat()).toHaveLength(1);
+});
+
+test('a book on a page that does not remember its reader is not kept for good', async ({ page: p }) => {
+  const open = async (src: string, more = '') => {
+    await hostPage(p, `<typeset-book src="/books/${src}.epub" ${more} style="height: 460px"></typeset-book>`);
+    await ready(p);
+  };
+  await open('tables');
+  // two days later
+  await p.addInitScript(() => {
+    const now = Date.now;
+    Date.now = () => now() + 2 * 86_400_000;
+  });
+  await open('meditations', 'remember');
+  await expect.poll(() => kept(p)).toEqual(['Meditations']);
+  await p.addInitScript(() => {
+    const now = Date.now;
+    Date.now = () => now() + 2 * 86_400_000;
+  });
+  // (a remembered one is, though it is read again on a page that does not)
+  await open('meditations');
+  await open('tables');
+  await expect.poll(() => kept(p)).toEqual(['Meditations', 'Tables and Figures']);
+});

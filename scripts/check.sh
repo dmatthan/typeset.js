@@ -33,6 +33,6 @@ if [[ " $* " == *" --app "* ]]; then
   (cd app && exec npx vite --port 5193 --strictPort >/dev/null 2>&1) & dev=$!
   trap 'kill "$dev" 2>/dev/null' EXIT
   for _ in $(seq 60); do curl -sf -o /dev/null http://localhost:5193/ && break; sleep 0.5; done
-  TYPESET_SELFTEST=1 timeout 300 ./target/debug/volumen | grep SELFTEST
+  TYPESET_SELFTEST=1 timeout 300 "${CARGO_TARGET_DIR:-target}/debug/volumen" | grep SELFTEST
 fi
 step "all gates passed"

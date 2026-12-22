@@ -12,7 +12,7 @@ mod store;
 use fonts::{BUNDLED, SysFile};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
-use store::{LibEntry, Store};
+use store::{Added, LibEntry, Store};
 use tauri::ipc::{Request, Response};
 use tauri::{Manager, State};
 use typeset_engine::{Engine, Request as LayoutRequest};
@@ -107,7 +107,7 @@ fn add_as(app: &App, bytes: &[u8], name: &str, sample: bool, again: Option<&LibE
     let mut eng = app.engine.held();
     let id = eng.import(bytes, name)?;
     let book = eng.book(&id).unwrap();
-    let e = LibEntry {
+    let entry = LibEntry {
         id: id.clone(),
         about: typeset_engine::Summary::of(book),
         added: again.map(|a| a.added).unwrap_or_else(now),
@@ -119,19 +119,11 @@ fn add_as(app: &App, bytes: &[u8], name: &str, sample: bool, again: Option<&LibE
     let images: Vec<(String, Vec<u8>)> = book.images.iter().map(|i| (i.mime.clone(), i.bytes.clone())).collect();
     let model = eng.save(&id).ok_or("the book could not be saved")?;
     drop(eng);
-    let store = app.store.held();
-    if again.is_some() {
-        store.renew(&e.id).map_err(|e| e.to_string())?;
-    }
-    store.put(&e, &model).map_err(|e| e.to_string())?;
-    store.put_source(&e.id, name, bytes).map_err(|e| e.to_string())?;
-    if let Some(c) = cover {
-        store.put_cover(&e.id, &c).map_err(|e| e.to_string())?;
-    }
-    store.put_images(&e.id, &images).map_err(|e| e.to_string())?;
-    drop(store);
-    app.indexer.held().send(e.id.clone()).ok();
-    Ok(e)
+    let source = (name.to_string(), bytes.to_vec());
+    let added = Added { entry, model, source, cover, images };
+    app.store.held().add(&added).map_err(|e| e.to_string())?;
+    app.indexer.held().send(id).ok();
+    Ok(added.entry)
 }
 
 /// The library's full-text index is kept by a thread of its own, on its own connection, so

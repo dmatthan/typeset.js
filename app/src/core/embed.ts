@@ -10,13 +10,15 @@
  *  side to the other's origin only:
  *    frame → page   ready { title, chapters }   progress { at: 0…1 }   end   error { message }
  *                   back (the reader's Back, where the page asked for one with no address)
- *                   full { on } (full screen where the browser has none for a frame, as on
- *                   an iPhone: the page fills its window with the book, and gives it back)
+ *                   expand (the page fills its window with the book)   close (its box again)
+ *                   paper { paper } (the reader's, for the page's edges)
  *    page → frame   goto { chapter } | goto { at }   theme { theme: id or typeset-theme/1 }
+ *                   place { place } (where the book is now: box or window)
  *  The page names its origin in the address (`host`); without it the frame says nothing
  *  and takes no commands. */
 import type { Core } from './types';
 import { kv } from './kv';
+import { visited } from './db';
 
 export const embedded = typeof location !== 'undefined' && /(^|\/)embed(\.html)?$/.test(location.pathname);
 
@@ -174,9 +176,9 @@ export function embedMoved(at: number, end: boolean) {
   }, 250);
 }
 
-/** Fetches the book (or finds it, unchanged since last time) and gives its id; or why it
- *  cannot. */
-export async function embeddedBook(core: Core): Promise<{ id: string } | { error: string }> {
+/** Fetches the book (or finds it, unchanged since last time) and gives its id, and what it
+ *  was when its reader, remembered here, last had it (`was`); or why it cannot. */
+export async function embeddedBook(core: Core): Promise<{ id: string; was?: string } | { error: string }> {
   const src = embedOpts.src;
   const chapters = embedOpts.chapters;
   if (!src)
@@ -199,7 +201,8 @@ export async function embeddedBook(core: Core): Promise<{ id: string } | { error
     (r.headers.get('last-modified') ? `${r.headers.get('last-modified')}/${r.headers.get('content-length')}` : '');
   const memo = 'embed.' + src + (chapters ? `#${chapters.join('-')}` : '');
   const known = kv.get<{ id: string; tag: string } | null>(memo, null);
-  if (tag && known?.tag === tag && (await core.library()).some(e => e.id === known.id)) {
+  const before = await core.library();
+  if (tag && known?.tag === tag && before.some(e => e.id === known.id)) {
     r.body?.cancel().catch(() => {});
     return { id: known.id };
   }
@@ -213,7 +216,8 @@ export async function embeddedBook(core: Core): Promise<{ id: string } | { error
   try {
     const e = await core.importFile(bytes, name, chapters);
     kv.set(memo, { id: e.id, tag });
-    return { id: e.id };
+    await visited(e.id, embedOpts.remember, before);
+    return { id: e.id, was: known && known.id !== e.id ? known.id : undefined };
   } catch (e) {
     return { error: `The file at ${host} could not be read as a book (${(e as Error).message}).` };
   }

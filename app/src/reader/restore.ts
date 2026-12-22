@@ -18,6 +18,7 @@ const annotationOf = (n: FileNote): Annotation => ({
   ranges: anchorsOf(n).map(a => ({ ...a, prefix: a.prefix ?? '', suffix: a.suffix ?? '' })),
   color: n.color ?? 1,
   note: n.note ?? '',
+  react: n.react,
   created: n.created || Date.now(),
   updated: n.updated || Date.now(),
 });

@@ -27,18 +27,29 @@ export class ServiceError extends Error {
   }
 }
 
+const unreached = () => new ServiceError(0, 'The service could not be reached: are you online?');
+
 let cfg: Promise<ServiceConfig | null> | null = null;
-/** The service, if this app has one (asked once; `fresh` asks again, after signing in). */
-export function service(fresh = false): Promise<ServiceConfig | null> {
+/** The service, or null where this app has none: asked until there is an answer, then
+ *  known (`fresh` asks again, after signing in). An error when there is no answer. */
+export function askService(fresh = false): Promise<ServiceConfig | null> {
   if (isTauri || typeof fetch !== 'function') return Promise.resolve(null);
   if (!cfg || fresh) {
-    cfg = fetch('/api/config', { credentials: 'same-origin' })
-      .then(r => (r.ok && r.headers.get('content-type')?.includes('json') ? r.json() : null))
-      .then(v => (v?.v === 1 ? v : null))
-      .catch(() => null);
+    const asked = (cfg = config());
+    asked.catch(() => {
+      if (cfg === asked) cfg = null;
+    });
   }
   return cfg;
 }
+async function config(): Promise<ServiceConfig | null> {
+  const r = await fetch('/api/config', { credentials: 'same-origin' }).catch(() => null);
+  if (!r || r.status >= 500) throw unreached();
+  const v = r.ok && r.headers.get('content-type')?.includes('json') ? await r.json().catch(() => null) : null;
+  return v?.v === 1 ? v : null;
+}
+/** The service, if this app has one and it answers. */
+export const service = (fresh = false) => askService(fresh).catch(() => null);
 
 async function call<T = unknown>(
   method: string,
@@ -60,7 +71,7 @@ async function call<T = unknown>(
   try {
     r = await fetch(path, { method, headers: h, body: b, credentials: 'same-origin', keepalive });
   } catch {
-    throw new ServiceError(0, 'The service could not be reached: are you online?');
+    throw unreached();
   }
   if (!r.ok) {
     const e = (await r.json().catch(() => null)) as { error?: string } | null;
@@ -298,15 +309,22 @@ export async function syncShares(core: Core): Promise<number> {
     if (v) local[k.slice('share.'.length)] = v;
   }
   const live = new Set((await myShares()).books.map(b => b.id));
-  const merged: Record<string, Shared> = {};
-  for (const [book, s] of Object.entries({ ...remote, ...local })) {
-    if (live.has(s.id)) merged[book] = s;
-    else if (local[book]) kv.set('share.' + book, null);
-  }
   const have = new Set((await core.library()).map(e => e.id));
+  // each link once, with one book, though the vault or this device may have it with an
+  // earlier draft too: the draft sent last, then one that is here, then this device's
+  const links = new Map<string, [string, Shared]>();
+  const over = ([a, s]: [string, Shared], [b, t]: [string, Shared]) =>
+    (s.version ?? 1) - (t.version ?? 1) || Number(have.has(a)) - Number(have.has(b));
+  for (const e of [...Object.entries(local), ...Object.entries(remote)]) {
+    const had = links.get(e[1].id);
+    if (live.has(e[1].id) && (!had || over(e, had) > 0)) links.set(e[1].id, e);
+  }
+  const merged: Record<string, Shared> = {};
+  for (const [book, s] of links.values()) merged[book] ??= s;
+  for (const book of Object.keys(local)) if (!merged[book]) kv.set('share.' + book, null);
   let added = 0;
   for (const [book, s] of Object.entries(merged)) {
-    if (!local[book]) kv.set('share.' + book, s);
+    kv.set('share.' + book, s);
     if (have.has(book)) continue;
     const f = await unseal(await fetchSealed(s.id), s.key);
     if (typeof f !== 'string') {
