@@ -134,6 +134,8 @@ fn items(
     // third of a space less read as crowded lines beside it)
     let (y, z) = if sh.justify { (space * 0.5, 0.0) } else { (0.0, 0.0) };
     let rag = space * 4.0;
+    // the last word space's style and width (measured again only when the style changes)
+    let mut last_space = (0u8, space);
     let mut prev = 0usize;
     // Some faces kern across the word space, and browsers then shape the whole run. That
     // kerning belongs to the space's glue: it vanishes with the glue at a line break, as
@@ -163,8 +165,12 @@ fn items(
             out.push(Item { k: K::Glue { y: FILL, z: 0.0 }, w: 0.0, s: ce as u32, e: idx as u32 });
             out.push(Item { k: K::Pen { p: -INF, flag: false, post: 0.0 }, w: 0.0, s: ce as u32, e: idx as u32 });
         } else if has_space {
-            // (the space in its text's own style: an italic's may be wider)
-            let w = m.width(" ", spans.style_at(ce));
+            // the space in its text's own style: an italic's may be wider
+            let st = spans.style_at(ce);
+            if st != last_space.0 {
+                last_space = (st, m.width(" ", st));
+            }
+            let w = last_space.1;
             if sh.justify {
                 out.push(Item { k: K::Glue { y, z }, w, s: ce as u32, e: idx as u32 });
             } else {
@@ -174,7 +180,7 @@ fn items(
                 out.push(Item { k: K::Glue { y: -rag, z: 0.0 }, w, s: ce as u32, e: idx as u32 });
             }
             if let Some(lc) = text[cs..ce].chars().last() {
-                pending = Some((out.len() - 1, lc, spans.style_at(ce - lc.len_utf8()), spans.style_at(ce)));
+                pending = Some((out.len() - 1, lc, spans.style_at(ce - lc.len_utf8()), st));
                 // after text set in a system fallback font (CJK), the browser may set the space
                 // and what follows it in that font, whose widths are unknowable here: allow for it
                 if m.system_set(lc, spans.style_at(ce - lc.len_utf8()) & typeset_model::style::ITALIC != 0) {
