@@ -2,7 +2,8 @@
  *  palette, and saved, exported and read back. */
 import { kv } from '../core/kv';
 import type { Core, FamilyLoad } from '../core/types';
-import { BUNDLED, BUNDLED_SMCP } from '../core/fonts';
+import { BUNDLED, BUNDLED_SMCP, bundledFiles } from '../core/fonts';
+import { at } from '../core/root';
 import { contrast, fitContrast, fromOklch, hexToRgb, luminance, mix, tame, toOklch } from './color';
 
 /** A theme: a typeface with its own settings, the layout options it is designed for, and
@@ -427,6 +428,8 @@ export function loadFamily(core: Core, name: string): Promise<FamilyLoad | null>
         themes.families = { ...themes.families, [name]: info };
         return info;
       } catch {
+        // (asked for again when it is next wanted)
+        familyLoads.delete(name);
         return null;
       }
     })();
@@ -460,7 +463,33 @@ export async function fontsReady(r: Resolved, size: number, ext = '', needs?: { 
     loads.push(document.fonts.load(`400 ${size}px "JetBrains Mono"`));
     if (ext) loads.push(document.fonts.load(`400 ${size}px "JetBrains Mono"`, ext));
   }
-  await Promise.all(loads).catch(() => {});
+  await Promise.all(loads).catch(() => fetchAgain([...r.chain, 'JetBrains Mono']));
+}
+
+/** A browser asks once for a face a style sheet names: one that did not come (the network
+ *  was down for a moment) stays failed until the page is loaded again, and its text is drawn
+ *  in another. Those of `families` that failed are fetched as faces of our own. */
+async function fetchAgain(families: string[]) {
+  const all = [...document.fonts],
+    named = (f: FontFace) => f.family.replace(/^["']|["']$/g, ''),
+    told = (f: FontFace) => [named(f), f.style, f.weight, f.unicodeRange].join();
+  const come = new Set(all.filter(f => f.status === 'loaded').map(told));
+  const failed = all.filter(f => f.status === 'error' && families.includes(named(f)) && !come.has(told(f)));
+  await Promise.all(
+    failed.map(async f => {
+      // (a family's core begins with Latin; the rest of it is its extension: fonts.css)
+      const files = bundledFiles(named(f) + (f.unicodeRange.startsWith('U+0-') ? '' : '~ext')) ?? [];
+      const file = files.find(b => b.italic === (f.style === 'italic') && +f.weight.split(' ')[0] === b.weight[0]);
+      if (!file) return;
+      const { style, weight, unicodeRange } = f;
+      const face = new FontFace(named(f), `url(${at('fonts/' + file.file)})`, { style, weight, unicodeRange });
+      face.display = 'block';
+      await face.load().then(
+        () => document.fonts.add(face),
+        () => {},
+      );
+    }),
+  );
 }
 
 export async function systemFamilies(core: Core): Promise<string[]> {

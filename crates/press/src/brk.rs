@@ -120,6 +120,9 @@ impl Spans<'_> {
     }
 }
 
+/// A book's own word on where a word may be hyphenated.
+const SOFT_HYPHEN: char = '\u{ad}';
+
 fn items(
     m: &mut Measurer,
     text: &str,
@@ -189,10 +192,17 @@ fn items(
                 }
             }
         } else if ce > cs {
-            // break after a hyphen or dash with no space
+            // break after a hyphen or dash with no space; after a soft hyphen, which shows
+            // as one (where the text is not hyphenated, only if the word fits no line)
             let explicit = text[cs..ce].ends_with(['-', '\u{2010}']);
-            let p = if explicit { EXPLICIT_HYPHEN_PENALTY } else { 0.0 };
-            out.push(Item { k: K::Pen { p, flag: explicit, post: 0.0 }, w: 0.0, s: ce as u32, e: ce as u32 });
+            let (p, w) = match text[cs..ce].ends_with(SOFT_HYPHEN) {
+                true if hyph.is_some() => (HYPHEN_PENALTY, m.hyphen),
+                true => (EMERGENCY_PENALTY, m.hyphen),
+                false if explicit => (EXPLICIT_HYPHEN_PENALTY, 0.0),
+                false => (0.0, 0.0),
+            };
+            let flag = explicit || w > 0.0;
+            out.push(Item { k: K::Pen { p, flag, post: 0.0 }, w, s: ce as u32, e: ce as u32 });
         }
         prev = idx;
     }
@@ -288,7 +298,10 @@ fn push_word(
     let single = spans.single_style(cs, ce).is_some();
     let syl_lang = if over { hyph.or(lang) } else { hyph };
     let syl: Vec<usize> = match syl_lang {
-        Some(l) if single => syllable_cuts(word, l).into_iter().map(|c| cs + c).collect(),
+        // (a word its book hyphenates is hyphenated there only)
+        Some(l) if single && !word.ends_with(SOFT_HYPHEN) && !text[..cs].ends_with(SOFT_HYPHEN) => {
+            syllable_cuts(word, l).into_iter().map(|c| cs + c).collect()
+        }
         _ => Vec::new(),
     };
     // a word too wide that its hyphens can set breaks only at them; one they cannot also

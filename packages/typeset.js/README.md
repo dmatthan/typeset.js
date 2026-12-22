@@ -14,7 +14,7 @@ npx typeset.js public/typeset
 `npx typeset.js` puts the reader in a folder of your site, to be served with it (`public/` in
 Vite, Next.js and Astro, `static/` in SvelteKit). With no folder named, `public/typeset`.
 Run it again after an update: it replaces the reader and keeps whatever else you have put in
-its folder. A folder without a reader must be empty. It needs Node 18 or later; the reader itself is static files, from any web server, with no backend.
+its folder. A folder without a reader must be empty. It needs Node 22 or later; the reader itself is static files, from any web server, with no backend.
 
 ## A book on a page
 
@@ -102,12 +102,12 @@ goes back one step, and the browser's Back returns to the page.
 
 ### `<typeset-open>` and `open()`
 
-Its content (a button, an image, any element) opens the book over the whole window. With
-no content it shows the book's cover: an EPUB's own, read from the file, or
-`cover="/cover.jpg"`; `title` labels it. It takes `<typeset-book>`'s attributes. × or the
-browser's Back closes the book and restores the page. It sends `typeset-open` and
-`typeset-close`; the reader's events come from the `<typeset-book>` it opens
-(`element.book`).
+Its content (a button, an image, any element) opens the book over the whole window; a link
+(to the file, say, for a page without scripts) is followed only into a new tab. With no content it
+shows the book's cover: an EPUB's own, read from the file, or `cover="/cover.jpg"`; `title`
+labels it. It takes `<typeset-book>`'s attributes except `back`: × or the browser's Back
+closes the book and restores the page. It sends `typeset-open` and `typeset-close`; the
+reader's events come from the `<typeset-book>` it opens (`element.book`).
 
 ```js
 const reading = open({ src: '/books/book.epub', chapters: '3' });   // reading.close()
@@ -116,7 +116,8 @@ const reading = open({ src: '/books/book.epub', chapters: '3' });   // reading.c
 ### `<typeset-library>`
 
 A shelf from a JSON list, `[{ "title", "author", "src", "cover" }]`; each book opens in
-place. Without `cover`, an EPUB's own cover is read from the file with range requests.
+place. Without `cover`, an EPUB's own cover is read from the file with range requests. Its `theme`, `remember`,
+`ui` and `off` go to each book it opens.
 
 ## Samples
 

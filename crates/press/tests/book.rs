@@ -232,3 +232,82 @@ fn code_wraps_at_any_character_and_loses_none() {
         assert!(units[at..].iter().all(|&u| u == b' ' as u16), "{line}");
     }
 }
+
+/// A German book's own hyphens (U+00AD): a line broken at one ends in a hyphen, and has
+/// room for it; no line breaks elsewhere in a word that has them.
+#[test]
+fn a_line_broken_at_a_soft_hyphen_ends_in_one() {
+    use typeset_press::fill::flag;
+    let word = "Donau\u{ad}dampf\u{ad}schiff\u{ad}fahrts\u{ad}gesell\u{ad}schafts\u{ad}kapitän";
+    let text = format!("Der {word} und die {word} sahen den {word} an der Donau, als der {word} kam.");
+    let de = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/hyph/de.bin")).unwrap();
+    let de = typeset_press::hyph::Patterns::new(de).unwrap();
+    for measure in [150.0, 190.0, 230.0, 310.0] {
+        for (hyphenate, justify) in [(true, true), (true, false), (false, true)] {
+            let p = Params { hyphenate, justify, ..params(measure, 0) };
+            let l = press().section(&book_of(front(vec![block(1, Kind::P, &text)])), 0, &p, Some(&de));
+            let units: Vec<u16> = text.encode_utf16().collect();
+            let mut broken = 0;
+            for x in l.lines.iter().take(l.lines.len() - 1) {
+                let end = units[x.e as usize - 1];
+                let within = units.get(x.e as usize).is_some_and(|&u| u != b' ' as u16);
+                assert_eq!(within, end == 0xad, "{measure}: a break elsewhere in the word");
+                assert_eq!(x.flags & flag::HYPH != 0, within, "{measure}: no hyphen");
+                broken += usize::from(within);
+                assert!(x.natural <= x.avail + 0.01, "{measure}: {} in {}", x.natural, x.avail);
+            }
+            assert!(broken > 1 || (!hyphenate && measure > 300.0), "{measure} {hyphenate}: {broken}");
+        }
+    }
+}
+
+/// A heading is never the last thing in a column: what it heads begins under it.
+#[test]
+fn a_heading_stays_with_what_it_heads() {
+    let line = |k: u64| block(k, Kind::P, "A line of text.");
+    let code = "let a = 1;\n".repeat(9);
+    let next: [(&str, Vec<Block>); 5] = [
+        ("a picture", vec![Block { image: Some(0), ..block(501, Kind::Image, "") }]),
+        ("code", vec![block(501, Kind::Pre, code.trim_end())]),
+        (
+            "a heading and a picture",
+            vec![block(502, Kind::H, "Under"), Block { image: Some(0), ..block(501, Kind::Image, "") }],
+        ),
+        (
+            "a paragraph set apart",
+            vec![Block {
+                set: Some(typeset_model::Setting { indent: 0.0, above: 3.0, ragged: false }),
+                ..block(501, Kind::P, &"More words to fill some lines. ".repeat(9))
+            }],
+        ),
+        ("verse", vec![block(501, Kind::Verse, "One line\nand another\nand a third\nand the last")]),
+    ];
+    for (what, after) in next {
+        for above in 1..60 {
+            let mut blocks: Vec<Block> = (0..above).map(|i| line(i + 1)).collect();
+            blocks.push(block(500, Kind::H, "A Heading"));
+            blocks.extend(after.clone());
+            let (head, last) = (above as u32, (blocks.len() - 1) as u32);
+            let mut book = book_of(front(blocks));
+            book.images = vec![typeset_model::Image { w: 600, h: 400, mime: "image/png".into(), ..Default::default() }];
+            let l = press().section(&book, 0, &params(400.0, 0), None);
+            let col = |b: u32| l.lines.iter().find(|x| x.block == b).unwrap().col;
+            assert_eq!(col(head), col(last), "{what}, after {above} lines");
+        }
+    }
+}
+
+/// A table of many columns on a phone: every cell inside the measure, with some width.
+#[test]
+fn a_wide_table_keeps_inside_the_measure() {
+    for n in [6u32, 10, 12, 24, 60] {
+        let row = |f: &dyn Fn(u32) -> String| (0..n).map(f).collect::<Vec<_>>().join("\t");
+        let text = [row(&|i| format!("Column {i}")), row(&|i| (i * 37).to_string())].join("\n");
+        let mut b = block(1, Kind::Table, &text);
+        b.table = Some(typeset_model::TableShape { cols: n, header_rows: 1, spans: vec![1; 2 * n as usize] });
+        let l = press().section(&book_of(front(vec![b])), 0, &params(330.0, 0), None);
+        for x in l.lines.iter().filter(|x| x.e > x.s) {
+            assert!(x.avail > 0.0 && x.x >= 0.0 && x.x + x.avail <= 330.01, "{n}: {} + {}", x.x, x.avail);
+        }
+    }
+}
