@@ -39,7 +39,7 @@ pub struct Note {
     pub at: Option<u64>,
 }
 
-/// An image's type when it is a rich block: XHTML drawn by the reader (ingest's rich.rs).
+/// An image's type when it is a rich block: XHTML drawn by the reader (ingest's epub/rich.rs).
 pub const RICH: &str = "application/xhtml+xml";
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

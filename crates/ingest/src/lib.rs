@@ -1,14 +1,14 @@
-//! Turns EPUB, Word (DOCX), Markdown and plain-text files into the book model.
+//! Book files in and out. Reads EPUB, Word (DOCX), Markdown and plain-text files into
+//! the book model; writes a book out as an EPUB 3 (`write`), and readers' notes into the
+//! writer's Word file as comments (`annotate`).
 
 pub mod annotate;
 mod builder;
-mod css;
 mod doc;
 mod docx;
 mod epub;
 mod heads;
 mod markdown;
-mod rich;
 mod text;
 pub mod write;
 
