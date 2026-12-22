@@ -196,7 +196,9 @@ export class ReaderInput {
     if (id) this.openNote(id);
     return !!id;
   }
-  private opens(t: EventTarget | null): boolean {
+  /** A press in the text opens what it was on: one of `targets`, a highlight its menu, or
+   *  another reader's words their note. */
+  private opens(t: EventTarget | null, x: number, finger: boolean): boolean {
     for (const [sel, run] of this.targets) {
       const el = (t as Element | null)?.closest?.(sel) as HTMLElement | null;
       if (el) {
@@ -204,7 +206,7 @@ export class ReaderInput {
         return true;
       }
     }
-    return false;
+    return this.highlightMenu(t, x, finger) || this.theirNote(t);
   }
   /** A highlight pressed: its menu, keeping clear of the whole highlight in that column (not
    *  only the line pressed); a finger's goes in a band, as a selection's does. Find's hits
@@ -229,8 +231,8 @@ export class ReaderInput {
     return true;
   }
 
-  /** Something over the page that scrolls itself (a long note, a note being written): the
-   *  wheel there is its own, to its end and past it, never a turn of the page beneath. */
+  /** Something over the page that scrolls itself (a long note): the wheel
+   *  there is its own, to its end and past it, never a turn of the page beneath. */
   private scrolls(t: EventTarget | null): boolean {
     for (let e = t as Element | null; e && e !== this.r.stage; e = e.parentElement) {
       const s = getComputedStyle(e);
@@ -417,13 +419,7 @@ export class ReaderInput {
         if (Math.abs(dy) > 44) this.r.step(dy < 0 ? 1 : -1);
         return;
       }
-      // in the text: what was pressed opens (a note's marker, a reference, a link, a
-      // picture, a note's dot), a highlight its menu, or another reader's words their note
-      if (
-        g.zone === 'focus' &&
-        (this.opens(g.down) || this.highlightMenu(g.down, e.clientX, g.touch) || this.theirNote(g.down))
-      )
-        return;
+      if (g.zone === 'focus' && this.opens(g.down, e.clientX, g.touch)) return;
       // a finger, as phone readers expect: the outer fifth of the page turns it, the middle
       // shows or hides the bar (a mouse keeps the rule that tapping the text does nothing)
       if (g.touch && g.zone === 'focus') {
