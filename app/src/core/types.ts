@@ -272,7 +272,8 @@ export interface Core {
   /** The desktop's own colours where it publishes them (Omarchy), else null. */
   desktopPalette?(): Promise<Record<string, string> | null>;
   library(): Promise<LibEntry[]>;
-  /** A URL the webview can show a book's image from. */
+  /** A URL the webview can show a book's image from (a blob's is made for the asker, who
+   *  gives it back: reader/images.ts). */
   imageURL(id: string, idx: number): string | Promise<string>;
   /** No book is open now: an engine that costs memory may end after a while (the web
    *  build's worker), starting again when next asked. */

@@ -339,7 +339,11 @@ export class Reader {
       // notes made on another version of the text find their words again (one's own, and
       // other readers' that arrived since); if the engine cannot, they keep the places they
       // had, and the book opens
-      await Promise.all([this.ownNotes.place(this.core), this.readersNotes?.place(this.core)]).catch(() => {});
+      await Promise.all([
+        this.ownNotes.place(this.core),
+        this.readersNotes?.place(this.core),
+        this.bookmarks.place(this.core),
+      ]).catch(() => {});
       if (replaced()) return;
       ui.title = book.title;
       ui.view = 'reader';
@@ -566,6 +570,7 @@ export class Reader {
     this.readersNotes = null;
     this.reading = false;
     this.bookmarks.clear();
+    this.images.reset();
     themes.leading = null;
     ui.chip = null;
     this.cursor.end();

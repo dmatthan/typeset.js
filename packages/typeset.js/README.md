@@ -74,7 +74,7 @@ the element (`border-radius`, `box-shadow`) to change them.
 | `paper` | the paper the book is set on: a colour, or `page` (whatever is behind the element); a dark one reads dark. Without it, the theme's own |
 | `back` | a way back, shown as Back: an address (opened in the page's window), or with no value the page's own history. Without it, none (the page is the way back) |
 | `end-href`, `end-label` | a way on, on a card at the end |
-| `remember` | keep the reader's place, highlights and bookmarks in the browser (off by default) |
+| `remember` | keep the reader's place, highlights and bookmarks in the browser, also when the book's file changes (off by default) |
 | `ui` | the reader's own interface: `full` (the default: Back where asked for, a bookmark, Expand, and a menu with the contents, find, and type and theme; with a mouse, arrows at the sides), `minimal` (the title and page number only) or `none`. Keys follow what is shown: with `minimal` or `none` the book turns pages and follows links, nothing more |
 | `off` | features to turn off, any of `contents settings find highlights links` (`highlights` includes bookmarks); their buttons, keys and Help entries are removed |
 

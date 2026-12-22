@@ -8,7 +8,7 @@ export class BookImages {
   /** Rich blocks' XHTML, by image index. */
   private rich = new Map<number, string>();
   private urls = new Map<number, string>();
-  /** The pictures made for rich blocks, given back with their book. */
+  /** The blobs' among them, given back with their book. */
   private blobs = new Set<string>();
 
   constructor(
@@ -16,7 +16,7 @@ export class BookImages {
     private book: () => BookData | null,
   ) {}
 
-  /** Another book: what was made for the last one is given back. */
+  /** The book closed, or another opened: what was made for it is given back. */
   reset() {
     this.rich.clear();
     this.urls.clear();
@@ -58,11 +58,7 @@ export class BookImages {
     const im = book.images[i];
     const u: string | Promise<string> =
       im?.[3] === RICH
-        ? this.richOf(book, i).then(t => {
-            const url = richURL(t, im[0] || 600, im[1] || 400);
-            this.blobs.add(url);
-            return url;
-          })
+        ? this.richOf(book, i).then(t => richURL(t, im[0] || 600, im[1] || 400))
         : this.core.imageURL(book.id, i);
     if (typeof u === 'string') {
       this.urls.set(i, u);
@@ -70,7 +66,11 @@ export class BookImages {
     }
     this.urls.set(i, '');
     void u.then(url => {
-      if (this.book()?.id !== book.id) return;
+      if (this.book() !== book) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+      this.blobs.add(url);
       this.urls.set(i, url);
       for (const img of document.querySelectorAll<HTMLImageElement>(`.col img[data-i="${i}"]`)) img.src = url;
     });

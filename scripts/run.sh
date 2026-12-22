@@ -6,4 +6,4 @@ cd "$(dirname "$0")/.."
 [ -d app/node_modules ] || npm --prefix app install
 npm --prefix app run build
 cargo build --release -p volumen --features custom-protocol
-exec ./target/release/volumen
+exec "${CARGO_TARGET_DIR:-target}/release/volumen"

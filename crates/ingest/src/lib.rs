@@ -147,6 +147,17 @@ fn is_docx(bytes: &[u8]) -> bool {
     zip::ZipArchive::new(std::io::Cursor::new(bytes)).is_ok_and(|mut z| z.by_name("word/document.xml").is_ok())
 }
 
+/// Whether XML has a place for a character (none for a vertical tab, a bell).
+pub(crate) fn in_xml(c: char) -> bool {
+    matches!(c, '\t' | '\n' | '\r' | ' '..='\u{fffd}' | '\u{10000}'..)
+}
+
+/// Text as XML has it, less the characters it has no place for.
+pub(crate) fn esc(s: &str) -> String {
+    let s: String = s.chars().filter(|&c| in_xml(c)).collect();
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
 /// FNV-1a, 64-bit: a book's id (of its file's bytes) and the seed of its blocks' keys (of
 /// a file's name, or a path within an EPUB). Stored books, marks and notes hold both, so
 /// it must never change (tests pin it). Not for security.
