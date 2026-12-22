@@ -38,16 +38,14 @@ export async function library(): Promise<LibEntry[]> {
   return (await tx<LibEntry[] | undefined>('meta', 'readonly', s => s.get('library'))) || [];
 }
 
-/** Changes to the library's list, one at a time (made only by the page: two imports at
- *  once each read the list and wrote it back, and one was lost). */
-let listLock: Promise<unknown> = Promise.resolve();
-export function changeList(f: (lib: LibEntry[]) => LibEntry[]): Promise<void> {
-  const r = listLock.then(async () => {
-    const next = f(await library());
-    await tx('meta', 'readwrite', s => s.put(next, 'library'));
+/** Changes to the library's list: read and written in one transaction, so that of two
+ *  imports at once, in one tab or two, neither is lost. */
+export async function changeList(f: (lib: LibEntry[]) => LibEntry[]): Promise<void> {
+  await tx<LibEntry[] | undefined>('meta', 'readwrite', s => {
+    const q = s.get('library');
+    q.onsuccess = () => s.put(f(q.result ?? []), 'library');
+    return q;
   });
-  listLock = r.catch(() => {});
-  return r;
 }
 
 export async function cover(id: string): Promise<ArrayBuffer> {

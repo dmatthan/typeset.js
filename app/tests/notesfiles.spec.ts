@@ -152,22 +152,23 @@ test('one’s own notes edited on another device: the newer edit is kept', async
   const md = await p.evaluate(() => {
     const r = (window as any).__typeset.reader,
       b = r.book.sections[3].blocks.find((x: any) => x.t.length > 120);
-    r.ownNotes.add([{ key: b.key, s: 0, e: 40 }], 1, 'First thought.');
+    r.ownNotes.update(r.ownNotes.add([{ key: b.key, s: 0, e: 40 }], 1, 'First thought.').id, { react: 'slow' });
     return (window as any).__typeset.contents.markdown(
       r.marking.notebook().map((e: any) => ({ ...e, k: r.strip.resolve(e.at) })),
     );
   });
-  // elsewhere, later: the note rewritten, its colour changed
+  // elsewhere, later: the note rewritten, its colour and reaction changed
   const later = md
     .replace('First thought.', 'Second thought, better.')
     .replace(/"color":1/, '"color":3')
+    .replace('"react":"slow"', '"react":"typo"')
     .replace(/"updated":\d+/, `"updated":${Date.now() + 60000}`);
   expect(await p.evaluate(t => (window as any).__typeset.reader.receiveNotes(t), later)).toMatch(
     /^1 of your notes put back/,
   );
   expect(
-    await p.evaluate(() => (window as any).__typeset.reader.ownNotes.list.map((a: any) => [a.note, a.color])),
-  ).toEqual([['Second thought, better.', 3]]);
+    await p.evaluate(() => (window as any).__typeset.reader.ownNotes.list.map((a: any) => [a.note, a.color, a.react])),
+  ).toEqual([['Second thought, better.', 3, 'typo']]);
   // and an older copy changes nothing
   expect(await p.evaluate(t => (window as any).__typeset.reader.receiveNotes(t), md)).toMatch(/are all here already/);
   expect(await p.evaluate(() => (window as any).__typeset.reader.ownNotes.list[0].note)).toBe(
@@ -225,9 +226,10 @@ test('notes as W3C Web Annotations: exported, read back exactly; another tool’
     const r = (window as any).__typeset.reader,
       b = r.book.sections[3].blocks.filter((x: any) => x.t.length > 120);
     r.ownNotes.add([{ key: b[0].key, s: 0, e: 40 }], 2, 'Worth keeping.');
-    r.ownNotes.add([{ key: b[1].key, s: 10, e: 70 }], 4, '');
+    const second = r.ownNotes.add([{ key: b[1].key, s: 10, e: 70 }], 4, '');
+    r.ownNotes.update(second.id, { react: 'loved' });
     return {
-      ann: r.ownNotes.list.map(({ ranges: [x], color, note }: any) => [x.key, x.s, x.e, color, note]),
+      ann: r.ownNotes.list.map(({ ranges: [x], color, note, react }: any) => [x.key, x.s, x.e, color, note, react]),
       quote: b[2].t.slice(20, 80),
       prefix: b[2].t.slice(0, 20),
       suffix: b[2].t.slice(80, 112),
@@ -259,12 +261,13 @@ test('notes as W3C Web Annotations: exported, read back exactly; another tool’
   );
   expect(
     await p.evaluate(() =>
-      (window as any).__typeset.reader.ownNotes.list.map(({ ranges: [x], color, note }: any) => [
+      (window as any).__typeset.reader.ownNotes.list.map(({ ranges: [x], color, note, react }: any) => [
         x.key,
         x.s,
         x.e,
         color,
         note,
+        react,
       ]),
     ),
   ).toEqual(made.ann);
@@ -274,7 +277,10 @@ test('notes as W3C Web Annotations: exported, read back exactly; another tool’
       '@context': 'http://www.w3.org/ns/anno.jsonld',
       type: 'Annotation',
       creator: { name: 'Hypothesis user' },
-      body: [{ type: 'TextualBody', value: 'Interesting.' }],
+      body: [
+        { type: 'TextualBody', value: 'to read', purpose: 'tagging' },
+        { type: 'TextualBody', value: 'Interesting.' },
+      ],
       target: {
         source: 'https://example.org/book',
         selector: [{ type: 'TextQuoteSelector', exact: made.quote, prefix: made.prefix, suffix: made.suffix }],
@@ -284,4 +290,11 @@ test('notes as W3C Web Annotations: exported, read back exactly; another tool’
   expect(await p.evaluate(t => (window as any).__typeset.reader.receiveNotes(t), theirs)).toMatch(
     /^Notes from Hypothesis user: 1 placed/,
   );
+  // (its note is what was written, not its tag)
+  expect(
+    await p.evaluate(() => {
+      const r = (window as any).__typeset.reader;
+      return Object.values<any>(r.readersNotes.readers).flatMap(x => x.notes.map((n: any) => n.note));
+    }),
+  ).toEqual(['Interesting.']);
 });
