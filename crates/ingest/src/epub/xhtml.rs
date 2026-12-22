@@ -66,53 +66,23 @@ pub(super) struct Ctx {
     pub(super) hgroup: bool,
 }
 
+/// The walk: the sections as they fill, the paragraph being gathered, and what it keeps
+/// (state.rs).
 #[derive(Default)]
 pub(super) struct Extractor {
     pub(super) sections: Vec<RawSection>,
-    /// The document being read is apparatus (`matter_of` its body or first section).
-    pub(super) doc_matter: bool,
-    pub(super) targets: HashMap<String, String>,
-    pub(super) file: u64,
-    pub(super) ordinal: u64,
     pub(super) para: Option<TextBuilder>,
-    /// The document being read (zip path), against which links resolve.
-    pub(super) path: String,
-    /// Ids seen since the last block, and every id as `path#id` → the block it opens.
-    pub(super) pending_ids: Vec<String>,
-    pub(super) ids: HashMap<String, IdInfo>,
-    pub(super) first_of_file: HashMap<String, u64>,
-    /// Links as found, per block key: range and payload (see `Inl::link`).
-    pub(super) raw_links: HashMap<u64, Vec<(u32, u32, String)>>,
-    /// Footnotes printed nowhere in the flow (EPUB 3 asides): `path#id` → text.
-    pub(super) asides: HashMap<String, (String, Vec<typeset_model::Run>, Vec<(u32, u32, String)>)>,
-    /// Images to read once the walk is done: path, description, pixel density.
-    pub(super) images: Vec<(String, String, f32)>,
-    /// The bottom margin of the block last set, in the text's em: the next paragraph's top
-    /// margin meets it (`Setting::above`).
-    pub(super) below: f32,
-    /// The text of the paragraphs set at each leading (a hundredth, 0 for none or the
-    /// browser's own), in bytes: the book's own leading is the most text's (`leading`).
-    pub(super) leadings: HashMap<u32, usize>,
-    /// Images met inside a paragraph, set after it.
-    pub(super) after_para: Vec<(String, String, f32)>,
-    /// Rich blocks' XHTML (`rich:<n>` among the images), and the rules of the document
-    /// being read, as written, for them.
-    pub(super) rich: Vec<String>,
-    pub(super) rules: Vec<(String, String)>,
-}
-
-#[derive(Clone, Copy)]
-pub(super) struct IdInfo {
-    pub(super) key: Option<u64>,
-    /// The element says it is a note (epub:type, role or class).
-    pub(super) notelike: bool,
+    pub(super) doc: Doc,
+    pub(super) refs: Refs,
+    pub(super) pictures: Pictures,
+    pub(super) spacing: Spacing,
 }
 
 /// What inline text collection notices besides the text.
 pub(super) struct Inl<'a> {
     pub(super) path: &'a str,
     pub(super) ids: Vec<(String, bool)>,
-    pub(super) images: Vec<(String, String, f32)>,
+    pub(super) images: Vec<Picture>,
 }
 
 pub(super) fn notelike(e: &ElementRef) -> bool {
@@ -216,12 +186,6 @@ pub(super) fn is_noteref(e: &ElementRef) -> bool {
 }
 
 impl Extractor {
-    /// The leading the book sets its text in: the most text's, where that is one it says.
-    pub(super) fn leading(&self) -> Option<f32> {
-        let (&at, _) = self.leadings.iter().max_by_key(|&(k, n)| (n, k))?;
-        (at > 0).then(|| at as f32 / 100.0)
-    }
-
     pub(super) fn start_section(&mut self, label: Option<String>, matter: bool) {
         self.flush_para(Ctx::default());
         self.sections.push(RawSection { toc_label: label, blocks: Vec::new(), matter });
@@ -232,20 +196,11 @@ impl Extractor {
             return None;
         }
         if self.sections.is_empty() {
-            self.sections.push(RawSection { toc_label: None, blocks: Vec::new(), matter: self.doc_matter });
+            self.sections.push(RawSection { toc_label: None, blocks: Vec::new(), matter: self.doc.matter });
         }
         let (text, runs, links) = b.finish_with_links();
-        self.ordinal += 1;
-        let key = self.file ^ self.ordinal.wrapping_mul(0x9e3779b97f4a7c15);
-        for id in self.pending_ids.drain(..) {
-            if let Some(i) = self.ids.get_mut(&id) {
-                i.key.get_or_insert(key);
-            }
-        }
-        self.first_of_file.entry(self.path.clone()).or_insert(key);
-        if !links.is_empty() {
-            self.raw_links.insert(key, links);
-        }
+        let key = self.doc.next_key();
+        self.refs.block(key, &self.doc.path, links);
         self.sections
             .last_mut()
             .unwrap()
@@ -254,55 +209,61 @@ impl Extractor {
         Some(key)
     }
 
+    /// The block just pushed.
+    pub(super) fn last(&mut self) -> &mut Block {
+        &mut self.last_raw().block
+    }
+
+    fn last_raw(&mut self) -> &mut RawBlock {
+        self.sections.last_mut().and_then(|s| s.blocks.last_mut()).expect("a block was just pushed")
+    }
+
     /// A rich block (rich.rs): kept as an image whose bytes are its XHTML; its text is
     /// what it says, for find and for a screen reader.
     pub(super) fn rich(&mut self, e: ElementRef) {
-        if let Some(id) = e.value().id() {
-            let full = format!("{}#{}", self.path, id);
-            self.see_id(full, false);
-        }
+        self.see_id(&e, false);
         let text: String = e.text().collect::<Vec<_>>().join(" ").split_whitespace().collect::<Vec<_>>().join(" ");
         let alt = e.attr("alttext").or(e.attr("aria-label")).map(str::to_string).unwrap_or(text);
-        let n = self.rich.len();
-        self.rich.push(rich::fragment(&e, &self.rules));
-        self.push_image((format!("rich:{n}"), alt, 1.0));
+        let picture = self.pictures.of_rich(self.doc.fragment(&e), alt);
+        self.push_image(picture);
     }
 
-    pub(super) fn push_image(&mut self, img: (String, String, f32)) {
+    pub(super) fn push_image(&mut self, img: Picture) {
         let mut b = TextBuilder::new();
         b.push(&img.1, 0);
-        let idx = self.images.len() as u32;
-        self.images.push(img);
+        let idx = self.pictures.add(img);
         if self.push(Kind::Image, b).is_some() {
-            self.sections.last_mut().unwrap().blocks.last_mut().unwrap().block.image = Some(idx);
+            self.last().image = Some(idx);
         }
     }
 
     /// Takes what inline collection noticed: ids for the next block, images for after it.
-    pub(super) fn absorb(&mut self, cx: Inl) {
-        for (id, nl) in cx.ids {
-            self.see_id(id, nl);
+    pub(super) fn absorb(&mut self, ids: Vec<(String, bool)>, images: Vec<Picture>) {
+        for (place, notelike) in ids {
+            self.refs.see(place, notelike);
         }
-        self.after_para.extend(cx.images);
+        self.pictures.wait(images);
     }
 
-    pub(super) fn see_id(&mut self, full: String, notelike: bool) {
-        self.ids.entry(full.clone()).or_insert(IdInfo { key: None, notelike });
-        self.pending_ids.push(full);
+    /// An element's id, if it has one: the next block's.
+    pub(super) fn see_id(&mut self, e: &ElementRef, notelike: bool) {
+        if let Some(id) = e.value().id() {
+            self.refs.see(self.doc.place(id), notelike);
+        }
     }
 
     pub(super) fn flush_para(&mut self, ctx: Ctx) {
         if let Some(b) = self.para.take() {
             self.push(if ctx.quote { Kind::Q } else { Kind::P }, b);
         }
-        for img in std::mem::take(&mut self.after_para) {
+        for img in self.pictures.waited() {
             self.push_image(img);
         }
     }
 
     pub(super) fn check_target(&mut self, e: &ElementRef) {
         if let Some(id) = e.value().id()
-            && let Some(label) = self.targets.remove(id)
+            && let Some(label) = self.doc.targets.remove(id)
         {
             self.start_section(Some(label), matter_of(e));
         }
@@ -332,9 +293,9 @@ impl Extractor {
                     if name == "aside" {
                         if let (true, Some(id)) = (notelike(&e), e.value().id()) {
                             let mut b = TextBuilder::new();
-                            let mut cx = Inl { path: &self.path, ids: vec![], images: vec![] };
+                            let mut cx = Inl { path: &self.doc.path, ids: vec![], images: vec![] };
                             inline(e, &mut b, 0, &mut cx);
-                            self.asides.insert(format!("{}#{}", self.path, id), b.finish_with_links());
+                            self.refs.asides.insert(self.doc.place(id), b.finish_with_links());
                         }
                         continue;
                     }
@@ -367,25 +328,20 @@ impl Extractor {
                     }
                     if !BLOCK.contains(&name.as_str()) && !is_verse(&e) {
                         // inline content in block position joins the open paragraph
-                        if contains_target(&e, &self.targets) {
+                        if contains_target(&e, &self.doc.targets) {
                             self.flush_para(ctx);
                             self.check_target(&e);
                         }
-                        let path = std::mem::take(&mut self.path);
-                        let mut cx = Inl { path: &path, ids: vec![], images: vec![] };
+                        let mut cx = Inl { path: &self.doc.path, ids: vec![], images: vec![] };
                         let p = self.para.get_or_insert_with(TextBuilder::new);
                         inline(e, p, 0, &mut cx);
-                        let cx = Inl { path: "", ids: cx.ids, images: cx.images };
-                        self.path = path;
-                        self.absorb(cx);
+                        let Inl { ids, images, .. } = cx;
+                        self.absorb(ids, images);
                         continue;
                     }
                     self.flush_para(ctx);
                     self.check_target(&e);
-                    if let Some(id) = e.value().id() {
-                        let full = format!("{}#{}", self.path, id);
-                        self.see_id(full, notelike(&e));
-                    }
+                    self.see_id(&e, notelike(&e));
                     self.block(e, &name, ctx);
                 }
                 _ => {}
@@ -396,12 +352,10 @@ impl Extractor {
     /// Text collected inline from `e`, with what it noticed absorbed.
     pub(super) fn collect(&mut self, e: ElementRef, b: &mut TextBuilder, st: u8) {
         let st = css::apply(st, css::of(&e));
-        let path = std::mem::take(&mut self.path);
-        let mut cx = Inl { path: &path, ids: vec![], images: vec![] };
+        let mut cx = Inl { path: &self.doc.path, ids: vec![], images: vec![] };
         inline(e, b, st, &mut cx);
-        let cx = Inl { path: "", ids: cx.ids, images: cx.images };
-        self.path = path;
-        self.absorb(cx);
+        let Inl { ids, images, .. } = cx;
+        self.absorb(ids, images);
     }
 
     /// A block element, by what it is: a rule, a heading, verse, a container of blocks
@@ -418,7 +372,7 @@ impl Extractor {
         }
         let has_block_child = e.child_elements().any(|c| {
             let n = c.value().name().to_ascii_lowercase();
-            BLOCK.contains(&n.as_str()) || is_verse(&c) || contains_target(&c, &self.targets)
+            BLOCK.contains(&n.as_str()) || is_verse(&c) || contains_target(&c, &self.doc.targets)
         });
         if has_block_child {
             let c =
@@ -439,7 +393,7 @@ impl Extractor {
                 width: p.width.unwrap_or(1.0).clamp(0.05, 1.0),
                 align: u8::from(p.centred.unwrap_or(true)),
             };
-            self.sections.last_mut().unwrap().blocks.last_mut().unwrap().block.rule = Some(rule);
+            self.last().rule = Some(rule);
         }
     }
 
@@ -459,8 +413,8 @@ impl Extractor {
         self.collect(e, &mut b, inherited);
         if self.push(Kind::H, b).is_some() {
             let m = head_metrics(&e);
-            self.below = m.below;
-            self.sections.last_mut().unwrap().blocks.last_mut().unwrap().head = Some(m);
+            self.spacing.leave(m.below);
+            self.last_raw().head = Some(m);
         }
         self.flush_para(ctx);
     }
@@ -501,7 +455,7 @@ impl Extractor {
             self.setting(e, &p);
         }
         if pushed {
-            self.below = p.margin_bottom.unwrap_or(if name == "p" { 1.0 } else { 0.0 });
+            self.spacing.leave(p.margin_bottom.unwrap_or(if name == "p" { 1.0 } else { 0.0 }));
         }
         self.flush_para(ctx);
     }
@@ -516,20 +470,21 @@ impl Extractor {
             .chain(e.ancestors().filter_map(ElementRef::wrap))
             .find_map(|a| css::of(&a).indent)
             .unwrap_or(0.0);
-        let above = p.margin_top.unwrap_or(1.0).max(self.below);
-        let block = &mut self.sections.last_mut().unwrap().blocks.last_mut().unwrap().block;
+        let above = self.spacing.above(p.margin_top.unwrap_or(1.0));
         let aligned = |from: ElementRef| {
             std::iter::once(from).chain(from.ancestors().filter_map(ElementRef::wrap)).find_map(|a| css::of(&a).align)
         };
         let body = e.ancestors().filter_map(ElementRef::wrap).find(|a| a.value().name() == "body");
         let ragged = aligned(e) == Some(3) && body.is_some_and(|b| aligned(b) == Some(0));
+        let block = self.last();
         block.set = Some(typeset_model::Setting { indent, above, ragged });
+        let bytes = block.text.len();
         // (line-height inherited too, from as far as the root)
         let leading = std::iter::once(e)
             .chain(e.ancestors().filter_map(ElementRef::wrap))
             .find_map(|a| css::of(&a).leading)
             .unwrap_or(0.0);
-        *self.leadings.entry((leading * 100.0).round() as u32).or_default() += block.text.len();
+        self.spacing.count(leading, bytes);
     }
 }
 

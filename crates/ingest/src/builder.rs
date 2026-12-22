@@ -188,73 +188,56 @@ pub(crate) fn add_style(block: &mut Block, s: u32, e: u32, add: u8) {
     block.runs = out;
 }
 
-/// Marks the opening words of a chapter's first paragraph as small capitals: a run of
-/// capitalised words if the text starts with one (Gutenberg's "SYME was…"), otherwise
-/// the first word.
-pub(crate) fn apply_lead_in(block: &mut Block) {
-    if block.kind != Kind::P || block.text.is_empty() {
-        return;
-    }
-    let t = &block.text;
-    let mut i = 0;
-    // skip an opening quote
-    for c in t.chars() {
-        if matches!(c, '“' | '‘' | '"' | '\'') {
-            i += c.len_utf8();
-        } else {
+/// Where the opening words of `s` end, and whether they are capitalised ones: as many as it
+/// starts with (Gutenberg's "SYME was…"), otherwise the first word.
+fn lead_in_end(s: &str) -> (usize, bool) {
+    let word_end = |from: usize| {
+        let ends = |c: char| c.is_whitespace() || matches!(c, ',' | '.' | ';' | ':' | '!' | '?' | '—' | '”' | '’');
+        s[from..].find(ends).map_or(s.len(), |n| from + n)
+    };
+    let (mut at, mut caps) = (0, 0);
+    loop {
+        let end = word_end(at);
+        let word = &s[at..end];
+        if word.chars().filter(|c| c.is_alphabetic()).count() < 2 || word.chars().any(char::is_lowercase) {
             break;
         }
-    }
-    let start = i;
-    let rest = &t[start..];
-    let word_end = |s: &str| {
-        s.find(|c: char| c.is_whitespace() || matches!(c, ',' | '.' | ';' | ':' | '!' | '?' | '—' | '”' | '’'))
-            .unwrap_or(s.len())
-    };
-    let mut end = start;
-    let mut caps_end = start;
-    let mut p = 0;
-    loop {
-        let w = &rest[p..];
-        let we = word_end(w);
-        let word = &w[..we];
-        let letters = word.chars().filter(|c| c.is_alphabetic()).count();
-        if letters >= 2 && word.chars().all(|c| !c.is_lowercase()) {
-            caps_end = start + p + we;
-            if w[we..].starts_with(' ') {
-                p += we + 1;
-                continue;
-            }
+        caps = end;
+        if !s[end..].starts_with(' ') {
+            break;
         }
-        break;
+        at = end + 1;
     }
-    if caps_end > start {
-        end = caps_end;
-    } else {
-        end += word_end(rest);
-    }
-    if end <= start {
+    if caps > 0 { (caps, true) } else { (word_end(0), false) }
+}
+
+/// Each word of `s` in lower case after its first letter.
+fn capitalised(s: &str) -> String {
+    let word = |w: &str| {
+        let mut cs = w.chars();
+        cs.next().into_iter().chain(cs.flat_map(char::to_lowercase)).collect::<String>()
+    };
+    s.split(' ').map(word).collect::<Vec<_>>().join(" ")
+}
+
+/// Marks the opening words of a chapter's first paragraph (`lead_in_end`, after an opening
+/// quote) as small capitals.
+pub(crate) fn apply_lead_in(block: &mut Block) {
+    if block.kind != Kind::P {
         return;
     }
+    let words = block.text.trim_start_matches(['“', '‘', '"', '\'']);
+    let start = block.text.len() - words.len();
+    let (len, shouted) = lead_in_end(words);
+    if len == 0 {
+        return;
+    }
+    let end = start + len;
     // lowercase the shouted words: small caps of lowercase look the same and keep the
-    // first capital
-    if caps_end > start {
-        let lead: String = {
-            let seg = &block.text[start..end];
-            let mut out = String::with_capacity(seg.len());
-            for (wi, w) in seg.split(' ').enumerate() {
-                if wi > 0 {
-                    out.push(' ');
-                }
-                let mut cs = w.chars();
-                if let Some(f) = cs.next() {
-                    out.push(f);
-                    out.extend(cs.flat_map(char::to_lowercase));
-                }
-            }
-            out
-        };
-        if lead.len() == end - start {
+    // first capital (left as they are where that changes their length, which runs count in)
+    if shouted {
+        let lead = capitalised(&block.text[start..end]);
+        if lead.len() == len {
             block.text.replace_range(start..end, &lead);
         }
     }
@@ -307,15 +290,46 @@ mod tests {
         assert_eq!(r, vec![Run { start: 6, end: 15, style: style::ITALIC }]);
     }
 
+    /// The opening words as they are set: `text` as it comes out, with its runs as
+    /// (start, end, style).
     #[test]
-    fn lead_in_shouted_words() {
-        let mut b = Block::new(0, Kind::P, "THE suburb of Saffron Park lay".into(), vec![]);
-        apply_lead_in(&mut b);
-        assert_eq!(b.text, "The suburb of Saffron Park lay");
-        assert_eq!(b.runs, vec![Run { start: 0, end: 3, style: style::SMALLCAPS }]);
-        let mut b = Block::new(0, Kind::P, "“SYME WAS here,” he said".into(), vec![]);
-        apply_lead_in(&mut b);
-        assert_eq!(&b.text[b.runs[0].start as usize..b.runs[0].end as usize], "Syme Was");
+    fn lead_in() {
+        let (sc, it) = (style::SMALLCAPS, style::ITALIC);
+        let runs = |r: &[(u32, u32, u8)]| r.iter().map(|&(start, end, style)| Run { start, end, style }).collect();
+        type Case<'a> = (&'a str, &'a [(u32, u32, u8)], &'a str, &'a [(u32, u32, u8)]);
+        let cases: &[Case] = &[
+            // a first word; an opening quote stepped over; punctuation left out
+            ("Miss Brooke had", &[], "Miss Brooke had", &[(0, 4, sc)]),
+            ("“Well, then", &[], "“Well, then", &[(3, 7, sc)]),
+            ("Don’t go", &[], "Don’t go", &[(0, 3, sc)]),
+            ("I am", &[], "I am", &[(0, 1, sc)]),
+            // capitalised words, as many as there are, their capitals kept
+            ("THE suburb of Saffron", &[], "The suburb of Saffron", &[(0, 3, sc)]),
+            ("“SYME WAS here,” he", &[], "“Syme Was here,” he", &[(3, 11, sc)]),
+            ("THE END", &[], "The End", &[(0, 7, sc)]),
+            ("THE END, he", &[], "The End, he", &[(0, 7, sc)]),
+            ("IN A HOUSE", &[], "In A HOUSE", &[(0, 2, sc)]),
+            // (lowered, İ is longer: the text stays as it was)
+            ("AİB said", &[], "AİB said", &[(0, 4, sc)]),
+            // nothing to set
+            ("", &[], "", &[]),
+            ("“", &[], "“", &[]),
+            ("— and", &[], "— and", &[]),
+            // over runs: inside one, across its start, its end, two within, one after
+            ("Miss Brooke", &[(0, 11, it)], "Miss Brooke", &[(0, 4, sc | it), (4, 11, it)]),
+            ("THE CAT sat", &[(4, 11, it)], "The Cat sat", &[(0, 7, sc | it), (7, 11, it)]),
+            ("“Miss Brooke", &[(0, 5, it)], "“Miss Brooke", &[(0, 3, it), (3, 7, sc | it)]),
+            ("THE CAT sat", &[(0, 3, it), (4, 7, style::BOLD)], "The Cat sat", &[(0, 7, sc | it)]),
+            ("Miss Brooke", &[(5, 11, it)], "Miss Brooke", &[(0, 4, sc), (5, 11, it)]),
+        ];
+        for (text, before, out, after) in cases {
+            let mut b = Block::new(0, Kind::P, text.to_string(), runs(before));
+            apply_lead_in(&mut b);
+            assert_eq!((b.text.as_str(), &b.runs), (*out, &runs(after)), "{text:?}");
+        }
+        let mut q = Block::new(0, Kind::Q, "THE suburb".into(), vec![]);
+        apply_lead_in(&mut q);
+        assert_eq!((q.text.as_str(), q.runs.len()), ("THE suburb", 0), "paragraphs alone");
     }
 
     #[test]
@@ -351,12 +365,5 @@ mod tests {
                 Run { start: 5, end: 7, style: 8 }
             ]
         );
-    }
-
-    #[test]
-    fn lead_in_plain_word() {
-        let mut b = Block::new(0, Kind::P, "Miss Brooke had".into(), vec![]);
-        apply_lead_in(&mut b);
-        assert_eq!(b.runs, vec![Run { start: 0, end: 4, style: style::SMALLCAPS }]);
     }
 }

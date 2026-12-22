@@ -8,7 +8,7 @@ use crate::builder::add_style;
 /// reference (Gutenberg's "return"). A note's text runs from its target to the block that
 /// links back (at most a few blocks on). Everything else that lands in the book is a
 /// cross-reference; links to the web are kept as such.
-pub(super) fn resolve_links(sections: &mut [Section], ex: &mut Extractor) -> Vec<typeset_model::Note> {
+pub(super) fn resolve_links(sections: &mut [Section], refs: &Refs) -> Vec<typeset_model::Note> {
     use typeset_model::{Link, Note, Target};
     // where every block is, in reading order
     let mut order: Vec<(usize, usize)> = Vec::new();
@@ -21,16 +21,13 @@ pub(super) fn resolve_links(sections: &mut [Section], ex: &mut Extractor) -> Vec
     }
     // which blocks link to which ids (to find links back)
     let mut back: HashMap<&str, Vec<u64>> = HashMap::new();
-    for (key, links) in &ex.raw_links {
+    for (key, links) in &refs.links {
         for (_, _, p) in links {
             if let Some(t) = p.split('|').nth(1) {
                 back.entry(t).or_default().push(*key);
             }
         }
     }
-    let target_key = |t: &str| -> Option<u64> {
-        if t.contains('#') { ex.ids.get(t).and_then(|i| i.key) } else { ex.first_of_file.get(t).copied() }
-    };
     let short = |label: &str| {
         let l = label.trim().trim_matches(['[', ']', '(', ')', '{', '}']);
         !l.is_empty() && l.chars().count() <= 4 && l.chars().all(|c| c.is_alphanumeric() || "*†‡§¶‖#".contains(c))
@@ -40,7 +37,7 @@ pub(super) fn resolve_links(sections: &mut [Section], ex: &mut Extractor) -> Vec
     let mut resolved: Vec<(u64, Vec<Link>, Vec<(u32, u32)>)> = Vec::new();
     for &(si, bi) in &order {
         let b = &sections[si].blocks[bi];
-        let Some(raw) = ex.raw_links.get(&b.key) else { continue };
+        let Some(raw) = refs.links.get(&b.key) else { continue };
         let mut links = Vec::new();
         let mut sup = Vec::new();
         for (s, e, p) in raw {
@@ -56,10 +53,10 @@ pub(super) fn resolve_links(sections: &mut [Section], ex: &mut Extractor) -> Vec
             // a note: printed nowhere (an aside), or printed in the book
             let note_idx = if let Some(i) = note_of.get(target) {
                 Some(*i)
-            } else if let Some((t, r, _)) = ex.asides.get(target).filter(|_| explicit || short(label)) {
+            } else if let Some((t, r, _)) = refs.asides.get(target).filter(|_| explicit || short(label)) {
                 notes.push(Note { label: label.trim().to_string(), text: t.clone(), runs: r.clone(), at: None });
                 Some(notes.len() as u32 - 1)
-            } else if let Some(tk) = target_key(target) {
+            } else if let Some(tk) = refs.key_of(target) {
                 let start = pos.get(&tk).copied();
                 // the block within a few after the target that links back to this reference
                 let back_at = start.and_then(|st| {
@@ -67,7 +64,7 @@ pub(super) fn resolve_links(sections: &mut [Section], ex: &mut Extractor) -> Vec
                     (st..(st + 8).min(order.len()))
                         .find(|&i| from.contains(&sections[order[i].0].blocks[order[i].1].key))
                 });
-                let marked = ex.ids.get(target).is_some_and(|i| i.notelike);
+                let marked = refs.notelike(target);
                 if let Some(st) = start.filter(|_| explicit || (short(label) && (back_at.is_some() || marked))) {
                     let end = back_at.unwrap_or(st);
                     notes.push(note_text(sections, &order[st..=end], label));
