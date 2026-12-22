@@ -127,8 +127,8 @@ impl Pictures {
         (format!("rich:{}", self.rich.len() - 1), alt, 1.0)
     }
 
-    pub(super) fn wait(&mut self, met: Vec<Picture>) {
-        self.waiting.extend(met);
+    pub(super) fn wait(&mut self, met: Picture) {
+        self.waiting.push(met);
     }
 
     pub(super) fn waited(&mut self) -> Vec<Picture> {
