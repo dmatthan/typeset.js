@@ -95,6 +95,15 @@ fn a_formula_in_a_sentence_is_set_in_it() {
     assert_eq!(styled, [("a", i), ("2", s), ("b", i), ("2", s), ("c", i)]);
 }
 
+/// A table's cells keep theirs, though they hold nothing else.
+#[test]
+fn a_formula_in_a_cell_stays_in_it() {
+    let x = "<math><mi>x</mi></math>";
+    let y = r#"<math display="block"><mi>y</mi></math>"#;
+    let b = read(&format!("<table><tr><td>{x}</td><td>{y}</td></tr><tr><td>{y}</td><td>{x}</td></tr></table>"));
+    assert_eq!(told(&b), ["Table x\ty\ny\tx"]);
+}
+
 #[test]
 fn a_figure_keeps_whatever_it_is_made_of() {
     let b = read(

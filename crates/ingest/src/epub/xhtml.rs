@@ -653,9 +653,7 @@ fn inline_element<'e>(c: ElementRef<'e>, b: &mut TextBuilder, st: u8, cx: &mut I
         return;
     }
     // a reading (ruby) follows what it is over in parentheses, unless the book gives its own
-    if n == "rt"
-        && !c.next_siblings().chain(c.prev_siblings()).filter_map(ElementRef::wrap).any(|s| s.value().name() == "rp")
-    {
+    if n == "rt" && c.prev_siblings().find_map(ElementRef::wrap).is_none_or(|s| s.value().name() != "rp") {
         b.push("(", st);
         inline(c, b, st, cx);
         b.push(")", st);

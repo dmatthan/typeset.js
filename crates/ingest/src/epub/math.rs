@@ -7,7 +7,7 @@ use super::*;
 const SPACED: &str = "=≠<>≤≥≈≡∼≅∝+−±∓×÷∈∉⊂⊆∪∩∧∨→←↔⇒⇐⇔↦";
 
 /// It is drawn, not set in a line: displayed by its author, a table inside, or alone in its
-/// block.
+/// block. One in a table's cell stays there, as the cell's text.
 pub(super) fn displayed(e: &ElementRef) -> bool {
     let is = |x: &ElementRef, n: &str| x.value().name().eq_ignore_ascii_case(n);
     let alone = || {
@@ -15,10 +15,11 @@ pub(super) fn displayed(e: &ElementRef) -> bool {
         block.is_some_and(|b| {
             b.descendants()
                 .filter(|n| n.value().as_text().is_some_and(|t| !t.trim().is_empty()))
-                .all(|n| n.ancestors().filter_map(ElementRef::wrap).any(|a| is(&a, "math")))
+                .all(|n| n.ancestors().filter_map(ElementRef::wrap).any(|a| a == *e))
         })
     };
-    e.attr("display") == Some("block") || e.descendent_elements().any(|d| is(&d, "mtable")) || alone()
+    let in_cell = e.ancestors().filter_map(ElementRef::wrap).any(|a| is(&a, "td") || is(&a, "th"));
+    !in_cell && (e.attr("display") == Some("block") || e.descendent_elements().any(|d| is(&d, "mtable")) || alone())
 }
 
 pub(super) fn text(e: ElementRef, b: &mut TextBuilder, st: u8) {
