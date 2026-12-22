@@ -57,6 +57,9 @@ export const ui = $state({
    *  the page, filling the page's window, or past it the screen (the browser's full screen,
    *  the frame's own). */
   place: 'box' as 'box' | 'window' | 'screen',
+  /** In its box on a page around it (never a reader opened as a page of its own): what moves
+   *  up and down over it is the page's (`html.boxed` too, for the styles). */
+  boxed: false,
   /** Bumps when a tap asks the reader's bar to show or hide (touch). */
   barToggle: 0,
   colsReduced: false,

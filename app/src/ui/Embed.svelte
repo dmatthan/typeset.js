@@ -99,7 +99,12 @@
   // either, the frame's own (the browser's full screen), its leaving (Escape too) whatever
   // the page last said again
   let told: 'box' | 'window' = 'box';
-  const placed = () => (ui.place = document.fullscreenElement ? 'screen' : told);
+  function placed() {
+    ui.place = document.fullscreenElement ? 'screen' : told;
+    ui.boxed = ui.place === 'box' && parent !== window;
+    document.documentElement.classList.toggle('boxed', ui.boxed);
+  }
+  placed();
   document.addEventListener('fullscreenchange', placed);
   onCommand(c => void command(c));
   async function command(c: Command) {

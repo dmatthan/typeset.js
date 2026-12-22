@@ -23,6 +23,16 @@
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
+/* a book in its box on a page: a finger up or down over it scrolls that page (input.ts, the
+   wheel), which the frame lets through; across, it is the reader's. (Both ways let through:
+   with one held, Chromium drops every move with any of it, as a trackpad's all have.) */
+html.boxed,
+html.boxed body {
+  overscroll-behavior: auto;
+}
+.boxed .stage {
+  touch-action: pan-y;
+}
 /* the page in view as a document, for a screen reader (spoken.ts): there, not seen */
 .spoken {
   position: absolute;
