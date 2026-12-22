@@ -80,17 +80,18 @@ impl Press {
                 let (mut width, mut off) = (None::<f32>, at);
                 for w in part.split(' ') {
                     let i = off;
+                    let space = if i > at { m.width(" ", style_at(i - 1)) } else { 0.0 };
                     off += w.len() + 1;
                     if w.is_empty() {
                         continue;
                     }
                     let ww = m.width(w, style_at(i));
                     width = Some(match width {
-                        Some(x) if x + m.space + ww > p.measure => {
+                        Some(x) if x + space + ww > p.measure => {
                             lines += 1;
                             ww
                         }
-                        Some(x) => x + m.space + ww,
+                        Some(x) => x + space + ww,
                         None => ww,
                     });
                 }
@@ -115,7 +116,7 @@ impl Press {
                 None => (0, t),
             };
             let words: Vec<&str> = t.split(' ').collect();
-            let mut w = words.iter().map(|x| m.width(x, st)).sum::<f32>() + (words.len() - 1) as f32 * m.space;
+            let mut w = words.iter().map(|x| m.width(x, st)).sum::<f32>() + (words.len() - 1) as f32 * m.width(" ", st);
             for p in words.windows(2) {
                 if let (Some(l), Some(r)) = (p[0].chars().last(), p[1].chars().next()) {
                     w += m.space_kern(l, st, st, r, st);

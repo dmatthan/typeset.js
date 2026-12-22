@@ -50,7 +50,7 @@
 18 c1 r10 b1 0-0 f800 w0.0 ""
 19 c1 r11 b1 0-0 f800 w0.0 ""
 20 c1 r12 b1 0-0 f800 w0.0 ""
-21 c1 r14 b2 0-26 f108 w214.5 "From thesis to antithesis."
+21 c1 r14 b2 0-26 f108 w213.9 "From thesis to antithesis."
 22 c1 r16 b3 0-60 f101 w559.9 "The houses that contended fo"
 23 c1 r17 b3 61-123 f1 w561.5 "the third Edward, and the cl"
 24 c1 r18 b3 124-186 f1 w548.9 "by the heralds of the other."
