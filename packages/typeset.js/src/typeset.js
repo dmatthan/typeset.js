@@ -37,7 +37,7 @@
 //   button, a picture, any element) opens the book over the whole window; holding
 //   nothing, it shows the book's cover (an EPUB's own, read from the file; "cover" names
 //   another, "title" the book). The reader opens with × Close, which, as the browser's Back
-//   does, gives the page back as it was. Attributes as <typeset-book>'s. Events:
+//   does, gives the page back as it was. Attributes as <typeset-book>'s, but back. Events:
 //   "typeset-open", "typeset-close"; the reader's own come from the <typeset-book> it
 //   opens (its "book", while open).
 // open({ src, chapters, theme, … }): the same from a page's own script (import it from
@@ -49,7 +49,7 @@
 //   [{ "title", "author", "src", "cover" }], each opened in place. A book with no cover
 //   named shows its EPUB's own, read from the file as its tile comes into view (a few
 //   small range requests; a host that does not take them sends the file whole, read
-//   only up to 4 MB).
+//   only up to 4 MB). Its theme, remember, ui and off are each book's.
 
 // (imported on a server too, where a framework renders the page first: nothing is shown or
 // defined there, and the browser's own import does both)
@@ -613,9 +613,24 @@ class TypesetOpen extends Base {
       :host { display: inline-block; }
       .cover { all: unset; box-sizing: border-box; display: block; width: 160px; cursor: pointer; }
       .cover:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 4px; }
+      .cover[hidden] { display: none; }
       ${COVER}
-    </style><slot><button class="cover" part="cover"><span class="c"></span></button></slot>`;
-    this.addEventListener('click', () => this.open());
+    </style><slot></slot><button class="cover" part="cover"><span class="c"></span></button>`;
+    // (not the slot's own fallback: the white space of a tag closed on the next line fills it)
+    const slot = /** @type {HTMLSlotElement} */ (this.root.querySelector('slot')),
+      cover = /** @type {HTMLButtonElement} */ (this.root.querySelector('.cover'));
+    slot.onslotchange = () => {
+      cover.hidden = slot.assignedNodes().some(n => n instanceof Element || n.textContent?.trim());
+    };
+    this.addEventListener('click', e => {
+      // (a link opens the book in place of going where it leads, unless asked for a tab or a
+      // window of its own)
+      if (/** @type {Element} */ (e.target).closest('a[href]')) {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || !this.getAttribute('src')) return;
+        e.preventDefault();
+      }
+      this.open();
+    });
     // (what it holds that cannot take the keyboard, a picture alone: the element takes it)
     this.addEventListener('keydown', e => {
       if (e.target === this && (e.key === 'Enter' || e.key === ' ')) {

@@ -10,9 +10,10 @@
  *  side to the other's origin only:
  *    frame → page   ready { title, chapters }   progress { at: 0…1 }   end   error { message }
  *                   back (the reader's Back, where the page asked for one with no address)
- *                   full { on } (full screen where the browser has none for a frame, as on
- *                   an iPhone: the page fills its window with the book, and gives it back)
+ *                   expand (the page fills its window with the book)   close (its box again)
+ *                   paper { paper } (the reader's, for the page's edges)
  *    page → frame   goto { chapter } | goto { at }   theme { theme: id or typeset-theme/1 }
+ *                   place { place } (where the book is now: box or window)
  *  The page names its origin in the address (`host`); without it the frame says nothing
  *  and takes no commands. */
 import type { Core } from './types';
