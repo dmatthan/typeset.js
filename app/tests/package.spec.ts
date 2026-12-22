@@ -521,3 +521,18 @@ test("a book's cover that opens it (the element with nothing in it), and open() 
   await p.evaluate(() => (window as any).h.close());
   await expect(p.locator('typeset-book')).toHaveCount(0);
 });
+
+test('a book changed on the page (its src, by a script or a framework) opens in place of the last, and is moved again', async ({
+  page: p,
+}) => {
+  await hostPage(p, '<typeset-book src="/books/meditations.epub" style="height: 460px"></typeset-book>');
+  await ready(p);
+  const steps = await p.evaluate(() => history.length);
+  await p.evaluate(() => document.querySelector('typeset-book')!.setAttribute('src', '/books/tables.epub'));
+  await expect.poll(() => heardOf(p, 'ready'), { timeout: 30000 }).toHaveLength(2);
+  expect((await heardOf(p, 'ready')).map((d: any) => d.title)).toEqual(['Meditations', 'Tables and Figures']);
+  await p.evaluate(() => (document.querySelector('typeset-book') as any).goTo({ at: 1 }));
+  await expect.poll(() => heardOf(p, 'progress').then(a => a.at(-1)?.at), { timeout: 10000 }).toBe(1);
+  // the browser's Back is still the page's own
+  expect(await p.evaluate(() => history.length)).toBe(steps);
+});

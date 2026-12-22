@@ -25,6 +25,7 @@
 //   ui         how much of the reader's own interface shows: full (the default), minimal
 //              (the book's title above and the page's number below, alone) or none
 //   off        what the reader does not offer, any of: contents settings find highlights links
+// One changed later opens the book again with it ("typeset-ready" comes again).
 // Events: "typeset-ready" (detail.title, detail.chapters), "typeset-progress" (detail.at,
 // 0 to 1), "typeset-end", "typeset-error" (detail.message), "typeset-back" (cancelable),
 // "typeset-place" (detail.place: "box", or "window" when the reader's Expand fills the page's
@@ -298,7 +299,12 @@ class TypesetBook extends Base {
     const url = `${reader.href}#${p.toString()}`;
     if (this.frame.src !== url) {
       this.ready = false;
-      this.frame.src = url;
+      // (a new frame each time: one already open would not load an address new only after its
+      // #, and going there would be a step in the page's history)
+      const next = /** @type {HTMLIFrameElement} */ (this.frame.cloneNode());
+      next.src = url;
+      this.frame.replaceWith(next);
+      this.frame = next;
     }
   }
 }
