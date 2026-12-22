@@ -126,6 +126,32 @@ fn resolve(base: &str, rel: &str) -> String {
     parts.join("/")
 }
 
+/// The most levels a page is read as having: what goes deeper is put side by side at this
+/// depth, in its order, as browsers do (Blink at 512). Everything that reads a page goes
+/// down it by calling itself, and a stack that runs out ends the engine.
+const DEEPEST: usize = 256;
+
+fn document(src: &str) -> Html {
+    let mut doc = Html::parse_document(src);
+    let mut below = vec![(doc.tree.root().id(), 0)];
+    while let Some((id, depth)) = below.pop() {
+        let mut next = doc.tree.get(id).and_then(|n| n.first_child()).map(|c| c.id());
+        while let Some(child) = next {
+            if depth < DEEPEST {
+                below.push((child, depth + 1));
+            } else {
+                // what it holds goes after it, and is looked at in its turn
+                let held: Vec<_> = doc.tree.get(child).into_iter().flat_map(|c| c.children()).map(|c| c.id()).collect();
+                for h in held.into_iter().rev() {
+                    doc.tree.get_mut(child).expect("a child just met").insert_id_after(h);
+                }
+            }
+            next = doc.tree.get(child).and_then(|c| c.next_sibling()).map(|c| c.id());
+        }
+    }
+    doc
+}
+
 fn elements<'a>(doc: &'a Html, name: &'a str) -> impl Iterator<Item = ElementRef<'a>> + 'a {
     doc.root_element().descendent_elements().filter(move |e| e.value().name().eq_ignore_ascii_case(name))
 }
@@ -138,7 +164,7 @@ fn locked(z: &mut Zip) -> bool {
         return true;
     }
     let Some(enc) = z.text("META-INF/encryption.xml") else { return false };
-    let d = Html::parse_document(&enc);
+    let d = document(&enc);
     let named =
         |e: &ElementRef, n: &str| e.value().name().rsplit(':').next().is_some_and(|l| l.eq_ignore_ascii_case(n));
     d.root_element().descendent_elements().filter(|e| named(e, "encrypteddata")).any(|e| {
@@ -170,12 +196,12 @@ pub fn parse(bytes: &[u8]) -> Result<crate::Book, Error> {
             "it is locked by the shop that sold it (DRM), and only books without DRM are read here",
         ));
     }
-    let cdoc = Html::parse_document(&container);
+    let cdoc = document(&container);
     let opf_path = elements(&cdoc, "rootfile")
         .find_map(|e| e.attr("full-path").map(str::to_string))
         .ok_or(Error::Unreadable("its container names no package file"))?;
     let opf_src = z.text(&opf_path).ok_or(Error::Unreadable("its package file is missing"))?;
-    let opf = Html::parse_document(&opf_src);
+    let opf = document(&opf_src);
     let meta = package::meta(&opf);
     let manifest = package::manifest(&opf, &opf_path);
     let spine = package::spine(&opf, &manifest);
@@ -210,7 +236,7 @@ fn extract(z: &mut Zip, spine: &[String], toc: &[TocEntry]) -> Extractor {
     let mut raw_sheets: HashMap<String, Vec<(String, String)>> = HashMap::new();
     for path in spine {
         let Some(src) = z.text(path) else { continue };
-        let doc = Html::parse_document(&expand_self_closing(&src));
+        let doc = document(&expand_self_closing(&src));
         // the publisher's styles, as far as they hide text or style it (css.rs): the
         // sheets the document links, each read once, then its own <style> elements
         let mut own: Vec<css::Sheet> = Vec::new();

@@ -31,6 +31,26 @@ test('a fault in the engine: a plain message, and the engine starts again', asyn
   expect(await cur(p)).toBe(k + 1);
 });
 
+test('an engine out of stack still answers, and starts again', async ({ page: p, browserName }) => {
+  // (Playwright's headless Chromium dies of any WebAssembly read out of bounds; Chrome does not)
+  test.skip(browserName === 'chromium', 'the headless shell has no trap handler');
+  await openSample(p);
+  const out = await p.evaluate(async () => {
+    const R = (window as any).__typeset.reader;
+    const said = (q: Promise<unknown>) =>
+      Promise.race([
+        q.then(
+          () => 'ok',
+          (e: Error) => e.message,
+        ),
+        new Promise(r => setTimeout(() => r('no answer'), 5000)),
+      ]);
+    return [await said(R.core.faultForTest(true)), await said(R.core.layout(R.book.id, [1], R.appearance.params(R.M)))];
+  });
+  expect(out[0]).toMatch(/^The reader’s engine stopped \(.+; \d+ MB in use\)\.$/);
+  expect(out[1]).toBe('ok');
+});
+
 test('the engine starts when needed and ends when no book is open; the library needs it not', async ({ page: p }) => {
   await openSample(p);
   expect(await p.evaluate(() => (window as any).__typeset.reader.core.running())).toBe(true);
