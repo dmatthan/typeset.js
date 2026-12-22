@@ -236,7 +236,7 @@ export type WorkerOps = Pick<
   /** The book out of the engine's memory (it stays in storage). */
   forget(id: string): Promise<void>;
   memory(): Promise<{ wasm: number }>;
-  faultForTest(): Promise<void>;
+  faultForTest(overflow: boolean): Promise<void>;
   fetched(): Promise<string[]>;
 };
 

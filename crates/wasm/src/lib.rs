@@ -210,11 +210,18 @@ impl LibrarySearch {
     }
 }
 
-/// Panics, for the tests of what the page does when the engine fails: in an engine built
+/// Panics, or runs out of stack, for the tests of what the page does when the engine fails: in an engine built
 /// for the tests only (the `test-hooks` feature), never one that ships.
 #[cfg(feature = "test-hooks")]
 #[wasm_bindgen(js_name = faultForTest)]
-pub fn fault_for_test() {
+pub fn fault_for_test(overflow: bool) {
+    fn deeper(n: u64) -> u64 {
+        let here = std::hint::black_box([n; 64]);
+        deeper(n + 1) + here[n as usize % 64]
+    }
+    if overflow {
+        std::hint::black_box(deeper(0));
+    }
     panic!("a fault made on purpose");
 }
 

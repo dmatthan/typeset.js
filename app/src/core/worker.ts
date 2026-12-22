@@ -212,13 +212,13 @@ const ops = {
   },
   /** (tests: the engine failing; an engine built for them has the fault, and only a
    *  development build asks for it: nothing of it ships) */
-  async faultForTest() {
+  async faultForTest(overflow: boolean) {
     await ready;
     const fault = import.meta.env.DEV
-      ? ((await import('./pkg/typeset_wasm.js')) as { faultForTest?: () => void }).faultForTest
+      ? ((await import('./pkg/typeset_wasm.js')) as { faultForTest?: (overflow: boolean) => void }).faultForTest
       : undefined;
     if (!fault) throw new Error('This engine has no test hooks: TYPESET_TEST_HOOKS=1 scripts/build-wasm.sh');
-    fault();
+    fault(overflow);
   },
   async fetched() {
     return [...fetched];
@@ -244,13 +244,18 @@ self.onmessage = async (e: MessageEvent) => {
   }
 };
 
-/** A fault inside the engine (a Rust panic, or memory running out) stops the WebAssembly
- *  instance: says what it was, as plainly as it can be said. */
+/** A fault inside the engine (a Rust panic, or its stack or memory running out) stops the
+ *  WebAssembly instance: says what it was, as plainly as it can be said. */
 function fault(err: unknown): string | null {
-  if (!(err instanceof WebAssembly.RuntimeError)) return null;
-  const p = lastPanic();
+  // (too many calls inside one another is an error of the browser's own, not of WebAssembly:
+  // Chrome and Safari call it a RangeError, Firefox an InternalError)
+  const e = err as Error;
+  if (!(e instanceof WebAssembly.RuntimeError || e instanceof RangeError || e?.name === 'InternalError')) return null;
+  // Only a panic, which ends in an `unreachable`, left a message. A stack that ran out has
+  // written over the engine's memory: asked for one, it can take the page down.
+  const p = /unreachable/i.test(e.message) ? lastPanic() : '';
   const m = /panicked at (?:.*[\\/])?([^\\/:]+:\d+):\d+:\s*([\s\S]*)/.exec(p);
   if (m) return `The reader hit a bug of its own (${m[2].trim()}, ${m[1]}).`;
   const mb = Math.round(wasm.memory.buffer.byteLength / 1048576);
-  return `The reader’s engine stopped (${(err as Error).message}; ${mb} MB in use).`;
+  return `The reader’s engine stopped (${e.message}; ${mb} MB in use).`;
 }
