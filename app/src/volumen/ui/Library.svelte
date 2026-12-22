@@ -14,6 +14,7 @@
     backUp,
     restoreFrom,
     addFiles,
+    sayAdded,
   } from './library';
   import type { Core, LibEntry } from '../../core/types';
   import { kv } from '../../core/kv';
@@ -177,7 +178,7 @@
           if (e) {
             focusId = e.id;
             if (mine) addToShelf(mine.id, e.id);
-            toast(`Added “${e.title}”.`, 3600);
+            sayAdded(e);
             await load();
             restoreFocus();
           }

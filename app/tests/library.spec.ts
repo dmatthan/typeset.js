@@ -1,6 +1,7 @@
 /** The library: its shelves, collections, search, notebook and covers; books added, saved,
  *  backed up and removed. */
 import { SAMPLE, cur, expect, openSample, savedName, settled, test, toChapterOne } from './fixtures';
+import { epubOf } from './epub';
 import { readFileSync } from 'node:fs';
 
 test("a book's dialog in the library: the book, its collections, its actions as one list, Done", async ({
@@ -500,4 +501,25 @@ test('adding a book asks the browser to keep the library for good', async ({ pag
   await p.setInputFiles('input[type=file]', '../bench/fixtures/tables.epub');
   await expect(p.locator('.toast')).toContainText('Added');
   await expect.poll(() => p.evaluate(() => (window as any).asked)).toBe(1);
+});
+
+test('a book whose maker laid out its pages is added whole, and said to be read otherwise here', async ({
+  page: p,
+}) => {
+  await p.goto('/');
+  await p.waitForSelector('.book[data-id]');
+  const pages = ['<p>Night Fox</p>', '<p>For Ann.</p>', '<p>The fox ran.</p>', '<p>The end.</p>'];
+  const add = (name: string, meta: string) =>
+    p.setInputFiles('input[type=file]', {
+      name: name + '.epub',
+      mimeType: 'application/epub+zip',
+      buffer: epubOf(name, meta, pages),
+    });
+  await add('Night Fox', '<meta property="rendition:layout">pre-paginated</meta>');
+  await expect(p.locator('.toast')).toHaveText(
+    'Added “Night Fox”. Its pages were laid out by its maker; here their pictures and words follow one another.',
+  );
+  await p.locator('.book[data-id]', { hasText: 'Night Fox' }).first().click();
+  for (const t of ['Night Fox', 'For Ann.', 'The fox ran.', 'The end.'])
+    await expect(p.locator('.col .ln', { hasText: t }).first()).toBeVisible();
 });

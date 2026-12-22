@@ -210,6 +210,7 @@ pub fn parse(bytes: &[u8]) -> Result<crate::Book, Error> {
     let opf_src = z.text(&opf_path).ok_or(Error::Unreadable("its package file is missing"))?;
     let opf = document(&expand_self_closing(&opf_src));
     let meta = package::meta(&opf);
+    let fixed = package::fixed(&opf);
     let manifest = package::manifest(&opf, &opf_path);
     let spine = package::spine(&opf, &manifest, true);
     let apart = package::spine(&opf, &manifest, false);
@@ -220,7 +221,7 @@ pub fn parse(bytes: &[u8]) -> Result<crate::Book, Error> {
     }
     let raw = std::mem::take(&mut ex.sections);
     let read: Vec<u64> = raw.iter().flat_map(|s| s.blocks.iter().map(|b| b.block.key)).collect();
-    let mut sections = shape_sections(raw, &meta, &ex.refs);
+    let mut sections = shape_sections(raw, &meta, &ex.refs, fixed);
     if sections.is_empty() {
         return Err(Error::Empty);
     }
@@ -232,6 +233,7 @@ pub fn parse(bytes: &[u8]) -> Result<crate::Book, Error> {
     }
     let mut book = finish_book(bytes, meta, sections);
     book.cover = cover;
+    book.fixed = fixed;
     book.notes = notes;
     book.images = images;
     book.leading = ex.spacing.leading();

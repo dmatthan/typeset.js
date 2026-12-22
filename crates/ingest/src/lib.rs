@@ -33,7 +33,7 @@ pub use typeset_model::Book;
 /// (ruby) in parentheses; short sections, and those named like a contents list or the book,
 /// kept when they say something; notes kept together, in headings, in verse and out of the
 /// reading order; links to a heading to the text under it; chapters named inside their
-/// heading, older encodings, tables' tall cells;
+/// heading, older encodings, tables' tall cells; every page of a book laid out in pages;
 /// Word's text boxes, hidden text and numbered characters, Markdown's tables, HTML and
 /// nested lists, headings with nothing under them as parts.
 pub const VERSION: u32 = 8;
@@ -225,6 +225,7 @@ pub(crate) fn finish_book(source: &[u8], meta: Meta, sections: Vec<Section>) -> 
         images: vec![],
         leading: None,
         cover: None,
+        fixed: false,
     }
 }
 

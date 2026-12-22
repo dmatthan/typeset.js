@@ -36,6 +36,12 @@ export function opened(id: string) {
   kv.set('opened.' + id, Date.now());
 }
 
+/** Says a book was added, and of one whose maker laid out its pages, what became of them. */
+export function sayAdded(e: LibEntry) {
+  const pages = 'Its pages were laid out by its maker; here their pictures and words follow one another.';
+  toast(`Added “${e.title}”.${e.fixed ? ' ' + pages : ''}`, e.fixed ? 9000 : 3600);
+}
+
 /** Notes files taken in (one's own put back on their books, another reader's kept as
  *  feedback on theirs: reader/intake.ts), and what came of them said. */
 export async function takeNotes(core: Core, texts: string[], names: string[] = [], readerOpen = false) {
@@ -116,7 +122,7 @@ export async function addFiles(
       const before = draft ? null : earlierDraft(e, await core.library());
       if (before) draft = { from: before, to: e };
       if (shelf) addToShelf(shelf, e.id);
-      toast(`Added “${e.title}”.`, 3600);
+      sayAdded(e);
       void keepLibrary();
     } catch (err) {
       const m = `Couldn’t open ${f.name}: ${(err as Error).message}`;

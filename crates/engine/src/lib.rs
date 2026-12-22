@@ -123,6 +123,9 @@ pub struct Summary {
     pub chapters: usize,
     #[serde(default)]
     pub cover: bool,
+    /// Its maker laid out its pages (`Book::fixed`), known as it is imported.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fixed: bool,
 }
 
 impl Summary {
@@ -134,6 +137,7 @@ impl Summary {
             words: book.words(),
             chapters: book.sections.iter().filter(|s| s.kind == SectionKind::Chapter).count(),
             cover: book.cover.is_some(),
+            fixed: book.fixed,
         }
     }
 }

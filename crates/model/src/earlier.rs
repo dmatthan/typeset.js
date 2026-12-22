@@ -69,6 +69,7 @@ impl From<V3> for super::Book {
             images: b.images,
             leading: None,
             cover: None,
+            fixed: false,
         }
     }
 }

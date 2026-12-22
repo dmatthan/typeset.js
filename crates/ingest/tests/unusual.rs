@@ -9,13 +9,18 @@ const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x02\x58\0\0\x03\x20\x08\x
 
 /// An EPUB of these chapters (file body, without the html around it), and other files.
 fn epub(lang: &str, chapters: &[String], extra: &[(&str, &[u8])]) -> Vec<u8> {
+    epub_with("", lang, chapters, extra)
+}
+
+/// The same, with this in its metadata too.
+fn epub_with(meta: &str, lang: &str, chapters: &[String], extra: &[(&str, &[u8])]) -> Vec<u8> {
     let mut all: Vec<(String, Vec<u8>)> = Vec::new();
     let mut put = |name: &str, b: &[u8]| all.push((name.into(), b.into()));
     let items: String = (0..chapters.len())
         .map(|i| format!(r#"<item id="c{i}" href="c{i}.xhtml" media-type="application/xhtml+xml"/>"#))
         .collect();
     let refs: String = (0..chapters.len()).map(|i| format!(r#"<itemref idref="c{i}"/>"#)).collect();
-    put("OEBPS/content.opf", format!(r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">t</dc:identifier><dc:title>Book</dc:title><dc:language>{lang}</dc:language></metadata><manifest>{items}<item id="p" href="p.png" media-type="image/png"/></manifest><spine>{refs}</spine></package>"#).as_bytes());
+    put("OEBPS/content.opf", format!(r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">t</dc:identifier><dc:title>Book</dc:title><dc:language>{lang}</dc:language>{meta}</metadata><manifest>{items}<item id="p" href="p.png" media-type="image/png"/></manifest><spine>{refs}</spine></package>"#).as_bytes());
     for (i, c) in chapters.iter().enumerate() {
         put(&format!("OEBPS/c{i}.xhtml"), format!(r#"<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml" lang="{lang}"><head><title>T</title></head><body>{c}</body></html>"#).as_bytes());
     }
@@ -56,6 +61,45 @@ fn a_picture_on_a_title_page_is_still_left_out_of_a_book_of_words() {
     let b = typeset_ingest::epub(&epub("en", &ch, &[])).unwrap();
     assert_eq!(b.sections.len(), 2);
     assert!(b.sections.iter().flat_map(|s| &s.blocks).all(|b| b.kind != Kind::Image));
+}
+
+#[test]
+fn a_book_whose_pages_were_laid_out_by_its_maker_keeps_every_page_and_says_what_it_is() {
+    let picture = r#"<div><img src="p.png" alt=""/></div>"#;
+    let wordy = format!("<p>{}</p>", "The fox ran around the old oak tree again. ".repeat(4));
+    // (a title page, a page with nothing but a picture, a picture with a line, pages of words)
+    let ch = [
+        format!("{picture}<p>Book</p>"),
+        picture.to_string(),
+        format!("{picture}<p>Good night.</p>"),
+        "<p>For Ann.</p>".to_string(),
+        wordy.clone(),
+        wordy.clone(),
+        wordy.clone(),
+        wordy,
+        "<p>The end.</p>".to_string(),
+    ];
+    let read = |meta: &str| typeset_ingest::epub(&epub_with(meta, "en", &ch, &[])).unwrap();
+    let all = |b: &typeset_model::Book| {
+        let blocks: Vec<_> = b.sections.iter().flat_map(|s| &s.blocks).collect();
+        let pictures = blocks.iter().filter(|b| b.kind == Kind::Image).count();
+        let text: String = blocks.iter().map(|b| format!("{} ", b.text)).collect();
+        (pictures, ["Book", "Good night.", "For Ann.", "The fox", "The end."].map(|t| text.contains(t)))
+    };
+    for meta in [
+        r#"<meta property="rendition:layout">pre-paginated</meta>"#,
+        r#"<meta property="rendition:layout"> pre-paginated </meta><meta property="rendition:spread">auto</meta>"#,
+        r#"<meta name="fixed-layout" content="true"/>"#,
+    ] {
+        let b = read(meta);
+        assert!(b.fixed, "{meta}");
+        assert_eq!(all(&b), (3, [true; 5]), "{meta}");
+    }
+    for meta in ["", r#"<meta property="rendition:layout">reflowable</meta><meta property="x">pre-paginated</meta>"#] {
+        let b = read(meta);
+        assert!(!b.fixed, "{meta}");
+        assert!(all(&b).0 < 3, "a title page's picture is still left out");
+    }
 }
 
 #[test]
