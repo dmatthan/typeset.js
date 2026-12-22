@@ -1,10 +1,9 @@
 <script lang="ts">
   /** A book of the library: its collections, then what can be done with it (one list, as a
    *  phone's menus have it), Done. */
-  import type { LibEntry } from '../../core/types';
+  import { stale, type LibEntry } from '../../core/types';
   import { ui, toast } from '../../state.svelte';
   import Dialog from '../../ui/Dialog.svelte';
-  import { stale } from '../reader/reread';
   import { addToShelf, createShelf, shelves, toggleShelf } from './shelves.svelte';
 
   let { book, onclose }: { book: LibEntry; onclose: () => void } = $props();

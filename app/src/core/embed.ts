@@ -16,7 +16,7 @@
  *                   place { place } (where the book is now: box or window)
  *  The page names its origin in the address (`host`); without it the frame says nothing
  *  and takes no commands. */
-import type { Core } from './types';
+import { stale, type BookData, type Core } from './types';
 import { kv } from './kv';
 import { visited } from './db';
 
@@ -176,9 +176,10 @@ export function embedMoved(at: number, end: boolean) {
   }, 250);
 }
 
-/** Fetches the book (or finds it, unchanged since last time) and gives its id, and what it
- *  was when its reader, remembered here, last had it (`was`); or why it cannot. */
-export async function embeddedBook(core: Core): Promise<{ id: string; was?: string } | { error: string }> {
+/** Fetches the book (or finds it, unchanged since last time and read by this importer) and
+ *  gives its id, and the book as its reader last had it (`old`) if it is another now, or
+ *  was read again; or why it cannot. */
+export async function embeddedBook(core: Core): Promise<{ id: string; old?: BookData } | { error: string }> {
   const src = embedOpts.src;
   const chapters = embedOpts.chapters;
   if (!src)
@@ -202,9 +203,10 @@ export async function embeddedBook(core: Core): Promise<{ id: string; was?: stri
   const memo = 'embed.' + src + (chapters ? `#${chapters.join('-')}` : '');
   const known = kv.get<{ id: string; tag: string } | null>(memo, null);
   const before = await core.library();
-  if (tag && known?.tag === tag && before.some(e => e.id === known.id)) {
+  const had = before.find(e => e.id === known?.id);
+  if (tag && known?.tag === tag && had && !stale(had)) {
     r.body?.cancel().catch(() => {});
-    return { id: known.id };
+    return { id: had.id };
   }
   const bytes = new Uint8Array(await r.arrayBuffer());
   let name = new URL(src).pathname.split('/').pop() || 'book.epub';
@@ -213,11 +215,13 @@ export async function embeddedBook(core: Core): Promise<{ id: string; was?: stri
   } catch {
     // (a % that escapes nothing: "100%.epub", as an address may have it, is the name itself)
   }
+  // (as it is kept now: read again, it takes its own place)
+  const old = had && (await core.open(had.id).catch(() => undefined));
   try {
     const e = await core.importFile(bytes, name, chapters);
     kv.set(memo, { id: e.id, tag });
     await visited(e.id, embedOpts.remember, before);
-    return { id: e.id, was: known && known.id !== e.id ? known.id : undefined };
+    return { id: e.id, old };
   } catch (e) {
     return { error: `The file at ${host} could not be read as a book (${(e as Error).message}).` };
   }

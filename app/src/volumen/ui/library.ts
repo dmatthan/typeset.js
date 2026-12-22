@@ -1,5 +1,5 @@
 /** What the library does with its books, apart from showing them (Library.svelte). */
-import type { Core, LibEntry } from '../../core/types';
+import { stale, type Core, type LibEntry } from '../../core/types';
 import { kv } from '../../core/kv';
 import { backup, restore, isBackup } from '../core/backup';
 import { isTauri, shell } from '../../core/shell';
@@ -14,7 +14,7 @@ import { parseNotes, receive } from '../../reader/feedback';
 import { takeNotes as takeNotesIn } from '../../reader/intake';
 import { isNotesMarkdown } from '../../reader/notesmd';
 import { ANNOTATIONS, isWebAnno } from '../../reader/webanno';
-import { stale, reread } from '../reader/reread';
+import { reread } from '../reader/reread';
 import { addToShelf, forgetBook } from './shelves.svelte';
 
 /** What a book's tile says under its cover: where the reader is in it (not started,

@@ -2,10 +2,10 @@
   /** One book in another site's page (core/embed.ts): the reader and what the page allows
    *  of it, told to the page as it goes and moved by it on request. Nothing of the app's
    *  own: no library, no sharing, no history. */
-  import type { Core } from '../core/types';
+  import type { BookData, Core } from '../core/types';
   import { embedOpts, embeddedBook, onCommand, tellPage, type Command } from '../core/embed';
   import { kv } from '../core/kv';
-  import { carryOwn } from '../reader/carry';
+  import { carryOwn, carryPlace } from '../reader/carry';
   import { settings } from '../reader/settings.svelte';
   import { onPaper, themeById, themes, parseTheme } from '../reader/themes.svelte';
   import { ui } from '../state.svelte';
@@ -30,11 +30,11 @@
     },
   };
 
-  /** The book has changed since its reader last had it: what they left in it goes to it as
-   *  it is now, and the earlier one goes (unless another address on this site has it). */
-  async function replace(was: string, id: string) {
-    const old = await core.open(was).catch(() => null);
-    if (!old) return;
+  /** The book has changed since its reader last had it, or was read again: what they left in
+   *  it goes to it as it is now, and the earlier one goes (unless another address on this site has it). */
+  async function replace(old: BookData, id: string) {
+    const was = old.id;
+    if (was === id) return carryPlace(core, old);
     await carryOwn(core, old, id);
     const still = kv.keys('embed.').some(k => kv.get<{ id: string } | null>(k, null)?.id === was);
     if (still) return;
@@ -77,7 +77,7 @@
         error = r.error;
         return;
       }
-      if (r.was) await replace(r.was, r.id);
+      if (r.old) await replace(r.old, r.id);
       const failed = await reader.open(r.id);
       if (failed) throw failed;
       tellPage('ready', {

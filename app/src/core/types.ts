@@ -22,9 +22,11 @@
  *  (`NoteAnchor`) are kept, so those keep their names. */
 /** What the importer makes of a file, as a number: `typeset_ingest::VERSION` (scripts/rules.mjs
  *  checks they agree).
- *  Books read by an earlier one are read again from their kept file
- *  (volumen/reader/reread.ts). */
+ *  Books read by an earlier one are read again: the library's from their kept file
+ *  (volumen/reader/reread.ts), an embed's from its address (core/embed.ts). */
 export const IMPORTER_VERSION = 8;
+/** A book read by an earlier importer than this one. */
+export const stale = (e: LibEntry) => (e.importer ?? 0) < IMPORTER_VERSION;
 
 /** The book as the reader receives it (offsets are UTF-16). Mirrors typeset_model::js. */
 export interface BookData {

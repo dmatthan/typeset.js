@@ -688,6 +688,51 @@ test('a book its author changed: a reader who is remembered keeps their place, h
   expect((await own('bm.')).flat()).toHaveLength(1);
 });
 
+test('a remembered book read by an earlier version of the reader is read again, its place and marks kept', async ({
+  page: p,
+}) => {
+  const body = '<typeset-book src="/books/meditations.epub" remember style="height: 500px"></typeset-book>';
+  await hostPage(p, body);
+  await ready(p);
+  const f = p.frameLocator('typeset-book iframe');
+  await p.evaluate(() => (document.querySelector('typeset-book') as any).goTo({ at: 0.5 }));
+  await expect(f.getByRole('slider', { name: 'Place in the book' })).not.toHaveAttribute(
+    'aria-valuetext',
+    /^Page [12] /,
+  );
+  const place = () =>
+    p.evaluate(() => Object.entries(localStorage).find(([k]) => k.startsWith('typeset.pos.'))?.[1] ?? '');
+  await expect.poll(place).toContain('key');
+  const was = await place();
+  // (as a version before this one left it)
+  const importer = (to?: number) =>
+    p.evaluate(
+      to =>
+        new Promise<number>((done, no) => {
+          const open = indexedDB.open('typeset');
+          open.onerror = () => no(open.error);
+          open.onsuccess = () => {
+            const s = open.result.transaction('meta', 'readwrite').objectStore('meta');
+            const got = s.get('library');
+            got.onsuccess = () => {
+              const [e] = got.result;
+              if (to !== undefined) s.put([{ ...e, importer: to }], 'library');
+              s.transaction.oncomplete = () => (open.result.close(), done(e.importer));
+            };
+          };
+        }),
+      to,
+    );
+  const now = await importer(1);
+  expect(now).toBeGreaterThan(1);
+  await p.goto('about:blank');
+  await hostPage(p, body);
+  await ready(p);
+  await expect.poll(() => importer()).toBe(now);
+  expect(await place()).toBe(was);
+  expect(await kept(p)).toHaveLength(1);
+});
+
 test('a book on a page that does not remember its reader is not kept for good', async ({ page: p }) => {
   const open = async (src: string, more = '') => {
     await hostPage(p, `<typeset-book src="/books/${src}.epub" ${more} style="height: 460px"></typeset-book>`);
