@@ -622,7 +622,15 @@ class TypesetOpen extends Base {
     slot.onslotchange = () => {
       cover.hidden = slot.assignedNodes().some(n => n instanceof Element || n.textContent?.trim());
     };
-    this.addEventListener('click', () => this.open());
+    this.addEventListener('click', e => {
+      // (a link opens the book in place of going where it leads, unless asked for a tab or a
+      // window of its own)
+      if (/** @type {Element} */ (e.target).closest('a[href]')) {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || !this.getAttribute('src')) return;
+        e.preventDefault();
+      }
+      this.open();
+    });
     // (what it holds that cannot take the keyboard, a picture alone: the element takes it)
     this.addEventListener('keydown', e => {
       if (e.target === this && (e.key === 'Enter' || e.key === ' ')) {

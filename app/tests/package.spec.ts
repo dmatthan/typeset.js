@@ -608,3 +608,26 @@ test('an element with only white space in it shows the cover, one with something
   await p.getByText('Read it').click();
   await expect(p.locator('typeset-book')).toHaveCount(1);
 });
+
+test('a link that opens a book is not followed too, but in a tab of its own when the reader asks', async ({
+  page: p,
+}) => {
+  await hostPage(
+    p,
+    '<typeset-open src="/books/meditations.epub"><a href="/books/meditations.epub?file">Read</a></typeset-open>',
+  );
+  const link = p.getByRole('link', { name: 'Read' }),
+    book = p.locator('typeset-book');
+  const followed: string[] = [];
+  p.on('request', r => r.url().endsWith('?file') && followed.push(r.url()));
+  await link.click();
+  await ready(p);
+  await expect(book).toHaveCount(1);
+  expect(followed).toEqual([]);
+  await p.goBack();
+  await expect(book).toHaveCount(0);
+  const tab = p.context().waitForEvent('page');
+  await link.click({ modifiers: ['ControlOrMeta'] });
+  await tab;
+  await expect(book).toHaveCount(0);
+});

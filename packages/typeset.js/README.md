@@ -102,8 +102,8 @@ goes back one step, and the browser's Back returns to the page.
 
 ### `<typeset-open>` and `open()`
 
-Its content (a button, an image, any element) opens the book over the whole window. With
-no content it shows the book's cover: an EPUB's own, read from the file, or
+Its content (a button, an image, any element) opens the book over the whole window; a link
+(to the file, say, for a page without scripts) is followed only into a new tab. With no content it shows the book's cover: an EPUB's own, read from the file, or
 `cover="/cover.jpg"`; `title` labels it. It takes `<typeset-book>`'s attributes. × or the
 browser's Back closes the book and restores the page. It sends `typeset-open` and
 `typeset-close`; the reader's events come from the `<typeset-book>` it opens
