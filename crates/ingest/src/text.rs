@@ -6,9 +6,10 @@ use crate::heads;
 use crate::{Error, finish_book, fnv64};
 use typeset_model::{Block, Kind, Meta, Section, SectionKind, style};
 
-/// A text file's characters: UTF-8 (with or without its mark), UTF-16 with its mark, or
-/// else Windows-1252 (old text files, Latin-1 among them). Nothing if it is not text: NUL
-/// bytes, or more than one character in a hundred a control character.
+/// A text file's characters: UTF-8 (with or without its mark; a damaged byte costs one
+/// character), UTF-16 with its mark, or else Windows-1252 (old text files, Latin-1 among
+/// them). Nothing if it is not text: NUL bytes, or more than one character in a hundred a
+/// control character.
 pub(crate) fn decode(bytes: &[u8]) -> Option<String> {
     let s = if let Some(b) = bytes.strip_prefix(b"\xff\xfe").or_else(|| bytes.strip_prefix(b"\xfe\xff")) {
         let le = bytes[0] == 0xff;
@@ -24,7 +25,15 @@ pub(crate) fn decode(bytes: &[u8]) -> Option<String> {
         match std::str::from_utf8(b) {
             Ok(s) => s.to_string(),
             Err(_) if b.contains(&0) => return None,
-            Err(_) => b.iter().map(|&c| cp1252(c)).collect(),
+            Err(_) => {
+                // UTF-8 with some of it damaged keeps the rest of its accents
+                let s = String::from_utf8_lossy(b);
+                let (lost, kept) = s
+                    .chars()
+                    .filter(|c| !c.is_ascii())
+                    .fold((0, 0), |(l, k), c| if c == '\u{fffd}' { (l + 1, k) } else { (l, k + 1) });
+                if kept > lost { s.into_owned() } else { b.iter().map(|&c| cp1252(c)).collect() }
+            }
         }
     };
     let control = s.chars().filter(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t' | '\x0c')).count();

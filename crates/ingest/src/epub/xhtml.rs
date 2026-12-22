@@ -189,10 +189,18 @@ pub(super) fn has_class(e: &ElementRef, list: &[&str]) -> bool {
 }
 
 pub(super) fn is_verse(e: &ElementRef) -> bool {
-    e.value().classes().any(|c| {
-        let c = c.to_ascii_lowercase();
-        c.contains("poem") || c.contains("stanza") || c.contains("verse") || c.contains("poetry") || c == "lg"
-    })
+    let word = |c: &str| c.split(|c: char| !c.is_alphabetic()).any(|w| matches!(w, "verse" | "verses" | "lg"));
+    // (a word in a line of text is none: a Bible's numbers)
+    !matches!(e.value().name(), "span" | "sup" | "a" | "b" | "i" | "em" | "strong" | "small")
+        && e.value().classes().any(|c| {
+            let c = c.to_ascii_lowercase();
+            c.contains("poem") || c.contains("stanza") || c.contains("poetry") || word(&c)
+        })
+}
+
+/// A heading's level, h1 to h6.
+fn heading_level(name: &str) -> Option<usize> {
+    name.strip_prefix('h').and_then(|d| d.parse().ok()).filter(|d| (1..=6).contains(d))
 }
 
 pub(super) fn is_noteref(e: &ElementRef) -> bool {
@@ -294,6 +302,16 @@ impl Extractor {
         }
     }
 
+    /// Where a contents entry points inside `e` (an anchor in a heading, a table's row), its
+    /// section begins with `e`: a block set whole cannot be parted.
+    fn check_within(&mut self, e: &ElementRef) {
+        let ids = e.descendent_elements().filter_map(|d| d.value().id());
+        let found: Vec<String> = ids.filter_map(|id| self.doc.targets.remove(id)).collect();
+        if let Some(label) = found.into_iter().next() {
+            self.start_section(Some(label), matter_of(e));
+        }
+    }
+
     pub(super) fn walk(&mut self, el: ElementRef, ctx: Ctx) {
         for child in el.children() {
             match child.value() {
@@ -330,16 +348,19 @@ impl Extractor {
                         || (name == "math" && self.para.as_ref().is_none_or(TextBuilder::is_empty))
                     {
                         self.flush_para(ctx);
+                        self.check_within(&e);
                         self.rich(e);
                         continue;
                     }
                     if name == "table" {
                         self.flush_para(ctx);
+                        self.check_within(&e);
                         self.table(e);
                         continue;
                     }
                     if name == "pre" {
                         self.flush_para(ctx);
+                        self.check_within(&e);
                         self.pre(e);
                         continue;
                     }
@@ -365,6 +386,9 @@ impl Extractor {
                     }
                     self.flush_para(ctx);
                     self.check_target(&e);
+                    if heading_level(&name).is_some() {
+                        self.check_within(&e);
+                    }
                     self.see_id(&e, notelike(&e));
                     self.block(e, &name, ctx);
                 }
@@ -408,7 +432,7 @@ impl Extractor {
         if name == "hr" {
             return self.rule(e);
         }
-        if name.strip_prefix('h').and_then(|d| d.parse::<u8>().ok()).is_some() || (ctx.hgroup && name == "p") {
+        if heading_level(name).is_some() || (ctx.hgroup && name == "p") {
             return self.heading(e, ctx);
         }
         if is_verse(&e) {
@@ -538,14 +562,7 @@ impl Extractor {
 fn head_metrics(e: &ElementRef) -> HeadMetrics {
     // the browser's: size and margins, h1 to h6
     const UA: [(f32, f32); 6] = [(2.0, 0.67), (1.5, 0.83), (1.17, 1.0), (1.0, 1.33), (0.83, 1.67), (0.67, 2.33)];
-    let ua = |el: &ElementRef| {
-        el.value()
-            .name()
-            .strip_prefix('h')
-            .and_then(|d| d.parse::<usize>().ok())
-            .filter(|d| (1..=6).contains(d))
-            .map(|d| UA[d - 1])
-    };
+    let ua = |el: &ElementRef| heading_level(el.value().name()).map(|d| UA[d - 1]);
     let mut chain = vec![*e];
     while let Some(p) = chain.last().unwrap().parent().and_then(ElementRef::wrap).filter(|p| p.value().name() != "body")
     {

@@ -82,6 +82,16 @@ pub fn book_of(title: &str, author: &str, sections: &[(&str, String)], files: &[
 /// The same EPUB with one of its files changed.
 #[allow(dead_code)]
 pub fn edited(epub: &[u8], name: &str, change: impl Fn(String) -> String) -> Vec<u8> {
+    changed(epub, name, |b| change(String::from_utf8(b).unwrap()).into_bytes())
+}
+
+/// The same EPUB with other bytes for one of its files.
+#[allow(dead_code)]
+pub fn with(epub: &[u8], name: &str, bytes: &[u8]) -> Vec<u8> {
+    changed(epub, name, |_| bytes.to_vec())
+}
+
+fn changed(epub: &[u8], name: &str, change: impl Fn(Vec<u8>) -> Vec<u8>) -> Vec<u8> {
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(epub)).unwrap();
     let files: Vec<(String, Vec<u8>)> = (0..z.len())
         .map(|i| {
@@ -91,7 +101,7 @@ pub fn edited(epub: &[u8], name: &str, change: impl Fn(String) -> String) -> Vec
             (f.name().unwrap().into_owned(), b)
         })
         .filter(|(n, _)| n != "mimetype" && n != "META-INF/container.xml")
-        .map(|(n, b)| if n == name { (n, change(String::from_utf8(b).unwrap()).into_bytes()) } else { (n, b) })
+        .map(|(n, b)| if n == name { (n, change(b)) } else { (n, b) })
         .collect();
     zipped("content.opf", &files)
 }
