@@ -140,6 +140,7 @@ export function wayBack(): { href: string } | { go: () => void } | null {
 /** What the page may ask of the reader. */
 export type Command =
   | { type: 'goto'; chapter?: number; at?: number }
+  | { type: 'turn'; by: 1 | -1 }
   | { type: 'theme'; theme: unknown }
   | { type: 'place'; place: 'box' | 'window' };
 
@@ -153,6 +154,7 @@ export function onCommand(run: (c: Command) => void) {
     if (!d || typeof d !== 'object' || d.typeset !== PROTOCOL) return;
     if (d.type === 'goto' && (Number.isInteger(d.chapter) || (typeof d.at === 'number' && d.at >= 0 && d.at <= 1)))
       run({ type: 'goto', chapter: d.chapter, at: d.at });
+    else if (d.type === 'turn' && (d.by === 1 || d.by === -1)) run({ type: 'turn', by: d.by });
     else if (d.type === 'theme') run({ type: 'theme', theme: d.theme });
     else if (d.type === 'place' && (d.place === 'box' || d.place === 'window')) run({ type: 'place', place: d.place });
   });
@@ -167,7 +169,9 @@ export function embedMoved(at: number, end: boolean) {
   if (!embedded) return;
   clearTimeout(tellT);
   tellT = window.setTimeout(() => {
-    if (Math.abs(at - told) >= 0.001) tellPage('progress', { at: Math.round(at * 1000) / 1000 });
+    // (fine enough to tell one page of the longest book from the next)
+    at = Math.round(at * 1e5) / 1e5;
+    if (at !== told) tellPage('progress', { at });
     told = at;
     if (end && !ended) {
       ended = true;

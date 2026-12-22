@@ -109,6 +109,10 @@
       return;
     }
     if (!reader.book || !reader.strip) return;
+    if (c.type === 'turn') {
+      reader.step(c.by);
+      return;
+    }
     // (a place named before the whole book is set would be travelled to by estimate)
     await reader.whole;
     if (!reader.strip) return;
@@ -121,7 +125,9 @@
     const chapters = reader.book.sections.flatMap((s, i) => (s.k === 1 ? [i] : []));
     const sec = c.chapter !== undefined ? chapters[c.chapter - 1] : undefined;
     if (sec !== undefined) void reader.travelTo(reader.strip.secStart[sec], false);
-    else if (c.at !== undefined) void reader.travelTo(Math.round(c.at * (reader.strip.N - 1)), false);
+    // (`at` as the page hears it is the last column's in view: it is that again)
+    else if (c.at !== undefined)
+      void reader.travelTo(Math.round(c.at * (reader.strip.N - 1)) - (reader.M.N - 1), false);
   }
 
   function onKey(e: KeyboardEvent) {

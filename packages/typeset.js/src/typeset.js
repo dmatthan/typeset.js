@@ -30,7 +30,8 @@
 // 0 to 1), "typeset-end", "typeset-error" (detail.message), "typeset-back" (cancelable),
 // "typeset-place" (detail.place: "box", or "window" when the reader's Expand fills the page's
 // window; Full screen past it is the browser's, × Close puts it back in one press).
-// Methods, once ready: goTo({ chapter }) or goTo({ at }) (0 to 1); setTheme(name, or a
+// Methods, once ready: next() and prev() turn the pages; goTo({ chapter }) or goTo({ at })
+// (0 to 1, as "typeset-progress" says it); setTheme(name, or a
 // theme as Volumen exports one: { format: "typeset-theme/1", … }).
 //
 // <typeset-open src="/books/sample.epub">…</typeset-open>: what it holds (the page's own
@@ -258,6 +259,15 @@ class TypesetBook extends Base {
       scrollTo(this.held.x, this.held.y);
       this.held = undefined;
     }
+  }
+
+  /** Turns to the next page (or the next two, side by side). */
+  next() {
+    this.send({ type: 'turn', by: 1 });
+  }
+  /** Turns back. */
+  prev() {
+    this.send({ type: 'turn', by: -1 });
   }
 
   /** Goes to a chapter ({ chapter: 3 }, counted from 1) or a place ({ at: 0.5 }).

@@ -161,8 +161,8 @@ again.
 | `typeset-back` | the reader's Back, with `back` and no address: cancel it to go your own way |
 | `typeset-place` | `place`: where the book is now, `box` (in its place on the page) or `window` (filling the page's window) |
 
-Once ready: `book.goTo({ chapter: 3 })`, `book.goTo({ at: 0.5 })`, and
-`book.setTheme(theme)`, a theme's name or a theme as Volumen exports one
+Once ready: `book.next()` and `book.prev()` turn the pages; `book.goTo({ chapter: 3 })`,
+`book.goTo({ at: 0.5 })` (a place as `typeset-progress` gives it); and `book.setTheme(theme)`, a theme's name or a theme as Volumen exports one
 (`{ "format": "typeset-theme/1", … }`).
 
 **Expand**, at the bottom left, fills the page's window with the book; the page behind it
@@ -189,6 +189,50 @@ const reading = open({ src: '/books/book.epub', chapters: '3' });   // reading.c
 A shelf from a JSON list, `[{ "title", "author", "src", "cover" }]`; each book opens in
 place. Without `cover`, an EPUB's own cover is read from the file with range requests. Its `theme`, `remember`,
 `ui` and `off` go to each book it opens.
+
+## Coming from epub.js
+
+epub.js gives a page the parts of a reader; this is a reader, finished, that a page places
+and moves. Turning, contents, find, highlights and type are in it, so most of the code around
+a `rendition` has nothing to do here:
+
+```html
+<typeset-book id="book" src="/books/book.epub" remember></typeset-book>
+<button id="back">Back</button> <button id="on">On</button> <progress id="read"></progress>
+
+<script type="module">
+  import 'typeset.js';
+  const book = document.getElementById('book');
+  document.getElementById('back').onclick = () => book.prev();
+  document.getElementById('on').onclick = () => book.next();
+  book.addEventListener('typeset-progress', e => (document.getElementById('read').value = e.detail.at));
+</script>
+```
+
+| epub.js | Here |
+| --- | --- |
+| `ePub(url)`, `book.renderTo()`, `rendition.display()` | `<typeset-book src>`, or `open({ src })` over the window |
+| `rendition.next()`, `prev()` | `book.next()`, `book.prev()`; the reader also turns by itself (keys, wheel, swipe, the page's edges) |
+| `rendition.display(href)` | `book.goTo({ chapter: 3 })`, by the chapter's number |
+| `book.locations`, `percentageFromCfi()`, the `relocated` event | `typeset-progress`, whose `at` is from 0 to 1; nothing to generate first |
+| a CFI kept to come back to | `remember`; or keep `at`, and `book.goTo({ at })` |
+| `book.ready`, `displayed`, `displayerror` | `typeset-ready`, `typeset-error` |
+| `book.loaded.metadata`, `coverUrl()` | `title`, in `typeset-ready`; covers are shown by `<typeset-open>` and `<typeset-library>` |
+| `themes.register()`, `select()`, `fontSize()`, `font()` | `theme`, `book.setTheme()`; readers choose their own type in the reader |
+| `annotations`, `selected`, `book.navigation` | the reader's own highlights, notes and contents; the page is not told of them |
+| `resize()` | CSS on the element |
+| `destroy()` | remove the element; `open()` returns `close()` |
+
+What has no counterpart:
+
+- **CFIs.** They are neither read nor written ([#161](https://github.com/dmatthan/typeset.js/issues/161)).
+- **Hooks, `getContents()` and scripted content.** The book is read and set anew, not shown as a
+  page: its scripts never run, and its styles are read for what they mean (emphasis,
+  alignment, breaks), not applied.
+- **Scrolled flow.** There are only pages. A book in fixed layout is read with its pictures and
+  words following one another ([#162](https://github.com/dmatthan/typeset.js/issues/162)).
+- **An `ArrayBuffer`, an unpacked book, or request headers.** A book is one file at an address
+  the reader's browser can fetch; on another site, one that allows it (CORS).
 
 ## Samples
 
