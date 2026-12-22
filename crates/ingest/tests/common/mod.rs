@@ -3,17 +3,20 @@ use std::io::Write;
 
 /// A zip of these files, an EPUB's first two before them; its package file is `opf`.
 pub fn zipped(opf: &str, files: &[(String, Vec<u8>)]) -> Vec<u8> {
-    let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    let o = zip::write::SimpleFileOptions::default();
-    let mut put = |name: &str, b: &[u8]| {
-        z.start_file(name, o).unwrap();
-        z.write_all(b).unwrap();
-    };
-    put("mimetype", b"application/epub+zip");
     let container = r#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OPF" media-type="application/oebps-package+xml"/></rootfiles></container>"#;
-    put("META-INF/container.xml", container.replace("OPF", opf).as_bytes());
+    let container = container.replace("OPF", opf);
+    let mut all: Vec<(&str, &[u8])> =
+        vec![("mimetype", b"application/epub+zip"), ("META-INF/container.xml", container.as_bytes())];
+    all.extend(files.iter().map(|(n, b)| (n.as_str(), b.as_slice())));
+    archive(&all)
+}
+
+/// An archive of these files.
+pub fn archive(files: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     for (name, bytes) in files {
-        put(name, bytes);
+        z.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(bytes).unwrap();
     }
     z.finish().unwrap().into_inner()
 }
