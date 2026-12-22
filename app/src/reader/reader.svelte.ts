@@ -47,12 +47,12 @@ export class Reader {
    *  its ribbon, its bookmark button, is worked out from it again when it lands). */
   cur = $state(0);
   /** The paragraphs marked (by key). */
-  marks = new Set<string>();
+  markedKeys = new Set<string>();
   /** This reader's highlights and notes on the open book. */
-  ann: Annotations | null = null;
+  ownNotes: Annotations | null = null;
   /** Other readers' notes on the open book (the app's alone: never in a book on another
    *  site's page). */
-  fb: Feedback | null = null;
+  readersNotes: Feedback | null = null;
   reading = false;
   /** Settles once the whole book is laid out for the parameters in use (until then the
    *  columns of the sections not yet set are estimates): what travels to a place named
@@ -118,9 +118,9 @@ export class Reader {
    *  text (a relayout keeps them). Offered until the reader moves from where it ended. */
   private trip: { from: Anchor; to: Anchor } | null = null;
   /** Highlights and find hits for a block, as the renderer draws them (hits first). */
-  private marksOf = (key: string) => {
+  private highlightsOf = (key: string) => {
     const f = this.finder.open ? this.finder.of(key) : undefined,
-      a = this.ann?.of(key);
+      a = this.ownNotes?.of(key);
     return f && a ? [...f, ...a] : f || a;
   };
 
@@ -179,12 +179,13 @@ export class Reader {
    *  placed on it at once, others kept for their books. */
   async receiveNotes(input: string | string[]): Promise<string> {
     const texts = Array.isArray(input) ? input : [input];
-    if (!this.book || !this.fb || !this.strip || !this.ann) return 'Open the book the notes are for first.';
+    if (!this.book || !this.readersNotes || !this.strip || !this.ownNotes)
+      return 'Open the book the notes are for first.';
     const { said, changed, notebooks } = await takeNotes(this.core, texts, await this.core.library(), {
       book: this.book,
-      ann: this.ann,
-      marks: this.marks,
-      fb: this.fb,
+      ownNotes: this.ownNotes,
+      markedKeys: this.markedKeys,
+      readersNotes: this.readersNotes,
     });
     if (changed) {
       this.bookmarks.load(this.book.id);
@@ -205,7 +206,13 @@ export class Reader {
 
   /** This reader's notes on the open book, as a notes file. */
   myNotes() {
-    const f = notesFile(this.book!, this.ann?.list ?? [], this.marks, this.strip!.keyIndex, this.bookmarks.list);
+    const f = notesFile(
+      this.book!,
+      this.ownNotes?.list ?? [],
+      this.markedKeys,
+      this.strip!.keyIndex,
+      this.bookmarks.list,
+    );
     // how far they got goes with their notes, unless they said not
     if (kv.get('progress.' + this.book!.id, true)) f.progress = this.progress.now();
     return f;
@@ -255,10 +262,10 @@ export class Reader {
         strip,
         k,
         this.M,
-        this.marks,
-        this.marksOf,
+        this.markedKeys,
+        this.highlightsOf,
         this.images.src,
-        this.fb?.size ? this.fb : undefined,
+        this.readersNotes?.size ? this.readersNotes : undefined,
       );
     return leafHTML(strip, it);
   }
@@ -312,17 +319,17 @@ export class Reader {
       this.images.reset();
       await this.images.measure(book).catch(() => {});
       if (gen !== this.gen) return;
-      this.marks = new Set(kv.get<string[]>('marks.' + id, []));
+      this.markedKeys = new Set(kv.get<string[]>('marks.' + id, []));
       this.bookmarks.load(id);
       this.progress.load(id);
       this.reading = false;
       this.strip = new Strip(book);
-      this.ann = new Annotations(book, this.strip.keyIndex);
-      this.fb = embedded ? null : new Feedback(book, this.strip.keyIndex);
+      this.ownNotes = new Annotations(book, this.strip.keyIndex);
+      this.readersNotes = embedded ? null : new Feedback(book, this.strip.keyIndex);
       // notes made on another version of the text find their words again (one's own, and
       // other readers' that arrived since); if the engine cannot, they keep the places they
       // had, and the book opens
-      await Promise.all([this.ann.place(this.core), this.fb?.place(this.core)]).catch(() => {});
+      await Promise.all([this.ownNotes.place(this.core), this.readersNotes?.place(this.core)]).catch(() => {});
       if (gen !== this.gen) return;
       ui.title = book.title;
       ui.view = 'reader';
@@ -520,8 +527,8 @@ export class Reader {
     ui.lightbox = null;
     this.book = null;
     this.strip = null;
-    this.ann = null;
-    this.fb = null;
+    this.ownNotes = null;
+    this.readersNotes = null;
     this.reading = false;
     this.bookmarks.clear();
     themes.leading = null;
@@ -543,13 +550,13 @@ export class Reader {
     const id = this.book.id;
     kv.set('pos.' + id, this.strip.anchorAt(this.cur));
     this.progress.save(id);
-    kv.set('marks.' + id, [...this.marks]);
+    kv.set('marks.' + id, [...this.markedKeys]);
     this.marking.flushNotebook();
     const it = this.strip.itemAt(this.cur);
     // the reader's notes, for whoever keeps them elsewhere (the app: a book sent by link
     // sends them back); not while it is still opening: it has not found its place yet,
     // and how far the reader got would read as changed
-    if (this.ann && !this.opening) this.onNotes(id, () => this.myNotes());
+    if (this.ownNotes && !this.opening) this.onNotes(id, () => this.myNotes());
     this.onStanding(id, {
       where:
         it && it.sec >= 0 && it.type !== 'colophon'
@@ -692,8 +699,10 @@ export class Reader {
     const strip = this.strip;
     if (!strip) return [];
     const at = [
-      ...(this.ann?.list ?? []).filter(a => a.note && !a.lost).map(a => ({ key: a.ranges[0].key, off: a.ranges[0].s })),
-      ...(this.fb?.writtenAt() ?? []),
+      ...(this.ownNotes?.list ?? [])
+        .filter(a => a.note && !a.lost)
+        .map(a => ({ key: a.ranges[0].key, off: a.ranges[0].s })),
+      ...(this.readersNotes?.writtenAt() ?? []),
     ];
     return at.map(a => strip.resolve(a)).sort((a, b) => a - b);
   }

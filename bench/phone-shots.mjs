@@ -68,7 +68,7 @@ await V(() => {
     ln = document.querySelectorAll(`.col[data-k="${r.cur}"] .ln[data-b]`)[3];
   const b = r.book.sections[r.strip.itemAt(r.cur).sec].blocks[+ln.dataset.b],
     s0 = +ln.dataset.s;
-  const a = r.ann.add([{ key: b.key, s: s0, e: Math.min(b.t.length, s0 + 60) }], 2, '');
+  const a = r.ownNotes.add([{ key: b.key, s: s0, e: Math.min(b.t.length, s0 + 60) }], 2, '');
   r.marking.refreshSection(r.strip.itemAt(r.cur).sec);
   window.__typeset.ui.noteFor = a.id;
   window.__typeset.ui.sheet = 'note';

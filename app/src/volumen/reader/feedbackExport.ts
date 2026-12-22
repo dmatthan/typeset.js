@@ -17,12 +17,12 @@ const said = (v: Passage['voices'][number]) => {
     : react || v.note || (v.kind === 'mark' ? 'Marked this paragraph' : 'Highlighted');
 };
 const iso = (t: number) => new Date(t || Date.now()).toISOString().replace(/\.\d+Z$/, 'Z');
-const pick = (fb: Feedback, open: boolean) => fb.passages().filter(p => !open || !p.st);
+const pick = (readersNotes: Feedback, open: boolean) => readersNotes.passages().filter(p => !open || !p.st);
 const STATUS = { done: 'Done', wont: 'Won’t change' } as const;
 
 /** Every note as a Word comment on its own words. */
-export function wordComments(fb: Feedback, open: boolean): WordComment[] {
-  return pick(fb, open).flatMap(p =>
+export function wordComments(readersNotes: Feedback, open: boolean): WordComment[] {
+  return pick(readersNotes, open).flatMap(p =>
     p.voices.map(v => ({
       quote: v.n.quote,
       prefix: v.n.prefix,
@@ -35,9 +35,9 @@ export function wordComments(fb: Feedback, open: boolean): WordComment[] {
 }
 
 /** A report, chapter by chapter: each passage, then what each reader said of it. */
-export function feedbackMarkdown(book: BookData, fb: Feedback, open: boolean): string {
-  const ps = pick(fb, open);
-  const readers = fb.list().filter(r => !fb.hidden.has(r.id));
+export function feedbackMarkdown(book: BookData, readersNotes: Feedback, open: boolean): string {
+  const ps = pick(readersNotes, open);
+  const readers = readersNotes.list().filter(r => !readersNotes.hidden.has(r.id));
   const day = new Date().toISOString().slice(0, 10);
   const out = [
     `# Feedback on ${book.title}`,
@@ -58,10 +58,10 @@ export function feedbackMarkdown(book: BookData, fb: Feedback, open: boolean): s
 }
 
 /** One row a note, for a spreadsheet. */
-export function feedbackCsv(fb: Feedback, open: boolean): string {
+export function feedbackCsv(readersNotes: Feedback, open: boolean): string {
   const cell = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
   const rows = [['Chapter', 'Passage', 'Reader', 'Note', 'Status', 'Place'].join(',')];
-  for (const p of pick(fb, open))
+  for (const p of pick(readersNotes, open))
     for (const v of p.voices) {
       rows.push(
         [

@@ -233,5 +233,5 @@
     {#if ui.sheet === 'welcome'}<WelcomeSheet {reader} />{/if}
     {#if ui.sheet === 'newdraft' && app.newDraft}<NewDraftSheet {reader} />{/if}
   {/if}
-  {#if ui.view === 'reader' && ui.sheet === 'fbexport' && reader.fb}<FeedbackExportSheet {reader} />{/if}
+  {#if ui.view === 'reader' && ui.sheet === 'fbexport' && reader.readersNotes}<FeedbackExportSheet {reader} />{/if}
 </Shell>

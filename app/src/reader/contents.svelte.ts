@@ -119,7 +119,7 @@ export class Contents {
       book = r.book!;
     const here = strip.itemAt(r.cur)?.sec;
     // where readers' notes are (a writer's book with feedback): a count by the chapter
-    const fbIn = r.fb?.size ? r.fb.perSection() : null;
+    const fbIn = r.readersNotes?.size ? r.readersNotes.perSection() : null;
     cs.chapters = book.sections.map((s, sec) => {
       let n = 0,
         seen = 0;

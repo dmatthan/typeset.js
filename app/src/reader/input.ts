@@ -419,7 +419,9 @@ export class ReaderInput {
       const ids = (t.dataset.f ?? t.dataset.a!)
         .split(' ')
         .filter(id =>
-          id.includes('|') ? !!this.r.fb?.find(id)?.n.note : this.r.ann?.list.some(a => a.id === id && a.note),
+          id.includes('|')
+            ? !!this.r.readersNotes?.find(id)?.n.note
+            : this.r.ownNotes?.list.some(a => a.id === id && a.note),
         );
       if (!ids.length) return;
       if (ui.sideNotes?.ids.join() !== ids.join()) ui.sideNotes = { ids, pinned: false };

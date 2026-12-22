@@ -44,8 +44,8 @@ export async function placeAgain(
   old: BookData,
   to: string,
   pos: Place | null,
-  marks: string[],
-): Promise<{ pos?: { key: string; off: number }; marks: string[] }> {
+  markedKeys: string[],
+): Promise<{ pos?: { key: string; off: number }; markedKeys: string[] }> {
   const anchors: NoteAnchor[] = [],
     what: ('pos' | 'mark')[] = [];
   if (pos?.key) {
@@ -55,19 +55,19 @@ export async function placeAgain(
       what.push('pos');
     }
   }
-  for (const k of marks) {
+  for (const k of markedKeys) {
     const a = anchorAt(old, k, 0);
     if (a) {
       anchors.push(a);
       what.push('mark');
     }
   }
-  const out: { pos?: { key: string; off: number }; marks: string[] } = { marks: [] };
+  const out: { pos?: { key: string; off: number }; markedKeys: string[] } = { markedKeys: [] };
   if (!anchors.length) return out;
   (await core.place(to, anchors)).forEach((p, i) => {
     if (!p || p.how === 'lost') return;
     if (what[i] === 'pos') out.pos = { key: p.key, off: p.s };
-    else out.marks.push(p.key);
+    else out.markedKeys.push(p.key);
   });
   return out;
 }
@@ -79,10 +79,10 @@ export async function placeOwnNotes(
   book: BookData,
   keyIndex: KeyIndex = keyIndexOf(book),
 ): Promise<Annotations> {
-  const ann = new Annotations(book, keyIndex);
-  await ann.place(core);
-  saveDigest(book, notebookOf(book, keyIndex, ann.list, kv.get<string[]>('marks.' + book.id, [])));
-  return ann;
+  const ownNotes = new Annotations(book, keyIndex);
+  await ownNotes.place(core);
+  saveDigest(book, notebookOf(book, keyIndex, ownNotes.list, kv.get<string[]>('marks.' + book.id, [])));
+  return ownNotes;
 }
 
 /** Reads a book again from its kept file with the importer as it is now (a later one sets
@@ -92,11 +92,11 @@ export async function placeOwnNotes(
 export async function reread(core: Core, e: LibEntry): Promise<LibEntry> {
   const id = e.id;
   const old = await core.open(id);
-  const marks = kv.get<string[]>('marks.' + id, []);
+  const markedKeys = kv.get<string[]>('marks.' + id, []);
   const fresh = await core.reimport(id);
-  const r = await placeAgain(core, old, id, kv.get<Place | null>('pos.' + id, null), marks);
+  const r = await placeAgain(core, old, id, kv.get<Place | null>('pos.' + id, null), markedKeys);
   if (r.pos) kv.set('pos.' + id, r.pos);
-  if (marks.length) kv.set('marks.' + id, r.marks);
+  if (markedKeys.length) kv.set('marks.' + id, r.markedKeys);
   await placeOwnNotes(core, await core.open(id));
   return fresh;
 }

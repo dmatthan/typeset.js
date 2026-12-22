@@ -14,17 +14,17 @@ export class Marking {
 
   /* ---------- marks ---------- */
   toggleMark(key: string) {
-    if (this.r.marks.has(key)) this.r.marks.delete(key);
-    else this.r.marks.add(key);
+    if (this.r.markedKeys.has(key)) this.r.markedKeys.delete(key);
+    else this.r.markedKeys.add(key);
     this.paintMark(key);
-    kv.set('marks.' + this.r.book!.id, [...this.r.marks]);
+    kv.set('marks.' + this.r.book!.id, [...this.r.markedKeys]);
     this.notebookChanged();
   }
 
   /* ---------- the notebook ---------- */
   /** Everything added to this book, in reading order. */
   notebook() {
-    return notebookOf(this.r.book!, this.r.strip!.keyIndex, this.r.ann?.list ?? [], this.r.marks);
+    return notebookOf(this.r.book!, this.r.strip!.keyIndex, this.r.ownNotes?.list ?? [], this.r.markedKeys);
   }
   private changedT = 0;
   /** The notebook has changed: told (`reader.onNotebook`) a moment later, once for a run
@@ -52,7 +52,7 @@ export class Marking {
   paintMark(key: string) {
     const hit = this.r.strip?.keyIndex.get(key);
     if (!hit) return;
-    const on = this.r.marks.has(key);
+    const on = this.r.markedKeys.has(key);
     for (const [k, el] of this.r.surface.rendered()) {
       const it = this.r.strip!.itemAt(k);
       if (!it || it.sec !== hit[0] || it.type !== 'sect') continue;
@@ -71,7 +71,7 @@ export class Marking {
   /** Highlights a selection: one highlight, however many blocks it covers. Returns it. */
   highlight(sel: Sel, color = 1, note = ''): string | null {
     const book = this.r.book!,
-      ann = this.r.ann!;
+      ownNotes = this.r.ownNotes!;
     const parts = [...spans(book, sel)]
       .map(({ s, b, from, to }) => ({
         key: book.sections[s].blocks[b].key,
@@ -80,13 +80,13 @@ export class Marking {
         t: book.sections[s].blocks[b].t,
       }))
       .filter(x => x.t);
-    const a = ann.add(parts, color, note);
-    if (a) for (const s of ann.sections(a)) this.refreshSection(s);
+    const a = ownNotes.add(parts, color, note);
+    if (a) for (const s of ownNotes.sections(a)) this.refreshSection(s);
     return a?.id ?? null;
   }
 
   recolor(id: string, color: number) {
-    this.r.ann!.update(id, { color });
+    this.r.ownNotes!.update(id, { color });
     this.refreshAnn(id);
   }
   /** A reaction on a highlight, or on a selection (highlighted for it); the same one
@@ -94,23 +94,23 @@ export class Marking {
   react(on: { ann?: string | null; sel?: Sel | null }, r: Reaction): string | null {
     const id = on.ann ?? (on.sel ? this.highlight(on.sel, 1) : null);
     if (!id) return null;
-    const a = this.r.ann!.list.find(x => x.id === id);
-    this.r.ann!.update(id, { react: a?.react === r ? undefined : r });
+    const a = this.r.ownNotes!.list.find(x => x.id === id);
+    this.r.ownNotes!.update(id, { react: a?.react === r ? undefined : r });
     this.refreshAnn(id);
     return id;
   }
   setNote(id: string, note: string) {
-    this.r.ann!.update(id, { note });
+    this.r.ownNotes!.update(id, { note });
     this.refreshAnn(id);
   }
   unhighlight(id: string) {
-    const a = this.r.ann!.list.find(x => x.id === id);
-    this.r.ann!.remove(id);
-    if (a) for (const s of this.r.ann!.sections(a)) this.refreshSection(s);
+    const a = this.r.ownNotes!.list.find(x => x.id === id);
+    this.r.ownNotes!.remove(id);
+    if (a) for (const s of this.r.ownNotes!.sections(a)) this.refreshSection(s);
   }
   private refreshAnn(id: string) {
-    const a = this.r.ann!.list.find(x => x.id === id);
-    if (a) for (const s of this.r.ann!.sections(a)) this.refreshSection(s);
+    const a = this.r.ownNotes!.list.find(x => x.id === id);
+    if (a) for (const s of this.r.ownNotes!.sections(a)) this.refreshSection(s);
   }
 
   /** The quote of a selection, for copying. */

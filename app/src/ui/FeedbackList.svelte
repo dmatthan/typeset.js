@@ -9,17 +9,17 @@
 
   let { reader, filter, go }: { reader: Reader; filter: string; go: (key: string, s: number) => void } = $props();
   // svelte-ignore state_referenced_locally
-  const fb = reader.fb!;
+  const readersNotes = reader.readersNotes!;
   let version = $state(0);
   const readers = $derived.by(() => {
     version;
     ui.annVersion;
-    return fb.list();
+    return readersNotes.list();
   });
   const reactions = $derived.by(() => {
     version;
     ui.annVersion;
-    return fb.reactions();
+    return readersNotes.reactions();
   });
   /** Reading order, or the passages most readers stopped at first (where it matters
    *  most); all, or only those not yet dealt with. Kept for the session. */
@@ -29,9 +29,11 @@
     version;
     ui.annVersion;
     const words = fold(filter).split(/\s+/).filter(Boolean);
-    let all = fb
-      .gathered()
-      .map(g => ({ ...g, readers: new Set(g.voices.map(v => v.rid)).size, st: fb.status[fb.passageId(g)] }));
+    let all = readersNotes.gathered().map(g => ({
+      ...g,
+      readers: new Set(g.voices.map(v => v.rid)).size,
+      st: readersNotes.status[readersNotes.passageId(g)],
+    }));
     if (words.length)
       all = all.filter(g => {
         const h = fold(g.quote + ' ' + g.where + ' ' + g.voices.map(v => `${v.reader} ${v.note ?? ''}`).join(' '));
@@ -47,12 +49,12 @@
   });
   // (a passage settled leaves the page, and comes back when reopened)
   function mark(g: { key: string; s: number; st?: string }, st: 'done' | 'wont') {
-    fb.setStatus(g, g.st === st ? null : st);
+    readersNotes.setStatus(g, g.st === st ? null : st);
     version++;
     reader.redraw();
   }
   function toggle(id: string) {
-    fb.toggle(id);
+    readersNotes.toggle(id);
     version++;
     reader.redraw();
   }
@@ -64,7 +66,7 @@
       return;
     }
     confirming = '';
-    fb.remove(id);
+    readersNotes.remove(id);
     version++;
     reader.redraw();
   }
@@ -74,12 +76,12 @@
 <div class="fbl">
   <div class="who" role="group" aria-label="Readers">
     {#each readers as r (r.id)}
-      <span class="rd" class:off={fb.hidden.has(r.id)} style="--rc:var(--r{r.colour})">
+      <span class="rd" class:off={readersNotes.hidden.has(r.id)} style="--rc:var(--r{r.colour})">
         <button
           class="chip"
-          aria-pressed={!fb.hidden.has(r.id)}
+          aria-pressed={!readersNotes.hidden.has(r.id)}
           onclick={() => toggle(r.id)}
-          title={fb.hidden.has(r.id) ? 'Show their notes' : 'Hide their notes'}
+          title={readersNotes.hidden.has(r.id) ? 'Show their notes' : 'Hide their notes'}
         >
           <span class="sw" aria-hidden="true"></span>{r.name}<span class="n">{r.count}</span>
         </button>

@@ -65,7 +65,7 @@ test("another reader's note over two paragraphs: underlined in both, counted onc
   const { keys, blocks, file } = await twoParagraphs(p);
   expect(await p.evaluate(t => (window as any).__typeset.reader.receiveNotes(t), file)).toMatch(/Ann: 1 placed/);
   const fb = await p.evaluate(keys => {
-    const f = (window as any).__typeset.reader.fb;
+    const f = (window as any).__typeset.reader.readersNotes;
     return {
       count: f.list()[0].count,
       reactions: f.reactions(),
@@ -96,7 +96,7 @@ test("a note's paragraphs that are not as they should be are left out: the note 
   const { keys, file } = await twoParagraphs(p, true);
   expect(await p.evaluate(t => (window as any).__typeset.reader.receiveNotes(t), file)).toMatch(/Ann: 1 placed/);
   const segs = await p.evaluate(
-    keys => keys.map((k: string) => (window as any).__typeset.reader.fb.segments(k).length),
+    keys => keys.map((k: string) => (window as any).__typeset.reader.readersNotes.segments(k).length),
     keys,
   );
   expect(segs).toEqual([1, 0]);
@@ -105,7 +105,7 @@ test("a note's paragraphs that are not as they should be are left out: the note 
 const cur = (p: Page) => p.evaluate(() => (window as any).__typeset.reader.cur as number);
 const mine = (p: Page) =>
   p.evaluate(() =>
-    (window as any).__typeset.reader.ann.list.map((a: any) => ({
+    (window as any).__typeset.reader.ownNotes.list.map((a: any) => ({
       id: a.id,
       keys: a.ranges.map((r: any) => r.key),
       color: a.color,
@@ -184,9 +184,9 @@ test('a highlight over three paragraphs takes in those it covers: their notes ke
       bs = r.book.sections[3].blocks;
     const i = bs.findIndex((b: any, i: number) => [0, 1, 2].every(j => bs[i + j]?.t.length > 60));
     const [b1, b2, b3] = [bs[i], bs[i + 1], bs[i + 2]];
-    const first = r.ann.add([{ key: b1.key, s: 0, e: 20 }], 1, 'In the first.');
-    const third = r.ann.add([{ key: b3.key, s: 10, e: 30 }], 4, 'In the third.');
-    const all = r.ann.add(
+    const first = r.ownNotes.add([{ key: b1.key, s: 0, e: 20 }], 1, 'In the first.');
+    const third = r.ownNotes.add([{ key: b3.key, s: 10, e: 30 }], 4, 'In the third.');
+    const all = r.ownNotes.add(
       [
         { key: b1.key, s: 5, e: b1.t.length },
         { key: b2.key, s: 0, e: b2.t.length },
@@ -196,7 +196,7 @@ test('a highlight over three paragraphs takes in those it covers: their notes ke
     );
     return {
       first: first.id,
-      list: r.ann.list.map((a: any) => ({
+      list: r.ownNotes.list.map((a: any) => ({
         id: a.id,
         ranges: a.ranges.map((x: any) => [x.key, x.s, x.e]),
         color: a.color,
@@ -229,7 +229,7 @@ test('on another draft each paragraph of a highlight is found again: one gone le
     const r = (window as any).__typeset.reader,
       bs = r.book.sections[3].blocks;
     const i = bs.findIndex((b: any, i: number) => b.t.length > 80 && bs[i + 1]?.t.length > 80);
-    const a = r.ann.add(
+    const a = r.ownNotes.add(
       [
         { key: bs[i].key, s: 0, e: 40 },
         { key: bs[i + 1].key, s: 0, e: 40 },
@@ -265,7 +265,7 @@ test('on another draft each paragraph of a highlight is found again: one gone le
       return r.strip && r.strip.layouts.size === r.book.sections.length;
     });
     return p.evaluate(() =>
-      (window as any).__typeset.reader.ann.list.map((a: any) => ({
+      (window as any).__typeset.reader.ownNotes.list.map((a: any) => ({
         lost: !!a.lost,
         note: a.note,
         ranges: a.ranges.map((x: any) => [x.key, x.s, x.e]),
@@ -289,7 +289,7 @@ test('a highlight over two paragraphs goes out whole and comes back as one: as M
       r = t.reader,
       bs = r.book.sections[3].blocks;
     const i = bs.findIndex((b: any, i: number) => b.t.length > 80 && bs[i + 1]?.t.length > 80);
-    const a = r.ann.add(
+    const a = r.ownNotes.add(
       [
         { key: bs[i].key, s: 40, e: bs[i].t.length },
         { key: bs[i + 1].key, s: 0, e: 30 },
@@ -306,13 +306,13 @@ test('a highlight over two paragraphs goes out whole and comes back as one: as M
   const back = async (text: string) => {
     await p.evaluate(() => {
       const r = (window as any).__typeset.reader;
-      r.ann.remove(r.ann.list[0].id);
+      r.ownNotes.remove(r.ownNotes.list[0].id);
     });
     expect(await p.evaluate(t => (window as any).__typeset.reader.receiveNotes(t), text)).toMatch(
       /^1 of your notes put back/,
     );
     return p.evaluate(() =>
-      (window as any).__typeset.reader.ann.list.map((a: any) => ({
+      (window as any).__typeset.reader.ownNotes.list.map((a: any) => ({
         ranges: a.ranges.map((x: any) => [x.key, x.s, x.e]),
         note: a.note,
       })),
@@ -368,7 +368,7 @@ test("another tool's annotation with two targets is one note, over both", async 
   });
   expect(await p.evaluate(t => (window as any).__typeset.reader.receiveNotes(t), theirs)).toMatch(/Bo: 1 placed/);
   const got = await p.evaluate(keys => {
-    const f = (window as any).__typeset.reader.fb;
+    const f = (window as any).__typeset.reader.readersNotes;
     return { count: f.list()[0].count, segs: keys.map((k: string) => f.segments(k).length) };
   }, keys);
   expect(got).toEqual({ count: 1, segs: [1, 1] });

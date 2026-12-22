@@ -141,11 +141,11 @@
       </div>
     {:else}
       <div class="notes">
-        {#if reader.fb?.size}
+        {#if reader.readersNotes?.size}
           <div class="seg" role="group" aria-label="Whose notes">
             <button aria-pressed={whose === 'mine'} onclick={() => (whose = 'mine')}>Mine</button>
             <button aria-pressed={whose === 'feedback'} onclick={() => (whose = 'feedback')}>
-              Readers’ · {reader.fb.size}
+              Readers’ · {reader.readersNotes.size}
             </button>
           </div>
         {/if}
@@ -156,7 +156,7 @@
           bind:value={filter}
           aria-label="Filter the highlights"
         />
-        {#if whose === 'feedback' && reader.fb?.size}
+        {#if whose === 'feedback' && reader.readersNotes?.size}
           <FeedbackList {reader} {filter} go={(key, s) => contents.go(reader.strip!.resolve({ key, off: s }))} />
         {:else}
           {#if !cs.notes.length}
