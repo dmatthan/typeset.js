@@ -134,6 +134,8 @@ fn items(
     // third of a space less read as crowded lines beside it)
     let (y, z) = if sh.justify { (space * 0.5, 0.0) } else { (0.0, 0.0) };
     let rag = space * 4.0;
+    // the last word space's style and width (measured again only when the style changes)
+    let mut last_space = (0u8, space);
     let mut prev = 0usize;
     // Some faces kern across the word space, and browsers then shape the whole run. That
     // kerning belongs to the space's glue: it vanishes with the glue at a line break, as
@@ -163,16 +165,22 @@ fn items(
             out.push(Item { k: K::Glue { y: FILL, z: 0.0 }, w: 0.0, s: ce as u32, e: idx as u32 });
             out.push(Item { k: K::Pen { p: -INF, flag: false, post: 0.0 }, w: 0.0, s: ce as u32, e: idx as u32 });
         } else if has_space {
+            // the space in its text's own style: an italic's may be wider
+            let st = spans.style_at(ce);
+            if st != last_space.0 {
+                last_space = (st, m.width(" ", st));
+            }
+            let w = last_space.1;
             if sh.justify {
-                out.push(Item { k: K::Glue { y, z }, w: space, s: ce as u32, e: idx as u32 });
+                out.push(Item { k: K::Glue { y, z }, w, s: ce as u32, e: idx as u32 });
             } else {
                 // ragged right: the line's stretch lives only at its end
                 out.push(Item { k: K::Glue { y: rag, z: 0.0 }, w: 0.0, s: ce as u32, e: ce as u32 });
                 out.push(Item { k: K::Pen { p: 0.0, flag: false, post: 0.0 }, w: 0.0, s: ce as u32, e: ce as u32 });
-                out.push(Item { k: K::Glue { y: -rag, z: 0.0 }, w: space, s: ce as u32, e: idx as u32 });
+                out.push(Item { k: K::Glue { y: -rag, z: 0.0 }, w, s: ce as u32, e: idx as u32 });
             }
             if let Some(lc) = text[cs..ce].chars().last() {
-                pending = Some((out.len() - 1, lc, spans.style_at(ce - lc.len_utf8()), spans.style_at(ce)));
+                pending = Some((out.len() - 1, lc, spans.style_at(ce - lc.len_utf8()), st));
                 // after text set in a system fallback font (CJK), the browser may set the space
                 // and what follows it in that font, whose widths are unknowable here: allow for it
                 if m.system_set(lc, spans.style_at(ce - lc.len_utf8()) & typeset_model::style::ITALIC != 0) {
@@ -664,6 +672,27 @@ mod tests {
             std::fs::read(format!("{d}Literata-Italic.ttf")).unwrap(),
         ])
         .unwrap()
+    }
+
+    /// A space is as wide as the face its text is in: Newsreader's italic has a wider one
+    /// than its upright.
+    #[test]
+    fn a_space_is_measured_in_its_own_style() {
+        let d = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/fonts/");
+        let font = |n: &str| std::fs::read(format!("{d}{n}")).unwrap();
+        let f = Typeface::single(vec![font("Newsreader.ttf"), font("Newsreader-Italic.ttf")]).unwrap();
+        let mut m = Measurer::new(&f, Typo::plain(20.0, true), "en");
+        let text = "the man who shrieks at corruption";
+        let words = |m: &mut Measurer, st: u8| text.split(' ').map(|w| m.width(w, st)).sum::<f32>();
+        for st in [0, typeset_model::style::ITALIC] {
+            for justify in [true, false] {
+                let sh = Shape { first: 900.0, rest: 900.0, justify, hyphenate: false };
+                let lines = break_lines(&mut m, text, &[(0, text.len(), st)], &sh, None);
+                assert_eq!(lines.len(), 1);
+                assert_eq!(lines[0].natural, words(&mut m, st) + 5.0 * m.width(" ", st), "style {st}");
+            }
+        }
+        assert!(m.width(" ", typeset_model::style::ITALIC) > m.width(" ", 0));
     }
 
     #[test]

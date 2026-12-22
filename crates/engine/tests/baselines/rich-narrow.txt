@@ -52,7 +52,7 @@
 17 c1 r5 b1 0-0 f800 w0.0 ""
 18 c1 r6 b1 0-0 f800 w0.0 ""
 19 c1 r7 b1 0-0 f800 w0.0 ""
-20 c1 r9 b2 0-26 f108 w192.0 "From thesis to antithesis."
+20 c1 r9 b2 0-26 f108 w191.5 "From thesis to antithesis."
 21 c1 r11 b3 0-39 f101 w327.0 "The houses that contended fo"
 22 c1 r12 b3 40-78 f1 w318.1 "descended alike from the thi"
 23 c1 r13 b3 79-116 f1 w299.4 "and the claims of each were "
