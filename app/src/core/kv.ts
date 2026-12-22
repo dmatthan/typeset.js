@@ -9,9 +9,11 @@ const mem = new Map<string, string>();
 const dirty = new Map<string, string | null>();
 let flushT = 0;
 
+type Change = [string, string | null];
 interface Backend {
   load(): Promise<[string, string][]>;
-  put(changes: [string, string | null][]): Promise<void>;
+  /** Writes what it can, and gives back what it could not. */
+  put(changes: Change[]): Promise<Change[]>;
 }
 
 const local: Backend = {
@@ -28,11 +30,15 @@ const local: Backend = {
     return out;
   },
   async put(changes) {
-    try {
-      for (const [k, v] of changes) v == null ? localStorage.removeItem(P + k) : localStorage.setItem(P + k, v);
-    } catch {
-      /* storage unavailable */
-    }
+    // (each on its own: a value there is no room for keeps no other from being written)
+    return changes.filter(([k, v]) => {
+      try {
+        v == null ? localStorage.removeItem(P + k) : localStorage.setItem(P + k, v);
+        return false;
+      } catch {
+        return true;
+      }
+    });
   },
 };
 
@@ -44,6 +50,7 @@ const sqlite: Backend = {
   async put(changes) {
     const { invoke } = await import('@tauri-apps/api/core');
     await invoke('state_put', { changes });
+    return [];
   },
 };
 
@@ -52,12 +59,19 @@ const memory: Backend = {
   async load() {
     return [];
   },
-  async put() {},
+  async put() {
+    return [];
+  },
 };
 
 let backend: Backend = local;
+let onfail = () => {};
+let failing = false;
 
-export async function initKV(opts: { memory?: boolean } = {}) {
+/** `onfail` is told when something could not be written (a browser's storage is full, or
+ *  off), once until everything is again: it is held here, and tried with every write. */
+export async function initKV(opts: { memory?: boolean; onfail?: () => void } = {}) {
+  onfail = opts.onfail ?? onfail;
   backend = opts.memory ? memory : isTauri ? sqlite : local;
   const rows = await backend.load().catch(() => [] as [string, string][]);
   for (const [k, v] of rows) mem.set(k, v);
@@ -71,14 +85,15 @@ export async function initKV(opts: { memory?: boolean } = {}) {
   });
 }
 
-export function flushKV(): Promise<void> {
+export async function flushKV(): Promise<void> {
   clearTimeout(flushT);
-  if (!dirty.size) return Promise.resolve();
+  if (!dirty.size) return;
   const changes = [...dirty.entries()];
   dirty.clear();
-  return backend.put(changes).catch(() => {
-    for (const [k, v] of changes) if (!dirty.has(k)) dirty.set(k, v);
-  });
+  const left = await backend.put(changes).catch(() => changes);
+  for (const [k, v] of left) if (!dirty.has(k)) dirty.set(k, v);
+  if (left.length && !failing) onfail();
+  failing = left.length > 0;
 }
 
 function touch(k: string, v: string | null) {
