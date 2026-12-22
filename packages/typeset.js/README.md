@@ -13,8 +13,8 @@ npx typeset.js public/typeset
 
 `npx typeset.js` puts the reader in a folder of your site, to be served with it (`public/` in
 Vite, Next.js and Astro, `static/` in SvelteKit). With no folder named, `public/typeset`.
-Run it again after an update; it writes over nothing but a reader's folder. It needs Node 18
-or later; the reader itself is static files, from any web server, with no backend.
+Run it again after an update: it replaces the reader and keeps whatever else you have put in
+its folder. A folder without a reader must be empty. It needs Node 18 or later; the reader itself is static files, from any web server, with no backend.
 
 ## A book on a page
 
@@ -32,6 +32,9 @@ import { open, serveFrom } from 'typeset.js';
 
 serveFrom('/static/reader/');   // only if it is served elsewhere, before any book is shown
 ```
+
+The import does nothing on a server, so a page rendered there first (Next.js, Astro,
+SvelteKit) may import it as it is.
 
 Without npm, unpack `typeset.js.zip` from a
 [release](https://github.com/dmatthan/typeset.js/releases) into a folder of your site instead.

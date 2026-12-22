@@ -1,9 +1,10 @@
 /** What the package holds and what npx typeset.js puts in a folder of a site. */
 import { expect, test } from './base';
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { ready } from './page';
 
 /** A page of this site (or of another, at `origin`, with the package from OTHER) with `body` on
@@ -64,16 +65,52 @@ test('npx typeset.js puts the reader in a folder of the site, puts it there agai
     existsSync(join(site, 'public/typeset/embed.html')) && existsSync(join(site, 'public/typeset/typeset.js')),
   ).toBe(true);
   expect(said).toContain('<script type="module" src="/typeset/typeset.js"></script>');
-  // again (a newer version): what is gone from it goes from the folder too
-  writeFileSync(join(site, 'public/typeset/assets/old-1234.js'), '');
+  // again (a newer version): what is gone from it goes from the folder too (a script the last
+  // one's page named, and what that script named)
+  writeFileSync(join(site, 'public/typeset/assets/old-1234abcd.js'), 'import "./older-5678efgh.js"');
+  writeFileSync(join(site, 'public/typeset/assets/older-5678efgh.js'), '');
+  appendFileSync(join(site, 'public/typeset/embed.html'), '<script src="./assets/old-1234abcd.js"></script>');
   run('public/typeset');
-  expect(existsSync(join(site, 'public/typeset/assets/old-1234.js'))).toBe(false);
+  expect(readdirSync(join(site, 'public/typeset/assets'))).toEqual(
+    readdirSync(join(process.cwd(), '../packages/typeset.js/reader/assets')),
+  );
   // a folder with anything else in it is left as it is
   mkdirSync(join(site, 'public/books'));
   writeFileSync(join(site, 'public/books/index.html'), 'mine');
   expect(() => run('public/books')).toThrow(/not a reader/);
   expect(readdirSync(join(site, 'public/books'))).toEqual(['index.html']);
   expect(readFileSync(join(site, 'public/books/index.html'), 'utf8')).toBe('mine');
+});
+
+test("npx typeset.js, run again, keeps what is the site's own in the reader's folder", () => {
+  const bin = join(process.cwd(), '../packages/typeset.js/bin/typeset.mjs'),
+    site = mkdtempSync(join(tmpdir(), 'typeset-'));
+  const run = () => execFileSync('node', [bin, 'public'], { cwd: site, stdio: 'pipe' });
+  run();
+  const mine = ['books/a.epub', 'index.html', 'assets/img/logo.png', 'assets/site-B1x2y3z4.js'];
+  for (const d of ['books', 'assets/img']) mkdirSync(join(site, 'public', d));
+  for (const f of mine) writeFileSync(join(site, 'public', f), 'mine');
+  run();
+  expect(mine.filter(f => !existsSync(join(site, 'public', f)))).toEqual([]);
+});
+
+test('npx typeset.js, given a file, says so and leaves it', () => {
+  const bin = join(process.cwd(), '../packages/typeset.js/bin/typeset.mjs'),
+    site = mkdtempSync(join(tmpdir(), 'typeset-'));
+  writeFileSync(join(site, 'page.html'), 'mine');
+  const r = spawnSync('node', [bin, 'page.html'], { cwd: site, encoding: 'utf8' });
+  expect([r.status, r.stderr]).toEqual([
+    1,
+    "page.html is not a reader's folder: nothing was written. Name a new folder, or an empty one.\n",
+  ]);
+  expect(readFileSync(join(site, 'page.html'), 'utf8')).toBe('mine');
+});
+
+test("the package's entry is imported on a server too, where there is no page (a framework renders there first)", () => {
+  const entry = pathToFileURL(join(process.cwd(), '../packages/typeset.js/index.js')).href;
+  const script = `import { open, serveFrom } from '${entry}'; serveFrom('/reader/'); console.log(typeof open);`;
+  const r = spawnSync('node', ['--input-type=module', '-e', script], { encoding: 'utf8' });
+  expect([r.stderr, r.stdout]).toEqual(['', 'function\n']);
 });
 
 test("the package's entry, bundled into a site's own script, finds the reader where npx typeset.js put it, or where serveFrom says", async ({
