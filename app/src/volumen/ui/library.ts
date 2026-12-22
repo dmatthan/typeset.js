@@ -4,7 +4,7 @@ import { kv } from '../../core/kv';
 import { backup, restore, isBackup } from '../core/backup';
 import { isTauri, shell } from '../../core/shell';
 import { embedded } from '../../core/embed';
-import { syncShares, hasVault, sharedOf, service, withdraw, fetchNotes } from '../core/service';
+import { syncShares, hasVault, sharedOf, askService, withdraw, fetchNotes } from '../core/service';
 import { toast } from '../../state.svelte';
 import { app } from '../state.svelte';
 import { forgetBookState } from '../reader/bookstate';
@@ -132,7 +132,7 @@ export async function addFiles(
  *  its files, what is kept about it, its collections. A link that cannot be withdrawn
  *  (offline, signed out) leaves the book as it was, and the error says why. */
 export async function removeBook(core: Core, id: string) {
-  if (sharedOf(id) && (await service())) await withdraw(id);
+  if (sharedOf(id) && (await askService())) await withdraw(id);
   await core.remove(id);
   forgetBookState(id);
   forgetBook(id);

@@ -6,6 +6,7 @@
  * same words, of which a tool takes one). Read back, a collection from here or from
  * another tool becomes a notes file: what it does not say (the block) is found by the
  * words (engine/src/anchor.rs). */
+import { isReaction } from './annotations';
 import { FORMAT, type FileNote, type NotesFile } from './feedback';
 import type { NoteAnchor } from '../core/types';
 
@@ -29,13 +30,20 @@ export function toWebAnno(f: NotesFile): object {
         created: iso(n.created),
         modified: iso(n.updated),
         motivation: n.note ? 'commenting' : n.kind === 'mark' ? 'bookmarking' : 'highlighting',
-        ...(n.note
-          ? { body: { type: 'TextualBody', value: n.note, format: 'text/plain', purpose: 'commenting' } }
-          : {}),
+        ...bodyOf(n),
         target: n.anchors ? n.anchors.map(a => target(a, n)) : target(n, n),
       })),
     },
   };
+
+  /** The note, and the reaction as a tag. */
+  function bodyOf(n: FileNote) {
+    const body = [
+      ...(n.note ? [{ type: 'TextualBody', value: n.note, format: 'text/plain', purpose: 'commenting' }] : []),
+      ...(n.react ? [{ type: 'TextualBody', value: n.react, purpose: 'tagging' }] : []),
+    ];
+    return body.length ? { body: body.length > 1 ? body : body[0] } : {};
+  }
 
   function target(a: NoteAnchor, n: FileNote) {
     return {
@@ -73,7 +81,10 @@ function noteOf(a: any, n: number): { note: FileNote; source: string } | null {
     on = targets.filter(t => t.source === source),
     { ours } = on[0],
     anchors = on.map(t => t.at);
-  const body = Array.isArray(a.body) ? a.body.find((b: any) => b?.type === 'TextualBody') : a.body;
+  // (another tool's tag is no reaction, and its note only where nothing else is)
+  const bodies = list(a.body).filter(b => str(b?.value) && (!Array.isArray(a.body) || b.type === 'TextualBody'));
+  const react = bodies.find(b => b.purpose === 'tagging' && isReaction(b.value));
+  const body = bodies.find(b => b.purpose !== 'tagging') ?? bodies.find(b => b !== react);
   return {
     source,
     note: {
@@ -83,6 +94,7 @@ function noteOf(a: any, n: number): { note: FileNote; source: string } | null {
       anchors: anchors.length > 1 && ours.kind !== 'mark' ? anchors : undefined,
       color: num(ours.colour),
       note: str(body?.value) || undefined,
+      react: react?.value,
       created: time(a.created),
       updated: time(a.modified) || time(a.created),
     },

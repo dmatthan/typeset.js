@@ -2,6 +2,7 @@
  *  memory; writes go to the backend in batches: the engine's SQLite in the desktop app,
  *  localStorage in a browser tab. Call `initKV` before anything reads, and `flushKV`
  *  before quitting. */
+import { merge } from './merge';
 import { isTauri } from './shell';
 
 const P = 'typeset.';
@@ -14,6 +15,26 @@ interface Backend {
   load(): Promise<[string, string][]>;
   /** Writes what it can, and gives back what it could not. */
   put(changes: Change[]): Promise<Change[]>;
+  /** What is stored now under keys ending so, where others write there too. */
+  now?(suffix: string): Change[];
+}
+
+/** What is made of entries (highlights, marks, readers' notes, settings), where two tabs
+ *  may each have changed some. Everything else is one value: the last written stays. */
+const ENTRIES = /^((ann|bm|marks|seen|fb|fbst)\..*|collections|settings|themes|themeOpts|inbox\.seen)$/;
+
+/** Each key as this tab last read or wrote it. Another tab may have written since: a
+ *  write puts what this tab changed on what is there, not its own copy in its place. */
+const known = new Map<string, string>();
+function together(k: string, mine: string): string {
+  const theirs = localStorage.getItem(P + k),
+    base = known.get(k);
+  if (theirs == null || theirs === base || !ENTRIES.test(k)) return mine;
+  try {
+    return JSON.stringify(merge(base && JSON.parse(base), JSON.parse(mine), JSON.parse(theirs)));
+  } catch {
+    return mine; // (what is there is damaged)
+  }
 }
 
 const local: Backend = {
@@ -27,18 +48,41 @@ const local: Backend = {
     } catch {
       /* storage unavailable */
     }
+    for (const [k, v] of out) known.set(k, v);
     return out;
   },
   async put(changes) {
     // (each on its own: a value there is no room for keeps no other from being written)
     return changes.filter(([k, v]) => {
       try {
-        v == null ? localStorage.removeItem(P + k) : localStorage.setItem(P + k, v);
+        if (v == null) {
+          localStorage.removeItem(P + k);
+          known.delete(k);
+        } else {
+          localStorage.setItem(P + k, together(k, v));
+          known.set(k, v);
+        }
         return false;
       } catch {
         return true;
       }
     });
+  },
+  now(suffix) {
+    const out: Change[] = [];
+    try {
+      const keys = new Set([
+        ...Object.keys(localStorage)
+          .filter(k => k.startsWith(P))
+          .map(k => k.slice(P.length)),
+        ...known.keys(),
+      ]);
+      for (const k of keys) if (k.endsWith(suffix)) out.push([k, localStorage.getItem(P + k)]);
+    } catch {
+      /* storage unavailable */
+    }
+    for (const [k, v] of out) v == null ? known.delete(k) : known.set(k, v);
+    return out;
   },
 };
 
@@ -94,6 +138,13 @@ export async function flushKV(): Promise<void> {
   for (const [k, v] of left) if (!dirty.has(k)) dirty.set(k, v);
   if (left.length && !failing) onfail();
   failing = left.length > 0;
+}
+
+/** What is kept about a book, read again: another tab may have changed it. Only while
+ *  nothing here holds any of it (before the book opens). */
+export async function readAgain(bookId: string) {
+  await flushKV();
+  for (const [k, v] of backend.now?.('.' + bookId) ?? []) if (!dirty.has(k)) v == null ? mem.delete(k) : mem.set(k, v);
 }
 
 function touch(k: string, v: string | null) {
