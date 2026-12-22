@@ -1,13 +1,19 @@
-// The compositor's layers while reading (Chromium): how many, how large, and why each
-// exists.  node bench/layers.mjs [width height dpr]   (dev server on :5193)
-import { chromium } from '../app/node_modules/playwright/index.mjs';
+// The compositor's layers while reading the sample book (Chromium): how many, how large,
+// and why each exists.
+//
+//   node bench/layers.mjs [width height dpr]
+//
+// Needs the dev server (npm --prefix app run dev). NOSTRIPS=1, STYLE=css or REMOVE=selector
+// change the page first; TREE=1 prints every layer.
+import { chromium, DEV, server } from './needs.mjs';
 const [W, H, dpr] = [+(process.argv[2] || 1440), +(process.argv[3] || 900), +(process.argv[4] || 1)];
+await server();
 const b = await chromium.launch();
 const p = await b.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: dpr });
 const cdp = await p.context().newCDPSession(p);
-await p.goto('http://localhost:5193/');
+await p.goto(DEV);
 await p.evaluate(() => localStorage.clear());
-await p.goto('http://localhost:5193/');
+await p.goto(DEV);
 await p.locator('.book[data-id]').first().click();
 await p.waitForFunction(() => {
   const r = window.__typeset.reader;

@@ -1,11 +1,24 @@
 #!/usr/bin/env bash
 # Plays wheel patterns through a virtual hi-res mouse (uinput) into the desktop app and
-# records what WebKitGTK delivers and where the reader goes. Linux + Hyprland; needs the
-# dev server, a debug build, write access to /dev/uinput and python-evdev.
-#   bench/wheel.sh [pattern,pattern…] [python]
+# records what WebKitGTK delivers and where the reader goes: the real input path, which
+# the browser tests cannot reach.
+#
+#   bench/wheel.sh [pattern,pattern…] [python]     patterns: single double spin hires back slow half (all)
+#
+# Linux with the Hyprland compositor only (it finds and focuses the window with hyprctl).
+# Needs the dev server (npm --prefix app run dev), the desktop app's debug build
+# (cargo build -p volumen), write access to /dev/uinput, and a Python with evdev
+# (python-evdev; the second argument names that Python).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PY="${2:-python3}"
+need() { echo "wheel.sh: $*" >&2; exit 1; }
+[[ "$(uname -s)" == Linux ]] || need "Linux: the mouse is a uinput device"
+command -v hyprctl >/dev/null || need "the Hyprland compositor: the window is found and focused with hyprctl"
+[[ -x target/debug/volumen ]] || need "the desktop app's debug build: cargo build -p volumen"
+[[ -w /dev/uinput ]] || need "write access to /dev/uinput (the input group, or a udev rule)"
+"$PY" -c 'import evdev' 2>/dev/null || need "a Python with evdev: pip install evdev, or name that Python as the second argument"
+curl -sf -o /dev/null http://localhost:5193/ || need "nothing answers at http://localhost:5193/: start the dev server: npm --prefix app run dev"
 OUT=$(mktemp)
 TYPESET_SELFTEST=wheel timeout 90 ./target/debug/volumen >"$OUT" 2>/dev/null &
 APP=$!

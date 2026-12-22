@@ -1,4 +1,6 @@
-"""A virtual hi-res mouse: plays wheel patterns (as a Logitech hi-res wheel would: 120 units a notch)."""
+"""A virtual hi-res mouse: plays wheel patterns (as a Logitech hi-res wheel would: 120 units a notch).
+
+Run by bench/wheel.sh, which says what it needs."""
 import sys, time
 from evdev import UInput, ecodes as e
 cap = {e.EV_REL: [e.REL_X, e.REL_Y, e.REL_WHEEL, e.REL_WHEEL_HI_RES, e.REL_HWHEEL, e.REL_HWHEEL_HI_RES], e.EV_KEY: [e.BTN_LEFT, e.BTN_RIGHT, e.BTN_MIDDLE]}

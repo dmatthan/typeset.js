@@ -1,13 +1,25 @@
-// The numbers that matter, on the production build (what a reader gets), in one run:
-//   npm --prefix app run build && (serve app/dist on :4173) && node bench/budgets.mjs [chromium|webkit]
-// first visit: bytes over the network and time to the library; opening the sample: time
-// from the click to text on the page; a held arrow: frame times; memory at the library
-// and while reading (all the browser's processes, proportional share).
-import { chromium, webkit, devices } from '../app/node_modules/playwright/index.mjs';
+// The numbers that matter, on the production build (what a reader gets), in one run: first
+// visit: bytes over the network and time to the library; opening the sample: time from the
+// click to text on the page; a held arrow: frame times; a step of text size; memory at the
+// library and while reading (all the browser's processes, proportional share).
+//
+//   npm --prefix app run build
+//   (cd app && npx vite preview --port 4173)     # in another terminal: app/dist on :4173
+//   node bench/budgets.mjs [chromium|webkit]
+//
+// Linux only (memory is read from /proc). URL=… measures a build served elsewhere (DIST=dir:
+// the folder in app/ it was built to, for the files' sizes); PHONE=1 a phone's screen and
+// touch, CPU=4 a slowed processor; FILES=1 lists what the first visit fetched.
+import { chromium, webkit, devices, server, linux } from './needs.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { brotliCompressSync, constants } from 'node:zlib';
+linux();
 const eng = process.argv[2] === 'webkit' ? webkit : chromium;
 const URL0 = process.env.URL || 'http://localhost:4173/';
+await server(
+  URL0,
+  process.env.URL ? 'serve the build there' : 'build the app and serve it: (cd app && npx vite preview --port 4173)',
+);
 function pss() {
   const kids = new Map();
   for (const d of readdirSync('/proc')) {

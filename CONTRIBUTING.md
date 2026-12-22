@@ -101,6 +101,31 @@ no promise left unhandled (ESLint), every module opening with what it is, no cop
 unused code, no type error, no clippy warning, the package's download size. A failing
 check is fixed, not skipped: never commit with `--no-verify`.
 
+## Measurements
+
+The scripts in `bench/` measure what the tests only bound: speed, memory, fidelity, and
+pictures to look at. None runs in CI; each opens with what it measures and how it is run.
+After `scripts/setup.sh` (Playwright and its browsers are the app's own), most need only
+the dev server, `npm --prefix app run dev`, in another terminal; each stops at once and
+says what it needs if something is missing. Books come from `bench/fixtures` unless a
+script is given one of your own. Setup installs Chromium and Firefox; WebKit, for a
+`webkit` argument and `phone-shots.mjs`, is `npx --prefix app playwright install webkit`.
+
+| Script | Measures | Needs |
+| --- | --- | --- |
+| `node bench/fidelity.mjs [book] [themes] [dpr] [chromium\|firefox]` | every line of a book, in each theme, against its box | dev server |
+| `node bench/fidelity-diag.mjs` | the press's widths beside the browser's, line by line | dev server |
+| `node bench/resize.mjs [chromium\|webkit] [book]` | a change of type size, to text on screen | dev server |
+| `node bench/layers.mjs [w h dpr]` | the compositor's layers while reading | dev server |
+| `node bench/memory.mjs [chromium\|webkit] [book]` | memory per process over a reading session | dev server; Linux |
+| `node bench/memory-infra.mjs` | where a Chromium renderer's memory goes | dev server |
+| `node bench/budgets.mjs [chromium\|webkit]` | first visit, opening, frames, memory: the production build | a build served at :4173 (its header); Linux |
+| `node bench/shots.mjs outdir` | pictures: the type panel, a search | dev server |
+| `node bench/content-shots.mjs outdir` | pictures: an image, the lightbox, a note | dev server |
+| `node bench/phone-shots.mjs outdir` | pictures: every surface on an emulated phone | dev server |
+| `node bench/wasm-import.mjs [rounds] [file...]` | imports with the web build's engine, on damaged copies too | the engine built (`scripts/build-wasm.sh`) |
+| `bench/wheel.sh [patterns]` | a real wheel's input through the desktop app | dev server; Linux with Hyprland; the desktop debug build, `/dev/uinput`, python-evdev |
+
 ## Finding your way
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): how the parts fit.

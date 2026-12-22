@@ -1,6 +1,13 @@
 // Where a Chromium renderer's memory goes (memory-infra allocator dumps), at a few points
-// of a reading session:  node bench/memory-infra.mjs   (dev server on :5193)
-import { chromium } from '../app/node_modules/playwright/index.mjs';
+// of a reading session in the sample book.
+//
+//   node bench/memory-infra.mjs
+//
+// Needs the dev server (npm --prefix app run dev), or another build at URL=…; DEPTH=n
+// goes n levels into the allocators (2).
+import { chromium, DEV, server } from './needs.mjs';
+const URL0 = process.env.URL || DEV;
+await server(URL0, process.env.URL ? 'serve the build there' : undefined);
 const b = await chromium.launch({ args: ['--enable-memory-infra'] });
 const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
 const cdp = await p.context().newCDPSession(p);
@@ -45,7 +52,6 @@ async function dump(label) {
   }
 }
 
-const URL0 = process.env.URL || 'http://localhost:5193/';
 await p.goto(URL0);
 await p.evaluate(() => localStorage.clear());
 await p.goto(URL0);

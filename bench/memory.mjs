@@ -1,13 +1,19 @@
-// Memory over a reading session, in Chromium or WebKit (dev server on :5193):
+// Memory over a reading session, in Chromium or WebKit: the sample book opened and read on,
+// then a big book imported and read on. At each step: the browser's processes (proportional
+// set size, so shared pages count once), the page's JavaScript heap, the engine's
+// WebAssembly memory, DOM nodes.
+//
 //   node bench/memory.mjs [chromium|webkit] [big.epub]
-// At each step: the browser's processes (proportional set size, so shared pages count
-// once), the page's JavaScript heap, the engine's WebAssembly memory, DOM nodes.
-import { chromium, webkit } from '../app/node_modules/playwright/index.mjs';
+//
+// Linux only (memory is read from /proc). Needs the dev server (npm --prefix app run dev),
+// or another build at URL=…; the big book by default bench/fixtures/middlemarch.epub.
+import { chromium, webkit, DEV, server, book, linux } from './needs.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
+linux();
 const eng = process.argv[2] === 'webkit' ? webkit : chromium;
-const big = path.resolve(process.argv[3] || 'corpus/middlemarch.epub');
-const URL0 = process.env.URL || 'http://localhost:5193/';
+const big = book(process.argv[3], 'middlemarch.epub');
+const URL0 = process.env.URL || DEV;
 
 /** PSS of every process under this one (the browser and its children), MB; and by kind
  *  (Chromium's --type=renderer, gpu-process…; WebKit's WebContent, Network…). */
@@ -40,6 +46,7 @@ function pss() {
   return total / 1024;
 }
 
+await server(URL0, process.env.URL ? 'serve the build there' : undefined);
 const b = await eng.launch();
 const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
 const cdp = eng === chromium ? await p.context().newCDPSession(p) : null;
@@ -100,7 +107,7 @@ await p.locator('.book[data-id]').first().waitFor();
 await at('library');
 await p.locator('.book[data-id]').first().click();
 await ready();
-await at('open Thursday');
+await at('open the sample');
 for (let i = 0; i < 60; i++) {
   await p.keyboard.press('ArrowRight');
   await p.waitForTimeout(60);
@@ -114,10 +121,11 @@ await p.waitForTimeout(600);
 await p.keyboard.press('q');
 await p.locator('.shelf').waitFor();
 await at('closed');
+const sample = await p.locator('.book[data-id]').first().getAttribute('data-id');
 await p.setInputFiles('input[type=file]', big);
 await p.waitForFunction(() => document.querySelectorAll('.book[data-id]').length >= 2, null, { timeout: 120000 });
 await at('imported ' + path.basename(big));
-await p.locator('.book[data-id]', { hasText: 'Middlemarch' }).first().click();
+await p.locator(`.book[data-id]:not([data-id="${sample}"])`).first().click();
 await ready();
 await at('open it');
 for (let i = 0; i < 60; i++) {

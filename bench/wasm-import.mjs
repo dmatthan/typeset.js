@@ -1,9 +1,20 @@
 // Imports files with the web build's own engine (the WebAssembly one, 32-bit, as a phone
-// runs it), each in a fresh instance, and reports faults; with a count, damaged copies too.
-//   node bench/wasm-import.mjs [rounds] file...
-import { readFileSync } from 'node:fs';
+// runs it), each in a fresh instance, and reports faults; with a count, damaged copies too:
+// each file's sections, saved size, memory and time, then every fault and where it began.
+//
+//   node bench/wasm-import.mjs [rounds] [file...]
+//
+// Needs the engine built for the browser (scripts/build-wasm.sh); no browser, no server.
+// Without files, the books and manuscripts in bench/fixtures.
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { basename } from 'node:path';
-const wasmBytes = readFileSync(new URL('../app/src/core/pkg/typeset_wasm_bg.wasm', import.meta.url));
+import { fileURLToPath } from 'node:url';
+const pkg = new URL('../app/src/core/pkg/typeset_wasm_bg.wasm', import.meta.url);
+if (!existsSync(pkg)) {
+  console.error('wasm-import.mjs: the engine for the browser: run scripts/build-wasm.sh');
+  process.exit(1);
+}
+const wasmBytes = readFileSync(pkg);
 let k = 0;
 async function fresh() {
   const m = await import(`../app/src/core/pkg/typeset_wasm.js?i=${k++}`);
@@ -15,6 +26,12 @@ const origErr = console.error;
 console.error = () => {};
 let args = process.argv.slice(2);
 const rounds = /^\d+$/.test(args[0] ?? '') ? +args.shift() : 0;
+if (!args.length) {
+  const dir = fileURLToPath(new URL('fixtures/', import.meta.url));
+  args = readdirSync(dir)
+    .filter(f => /\.(epub|docx|md)$/.test(f) && f !== 'README.md')
+    .map(f => dir + f);
+}
 let seed = 12345;
 const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0);
 let inst = await fresh();

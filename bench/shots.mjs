@@ -1,11 +1,17 @@
-// Screenshots of the reader for review: node bench/shots.mjs outdir   (dev server on :5193)
-import { chromium } from '../app/node_modules/playwright/index.mjs';
-const out = process.argv[2];
+// Screenshots of the reader for review, light and dark, in the sample book (Chromium): the
+// Type and appearance panel and its Style page (panel), a search's hits (find).
+//
+//   node bench/shots.mjs outdir [panel,find]
+//
+// Needs the dev server (npm --prefix app run dev).
+import { chromium, DEV, server, outdir } from './needs.mjs';
+const out = outdir(process.argv[2], 'node bench/shots.mjs outdir [panel,find]');
+await server();
 const b = await chromium.launch();
 const p = await b.newPage({ viewport: { width: 1440, height: 860 } });
-await p.goto('http://localhost:5193/');
+await p.goto(DEV);
 await p.evaluate(() => localStorage.clear());
-await p.goto('http://localhost:5193/');
+await p.goto(DEV);
 await p.click('.book[data-id]');
 await p.waitForFunction(() => window.__typeset?.reader?.reading);
 await p.waitForFunction(() => {
@@ -38,7 +44,7 @@ for (const mode of ['light', 'dark']) {
   }
   if (shots.includes('find')) {
     await p.keyboard.press('Control+f');
-    await p.keyboard.type('the president');
+    await p.keyboard.type('the universe');
     await p.waitForTimeout(500);
     await p.keyboard.press('Enter');
     await p.waitForTimeout(900);
