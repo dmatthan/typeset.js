@@ -13,8 +13,17 @@ test('a book read by an earlier importer is read again from its kept file; place
       b = r.book.sections[3].blocks.filter((x: any) => x.t.length > 120);
     r.ownNotes.add([{ key: b[0].key, s: 0, e: 40 }], 2, 'Kept across readings.');
     r.marking.toggleMark(b[1].key);
+    // (a bookmark whose paragraph the later reading calls something else)
+    r.bookmarks.toggle();
+    const [bm] = r.bookmarks.list;
+    (window as any).__typeset.kv.set('bm.' + r.book.id, [{ ...bm, key: 'as it was' }]);
     r.flush();
-    return { id: r.book.id, pos: (window as any).__typeset.kv.get('pos.' + r.book.id, null), marks: [...r.markedKeys] };
+    return {
+      bookmark: [bm.key, bm.off],
+      id: r.book.id,
+      pos: (window as any).__typeset.kv.get('pos.' + r.book.id, null),
+      marks: [...r.markedKeys],
+    };
   });
   await p.keyboard.press('q');
   // the engine's own version is the app's
@@ -57,6 +66,9 @@ test('a book read by an earlier importer is read again from its kept file; place
   expect(await p.evaluate(() => (window as any).__typeset.reader.ownNotes.list.map((a: any) => a.note))).toEqual([
     'Kept across readings.',
   ]);
+  expect(
+    await p.evaluate(() => (window as any).__typeset.reader.bookmarks.list.map((b: any) => [b.key, b.off])),
+  ).toEqual([before.bookmark]);
 });
 
 test('a book shared as a link: sealed by the writer, opened by a reader who has nothing, refused with a wrong key', async ({
@@ -138,6 +150,8 @@ test("a new draft of a book takes its notes, readers' feedback and decisions wit
     const lantern = bs.find((b: any) => b.t.startsWith('The lantern')),
       sums = bs.find((b: any) => b.t.startsWith('She wrote'));
     r.ownNotes.add([{ key: lantern.key, s: 4, e: 11 }], 1, 'Mine');
+    r.jump(r.strip.resolve({ key: sums.key, off: 0 }));
+    r.bookmarks.toggle();
     const n = (b: any, s: number, e: number, said: string, id: string) => ({
       id,
       kind: 'highlight',
@@ -187,4 +201,17 @@ test("a new draft of a book takes its notes, readers' feedback and decisions wit
   });
   expect(got.fb).toMatchObject({ name: 'Ann', count: 1, lost: 1 });
   expect(got.mine).toEqual([['lantern', 'Mine']]);
+  // the bookmark on its page, which begins with the same words
+  const page = await p.evaluate(() => {
+    const r = (window as any).__typeset.reader,
+      [b, ...more] = r.bookmarks.list;
+    const at = r.strip.keyIndex.get(b.key);
+    return {
+      more: more.length,
+      quote: b.quote,
+      words: r.book.sections[at[0]].blocks[at[1]].t.slice(b.off, b.off + 20),
+    };
+  });
+  expect(page.more).toBe(0);
+  expect(page.quote.startsWith(page.words)).toBe(true);
 });

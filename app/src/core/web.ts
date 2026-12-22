@@ -4,8 +4,6 @@ import { at } from './root';
 import type { BookData, Core, LayoutParams, LibEntry, WorkerOps } from './types';
 import * as db from './db';
 
-const imageURLs = new Map<string, Promise<string>>();
-
 /** How long the engine stays with no book open before it is ended (its memory, and the
  *  layouts it keeps, given back). */
 const IDLE_MS = 5 * 60_000;
@@ -163,13 +161,8 @@ export function webCore(): Core & {
     cover: db.cover,
     setCover: db.setCover,
     imageURL: async (id, idx) => {
-      const key = `${id}/${idx}`;
-      let u = imageURLs.get(key);
-      if (!u) {
-        u = db.image(id, idx).then(v => (v ? URL.createObjectURL(new Blob([v.bytes], { type: v.mime })) : ''));
-        imageURLs.set(key, u);
-      }
-      return u;
+      const v = await db.image(id, idx);
+      return v ? URL.createObjectURL(new Blob([v.bytes], { type: v.mime })) : '';
     },
     probe: (p, texts) => call('probe', [p, texts]),
     setImageSizes: (id, sizes) => call('setImageSizes', [id, sizes.flat()]),

@@ -1,15 +1,15 @@
 /** A new draft of a book already in the library: the same title and author, and
  *  something worth carrying (readers' feedback, one's own notes, a share).
  *  Everything goes to the new draft, found again by its words (crates/engine/src/
- *  anchor.rs): one's own highlights, marks and place; readers' feedback, each reader's
+ *  anchor.rs): one's own highlights, bookmarks, marks and place; readers' feedback, each reader's
  *  newer set winning; what the writer decided about passages; the share, so notes from
  *  readers still on the earlier draft arrive on this one. */
 import type { Core, LibEntry } from '../../core/types';
 import { keyIndexOf } from '../../core/book';
 import { kv } from '../../core/kv';
-import type { Annotation } from '../../reader/annotations';
+import { carryOwn } from '../../reader/carry';
 import { Feedback } from '../../reader/feedback';
-import { placeAgain, placeOwnNotes } from './reread';
+import { placeOwnNotes } from './reread';
 import { joinedOf, fetchSealed } from '../core/service';
 import { unseal } from '../core/share';
 
@@ -56,27 +56,8 @@ export async function carryOver(core: Core, from: LibEntry, to: LibEntry): Promi
   const book = await core.open(to.id);
   const keyIndex = keyIndexOf(book);
 
-  // the place (unless the new draft has one) and marked paragraphs, by their words
-  const found = await placeAgain(
-    core,
-    old,
-    to.id,
-    kv.get('pos.' + to.id, null) ? null : kv.get('pos.' + from.id, null),
-    kv.get<string[]>('marks.' + from.id, []),
-  );
-  if (found.pos) kv.set('pos.' + to.id, found.pos);
-  kv.set('marks.' + to.id, [...new Set([...kv.get<string[]>('marks.' + to.id, []), ...found.markedKeys])]);
-
-  // one's own highlights: copied, then placed on the new words
-  const had = kv.get<Annotation[]>('ann.' + to.id, []);
-  const ids = new Set(had.map(a => a.id));
-  kv.set('ann.' + to.id, [
-    ...had,
-    ...kv
-      .get<Annotation[]>('ann.' + from.id, [])
-      .filter(a => !ids.has(a.id))
-      .map(a => ({ ...a })),
-  ]);
+  // the place, marked paragraphs, highlights and bookmarks
+  await carryOwn(core, old, to.id);
   const ownNotes = await placeOwnNotes(core, book, keyIndex);
 
   // readers' feedback, and what the writer decided about it
