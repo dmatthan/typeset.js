@@ -536,3 +536,15 @@ test('a book changed on the page (its src, by a script or a framework) opens in 
   // the browser's Back is still the page's own
   expect(await p.evaluate(() => history.length)).toBe(steps);
 });
+
+test('a book that is read but cannot be set (its faces do not come) is an error to the page, never ready', async ({
+  page: p,
+}) => {
+  await p.route('**/typeset/fonts/**', r => r.abort());
+  await hostPage(p, '<typeset-book src="/books/meditations.epub" style="height: 400px"></typeset-book>');
+  await expect
+    .poll(async () => [await heardOf(p, 'ready'), await heardOf(p, 'error')].map(a => a.length), { timeout: 30000 })
+    .toEqual([0, 1]);
+  expect((await heardOf(p, 'error'))[0].message).toMatch(/^The book could not be opened \(.+\)\.$/);
+  await expect(p.frameLocator('typeset-book iframe').locator('.embed-wait')).toHaveText(/could not be opened/);
+});
