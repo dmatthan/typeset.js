@@ -14,6 +14,7 @@
     "layers": "depcruise src --config .dependency-cruiser.mjs --output-type json | node ../scripts/layers.mjs",
     "graph": "mkdir -p graph && depcruise src --config .dependency-cruiser.mjs --output-type mermaid --output-to graph/modules.mmd && depcruise src --config .dependency-cruiser.mjs --collapse \"^src/[^/]+\" --output-type mermaid --output-to graph/layers.mmd",
     "test": "playwright test --project=chromium --project=build --project=service --project=package",
+    "test:unit": "vitest run",
     "test:slow": "CPU=4 playwright test --project=chromium --project=build --project=package",
     "test:firefox": "playwright test --project=firefox",
     "test:webkit": "playwright test --project=webkit",
@@ -38,7 +39,8 @@
     "svelte-check": "^4.8.1",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.76.0",
-    "vite": "^8.4.4"
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0"

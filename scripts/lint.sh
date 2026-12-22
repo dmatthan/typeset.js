@@ -34,6 +34,7 @@ fi
 if touched '^app/'; then
   needs app/src/core/pkg/typeset_wasm.js "the engine for the browser: run scripts/build-wasm.sh"
   step "app: types";                                    quiet npm --prefix app run -s check
+  step "app: unit tests";                               quiet npm --prefix app run -s test:unit
   step "app: nothing unused (knip)";                    quiet npx --prefix app knip --no-progress --directory app
   # the layers import one way (app/.dependency-cruiser.mjs; `npm --prefix app run graph` draws them)
   step "app: layers (dependency-cruiser)";              quiet npm --prefix app run -s layers
@@ -49,6 +50,7 @@ if touched '^(packages|app)/'; then
 fi
 if touched '^service/'; then
   step "service: types";                                quiet npm --prefix service run -s check
+  step "service: unit tests";                           quiet npm --prefix service run -s test
 fi
 if touched '(\.rs|Cargo\.toml|Cargo\.lock)$'; then
   step "rust: formatted";                               quiet cargo fmt --all -- --check
