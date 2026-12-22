@@ -136,7 +136,7 @@ export const BUILTIN: Theme[] = [
 
 /** The app's own palette (the default theme's: `tokens.css`, which CSS keeps), as colours
  *  for what needs one written down: a theme exported or begun from the default, a book on a
- *  page's own paper. The two are held to agree (tests/reader.spec.ts). */
+ *  page's own paper. The two are held to agree (tests/look.spec.ts). */
 export const STOCK = {
   light: { paper: fromOklch(0.982, 0.006, 80), ink: fromOklch(0.23, 0.008, 70), accent: fromOklch(0.5, 0.11, 255) },
   dark: { paper: fromOklch(0.205, 0.006, 80), ink: fromOklch(0.88, 0.012, 84), accent: fromOklch(0.76, 0.1, 262) },

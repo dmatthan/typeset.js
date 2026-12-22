@@ -1,0 +1,428 @@
+/** The text as set: every line in its box, chapters' heads, margins, leading, right to left. */
+import { type Page } from '@playwright/test';
+import { cur, expect, laidOut, openSample, settled, test, toChapterOne } from './fixtures';
+
+test("however small the box (a sidebar on someone's blog), the text keeps margins and ends inside it", async ({
+  page: p,
+}) => {
+  await p.goto('/');
+  const bad = await p.evaluate(async () => {
+    const at = '/src/reader/geometry.ts';
+    const { metrics } = await import(/* @vite-ignore */ at);
+    const out: string[] = [];
+    for (const [W, H] of [
+      [200, 600],
+      [236, 600],
+      [320, 120],
+      [800, 120],
+      [800, 160],
+      [800, 200],
+      [180, 140],
+    ]) {
+      const M = metrics(W, H);
+      if (M.x0 < 12 || M.x0 + M.focusW > W - 12) out.push(`${W}×${H}: the text from ${M.x0} to ${M.x0 + M.focusW}`);
+      if (M.rows < 1 || M.y0 + M.colH > H) out.push(`${W}×${H}: ${M.rows} rows ending at ${M.y0 + M.colH}`);
+    }
+    return out;
+  });
+  expect(bad).toEqual([]);
+});
+
+test('a paragraph written right to left is set from the right edge', async ({ page: p }) => {
+  await p.goto('/');
+  const he = 'בראשית ברא אלהים את השמים ואת הארץ. והארץ היתה תהו ובהו וחשך על פני תהום ורוח אלהים מרחפת על פני המים. ';
+  const txt =
+    'Title: Bereshit\nAuthor: Nobody\n\nCHAPTER I\n\n' +
+    Array(12).fill(he.repeat(4)).join('\n\n') +
+    '\n\n' +
+    'A paragraph in English among them, set as before. '.repeat(6);
+  await p.setInputFiles('input[type=file]', { name: 'bereshit.txt', mimeType: 'text/plain', buffer: Buffer.from(txt) });
+  await p.locator('.book', { hasText: 'Bereshit' }).click();
+  await p.waitForFunction(() => {
+    const r = (window as any).__typeset.reader;
+    return r.strip && r.strip.layouts.size === r.book.sections.length;
+  });
+  const r = await p.evaluate(() => {
+    const rd = (window as any).__typeset.reader;
+    const out = { rtl: 0, ltr: 0, over: 0, misplaced: [] as string[] };
+    for (let k = 0; k < rd.strip.N; k++) {
+      rd.jump(k);
+      for (const ln of document.querySelectorAll<HTMLElement>(`.col[data-col="${k}"] .ln:not(.brk)`)) {
+        if ((window as any).__typeset.residual(ln) > 0.5) out.over++;
+        const rtl = ln.classList.contains('rtl');
+        if (rtl) out.rtl++;
+        else out.ltr++;
+        if (rtl !== /[\u0590-\u05FF]/.test(ln.textContent!)) out.misplaced.push(ln.textContent!.slice(0, 20));
+        // its words end at the box's right edge (the indent, if any, on that side)
+        if (rtl) {
+          const box = ln.getBoundingClientRect(),
+            range = document.createRange();
+          range.selectNodeContents(ln);
+          if (Math.abs(range.getBoundingClientRect().right - box.right) > 1)
+            out.misplaced.push('not at the right: ' + ln.textContent!.slice(0, 20));
+        }
+      }
+    }
+    return out;
+  });
+  expect(r.rtl).toBeGreaterThan(30);
+  expect(r.ltr).toBeGreaterThan(0);
+  expect(r.misplaced).toEqual([]);
+  expect(r.over).toBe(0);
+});
+
+test('every line fits its box (Thursday)', async ({ page: p }) => {
+  await openSample(p);
+  const r = await p.evaluate(() => {
+    const rd = (window as any).__typeset.reader;
+    let over = 0,
+      lines = 0;
+    for (let k = 0; k < rd.strip.N; k++) {
+      rd.jump(k);
+      for (const ln of document.querySelectorAll(`.col[data-col="${k}"] .ln:not(.brk)`)) {
+        lines++;
+        if ((window as any).__typeset.residual(ln) > 0.5) over++;
+      }
+    }
+    return { lines, over };
+  });
+  expect(r.lines).toBeGreaterThan(5000);
+  expect(r.over).toBe(0);
+});
+
+/** Lays the book out again with the current settings and counts lines that overflow. */
+async function fitAll(p: Page) {
+  return p.evaluate(async () => {
+    const v = (window as any).__typeset,
+      rd = v.reader;
+    await rd.settingsChanged('layout');
+    while (rd.strip.layouts.size !== rd.book.sections.length) await new Promise(r => setTimeout(r, 30));
+    await new Promise(r => setTimeout(r, 60));
+    v.resetFitStats();
+    let over = 0,
+      lines = 0,
+      worst = 0;
+    for (let k = 0; k < rd.strip.N; k++) {
+      rd.jump(k);
+      for (const ln of document.querySelectorAll(`.col[data-col="${k}"] .ln:not(.brk)`)) {
+        lines++;
+        const d = v.residual(ln);
+        if (d > 0.5) {
+          over++;
+          worst = Math.max(worst, d);
+        }
+      }
+    }
+    // over: what a reader would see past the margin (must be none); corrected: lines the
+    // press's model got wrong and the page brought back (its quality)
+    return {
+      lines,
+      over,
+      worst,
+      corrected: v.fitStats.fixed,
+      squeezed: v.fitStats.squeezed,
+      font: getComputedStyle(document.querySelector('.ln')!).fontFamily,
+    };
+  });
+}
+
+for (const id of ['book', 'slate', 'linen', 'clear', 'warm', 'open']) {
+  test(`every line fits in the ${id} theme`, async ({ page: p }) => {
+    await openSample(p);
+    await p.evaluate(t => {
+      (window as any).__typeset.settings.theme = t;
+    }, id);
+    const r = await fitAll(p);
+    expect(r.lines).toBeGreaterThan(4000);
+    expect(r.over, JSON.stringify(r)).toBe(0);
+    // the model itself is near perfect on its own fonts
+    expect(r.corrected, JSON.stringify(r)).toBeLessThanOrEqual(r.lines / 1000);
+  });
+}
+
+test("each theme its own size, a step of the reader's carried to every theme, and a face chosen in a theme keeps its size", async ({
+  page: p,
+}) => {
+  await openSample(p);
+  const sizeIn = async (theme: string) => {
+    await p.evaluate(async t => {
+      const v = (window as any).__typeset;
+      v.settings.theme = t;
+      await v.reader.settingsChanged('layout');
+    }, theme);
+    await expect
+      .poll(() =>
+        p.evaluate(() => {
+          const r = (window as any).__typeset.reader;
+          return r.M.fs === r.measure(undefined, r.appearance.wanted()).fs;
+        }),
+      )
+      .toBe(true);
+    return p.evaluate(() => (window as any).__typeset.reader.M.fs);
+  };
+  // (a desktop: each theme's phone size three steps up)
+  const all = async () => {
+    const o: Record<string, number> = {};
+    for (const t of ['book', 'slate', 'linen', 'clear', 'warm', 'open']) o[t] = await sizeIn(t);
+    return o;
+  };
+  expect(await all()).toEqual({ book: 16, slate: 20, linen: 20, clear: 20, warm: 19, open: 18 });
+  // one step larger in Book, by the panel's key: every theme a step larger
+  await sizeIn('book');
+  await p.keyboard.press('s');
+  await p.keyboard.press('=');
+  await expect.poll(() => p.evaluate(() => (window as any).__typeset.reader.M.fs)).toBe(17);
+  await p.keyboard.press('Escape');
+  expect(await all()).toEqual({ book: 17, slate: 21, linen: 21, clear: 21, warm: 20, open: 19 });
+  // Book in Linen's face: Book's size still
+  await sizeIn('book');
+  await p.evaluate(async () => {
+    const v = (window as any).__typeset;
+    v.setOption(v.themeById('book'), 'face', 'Charis');
+    await v.reader.settingsChanged('layout');
+  });
+  await expect.poll(() => p.evaluate(() => (window as any).__typeset.reader.appearance.look.chain[0])).toBe('Charis');
+  expect(await p.evaluate(() => (window as any).__typeset.reader.M.fs)).toBe(17);
+});
+
+test("a chapter opens with its head as the book wrote it, in the text's face, and the text begins on the row the press counted under it", async ({
+  page: p,
+}) => {
+  await openSample(p);
+  await toChapterOne(p);
+  const head = await p.evaluate(() => {
+    const r = (window as any).__typeset.reader,
+      k = r.cur,
+      col = document.querySelector<HTMLElement>(`.col[data-col="${k}"]`)!;
+    const h = col.querySelector<HTMLElement>('.chead')!,
+      lines = [...h.querySelectorAll<HTMLElement>('.hline')];
+    const text = (col.querySelector('.ln[data-b]') as HTMLElement).getBoundingClientRect();
+    const sl = r.strip.layouts.get(r.strip.itemAt(k).sec);
+    const ui = getComputedStyle(document.documentElement).getPropertyValue('--f-ui');
+    return {
+      lines: lines.map(l => l.innerText.trim()),
+      faces: [...new Set(lines.map(l => getComputedStyle(l).fontFamily))].map(f => f === ui.trim()),
+      weights: [...new Set(lines.map(l => getComputedStyle(l).fontWeight))],
+      inColumn: lines.every(l => {
+        const b = l.getBoundingClientRect(),
+          c = col.getBoundingClientRect();
+        return b.left >= c.left - 1 && b.right <= c.right + 1;
+      }),
+      under: Math.max(...lines.map(l => l.getBoundingClientRect().bottom)) <= text.top + 1,
+      textRow: Math.round((text.top - col.getBoundingClientRect().top) / r.M.lh),
+      headRows: sl.headRows,
+      label: h.querySelectorAll('.label').length,
+    };
+  });
+  expect(head.lines).toEqual(['CHAPTER I.\nTHE TWO POETS OF SAFFRON PARK']);
+  expect(head.faces).toEqual([false]);
+  expect(head.weights).toEqual(['400']);
+  expect(head).toMatchObject({ inColumn: true, under: true, label: 0 });
+  expect(head.textRow).toBe(head.headRows);
+  // and the first paragraph as the book sets it: indented an em, opening as written
+  const first = await p.evaluate(() => {
+    const r = (window as any).__typeset.reader,
+      ln = document.querySelector<HTMLElement>(`.col[data-col="${r.cur}"] .ln[data-b]`)!;
+    return { indent: Math.round(parseFloat(ln.style.left) * 10) / 10, em: r.M.fs, caps: !!ln.querySelector('.sc') };
+  });
+  expect(first).toEqual({ indent: first.em, em: first.em, caps: false });
+});
+
+test("margins: a page's a tenth of its width, each of the reader's steps (−10 to +10) narrows the line wherever the book is read", async ({
+  page: p,
+}) => {
+  await openSample(p);
+  const at = async (m: number) => {
+    await p.evaluate(async m => {
+      const v = (window as any).__typeset;
+      v.setOption(v.themeById(v.settings.theme), 'margins', m);
+      await v.reader.settingsChanged('layout');
+    }, m);
+    // (the page as the geometry has it: a layout for the window's new size may land after)
+    await expect
+      .poll(() =>
+        p.evaluate(() => {
+          const r = (window as any).__typeset.reader;
+          return r.M.colW === r.measure(undefined, r.appearance.wanted()).colW;
+        }),
+      )
+      .toBe(true);
+    return p.evaluate(() => {
+      const M = (window as any).__typeset.reader.M;
+      return { colW: M.colW, x0: M.x0 };
+    });
+  };
+  for (const [w, h] of [
+    [390, 844],
+    [900, 800],
+    [1600, 900],
+  ]) {
+    await p.setViewportSize({ width: w, height: h });
+    const lines = [];
+    for (const m of [-10, -5, -1, 0, 1, 5, 10]) lines.push((await at(m)).colW);
+    // every step narrows it, however wide the window (its line capped or not)
+    for (let i = 1; i < lines.length; i++) expect(lines[i], `${w} wide: ${lines}`).toBeLessThan(lines[i - 1]);
+  }
+  // a phone, as Apple Books has it (measured: 13, 26, 40, 57, 75 pt a side on 402): a tenth of
+  // its width, 8% of that a step, never under 30% of it
+  await p.setViewportSize({ width: 402, height: 874 });
+  const margins = [];
+  for (const m of [-10, -5, 0, 5, 10]) margins.push((await at(m)).x0);
+  expect(margins).toEqual([12, 24, 40, 56, 72]);
+});
+
+test("Book sets a book in its own leading, as Apple's Original does; the other themes keep theirs, a reader's own change wins, and a book that says none has Book's", async ({
+  page: p,
+}) => {
+  test.setTimeout(120000);
+  await p.goto('/');
+  await p.waitForSelector('.book[data-id]');
+  await p.setInputFiles('input[type=file]', '../bench/fixtures/original.epub');
+  await p.locator('.book[data-id]', { hasText: 'The Gate' }).click({ timeout: 60000 });
+  await laidOut(p);
+  // (the line's height as the geometry sets it, against the text's size)
+  const at = (ls: number) =>
+    p.waitForFunction(ls => {
+      const M = (window as any).__typeset.reader.M;
+      return M && M.lh === Math.round(M.fs * ls);
+    }, ls);
+  // (as the panel does: a change, then the text set again)
+  const use = (fn: string) =>
+    p.evaluate(fn => {
+      const v = (window as any).__typeset,
+        b = v.themeById('book');
+      new Function('v', 'b', fn)(v, b);
+      v.reader.settingsChanged('layout');
+    }, fn);
+  await at(1.5);
+  await use("v.settings.theme = 'linen'");
+  await at(1.55);
+  await use("v.settings.theme = 'book'");
+  await at(1.5);
+  // the reader's own, over the book's; reset, the book's again
+  await use("v.setOption(b, 'lineSpacing', 1.3)");
+  await at(1.3);
+  await use('v.resetOptions(b)');
+  await at(1.5);
+  // a book that sets no leading of its own: Book's
+  await p.goto('/');
+  await p.locator('.book[data-id]', { hasText: 'Thursday' }).click();
+  await laidOut(p);
+  await at(1.3);
+});
+
+test("a book's own head is set where the book sets it: a small press's at the column's start, a Gutenberg book's centred", async ({
+  page: p,
+}) => {
+  test.setTimeout(120000);
+  await p.goto('/');
+  await p.waitForSelector('.book[data-id]');
+  await p.setInputFiles('input[type=file]', '../bench/fixtures/original.epub');
+  await p.locator('.book[data-id]', { hasText: 'The Gate' }).click({ timeout: 60000 });
+  await p.waitForFunction(() => {
+    const r = (window as any).__typeset.reader;
+    return r.book?.title === 'The Gate' && r.strip && r.strip.layouts.size === r.book.sections.length;
+  });
+  await laidOut(p);
+  // (the first column with a head of the book's own, and where its line sits in the column)
+  const at = async () => {
+    for (let k = 0; k < 6; k++) {
+      await p.evaluate(k => (window as any).__typeset.reader.jump(k), k);
+      await settled(p);
+      const x = await p.evaluate(k => {
+        const c = document.querySelector(`.col[data-col="${k}"]`),
+          l = c?.querySelector('.chead.own .hline');
+        if (!c || !l) return null;
+        const cr = c.querySelector('.chead')!.getBoundingClientRect(),
+          r = l.getBoundingClientRect();
+        return [r.left - cr.left, cr.right - r.right].map(Math.round);
+      }, k);
+      if (x) return x;
+    }
+    return null;
+  };
+  const [before, after] = (await at())!;
+  expect(before).toBeLessThanOrEqual(1);
+  expect(after).toBeGreaterThan(40);
+  // the credit under it set ragged, as the book sets it, in a justified text; then its
+  // rule, a third of the column at its start
+  const k0 = await cur(p);
+  expect(
+    await p.evaluate(k => {
+      const c = document.querySelector(`.col[data-col="${k}"]`)!,
+        r = c.querySelector('.trule');
+      if (!r) return null;
+      const cw = c.querySelector('.chead')!.getBoundingClientRect(),
+        rr = r.getBoundingClientRect();
+      return [Math.round(rr.left - cw.left), Math.round((rr.width / cw.width) * 10) / 10];
+    }, k0),
+  ).toEqual([0, 0.3]);
+  expect(
+    await p.evaluate(k => {
+      const ls = [...document.querySelectorAll(`.col[data-col="${k}"] .ln`)];
+      const credit = ls.find(l => l.textContent!.startsWith('Set for'));
+      return [credit?.classList.contains('j'), ls.some(l => l.classList.contains('j'))];
+    }, k0),
+  ).toEqual([false, true]);
+  await p.goto('/');
+  await p.locator('.book[data-id]', { hasText: 'Thursday' }).click();
+  await p.waitForFunction(() => {
+    const r = (window as any).__typeset.reader;
+    return /Thursday/.test(r.book?.title ?? '') && r.strip && r.strip.layouts.size === r.book.sections.length;
+  });
+  await laidOut(p);
+  await toChapterOne(p);
+  const k = await cur(p);
+  const [l, r] = await p.evaluate(k => {
+    const c = document.querySelector(`.col[data-col="${k}"] .chead`)!,
+      h = c.querySelector('.hline')!;
+    const cr = c.getBoundingClientRect(),
+      hr = h.getBoundingClientRect();
+    return [hr.left - cr.left, cr.right - hr.right];
+  }, k);
+  expect(Math.abs(l - r)).toBeLessThan(2);
+});
+
+test('customised spacing, bold text and margins still fit, and reset', async ({ page: p }) => {
+  await openSample(p);
+  for (const id of ['warm', 'open']) {
+    await p.evaluate(t => {
+      const v = (window as any).__typeset,
+        th = v.themeById(t);
+      v.settings.theme = t;
+      v.setOption(th, 'charSpacing', 3);
+      v.setOption(th, 'wordSpacing', 8);
+      v.setOption(th, 'boldText', !th.options.boldText);
+      v.setOption(th, 'lineSpacing', 1.8);
+      v.setOption(th, 'margins', 2);
+      v.setOption(th, 'justify', true);
+    }, id);
+    const r = await fitAll(p);
+    expect(r.over, `${id} ${JSON.stringify(r)}`).toBe(0);
+    const ls = await p.evaluate(() => getComputedStyle(document.querySelector('.ln')!).letterSpacing);
+    expect(parseFloat(ls)).toBeGreaterThan(0.3);
+  }
+  await p.keyboard.press('s');
+  await p.keyboard.press('c');
+  await p.keyboard.press('0');
+  await expect
+    .poll(() => p.evaluate(() => Object.keys((window as any).__typeset.themes.opts.focus || {}).length))
+    .toBe(0);
+});
+
+test('hyphenation whose patterns failed to come is tried again: the next layout hyphenates', async ({ page: p }) => {
+  let failed = 0;
+  await p.route('**/hyph/*.bin', r => (failed++ ? r.continue() : r.fulfill({ status: 503, body: 'down' })));
+  await openSample(p);
+  await toChapterOne(p);
+  expect(failed).toBeGreaterThan(0);
+  // laid out again (another size): this time the patterns come, and words are broken
+  await p.evaluate(() => {
+    const w = window as any;
+    w.__typeset.settings.step = 6;
+    return w.__typeset.reader.settingsChanged('layout');
+  });
+  await expect
+    .poll(() => p.evaluate(() => document.querySelectorAll('.col .ln.hy').length), { timeout: 15000 })
+    .toBeGreaterThan(0);
+});

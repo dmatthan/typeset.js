@@ -50,23 +50,27 @@ export default defineConfig({
     }),
   ],
   projects: [
-    { name: 'chromium', use: { browserName: 'chromium' }, testIgnore: /build\.spec|service\.spec|package\.spec/ },
+    { name: 'chromium', use: { browserName: 'chromium' }, testIgnore: /(build|service|package[\w-]*)\.spec/ },
     // readers on Firefox: the same interactions (run with --project=firefox)
     {
       name: 'firefox',
       use: { browserName: 'firefox' },
-      testIgnore: /build\.spec|phone\.spec|service\.spec|package\.spec/,
+      testIgnore: /(build|phone|service|package[\w-]*)\.spec/,
     },
     // Safari's engine (Playwright's WebKit; on some Linux distributions it needs Ubuntu's
     // libraries linked into its folder)
     {
       name: 'webkit',
       use: { browserName: 'webkit' },
-      testIgnore: /build\.spec|service\.spec|package\.spec/,
+      testIgnore: /(build|service|package[\w-]*)\.spec/,
     },
     { name: 'build', use: { browserName: 'chromium', baseURL: 'http://localhost:4174' }, testMatch: /build\.spec/ },
     // (Chromium: its virtual authenticator stands in for a passkey)
     { name: 'service', use: { browserName: 'chromium', baseURL: 'http://localhost:8788' }, testMatch: /service\.spec/ },
-    { name: 'package', use: { browserName: 'chromium', baseURL: 'http://127.0.0.1:8791' }, testMatch: /package\.spec/ },
+    {
+      name: 'package',
+      use: { browserName: 'chromium', baseURL: 'http://127.0.0.1:8791' },
+      testMatch: /package[\w-]*\.spec/,
+    },
   ],
 });

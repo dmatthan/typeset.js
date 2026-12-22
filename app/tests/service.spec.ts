@@ -389,7 +389,7 @@ test("a book embedded in another site's page: read in place, nothing else of the
     timeout: 20000,
   });
   // only /embed may be framed; the rest of its policy is the page's own (embed.html), the
-  // package's reader's too (package.spec.ts)
+  // package's reader's too (package-files.spec.ts)
   const embed = await request.get('/embed');
   expect(embed.headers()['x-frame-options']).toBeUndefined();
   expect(embed.headers()['content-security-policy']).toBe('frame-ancestors *');

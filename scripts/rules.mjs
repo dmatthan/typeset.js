@@ -9,9 +9,10 @@
 //     the press offers (hyph.mjs).
 //   - The app's dialogs are named only in the app (app/src/volumen/): the reader offers
 //     what the app adds through hooks the app sets (dialogs.mjs).
-//   - No source file grows past 800 lines (a Rust file's tests and a Svelte file's <style>
-//     not counted: a stylesheet is one declaration a line): a file that long is doing more
-//     than one job, and is split by job before it gets there.
+//   - No source file grows past 800 lines, the browser tests among them (a Rust file's own
+//     tests and a Svelte file's <style> not counted: a stylesheet is one declaration a
+//     line): a file that long is doing more than one job, and is split by job before it
+//     gets there.
 //
 // Prints each breach and exits 1 if there is any.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -39,6 +40,7 @@ function* files(dir, ext) {
 const src = join(root, 'app/src');
 const sources = [
   ...files(src, ['.ts', '.svelte']),
+  ...files(join(root, 'app/tests'), ['.ts']),
   ...files(join(root, 'crates'), ['.rs']),
   ...files(join(root, 'src-tauri/src'), ['.rs']),
   ...files(join(root, 'service/src'), ['.ts']),

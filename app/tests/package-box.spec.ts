@@ -1,0 +1,430 @@
+/** The reader in its box on a page, in the window and over the screen: arrows, edges, menus,
+ *  a phone; every view walked. */
+import { devices, type Page } from '@playwright/test';
+import { expect, test } from './base';
+import { layout, still } from './audit';
+import { barUp, hostPage, near, ready } from './page';
+
+/** A page of this site (or of another, at `origin`, with the package from OTHER) with `body` on
+ *  it and the package's element script; what its book says is collected in `heard`. */
+// (the pages as they come: an embed's storage is what the test of it checks; base.ts)
+test.use({ motion: null });
+
+// a phone, as Playwright has one (its own engine aside)
+const { defaultBrowserType: _, ...phone } = devices['iPhone 13'];
+
+/** An item of the reader's menu (⋯ at the end of its foot), the controls brought up first.
+ *  (A finger taps where a thing is drawn: Playwright's own tap scrolls the page first, by
+ *  its own reckoning, which no finger does.) */
+async function fromMenu(p: Page, name: string, touch = false) {
+  const f = p.frameLocator('typeset-book iframe');
+  await barUp(p, touch);
+  const more = f.getByRole('button', { name: 'More' }),
+    it = f.getByRole('menuitem', { name });
+  const tap = async (l: typeof more) => {
+    await expect(l).toBeVisible();
+    const b = (await l.boundingBox())!;
+    await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+  };
+  if (touch) {
+    await tap(more);
+    await tap(it);
+  } else {
+    await more.click();
+    await it.click();
+  }
+}
+
+/** The full-screen button at the foot (as a finger taps it, where it is drawn). */
+async function fullButton(p: Page, name: string, touch = false) {
+  const f = p.frameLocator('typeset-book iframe');
+  await barUp(p, touch);
+  const b = f.getByRole('button', { name, exact: true });
+  await expect(b).toBeVisible();
+  if (!touch) {
+    await b.click();
+    return;
+  }
+  const r = (await b.boundingBox())!;
+  await p.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2);
+}
+
+test("a margin step narrows the text in a box with arrows (the home page's, 493 wide), through the panel as a reader moves it", async ({
+  page: p,
+}) => {
+  await hostPage(p, `<typeset-book src="/books/meditations.epub" style="height: 650px; width: 493px"></typeset-book>`);
+  await ready(p);
+  const f = p.frameLocator('typeset-book iframe');
+  await expect(f.getByRole('button', { name: 'Next page' })).toBeVisible();
+  const measure = () =>
+    f
+      .locator('.col .ln')
+      .first()
+      .evaluate(el => el.closest('.col')!.getBoundingClientRect().width);
+  const w0 = await measure();
+  await f.locator('.stage').click({ position: { x: 5, y: 300 } });
+  await p.keyboard.press('s');
+  await f.getByRole('button', { name: /^Style/ }).click();
+  const margins = f.getByRole('slider', { name: /Margins/ });
+  await margins.focus();
+  // a press, a step: narrower at once (from the arrows' room, the least there is here)
+  await p.keyboard.press('ArrowRight');
+  await expect.poll(measure).toBeLessThan(w0);
+  // the slider's far end: a fifth of the line and more
+  await p.keyboard.press('End');
+  await expect.poll(measure).toBeLessThan(w0 * 0.8);
+});
+
+test('a box narrower than a phone, on a page read with a mouse and keys: Help draws the keys, every one', async ({
+  page: p,
+}) => {
+  await hostPage(p, `<typeset-book src="/books/meditations.epub" style="height: 650px; width: 493px"></typeset-book>`);
+  await ready(p);
+  const f = p.frameLocator('typeset-book iframe');
+  await f.locator('.stage').click({ position: { x: 5, y: 300 } });
+  await p.keyboard.press('?');
+  await expect(f.getByRole('heading', { name: 'Keyboard shortcuts' })).toBeVisible();
+  const hidden = await f
+    .locator('.dialog kbd')
+    .evaluateAll(ks => ks.filter(k => !k.getBoundingClientRect().width).map(k => k.textContent));
+  expect(hidden).toEqual([]);
+});
+
+test("nothing of the pages either side shows past the curtains, a box with arrows (the home page's, 493 wide) or a wide one", async ({
+  page: p,
+}) => {
+  for (const width of [493, 900]) {
+    await hostPage(
+      p,
+      `<typeset-book src="/books/meditations.epub" style="height: 650px; width: ${width}px"></typeset-book>`,
+    );
+    await ready(p);
+    // a page of running text, its neighbours text too
+    await p.evaluate(() => (document.querySelector('typeset-book') as any).goTo({ at: 0.03 }));
+    const fr = p.frames().find(f => f.url().includes('embed'))!;
+    await p.mouse.move(0, 0);
+    // (at rest: the bar the reader shows on opening put away on its timer, and faded)
+    await expect(p.frameLocator('typeset-book iframe').locator('header.bar.away')).toHaveCount(1);
+    await still(fr);
+    const book = p.locator('typeset-book');
+    const before = await book.screenshot();
+    // the columns wholly beyond the curtains' inner edges, hidden: the screen must not change
+    const hid = await fr.evaluate(() => {
+      const [l, r] = [...document.querySelectorAll<HTMLElement>('.curtain')].map(c => c.getBoundingClientRect());
+      const beside = [...document.querySelectorAll<HTMLElement>('.col')].filter(c => {
+        const b = c.getBoundingClientRect();
+        return b.width > 0 && (b.right <= l.right || b.left >= r.left);
+      });
+      for (const c of beside) c.style.visibility = 'hidden';
+      return beside.length;
+    });
+    expect(hid, `width ${width}`).toBeGreaterThan(0);
+    await still(fr);
+    expect((await book.screenshot()).equals(before), `width ${width}: a neighbour shows through a curtain`).toBe(true);
+  }
+});
+
+test("on an author's page, quiet arrows at its sides turn it for a mouse; not in full screen, nor with less of the reader", async ({
+  page: p,
+}) => {
+  await hostPage(p, '<typeset-book src="/books/meditations.epub" style="height: 560px; width: 640px"></typeset-book>');
+  await ready(p);
+  const f = p.frameLocator('typeset-book iframe');
+  const prev = f.getByRole('button', { name: 'Previous page' }),
+    next = f.getByRole('button', { name: 'Next page' });
+  const at = () => f.getByRole('slider', { name: 'Place in the book' }).getAttribute('aria-valuetext');
+  await expect(next).toBeVisible();
+  await expect(prev).toBeDisabled();
+  // in the margins, clear of the text however narrow the box (the margins make room)
+  const sides = await f.locator('.reader').evaluate(el => {
+    const s = getComputedStyle(el);
+    return [parseFloat(s.getPropertyValue('--fl')), parseFloat(s.getPropertyValue('--fr'))];
+  });
+  const [pb, nb] = await Promise.all([prev, next].map(b => b.evaluate(el => el.getBoundingClientRect().toJSON())));
+  expect(pb.right).toBeLessThanOrEqual(sides[0]);
+  expect(nb.left).toBeGreaterThanOrEqual(sides[1]);
+  // a page at a time, either way, as an arrow key turns it
+  const first = await at();
+  await next.click();
+  await expect.poll(at).toMatch(/^Page 2 of/);
+  await expect(prev).toBeEnabled();
+  await prev.click();
+  await expect.poll(at).toBe(first);
+  // at the end, the way on is dim
+  await p.evaluate(() => (document.querySelector('typeset-book') as any).goTo({ at: 1 }));
+  await expect(next).toBeDisabled();
+  await expect(prev).toBeEnabled();
+  // filling the window (and the screen past it), the reader as it is meant to be: none
+  await fullButton(p, 'Expand');
+  await expect(next).toHaveCount(0);
+  await fullButton(p, 'Close');
+  await expect(next).toBeVisible();
+  // a box narrower than a desktop's spread has them too, while the text keeps a measure the
+  // layout would take; one narrower still keeps its measure instead
+  for (const [w, shown] of [
+    [560, 1],
+    [440, 0],
+  ] as const) {
+    await hostPage(
+      p,
+      `<typeset-book src="/books/meditations.epub" style="height: 560px; width: ${w}px"></typeset-book>`,
+    );
+    await ready(p);
+    await expect(f.locator('.col .ln').first()).toBeVisible();
+    await expect(f.getByRole('button', { name: 'Next page' })).toHaveCount(shown);
+  }
+  // nor where the page asked for less of the reader
+  for (const ui of ['minimal', 'none']) {
+    await hostPage(p, `<typeset-book src="/books/meditations.epub" ui="${ui}" style="height: 560px"></typeset-book>`);
+    await ready(p);
+    await expect(f.locator('.col .ln').first()).toBeVisible();
+    await expect(f.getByRole('button', { name: 'Next page' })).toHaveCount(0);
+  }
+});
+
+test("in a box narrower than its menu (a sidebar), the selection's menu stays inside it", async ({ page: p }) => {
+  await hostPage(p, '<typeset-book src="/books/meditations.epub" style="width: 170px; height: 520px"></typeset-book>');
+  await ready(p);
+  const fr = p.frames().find(f => f.url().includes('embed.html'))!;
+  const f = p.frameLocator('typeset-book iframe');
+  await expect(f.locator('.col .ln').first()).toBeVisible();
+  // a few words selected, as the system would: once it rests, its menu (selected again if
+  // the text was set again under it, the reader's first moments on a slow machine)
+  await expect(async () => {
+    await fr.evaluate(() => {
+      const ln = [...document.querySelectorAll<HTMLElement>('.col .ln[data-b]')].find(
+        l => (l.textContent ?? '').split(/\s+/).length > 3,
+      )!;
+      const t = [...ln.childNodes].find(n => n.nodeType === 3 && /\S+\s+\S+/.test(n.textContent!)) as Text;
+      const w = [...t.data.matchAll(/\S+/g)];
+      getSelection()!.setBaseAndExtent(t, w[0].index!, t, w[1].index! + w[1][0].length);
+    });
+    await expect(f.locator('.chip-pop')).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 15000 });
+  await still(fr);
+  expect(await layout(fr, ['.chip-pop'], false)).toEqual([]);
+});
+
+// A book bigger than its box: one ladder (its box, the window, the screen), one control to go
+// up (Expand, then Full screen) and one way out (× Close: back in its box, in one press, from
+// any height); Escape a step down; the browser's Back too.
+const place = (p: Page) =>
+  p.evaluate(() => (window as any).heard.filter((h: any) => h[0] === 'place').map((h: any) => h[1].place));
+
+const fills = async (p: Page) => {
+  const b = (await p.locator('typeset-book iframe').boundingBox())!,
+    vp = p.viewportSize()!;
+  return [b.x, b.y, b.width, b.height].map(Math.round).join() === [0, 0, vp.width, vp.height].join();
+};
+
+test("a book in a box: Expand fills the window, Full screen the screen; × Close puts it back in its box in one press, from either; Escape a step down; the browser's Back too", async ({
+  page: p,
+}) => {
+  await hostPage(
+    p,
+    '<p style="height: 300px; margin: 0">Before.</p><typeset-book src="/books/meditations.epub" style="height: 460px"></typeset-book><p style="height: 1400px">After.</p>',
+  );
+  await ready(p);
+  const f = p.frameLocator('typeset-book iframe'),
+    book = p.locator('typeset-book');
+  await p.evaluate(() => scrollTo(0, 120));
+  const was = (await book.boundingBox())!;
+  // in its box: no way out (the page is there), one way up
+  await barUp(p);
+  await expect(f.getByRole('button', { name: 'Close', exact: true })).toHaveCount(0);
+  await expect(f.getByRole('button', { name: 'Full screen', exact: true })).toHaveCount(0);
+  await fullButton(p, 'Expand');
+  await expect.poll(() => fills(p)).toBe(true);
+  expect(await p.evaluate(() => [scrollY, getComputedStyle(document.documentElement).overflow])).toEqual([
+    120,
+    'hidden',
+  ]);
+  expect(Math.round((await book.boundingBox())!.y)).toBe(Math.round(was.y));
+  // the window: up once more, to the screen; × Close from there, the box again at once
+  await fullButton(p, 'Full screen');
+  await expect.poll(() => f.locator('html').evaluate(() => !!document.fullscreenElement)).toBe(true);
+  await fullButton(p, 'Close');
+  await expect.poll(() => f.locator('html').evaluate(() => !!document.fullscreenElement)).toBe(false);
+  await expect.poll(() => fills(p)).toBe(false);
+  expect(await p.evaluate(() => [scrollY, getComputedStyle(document.documentElement).overflow])).toEqual([
+    120,
+    'visible',
+  ]);
+  // Escape: from the window, a step down; the browser's Back, the same
+  await fullButton(p, 'Expand');
+  await expect.poll(() => fills(p)).toBe(true);
+  await p.keyboard.press('Escape');
+  await expect.poll(() => fills(p)).toBe(false);
+  await fullButton(p, 'Expand');
+  await expect.poll(() => fills(p)).toBe(true);
+  await p.goBack();
+  await expect.poll(() => fills(p)).toBe(false);
+  expect(p.url()).toMatch(/\/t\/page\.html$/);
+  await expect.poll(() => place(p)).toEqual(['window', 'box', 'window', 'box', 'window', 'box']);
+});
+
+test.describe('a phone, whose frames have no full screen', () => {
+  test.use(phone);
+  test("Expand fills the window, edge to edge in the reader's paper; no Full screen past it; × Close gives the page back as it was", async ({
+    page: p,
+  }) => {
+    // (as an iPhone: no full screen for a frame)
+    await p.addInitScript(() => Object.defineProperty(Document.prototype, 'fullscreenEnabled', { get: () => false }));
+    await hostPage(
+      p,
+      '<meta name="theme-color" content="#ffffff"><style>html { background: #ffffff }</style><p style="height: 300px; margin: 0">Before.</p><typeset-book src="/books/meditations.epub" style="height: 460px"></typeset-book><p style="height: 1400px">After.</p>',
+    );
+    await ready(p);
+    const f = p.frameLocator('typeset-book iframe');
+    await p.evaluate(() => scrollTo(0, 120));
+    await fullButton(p, 'Expand', true);
+    await expect.poll(() => fills(p)).toBe(true);
+    // the reader laid out for the whole window, as the app is
+    const vp = p.viewportSize()!;
+    await expect.poll(() => f.locator('html').evaluate(() => innerHeight)).toBe(vp.height);
+    // edge to edge in the reader's paper: the frame filling the window painted with it (Safari
+    // takes its bars' colour from a fixed element across the top and the foot), and the
+    // page's theme-color (other browsers' bars), the page's own given back after
+    // (the paper as the reader paints it around its own page, in its own theme-color: a
+    // plain colour, where its token is written in oklch)
+    const paper = (await f.locator('meta[name="theme-color"]').getAttribute('content'))!;
+    const edges = () =>
+      p.evaluate(() => [
+        getComputedStyle(document.querySelector('typeset-book')!.shadowRoot!.querySelector('iframe')!).backgroundColor,
+        document.querySelector('meta[name=theme-color]')!.getAttribute('content'),
+      ]);
+    await expect
+      .poll(async () => {
+        const [bg, meta] = await edges();
+        return near(bg!, paper) && near(meta!, paper);
+      })
+      .toBe(true);
+    // the most a phone has: no Full screen past it
+    await barUp(p, true);
+    await expect(f.getByRole('button', { name: 'Full screen', exact: true })).toHaveCount(0);
+    await fullButton(p, 'Close', true);
+    await expect.poll(() => fills(p)).toBe(false);
+    expect(await p.evaluate(() => [getComputedStyle(document.documentElement).overflow, scrollY])).toEqual([
+      'visible',
+      120,
+    ]);
+    expect((await edges())[1]).toBe('#ffffff');
+    expect(await p.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe(
+      'rgb(255, 255, 255)',
+    );
+  });
+
+  test("a book opened over the page shows in its paper from its first frame, the page's own background the paper while it is open (a theme changed too), given back after", async ({
+    page: p,
+  }) => {
+    // (Safari takes its bars' colour from the page's background, or from a fixed element as
+    // it is shown, and not again: so nothing of the book shows before its paper is known)
+    await hostPage(
+      p,
+      '<style>html { background: #ffffff }</style><typeset-open src="/books/meditations.epub"><button id="go">Read</button></typeset-open><p style="height: 1400px">After.</p>',
+    );
+    let release!: () => void;
+    const held = new Promise<void>(r => (release = r));
+    await p.route('**/embed.html*', async r => {
+      await held;
+      await r.continue();
+    });
+    await p.locator('#go').click();
+    const book = p.locator('typeset-book'),
+      f = p.frameLocator('typeset-book iframe');
+    await expect(book).toHaveCount(1);
+    expect(await book.evaluate(b => getComputedStyle(b).visibility)).toBe('hidden');
+    release();
+    await ready(p);
+    await expect.poll(() => book.evaluate(b => getComputedStyle(b).visibility)).toBe('visible');
+    const root = () => p.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
+    const paper = async () => (await f.locator('meta[name="theme-color"]').getAttribute('content'))!;
+    await expect.poll(async () => near(await root(), await paper())).toBe(true);
+    // another theme while open: the page's background follows
+    const was = await paper();
+    await book.evaluate(b => (b as any).setTheme('slate'));
+    await expect.poll(paper).not.toBe(was);
+    await expect.poll(async () => near(await root(), await paper())).toBe(true);
+    await barUp(p, true);
+    await f.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(book).toHaveCount(0);
+    expect(await root()).toBe('rgb(255, 255, 255)');
+  });
+});
+
+// The embed's own views, held to the layout's rules (tests/audit.ts) as the app's are
+// (tests/views.spec.ts): on a desktop and a phone, on a page that asks for a way back.
+for (const [size, use] of [
+  ['desktop', { viewport: { width: 1280, height: 800 } }],
+  ['phone', phone],
+] as const)
+  test.describe(`an embed (${size})`, () => {
+    test.use(use);
+    test(`holds its shape: reading, its bar, Aa, Help (${size})`, async ({ page: p }) => {
+      const touch = size === 'phone';
+      await hostPage(
+        p,
+        '<typeset-book src="/books/meditations.epub" back="/shelf" paper="page" style="height: 100vh"></typeset-book>',
+      );
+      await ready(p);
+      const fr = p.frames().find(f => f.url().includes('embed.html'))!;
+      const f = p.frameLocator('typeset-book iframe');
+      // (a page of text: the title page it opens on offers no bookmark, and its corner is measured)
+      await p.evaluate(() => (document.querySelector('typeset-book') as any).goTo({ at: 0.03 }));
+      await expect(f.locator('.col .ln[data-b]').first()).toBeVisible();
+      const found: string[] = [];
+      const check = async (where: string, roots: string[]) => {
+        await still(fr);
+        for (const x of await layout(fr, roots, touch)) found.push(`${where}: ${x}`);
+      };
+      await expect(f.locator('.bar')).toHaveClass(/away/, { timeout: 10_000 });
+      // (a finger taps the page's outer fifth to turn it: no arrows on a phone)
+      await expect(f.getByRole('button', { name: 'Next page' })).toHaveCount(touch ? 0 : 1);
+      await check('reading', ['.bar', '.progress', '.arrow']);
+      const box = (await p.locator('typeset-book').boundingBox())!;
+      if (touch) await p.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+      else await p.mouse.move(box.x + box.width / 2, box.y + 10);
+      await expect(f.locator('.bar')).not.toHaveClass(/away/);
+      await check('bar', ['.bar', '.progress', '.more', '.full']);
+      // in a box with an edge of its own, each control in a corner as far from both of its
+      // edges (within 2 px), and full screen at the foot's start, mirroring the menu
+      const corners = await fr.evaluate(() => {
+        const r = (sel: string) => document.querySelector(sel)!.getBoundingClientRect();
+        const bm = r('.bar .side.right .ibtn'),
+          more = r('.more .ibtn'),
+          full = r('.full .ibtn');
+        return {
+          bm: [innerWidth - bm.right, bm.top],
+          more: [innerWidth - more.right, innerHeight - more.bottom],
+          full: [full.left, innerHeight - full.bottom],
+        };
+      });
+      for (const [side, end] of Object.values(corners))
+        expect(Math.abs(side - end), JSON.stringify(corners)).toBeLessThanOrEqual(2);
+      expect(Math.abs(corners.full[0] - corners.more[0]), JSON.stringify(corners)).toBeLessThanOrEqual(1);
+      expect(Math.abs(corners.full[1] - corners.more[1]), JSON.stringify(corners)).toBeLessThanOrEqual(1);
+      expect(corners.bm[0]).toBeGreaterThanOrEqual(12);
+      // (not in the menu as well)
+      const more = f.getByRole('button', { name: 'More' });
+      if (touch) await more.tap();
+      else await more.click();
+      await expect(f.getByRole('menu')).toBeVisible();
+      await expect(f.getByRole('menuitem', { name: /full screen/ })).toHaveCount(0);
+      await p.keyboard.press('Escape');
+      await expect(f.getByRole('menu')).toHaveCount(0);
+      // the menu at the foot, then what it opens
+      if (touch) await more.tap();
+      else await more.click();
+      await expect(f.getByRole('menu')).toBeVisible();
+      await check('menu', ['.menu']);
+      await p.keyboard.press('Escape');
+      await fromMenu(p, 'Type and appearance', touch);
+      await expect(f.locator('.panel')).toBeVisible();
+      await check('aa', ['.panel']);
+      await p.keyboard.press('Escape');
+      await p.keyboard.press('?');
+      await expect(f.getByRole('dialog')).toBeVisible();
+      await check('help', ['.dialog']);
+      expect(found).toEqual([]);
+    });
+  });
