@@ -120,20 +120,23 @@ export async function carryOver(core: Core, from: LibEntry, to: LibEntry): Promi
   };
 }
 
-/** A reader's book from a link, whose writer has sent a newer draft: fetched, its
- *  reader's notes carried over, the earlier one removed. The new draft's entry. */
+/** A reader's book from a link, whose writer has sent a newer draft: fetched, and its
+ *  reader's notes carried over. The new draft's entry; null when it is the very book they
+ *  have (a book is its file's contents: the same file sent again, or joined by a link that
+ *  already carried it). */
 export async function takeNewDraft(
   core: Core,
   old: LibEntry,
   version: number,
-): Promise<{ entry: LibEntry; carried: Carried }> {
+): Promise<{ entry: LibEntry; carried: Carried } | null> {
   const j = joinedOf(old.id);
   if (!j) throw new Error('this book did not come by link');
   const f = await unseal(await fetchSealed(j.id), j.key);
   if (typeof f === 'string') throw new Error(f);
   const entry = await core.importFile(f.bytes, f.name);
-  const carried = await carryOver(core, old, entry);
+  const carried = entry.id === old.id ? null : await carryOver(core, old, entry);
   kv.set('joined.' + entry.id, { ...j, version });
+  if (!carried) return null;
   // a reader's welcome was for the earlier draft: not again
   kv.set('welcomed.' + entry.id, Date.now());
   return { entry, carried };
