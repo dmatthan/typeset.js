@@ -460,6 +460,7 @@ test("on an author's page: the page's own paper, Back only when asked for, full 
     '<typeset-book src="/books/meditations.epub" back style="height: 600px"></typeset-book><script>addEventListener("typeset-back", e => e.preventDefault())</script>',
   );
   await ready(p);
+  await barUp(p);
   await f.getByRole('button', { name: 'Back' }).click();
   await expect.poll(() => heardOf(p, 'back')).toHaveLength(1);
   expect(p.url()).toMatch(/\/t\/page\.html$/);
@@ -467,6 +468,7 @@ test("on an author's page: the page's own paper, Back only when asked for, full 
   await p.goto('/');
   await hostPage(p, '<typeset-book src="/books/meditations.epub" back style="height: 600px"></typeset-book>');
   await ready(p);
+  await barUp(p);
   await f.getByRole('button', { name: 'Back' }).click();
   await expect(p).toHaveURL(/:8791\/$/);
 });
@@ -723,7 +725,13 @@ test('the reader opened as a page of its own: Back goes where the reader came fr
   await p.goto('/');
   await p.goto('/typeset/embed.html#src=' + encodeURIComponent('http://127.0.0.1:8791/books/meditations.epub'));
   const back = p.getByRole('button', { name: 'Back' });
+  // (the bar steps aside soon after a book opens: the pointer to its band first, as a reader's)
+  const seekBar = async () => {
+    await p.mouse.move(640, 10);
+    await expect(p.locator('.bar')).not.toHaveClass(/away/);
+  };
   await expect(back).toBeVisible({ timeout: 30000 });
+  await seekBar();
   await back.click();
   await expect(p).toHaveURL(/:8791\/$/);
   // the same with `back` asked for and no page around it to ask: its own history
@@ -731,6 +739,7 @@ test('the reader opened as a page of its own: Back goes where the reader came fr
     '/typeset/embed.html#back=history&src=' + encodeURIComponent('http://127.0.0.1:8791/books/meditations.epub'),
   );
   await expect(back).toBeVisible({ timeout: 30000 });
+  await seekBar();
   await back.click();
   await expect(p).toHaveURL(/:8791\/$/);
 });
@@ -1073,6 +1082,7 @@ test("a book opened from the page's own button: the reader over the whole window
     .toEqual([0, 0, vp.width, vp.height]);
   expect(await p.evaluate(() => getComputedStyle(document.documentElement).overflow)).toBe('hidden');
   // the reader's Close: the page as it was, the button that opened the book focused
+  await barUp(p);
   await f.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(book).toHaveCount(0);
   expect(
