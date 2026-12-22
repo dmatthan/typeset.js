@@ -56,6 +56,10 @@ export function toWebAnno(f: NotesFile): object {
   }
 }
 
+/** The names files of annotations go by: JSON's, and the Readium annotation set's
+ *  (https://github.com/readium/annotations), as Thorium saves it. */
+export const ANNOTATIONS = /\.(json|jsonld|annotation)$/i;
+
 /** Whether a text is a Web Annotation collection (or a single annotation, or a list). */
 export function isWebAnno(text: string) {
   return /"@context"\s*:\s*"http:\/\/www\.w3\.org\/ns\/anno\.jsonld"/.test(text.slice(0, 2000));
@@ -137,18 +141,20 @@ export function fromWebAnno(text: string, book?: { id: string; title: string; au
   const read = items.map(noteOf).filter(x => !!x);
   if (!read.length) return 'These annotations have no passages this app can place.';
   const source = read.find(x => x.source)?.source ?? '';
-  const id = source.startsWith(BOOK) ? source.slice(BOOK.length) : book?.id;
+  // (a Readium set names its book by title: the library's book of that title is it)
+  const about = str(v?.about?.['dc:title']);
+  const id = source.startsWith(BOOK) ? source.slice(BOOK.length) : (book?.id ?? (about && 'title:' + about));
   if (!id) return 'These annotations do not say which book they are for: open the book and drop them on it.';
   return {
     format: FORMAT,
-    book: { id, title: String(v?.label ?? book?.title ?? ''), author: book?.author ?? '' },
+    book: { id, title: String(v?.label ?? (about || book?.title) ?? ''), author: book?.author ?? '' },
     from: creatorOf(list(v?.creator)[0] ?? items[0]?.creator),
     sent: time(v?.generated) || Date.now(),
     notes: read.map(x => x.note),
   };
 }
 
-/** The annotations, however they come: a list, one alone, or a collection (its first page). */
+/** The annotations, however they come: a list, one alone, or a collection (its first page) or a set. */
 const itemsOf = (v: any): any[] =>
   Array.isArray(v) ? v : v?.type === 'Annotation' ? [v] : (v?.first?.items ?? v?.items ?? []);
 

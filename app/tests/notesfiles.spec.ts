@@ -298,3 +298,83 @@ test('notes as W3C Web Annotations: exported, read back exactly; another tool’
     }),
   ).toEqual(['Interesting.']);
 });
+
+test('notes from Thorium (a Readium annotation set) go on the book they name, open or not', async ({ page: p }) => {
+  await openSample(p);
+  const text = await p.evaluate(() => {
+    const b = (window as any).__typeset.reader.book.sections[3].blocks.filter((x: any) => x.t.length > 200);
+    return [b[0].t, b[1].t] as string[];
+  });
+  // (whole words, from the 30th character or so)
+  const at = text.map(t => [t.indexOf(' ', 30) + 1, t.indexOf(' ', 90)] as const);
+  // (as the specification has it: the words with the file's own line breaks, no title in the
+  // items, a highlight's body with a colour and no text)
+  const quote = (t: string, s: number, e: number) => ({
+    type: 'TextQuoteSelector',
+    prefix: t.slice(Math.max(0, s - 20), s).replace(/ /g, '\n    '),
+    exact: t.slice(s, e).replace(/ /g, ' \n\t  '),
+    suffix: t.slice(e, e + 20).replace(/ /g, '\n    '),
+  });
+  const set = (title: string, reader: string) => ({
+    name: 'My notes.annotation',
+    mimeType: 'application/rd-annotations+json',
+    buffer: Buffer.from(
+      JSON.stringify({
+        '@context': 'http://www.w3.org/ns/anno.jsonld',
+        id: 'urn:uuid:1',
+        type: 'AnnotationSet',
+        generator: { id: 'https://github.com/edrlab/thorium-reader', type: 'Software', name: 'Thorium Reader 3.5' },
+        generated: '2026-09-01T10:00:00Z',
+        about: { 'dc:title': title, 'dc:creator': ['G. K. Chesterton'], 'dc:format': 'application/epub+zip' },
+        items: [
+          [text[0], 'Worth a look.'],
+          [text[1], ''],
+        ].map(([t, value], i) => ({
+          '@context': 'http://www.w3.org/ns/anno.jsonld',
+          id: `urn:uuid:2-${i}`,
+          type: 'Annotation',
+          created: '2026-08-14T15:13:28Z',
+          creator: { id: 'urn:uuid:' + reader, type: 'Person', name: reader },
+          body: { type: 'TextualBody', value, format: 'text/plain', color: 'blue', highlight: 'solid' },
+          target: {
+            source: `OEBPS/ch${i}.xhtml`,
+            selector: [quote(t, ...at[i]), { type: 'ProgressionSelector', value: 0.1 }],
+            meta: { headings: [{ level: 1, txt: 'I' }] },
+          },
+        })),
+      }),
+    ),
+  });
+  const placed = () =>
+    p.evaluate(() =>
+      Object.values<any>((window as any).__typeset.reader.readersNotes.readers).map(r => [
+        r.name,
+        ...r.notes.map((n: any) => (n.lost ? 'lost' : [n.s, n.e, n.note ?? ''])),
+      ]),
+    );
+  const title = await p.evaluate(() => (window as any).__typeset.reader.book.title);
+  // dropped on the open book
+  const drop = async (f: ReturnType<typeof set>) => {
+    const dt = await p.evaluateHandle(
+      ([name, body]) => {
+        const d = new DataTransfer();
+        d.items.add(new File([body], name));
+        return d;
+      },
+      [f.name, f.buffer.toString()],
+    );
+    await p.locator('.view, .col').first().dispatchEvent('drop', { dataTransfer: dt });
+  };
+  await drop(set(title, 'Ann'));
+  await expect(p.locator('.toast')).toContainText('Notes from Ann: 2 placed.');
+  expect(await placed()).toEqual([['Ann', [...at[0], 'Worth a look.'], [...at[1], '']]]);
+  // picked in the library: on the book of that title
+  await p.keyboard.press('q');
+  await p.setInputFiles('input[type=file]', set(title, 'Ben'));
+  await expect(p.locator('.toast')).toContainText(`Notes from Ben on “${title}”: 2 notes.`);
+  await p.setInputFiles('input[type=file]', set('Another Book', 'Cal'));
+  await expect(p.locator('.toast')).toContainText('for “Another Book”, which is not in your library');
+  await p.locator('.book[data-id]').first().click();
+  await p.waitForFunction(() => (window as any).__typeset.reader.reading);
+  expect((await placed())[1]).toEqual(['Ben', [...at[0], 'Worth a look.'], [...at[1], '']]);
+});
