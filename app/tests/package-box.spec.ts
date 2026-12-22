@@ -4,7 +4,7 @@ import { hebrew } from './epub';
 import { devices, type Page } from '@playwright/test';
 import { expect, test } from './base';
 import { layout, still } from './audit';
-import { barUp, hostPage, near, ready } from './page';
+import { barUp, fullButton, hostPage, near, ready } from './page';
 
 /** A page of this site (or of another, at `origin`, with the package from OTHER) with `body` on
  *  it and the package's element script; what its book says is collected in `heard`. */
@@ -34,20 +34,6 @@ async function fromMenu(p: Page, name: string, touch = false) {
     await more.click();
     await it.click();
   }
-}
-
-/** The full-screen button at the foot (as a finger taps it, where it is drawn). */
-async function fullButton(p: Page, name: string, touch = false) {
-  const f = p.frameLocator('typeset-book iframe');
-  await barUp(p, touch);
-  const b = f.getByRole('button', { name, exact: true });
-  await expect(b).toBeVisible();
-  if (!touch) {
-    await b.click();
-    return;
-  }
-  const r = (await b.boundingBox())!;
-  await p.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2);
 }
 
 test("a margin step narrows the text in a box with arrows (the home page's, 493 wide), through the panel as a reader moves it", async ({

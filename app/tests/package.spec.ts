@@ -323,6 +323,12 @@ test('the reader opened as a page of its own: Back goes where the reader came fr
     await expect(p.locator('.bar')).not.toHaveClass(/away/);
   };
   await expect(back).toBeVisible({ timeout: 30000 });
+  // (no page around it to scroll: the wheel turns it)
+  await expect(p.locator('.col .ln, .col .tl-title').first()).toBeVisible();
+  await expect(p.locator('.busy')).toHaveCount(0);
+  await p.mouse.move(640, 400);
+  await p.mouse.wheel(0, 120);
+  await expect(p.getByRole('slider', { name: 'Place in the book' })).not.toHaveAttribute('aria-valuetext', /^Page 1 /);
   await seekBar();
   await back.click();
   await expect(p).toHaveURL(/:8791\/$/);
