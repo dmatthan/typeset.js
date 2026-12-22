@@ -334,6 +334,24 @@ test('the whole library backed up and restored into a browser with nothing in it
   await ctx.close();
 });
 
+test('asked whether to remove a book, Enter does what the button it is on says', async ({ page: p }) => {
+  await p.goto('/');
+  const books = p.locator('.book[data-id]');
+  await expect(books).toHaveCount(1);
+  const ask = p.getByRole('dialog', { name: 'Remove a book' });
+  await books.first().focus();
+  await p.keyboard.press('x');
+  await expect(ask.getByRole('button', { name: 'Keep it' })).toBeFocused();
+  await p.keyboard.press('Enter');
+  await expect(ask).toHaveCount(0);
+  await expect(books).toHaveCount(1);
+  await p.keyboard.press('x');
+  await p.keyboard.press('Tab');
+  await expect(ask.getByRole('button', { name: 'Remove', exact: true })).toBeFocused();
+  await p.keyboard.press('Enter');
+  await expect(books).toHaveCount(0);
+});
+
 test("a book removed takes everything kept about it: place, highlights, notes, readers' feedback, collections", async ({
   page: p,
 }) => {
@@ -433,6 +451,33 @@ test('a sample of some chapters saved as an EPUB holds only those, and reads bac
   expect(await p.evaluate(() => (window as any).__typeset.reader.book.sections.map((s: any) => s.label))).toEqual([
     'Chapter One',
   ]);
+});
+
+test('what the browser has no room for is said, the rest is kept, and it is written once there is room', async ({
+  page: p,
+}) => {
+  await p.goto('/');
+  await p.locator('.book[data-id]').first().waitFor();
+  const kept = () => p.evaluate(() => [localStorage.getItem('typeset.large'), localStorage.getItem('typeset.small')]);
+  await p.evaluate(() => {
+    const w = window as any;
+    w.full = true;
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k: string, v: string) {
+      if (w.full && k === 'typeset.large') throw new DOMException('full', 'QuotaExceededError');
+      set.call(this, k, v);
+    };
+    w.__typeset.kv.set('large', 'a note');
+    w.__typeset.kv.set('small', 1);
+  });
+  await expect(p.locator('.toast')).toContainText('no room left');
+  expect(await kept()).toEqual([null, '1']);
+  await p.evaluate(() => {
+    const w = window as any;
+    w.full = false;
+    w.__typeset.kv.set('small', 2);
+  });
+  await expect.poll(kept).toEqual(['"a note"', '2']);
 });
 
 test('adding a book asks the browser to keep the library for good', async ({ page: p }) => {

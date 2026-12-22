@@ -1,7 +1,7 @@
 //! An EPUB's package file: its metadata, its manifest, its spine, its table of contents
 //! (EPUB 3's nav, else NCX) and its cover.
 
-use super::{TocEntry, Zip, elements, expand_self_closing, resolve, split_href, text_of};
+use super::{TocEntry, Zip, document, elements, expand_self_closing, resolve, split_href, text_of};
 use scraper::{ElementRef, Html};
 use std::collections::{HashMap, HashSet};
 use typeset_model::Meta;
@@ -88,7 +88,7 @@ fn nav(z: &mut Zip, manifest: &HashMap<String, Item>) -> Vec<TocEntry> {
     if let Some(nav) = manifest.values().find(|m| m.props.split_whitespace().any(|p| p == "nav"))
         && let Some(src) = z.text(&nav.href)
     {
-        let d = Html::parse_document(&expand_self_closing(&src));
+        let d = document(&expand_self_closing(&src));
         let navs: Vec<ElementRef> = elements(&d, "nav").collect();
         let toc_nav = navs
             .iter()
@@ -118,7 +118,7 @@ fn ncx(z: &mut Zip, opf: &Html, manifest: &HashMap<String, Item>) -> Vec<TocEntr
     if let Some(p) = ncx
         && let Some(src) = z.text(&p)
     {
-        let d = Html::parse_document(&src);
+        let d = document(&src);
         for np in elements(&d, "navpoint") {
             let label = np.descendent_elements().find(|e| e.value().name() == "text").map(text_of).unwrap_or_default();
             if let Some(src) =

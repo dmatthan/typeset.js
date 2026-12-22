@@ -480,5 +480,46 @@ test('a new draft to the same link: the writer sends it, the reader is offered i
   await expect(r.locator('mark.hl').first()).toHaveText(quote!);
   await expect(r.getByRole('dialog')).toHaveCount(0);
   await rctx.close();
+
+  // a reader who comes only now has the second draft: it is not offered to them as new
+  const lctx = await browser.newContext();
+  await ownAddress(lctx);
+  const l = await lctx.newPage();
+  await l.goto(link.replace('http://localhost:8788', ''));
+  await l.getByRole('dialog', { name: 'A book sent to you' }).waitFor({ timeout: 20000 });
+  await l.keyboard.press('Enter');
+  await expect(l.getByRole('slider', { name: 'Place in the book' })).toHaveAttribute('aria-valuetext', /^Page \d+/);
+  const before = await place(l);
+  await l.keyboard.press('ArrowRight');
+  await landed(l, before);
+  await highlight(l, 0);
+  await expect(l.locator('mark.hl')).toHaveCount(1);
+  const reopen = async () => {
+    await l.keyboard.press('q');
+    const asked = l.waitForResponse(/\/version$/);
+    await l.locator('.book[data-id]', { hasText: 'The Lantern Keeper' }).click();
+    await asked;
+    // (an offer comes just after the answer)
+    await l.waitForTimeout(500);
+    await expect(l.locator('mark.hl')).toHaveCount(1);
+  };
+  await reopen();
+  await expect(l.getByRole('dialog')).toHaveCount(0);
+  // one who joined before the draft read was kept with the link is offered the draft they
+  // have: taking it leaves the book and its notes as they are
+  await l.evaluate(() => {
+    for (const [k, v] of Object.entries(localStorage))
+      if (k.includes('joined.')) localStorage.setItem(k, JSON.stringify({ ...JSON.parse(v), version: undefined }));
+  });
+  await l.reload();
+  await l.locator('.book[data-id]', { hasText: 'The Lantern Keeper' }).click();
+  const again = l.getByRole('dialog', { name: 'A new draft' });
+  await again.getByRole('button', { name: 'Read the new draft' }).click();
+  await expect(l.locator('.toast')).toContainText('You have this draft already');
+  await expect(again).toHaveCount(0);
+  await expect(l.locator('mark.hl')).toHaveCount(1);
+  await reopen();
+  await expect(l.getByRole('dialog')).toHaveCount(0);
+  await lctx.close();
   await wctx.close();
 });

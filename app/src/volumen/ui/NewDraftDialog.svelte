@@ -23,9 +23,14 @@
     try {
       const old = (await reader.core.library()).find(e => e.id === reader.book?.id);
       if (!old) return;
-      const { entry, carried } = await takeNewDraft(reader.core, old, version);
+      const taken = await takeNewDraft(reader.core, old, version);
       ui.dialog = null;
       app.newDraft = null;
+      if (!taken) {
+        toast('You have this draft already.');
+        return;
+      }
+      const { entry, carried } = taken;
       reader.close();
       await removeBook(reader.core, old.id);
       app.libVersion++;

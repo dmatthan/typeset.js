@@ -192,3 +192,24 @@ fn the_publishers_alignment_centres_and_sets_right_without_adding_italic() {
             && &it.text[r.start as usize..r.end as usize] == "In italic")
     );
 }
+
+/// However deep a page is nested, what it says is read: walking it takes no more of the
+/// stack than a page has levels (a stack that runs out ends the process).
+#[test]
+fn a_page_nested_thousands_deep_is_read_in_order() {
+    let deep = |tag: &str, inside: &str| {
+        let n = 5_000;
+        format!("{}{inside}{}", format!("<{tag}>").repeat(n), format!("</{tag}>").repeat(n))
+    };
+    let body = format!(
+        "<p>Before.</p>{}<p>A {} b.</p>{}<p>After.</p>",
+        deep("div", "one <p>Two.</p> three"),
+        deep("span", "four"),
+        deep("blockquote", "<p>Five.</p>"),
+    );
+    let b = typeset_ingest::any(&epub_of(&body), "t.epub").unwrap();
+    let text: Vec<&str> = b.sections.iter().flat_map(|s| &s.blocks).map(|b| b.text.as_str()).collect();
+    let at = text.iter().position(|t| *t == "Before.").unwrap();
+    // (which words are a paragraph is not kept so deep, only their order)
+    assert_eq!(text[at..].join(" "), "Before. one Two. three A four b. Five. After.");
+}

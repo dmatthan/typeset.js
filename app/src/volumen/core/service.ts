@@ -476,12 +476,16 @@ export interface Joined {
 }
 export const joinedOf = (bookId: string) => kv.get<Joined | null>('joined.' + bookId, null);
 
+/** The version of the draft a link carries now. */
+export const draftAt = async (id: string) =>
+  (await call<{ version: number }>('GET', `/api/books/${id}/version`)).version;
+
 /** A newer draft at the link this book came by, if there is one (its version). */
 export async function newerDraft(bookId: string): Promise<number | null> {
   const j = joinedOf(bookId);
   if (!j) return null;
-  const r = await call<{ version: number }>('GET', `/api/books/${j.id}/version`);
-  return r.version > (j.version ?? 1) ? r.version : null;
+  const version = await draftAt(j.id);
+  return version > (j.version ?? 1) ? version : null;
 }
 
 export async function fetchSealed(id: string): Promise<Uint8Array> {
