@@ -24,8 +24,8 @@ const invite = (name: string) =>
     .toString()
     .trim();
 
-/** Escape leaves a text field first, then closes the sheet. */
-async function closeSheet(p: Page) {
+/** Escape leaves a text field first, then closes the dialog. */
+async function closeDialog(p: Page) {
   await expect(async () => {
     if (await p.locator('[role=dialog]').count()) await p.keyboard.press('Escape');
     await expect(p.locator('[role=dialog]')).toHaveCount(0, { timeout: 400 });
@@ -140,7 +140,7 @@ test('a writer invited shares a book through the service; a reader reads it and 
   const sealed = Buffer.from(await held.body());
   expect(sealed.subarray(0, 4).toString()).toBe('TSB1');
   expect(sealed.includes(Buffer.from('Wide tables'))).toBe(false);
-  await closeSheet(w);
+  await closeDialog(w);
 
   // the reader: another browser, nothing in it, no account
   const rctx = await browser.newContext();
@@ -206,13 +206,13 @@ test('a writer invited shares a book through the service; a reader reads it and 
   expect((await r.request.get('/api/inbox')).status()).toBe(401);
   expect((await r.request.get(`/api/shares/${id}/notes/${'0'.repeat(32)}`)).status()).toBe(401);
 
-  // back at the writer: the notes, from the book's sheet
+  // back at the writer: the notes, from the book's dialog
   await book.click({ button: 'right' });
   await w.getByRole('button', { name: 'Share as a link…' }).click();
   await expect(w.getByText('Notes from 1 reader.')).toBeVisible();
   await w.getByRole('button', { name: 'Check for notes' }).click();
   await expect(w.locator('.toast')).toContainText('Ann Reader: 2 notes');
-  await closeSheet(w);
+  await closeDialog(w);
   await expect(book).toContainText('notes from 1 reader');
 
   // only sealed books are kept, and not too large ones
@@ -294,24 +294,24 @@ test('a writer’s shares follow their passkey to another device (its PRF secret
   await w.getByRole('button', { name: 'Share as a link…' }).click();
   await w.getByRole('button', { name: 'Sign in with my passkey' }).click();
   await expect(w.locator('.toast')).toContainText('1 shared book from your other devices added', { timeout: 30000 });
-  await closeSheet(w);
+  await closeDialog(w);
   await expect(book).toBeVisible();
   await book.click({ button: 'right' });
   await w.getByRole('button', { name: 'Share as a link…' }).click();
   expect(await w.getByLabel('The link').inputValue()).toBe(link);
   expect(sent.filter(r => /"prf"/.test(r))).toEqual([]);
-  // (Share was chosen in the book's sheet: Escape still closes the share sheet, though
-  // the book's sheet gave focus back to the book as it closed, after this one opened)
-  await closeSheet(w);
+  // (Share was chosen in the book's dialog: Escape still closes the share menu, though
+  // the book's dialog gave focus back to the book as it closed, after this one opened)
+  await closeDialog(w);
 
   // removed from the library, a shared book's link is withdrawn with it: it stops
   // opening, and the vault no longer brings the book back
   const id = /#b=([\w-]+)/.exec(link)![1];
   await book.click({ button: 'right' });
   await w.getByRole('button', { name: /^Remove from library/ }).click();
-  const sheet = w.getByRole('dialog', { name: 'Remove a book' });
-  await expect(sheet).toContainText('Its link stops working');
-  await sheet.getByRole('button', { name: /^Remove/ }).click();
+  const dialog = w.getByRole('dialog', { name: 'Remove a book' });
+  await expect(dialog).toContainText('Its link stops working');
+  await dialog.getByRole('button', { name: /^Remove/ }).click();
   await expect(w.locator('.toast')).toHaveText('Removed from the library.');
   expect((await w.request.get(`/api/books/${id}`)).status()).toBe(404);
   await w.reload();
@@ -431,7 +431,7 @@ test('a new draft to the same link: the writer sends it, the reader is offered i
   await w.getByRole('button', { name: 'Share as a link…' }).click();
   await w.getByRole('button', { name: 'Make the link' }).click();
   const link = await w.getByLabel('The link').inputValue();
-  await closeSheet(w);
+  await closeDialog(w);
 
   // the reader: the first draft, a highlight
   const rctx = await browser.newContext();

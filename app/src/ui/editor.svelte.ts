@@ -1,4 +1,4 @@
-/** The theme being made or edited in the theme sheet. */
+/** The theme being made or edited in the theme dialog. */
 import { optionsOf, STOCK, type Theme } from '../reader/themes.svelte';
 
 class Editor {

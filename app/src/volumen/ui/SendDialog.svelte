@@ -1,7 +1,7 @@
 <script lang="ts">
   /** Sends this reader's notes on the book to whoever sent it: a notes file, saved (and
    *  then attached to an email or a message). The name goes with them. */
-  import Sheet from '../../ui/Sheet.svelte';
+  import Dialog from '../../ui/Dialog.svelte';
   import type { Reader } from '../../reader/reader.svelte';
   import { ui, toast } from '../../state.svelte';
   import { me, setName } from '../../core/identity';
@@ -46,7 +46,7 @@
 
   const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
   function close() {
-    ui.sheet = null;
+    ui.dialog = null;
   }
 
   // a book that came by link through the service: the notes go back the same way
@@ -92,7 +92,7 @@
   const canShare =
     typeof navigator.canShare === 'function' &&
     navigator.canShare({ files: [new File(['{}'], 'x.vnotes', { type: 'application/json' })] });
-  /** Where the system can share a file (a phone's share sheet: mail, messages), the notes
+  /** Where the system can share a file (a phone's share menu: mail, messages), the notes
    *  go straight there; otherwise the file is saved, to attach. */
   async function send() {
     if (!name.trim()) return;
@@ -124,7 +124,7 @@
   }
 </script>
 
-<Sheet label="Send my notes" onclose={close}>
+<Dialog label="Send my notes" onclose={close}>
   <div>
     <p class="eyebrow">Send my notes</p>
     <h2>{reader.book?.title}</h2>
@@ -189,4 +189,4 @@
       </button>
     </div>
   {/if}
-</Sheet>
+</Dialog>

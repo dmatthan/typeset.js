@@ -3,21 +3,15 @@
    *  (volumen/reader/draft.ts): carry everything over to it, and keep or remove the
    *  earlier draft. */
   import { count } from '../../core/say';
-  import Sheet from '../../ui/Sheet.svelte';
+  import Dialog from '../../ui/Dialog.svelte';
   import { toast } from '../../state.svelte';
   import { app } from '../state.svelte';
   import { kv } from '../../core/kv';
   import { carryOver } from '../reader/draft';
+  import { takeOut } from './library';
   import type { Core, LibEntry } from '../../core/types';
 
-  let {
-    core,
-    from,
-    to,
-    remove,
-    onclose,
-  }: { core: Core; from: LibEntry; to: LibEntry; remove: (b: LibEntry) => Promise<void>; onclose: () => void } =
-    $props();
+  let { core, from, to, onclose }: { core: Core; from: LibEntry; to: LibEntry; onclose: () => void } = $props();
   let busy = $state(false);
   // svelte-ignore state_referenced_locally
   const readers = Object.keys(kv.get<Record<string, unknown>>('fb.' + from.id, {})).length;
@@ -35,7 +29,7 @@
     busy = true;
     try {
       const c = await carryOver(core, from, to);
-      if (drop) await remove(from);
+      if (drop) await takeOut(core, from.id);
       const said = [
         c.readers
           ? `${count(c.theirs, 'reader’s note', 'readers’ notes')} from ${count(c.readers, 'reader', 'readers')}${c.theirsLost ? ` (${c.theirsLost} not found in this draft, kept)` : ''}`
@@ -56,7 +50,7 @@
   }
 </script>
 
-<Sheet label="A new draft" {onclose}>
+<Dialog label="A new draft" {onclose}>
   <div>
     <p class="eyebrow">A new draft?</p>
     <h2>{to.title}</h2>
@@ -72,4 +66,4 @@
     <button class="btn" disabled={busy} onclick={() => go(false)}>Carry over, keep both</button>
     <button class="btn quiet" disabled={busy} onclick={onclose}>Keep them apart</button>
   </div>
-</Sheet>
+</Dialog>

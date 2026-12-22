@@ -66,14 +66,14 @@
           {
             label: 'Type and appearance',
             icon: 'M4 19 9 5l5 14M6 14h6M15 19l3-8 3 8M16 17h4',
-            run: () => (ui.sheet = 'settings'),
+            run: () => (ui.dialog = 'settings'),
           },
         ]
       : []),
     {
       label: 'Keys and gestures',
       icon: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6M12 17h.01',
-      run: () => (ui.sheet = 'help'),
+      run: () => (ui.dialog = 'help'),
     },
   ]);
 

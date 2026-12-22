@@ -63,11 +63,11 @@
     if (!chip) return;
     const id = chip.ann ?? (chip.sel ? reader.marking.highlight(chip.sel, 1) : null);
     done();
-    // written beside the text where the rail shows, else in a sheet (a phone's, from below)
+    // written beside the text where the rail shows, else in a dialog (a phone's, from below)
     if (id && ui.railed) ui.composing = id;
     else if (id) {
       ui.noteFor = id;
-      ui.sheet = 'note';
+      ui.dialog = 'note';
     }
   }
   /** A highlight copied with the book's reference (a selection is copied as anywhere, by the

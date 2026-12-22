@@ -118,7 +118,7 @@ test("a phone: the selection is the system's, and stays; our menu is in the read
   expect(await p.evaluate(() => getSelection()!.isCollapsed)).toBe(true);
   expect(await cur(p)).toBe(k);
   expect(await p.locator('.bar').getAttribute('class')).toBe(away);
-  // a colour highlights it; Note writes a note in a sheet with the passage quoted
+  // a colour highlights it; Note writes a note in a dialog with the passage quoted
   const sel = await select(p, 8);
   await menu.getByRole('button', { name: 'Highlight colour 2' }).tap();
   await expect(menu).toHaveCount(0);
@@ -127,11 +127,11 @@ test("a phone: the selection is the system's, and stays; our menu is in the read
   ).toEqual([sel.text]);
   await select(p, 4);
   await menu.getByRole('button', { name: 'Note' }).tap();
-  const sheet = p.locator('.sheet');
-  await expect(sheet.locator('.q')).toBeVisible();
-  await sheet.getByRole('textbox', { name: 'Your note' }).fill('From a phone.');
-  await sheet.getByRole('button', { name: 'Done' }).tap();
-  await expect(sheet).toHaveCount(0);
+  const dialog = p.locator('.dialog');
+  await expect(dialog.locator('.q')).toBeVisible();
+  await dialog.getByRole('textbox', { name: 'Your note' }).fill('From a phone.');
+  await dialog.getByRole('button', { name: 'Done' }).tap();
+  await expect(dialog).toHaveCount(0);
   expect(
     await p.evaluate(() =>
       (window as any).__typeset.reader.ownNotes.list.filter((a: any) => a.note).map((a: any) => a.note),
@@ -389,7 +389,7 @@ test('a phone: taps at the edges turn, the middle shows the bar, a swipe turns; 
   expect(await cur(p)).toBe(k + 1);
   // no key hints on a touch screen
   await p.evaluate(() => {
-    (window as any).__typeset.ui.sheet = 'settings';
+    (window as any).__typeset.ui.dialog = 'settings';
   });
   await expect(p.locator('kbd').first()).toBeHidden();
 });
@@ -433,13 +433,13 @@ test('a phone: back closes the contents, then the book; the bar comes back from 
   await expect(p.locator('kbd').first()).toBeHidden();
 });
 
-test('a phone: settings are a sheet from the bottom edge; help shows gestures; a tap beside the sheet only closes it', async ({
+test('a phone: settings are a dialog from the bottom edge; help shows gestures; a tap beside the dialog only closes it', async ({
   page: p,
 }) => {
   await open(p);
   const vw = p.viewportSize()!;
   await p.evaluate(() => {
-    (window as any).__typeset.ui.sheet = 'settings';
+    (window as any).__typeset.ui.dialog = 'settings';
   });
   const panel = p.locator('.panel');
   await expect(panel).toBeVisible();
@@ -459,11 +459,11 @@ test('a phone: settings are a sheet from the bottom edge; help shows gestures; a
   expect([await cur(p), await p.evaluate(() => (window as any).__typeset.reader.motion.moving)]).toEqual([k, false]);
   // help, on a touch screen: the gestures
   await p.evaluate(() => {
-    (window as any).__typeset.ui.sheet = 'settings';
+    (window as any).__typeset.ui.dialog = 'settings';
   });
   await panel.getByRole('button', { name: 'Gestures' }).tap();
-  await expect(p.locator('.sheet h2')).toHaveText('Gestures');
-  await expect(p.locator('.sheet')).toContainText('Tap an edge');
+  await expect(p.locator('.dialog h2')).toHaveText('Gestures');
+  await expect(p.locator('.dialog')).toContainText('Tap an edge');
 });
 
 test('a phone: the colour around the page follows it; nothing scrolls the frame; the menu keeps clear of the screen edges', async ({
@@ -514,7 +514,7 @@ test('a phone: the colour around the page follows it; nothing scrolls the frame;
   expect(await p.evaluate(() => getComputedStyle(document.documentElement).touchAction)).toBe('pan-x pan-y');
   // controls at the screen's foot take focus without scrolling anything
   await p.evaluate(() => {
-    (window as any).__typeset.ui.sheet = 'settings';
+    (window as any).__typeset.ui.dialog = 'settings';
   });
   await p.locator('.panel .row.nav').first().tap();
   await p.locator('.panel .back').first().tap();
@@ -527,7 +527,7 @@ test('a phone: the colour around the page follows it; nothing scrolls the frame;
     ]),
   ).toEqual([0, 0, 1]);
   await p.evaluate(() => {
-    (window as any).__typeset.ui.sheet = null;
+    (window as any).__typeset.ui.dialog = null;
   });
   // the selection's menu, for a selection in a corner: on the screen, clear of its sides,
   // over no text (in a band of the reader's own)
@@ -642,16 +642,16 @@ test("a phone: two notes on one line, both dots in the column's half of the gutt
 }) => {
   await open(p);
   const menu = p.locator('.chip-pop'),
-    sheet = p.locator('.sheet');
+    dialog = p.locator('.dialog');
   for (const [from, to, text] of [
     [0, 1, 'One.'],
     [2, 3, 'Two.'],
   ] as const) {
     await select(p, 4, from, to);
     await menu.getByRole('button', { name: 'Note' }).tap();
-    await sheet.getByRole('textbox', { name: 'Your note' }).fill(text);
-    await sheet.getByRole('button', { name: 'Done' }).tap();
-    await expect(sheet).toHaveCount(0);
+    await dialog.getByRole('textbox', { name: 'Your note' }).fill(text);
+    await dialog.getByRole('button', { name: 'Done' }).tap();
+    await expect(dialog).toHaveCount(0);
   }
   const dots = p.locator('.col .nd');
   await expect(dots).toHaveCount(2);

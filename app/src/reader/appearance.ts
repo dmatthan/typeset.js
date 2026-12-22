@@ -41,8 +41,8 @@ export class Appearance {
   }
 
   /** Paints `look` on the page: the appearance on the root, the theme's colours on the
-   *  reader and all it shows (its menus, panels and sheets: the theme's paper, softened, as
-   *  their surface, so that all of it is of one piece with the page; the library's sheets
+   *  reader and all it shows (its menus, panels and dialogs: the theme's paper, softened, as
+   *  their surface, so that all of it is of one piece with the page; the library's dialogs
    *  keep the app's own), the type the lines are set in (on the root, so calibration probes
    *  anywhere are set as the lines are). Only with the text set for it (`Reader.commit`), or
    *  a look that sets nothing differently (another appearance: `themeChanged`). */

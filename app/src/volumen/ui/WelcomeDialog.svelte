@@ -1,7 +1,7 @@
 <script lang="ts">
   /** A book that arrived by link, opened for the first time: who sent it, and that one's
    *  notes go back to them. Once per book. */
-  import Sheet from '../../ui/Sheet.svelte';
+  import Dialog from '../../ui/Dialog.svelte';
   import type { Reader } from '../../reader/reader.svelte';
   import { ui } from '../../state.svelte';
   import { app } from '../state.svelte';
@@ -11,12 +11,12 @@
   const by = app.welcome?.by ?? '';
 
   function close() {
-    ui.sheet = null;
+    ui.dialog = null;
     app.welcome = null;
   }
 </script>
 
-<Sheet
+<Dialog
   label="A book sent to you"
   onclose={close}
   onkey={e => {
@@ -33,7 +33,7 @@
   </div>
   <p class="how">Your highlights and notes go back to {by || 'the writer'} when you send them.</p>
   <div class="acts"><button class="btn primary" data-autofocus onclick={close}>Start reading</button></div>
-</Sheet>
+</Dialog>
 
 <style>
   .how {

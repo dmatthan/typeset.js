@@ -105,7 +105,7 @@ export class Cursor {
     const id = existing?.id ?? r.marking.highlight({ a: [c.sec, c.b, 0], z: [c.sec, c.b, len] });
     if (id && note) {
       ui.noteFor = id;
-      ui.sheet = 'note';
+      ui.dialog = 'note';
     }
     this.move(0);
   }

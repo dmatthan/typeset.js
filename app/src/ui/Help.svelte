@@ -3,7 +3,7 @@
    *  they do in a few words. Only what is here: a book on another site's page lists only
    *  what the page offers, and none of the app's (the library, quitting). */
   import { embedded, features, type Features } from '../core/embed';
-  import Sheet from './Sheet.svelte';
+  import Dialog from './Dialog.svelte';
   import { touchUI } from './touch';
   let { onclose }: { onclose: () => void } = $props();
   const touch = $derived(touchUI());
@@ -121,7 +121,7 @@
     keys.split(' | ').map(a => a.split(' ').map(k => (k.length > 1 && k.includes('–') ? k.split('–') : [k])));
 </script>
 
-<Sheet label={touch ? 'Gestures' : 'Keyboard shortcuts'} {onclose} wide>
+<Dialog label={touch ? 'Gestures' : 'Keyboard shortcuts'} {onclose} wide>
   <h2>{touch ? 'Gestures' : 'Keyboard shortcuts'}</h2>
   <div class="cols">
     {#each shown as [name, rows]}
@@ -149,7 +149,7 @@
     {/each}
   </div>
   <div class="acts"><button class="btn" data-autofocus onclick={onclose} title="Done (Esc)">Done</button></div>
-</Sheet>
+</Dialog>
 
 <style>
   .cols {

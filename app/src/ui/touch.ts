@@ -37,7 +37,7 @@ export function noPageZoom() {
 /** What a phone's keyboard covers: iOS leaves a fixed page its full height and lays the
  *  keyboard over its foot (and may scroll the view to the field being typed in). The
  *  part still visible is given as `--vv-top` and `--kb` (from the top and the bottom), so
- *  sheets sit above the keyboard rather than under it. */
+ *  dialogs sit above the keyboard rather than under it. */
 export function followKeyboard() {
   const vv = window.visualViewport;
   if (!vv) return;

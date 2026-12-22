@@ -264,7 +264,7 @@ export async function layout(p: Page | Frame, roots: string[], touch: boolean, c
           if (!(pr > 0 && pads.some(g => Math.abs(pr - g - rad) < 0.5)))
             out.push(`a corner of ${rad} px, off the scale: ${name(el)}`);
         }
-        // (as numbers: a minified sheet writes ".15s", a browser reports "0.15s")
+        // (as numbers: a minified dialog writes ".15s", a browser reports "0.15s")
         for (const d of s.transitionDuration.split(',').map(parseFloat))
           if (d && !paces.includes(d)) out.push(`a transition of ${d}s: ${name(el)}`);
       }
@@ -288,7 +288,7 @@ export async function layout(p: Page | Frame, roots: string[], touch: boolean, c
 
 /** Nothing moving, so that what the rules see is what stays: the reader at rest (where
  *  there is one: the app's own pages), and, two frames on (an animation about to start has
- *  started: a sheet's fade, from nothing), every finite animation and transition finished. */
+ *  started: a dialog's fade, from nothing), every finite animation and transition finished. */
 export async function still(p: Page | Frame) {
   await p.waitForFunction(() => !(window as any).__typeset?.reader?.motion?.moving);
   await p.evaluate(async () => {

@@ -24,10 +24,10 @@
     ui.layoutVersion;
     if (ui.contents) contents.build();
   });
-  // a note edited from here refreshes the list when its sheet closes
+  // a note edited from here refreshes the list when its dialog closes
   $effect(() => {
     ui.annVersion;
-    if (ui.contents && !ui.sheet && cs.tab === 'highlights') contents.buildNotebook();
+    if (ui.contents && !ui.dialog && cs.tab === 'highlights') contents.buildNotebook();
   });
 
   /** One's own notes, or (when there are any) other readers'. */
@@ -68,7 +68,7 @@
   });
   function editNote(id: string) {
     ui.noteFor = id;
-    ui.sheet = 'note';
+    ui.dialog = 'note';
   }
 </script>
 

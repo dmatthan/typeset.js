@@ -54,7 +54,7 @@ export function closeOut() {
 export function openFind(k: Keyed) {
   if (!features.find) return;
   k.contents.close();
-  ui.sheet = null;
+  ui.dialog = null;
   ui.chip = null;
   if (k.reader.finder.open) k.findBar?.refocus();
   else k.reader.finder.show();
@@ -84,8 +84,8 @@ const KEYS: Partial<Record<string, { need?: keyof Features; run: (k: Keyed) => v
   Backspace: { run: k => k.reader.goBack() },
   ']': { run: k => k.contents.chapter(1) },
   '[': { run: k => k.contents.chapter(-1) },
-  s: { need: 'settings', run: () => (ui.sheet = 'settings') },
-  '?': { need: 'help', run: () => (ui.sheet = 'help') },
+  s: { need: 'settings', run: () => (ui.dialog = 'settings') },
+  '?': { need: 'help', run: () => (ui.dialog = 'help') },
   '/': { need: 'find', run: openFind },
   v: { need: 'highlights', run: k => k.reader.cursor.start() },
   c: { need: 'settings', run: k => void cycleLayout(k.reader) },
@@ -93,7 +93,7 @@ const KEYS: Partial<Record<string, { need?: keyof Features; run: (k: Keyed) => v
 
 /** A key while a book is read: true if it was the reader's (its default is then
  *  prevented). In order: a field's keys are its own (Escape leaves it); full screen; an
- *  open sheet, the contents and the selection's menu take their own; then the page's
+ *  open dialog, the contents and the selection's menu take their own; then the page's
  *  (turning, choosing a paragraph); then the reader's (`KEYS`). */
 export function readerKey(e: KeyboardEvent, k: Keyed): boolean {
   if (e.metaKey || e.altKey) return false;
@@ -108,11 +108,11 @@ export function readerKey(e: KeyboardEvent, k: Keyed): boolean {
     k.reader.stage?.focus({ preventScroll: true });
     return true;
   }
-  if (features.fullscreen && (e.key === 'F11' || (e.key === 'f' && !ui.sheet))) {
+  if (features.fullscreen && (e.key === 'F11' || (e.key === 'f' && !ui.dialog))) {
     bigger();
     return true;
   }
-  if (ui.sheet || ui.view !== 'reader') return false;
+  if (ui.dialog || ui.view !== 'reader') return false;
   if (ui.contents) return k.contents.key(e);
   if (ui.chip) return !!k.chip?.key(e);
   if (k.reader.input.key(e)) return true;

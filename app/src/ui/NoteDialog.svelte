@@ -1,6 +1,6 @@
 <script lang="ts">
-  /** A note written in a sheet (a phone's, or where the notes' rail does not show). */
-  import Sheet from './Sheet.svelte';
+  /** A note written in a dialog (a phone's, or where the notes' rail does not show). */
+  import Dialog from './Dialog.svelte';
   import type { Reader } from '../reader/reader.svelte';
   import { ui } from '../state.svelte';
   import { chapTitle } from '../reader/render';
@@ -19,12 +19,12 @@
 
   function done() {
     if (a) reader.marking.setNote(a.id, text.trim());
-    ui.sheet = null;
+    ui.dialog = null;
     ui.noteFor = '';
   }
   function removeAll() {
     if (a) reader.marking.unhighlight(a.id);
-    ui.sheet = null;
+    ui.dialog = null;
     ui.noteFor = '';
   }
   function keys(e: KeyboardEvent) {
@@ -35,7 +35,7 @@
   }
 </script>
 
-<Sheet label="Note" onclose={done} wide>
+<Dialog label="Note" onclose={done} wide>
   <div>
     <p class="eyebrow">{where}</p>
     <h2>Note</h2>
@@ -47,7 +47,7 @@
     <button class="btn quiet" onclick={removeAll}>Remove</button>
     <button class="btn primary" onclick={done}>Done</button>
   </div>
-</Sheet>
+</Dialog>
 
 <style>
   /* the passage, quoted: the book's face, quiet, no fill or rule */

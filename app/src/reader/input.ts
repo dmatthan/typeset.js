@@ -133,7 +133,7 @@ export class ReaderInput {
     this.r.step(d, whole ? undefined : 1);
     clearTimeout(this.keyHoldT);
     this.keyHoldT = window.setTimeout(() => {
-      if (this.keyHeld === k && !ui.sheet && !ui.contents) this.r.motion.cruise(d);
+      if (this.keyHeld === k && !ui.dialog && !ui.contents) this.r.motion.cruise(d);
     }, CRUISE_AFTER);
   }
 
@@ -229,7 +229,7 @@ export class ReaderInput {
   private onWheel(e: WheelEvent) {
     if (this.scrolls(e.target)) return;
     e.preventDefault();
-    if (!this.r.strip || ui.contents || ui.sheet) return;
+    if (!this.r.strip || ui.contents || ui.dialog) return;
     // (a trackpad's pinch: the page does not zoom, and nothing else answers it)
     if (e.ctrlKey) return;
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1,
@@ -454,7 +454,7 @@ export class ReaderInput {
       if (!this.selecting()) return;
       restT = window.setTimeout(() => {
         const sel = this.selected(true);
-        if (sel && features.highlights && !ui.sheet) ui.chip = sel;
+        if (sel && features.highlights && !ui.dialog) ui.chip = sel;
       }, SETTLED);
     });
     stage.addEventListener('mousedown', e => {

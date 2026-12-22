@@ -1,16 +1,10 @@
 <script lang="ts">
-  /** The library: the shelves of books, searching them, and each book's sheet. */
+  /** The library: the shelves of books, and searching them. */
   import { touchUI } from '../../ui/touch';
   import { coverThumb } from './thumb';
   import { fitImage, fitTitle } from './covers';
-  import ShareSheet from './ShareSheet.svelte';
-  import InviteSheet from './InviteSheet.svelte';
-  import DraftSheet from './DraftSheet.svelte';
-  import EpubSheet from './EpubSheet.svelte';
   import { droppedFiles } from '../../ui/files';
-  import { stale } from '../reader/reread';
   import {
-    removeBook,
     collectSoon,
     rereadStale,
     progressOf,
@@ -21,42 +15,26 @@
     restoreFrom,
     addFiles,
   } from './library';
-  import { sharedOf } from '../core/service';
   import type { Core, LibEntry } from '../../core/types';
   import { kv } from '../../core/kv';
   import type { Reader } from '../../reader/reader.svelte';
   import { ui, toast } from '../../state.svelte';
   import { app } from '../state.svelte';
-  import Sheet from '../../ui/Sheet.svelte';
-  import Help from '../../ui/Help.svelte';
   import LibraryNotebook from './LibraryNotebook.svelte';
   import LibraryResults from './LibraryResults.svelte';
   import { fold } from '../../reader/notebook';
-  import {
-    SMART,
-    shelves,
-    loadShelves,
-    onShelf,
-    createShelf,
-    renameShelf,
-    deleteShelf,
-    toggleShelf,
-    addToShelf,
-  } from './shelves.svelte';
+  import { SMART, shelves, loadShelves, onShelf, addToShelf } from './shelves.svelte';
 
   let { core, reader, hidden }: { core: Core; reader: Reader; hidden: boolean } = $props();
   let books: LibEntry[] = $state([]);
   let grid: HTMLElement;
   let file: HTMLInputElement;
-  let removing: LibEntry | null = $state(null);
-  let sharing: LibEntry | null = $state(null);
-  let draftOf: { from: LibEntry; to: LibEntry } | null = $state(null);
-  let epubOf: LibEntry | null = $state(null);
   /** The shelf shown: one that fills itself, or a collection. */
   loadShelves();
-  let shelf = $state(kv.get<string>('shelf', 'all'));
-  if (!SMART.some(x => x.id === shelf) && !shelves.list.some(c => c.id === shelf)) shelf = 'all';
+  let chosen = $state(kv.get<string>('shelf', 'all'));
   const allShelves = $derived([...SMART, ...shelves.list]);
+  // (a collection deleted: all the books)
+  const shelf = $derived(allShelves.some(x => x.id === chosen) ? chosen : 'all');
   /** A search: the books whose title or author has every word, across the library, and
    *  the matches in their text beneath (LibraryResults). */
   let query = $state('');
@@ -91,31 +69,18 @@
   }
   const mine = $derived(shelves.list.find(c => c.id === shelf) ?? null);
   function setShelf(id: string) {
-    shelf = id;
+    chosen = id;
     kv.set('shelf', id);
-    requestAnimationFrame(restoreFocus);
   }
   function stepShelf(d: number) {
     const i = allShelves.findIndex(x => x.id === shelf);
     setShelf(allShelves[(i + d + allShelves.length) % allShelves.length].id);
   }
-  /** The book whose sheet is open (its collections, removing it). */
-  let sheetBook: LibEntry | null = $state(null);
-  let newName = $state('');
-  function bookSheet(b: LibEntry) {
-    sheetBook = b;
-    newName = '';
-    ui.sheet = 'book';
+  /** Opens a dialog about a book: what can be done with it, or removing it. */
+  function ask(dialog: 'book' | 'remove', b: LibEntry) {
+    app.about = b;
+    ui.dialog = dialog;
   }
-  function addNew(b: LibEntry) {
-    const c = createShelf(newName);
-    if (c) {
-      addToShelf(c.id, b.id);
-      newName = '';
-      toast(`In “${c.name}”.`);
-    }
-  }
-  let renaming = $state('');
   /** Books, or every book's notebook. */
   let view: 'books' | 'notebook' = $state('books');
   let notebook: LibraryNotebook | undefined = $state();
@@ -157,12 +122,13 @@
     });
   });
   $effect(() => {
+    shelf;
     if (!hidden) requestAnimationFrame(restoreFocus);
   });
 
   function restoreFocus() {
-    // (not from under an open sheet: it keeps the focus)
-    if (ui.sheet) return;
+    // (not from under an open dialog: it keeps the focus)
+    if (ui.dialog) return;
     const el =
       (focusId && grid?.querySelector<HTMLElement>(`[data-id="${CSS.escape(focusId)}"]`)) ||
       grid?.querySelector<HTMLElement>('.book');
@@ -186,8 +152,10 @@
   async function take(files: FileList | File[]) {
     const r = await addFiles(core, files, mine?.id ?? null, !!reader.book);
     if (r.last) focusId = r.last.id;
-    if (r.draft && !draftOf) draftOf = r.draft;
-    if (draftOf) ui.sheet = 'draft';
+    if (r.draft && ui.dialog !== 'draft') {
+      app.draft = r.draft;
+      ui.dialog = 'draft';
+    }
     await load();
     restoreFocus();
   }
@@ -218,19 +186,6 @@
     } else file.click();
   }
 
-  async function remove(b: LibEntry) {
-    removing = null;
-    try {
-      await removeBook(core, b.id);
-    } catch (e) {
-      toast(`Couldn’t withdraw the link (${(e as Error).message}). The book was kept.`, 6000);
-      return;
-    }
-    toast('Removed from the library.');
-    await load();
-    restoreFocus();
-  }
-
   /** Moving through the grid: arrows and hjkl, by one book or by a row. */
   const MOVES: Partial<Record<string, (i: number, row: number) => number>> = {
     ArrowRight: i => i + 1,
@@ -258,12 +213,12 @@
         return true;
       }
       if (k === '?') {
-        ui.sheet = 'help';
+        ui.dialog = 'help';
         return true;
       }
       return notebook?.key(e) ?? false;
     }
-    if (k === '?') ui.sheet = 'help';
+    if (k === '?') ui.dialog = 'help';
     else if (k === 'o') add();
     else if (k === '/') {
       searchEl?.focus();
@@ -285,11 +240,9 @@
       return !!move;
     }
     const b = books.find(x => x.id === items[i].dataset.id);
-    if (k === 'a' && b) bookSheet(b);
-    else if ((k === 'x' || k === 'Delete') && b) {
-      removing = b;
-      ui.sheet = 'remove';
-    } else if (move) {
+    if (k === 'a' && b) ask('book', b);
+    else if ((k === 'x' || k === 'Delete') && b) ask('remove', b);
+    else if (move) {
       const top0 = items[0].getBoundingClientRect().top;
       const row = Math.max(1, items.filter(x => Math.abs(x.getBoundingClientRect().top - top0) < 2).length);
       items[Math.max(0, Math.min(items.length - 1, move(i, row)))].focus();
@@ -341,7 +294,9 @@
           <span class="add-l">Add a book</span><span class="add-p" aria-hidden="true">+</span>
         </button>
       {/if}
-      <button class="btn quiet keys-only" onclick={() => (ui.sheet = 'help')} title="Keyboard shortcuts"> Keys </button>
+      <button class="btn quiet keys-only" onclick={() => (ui.dialog = 'help')} title="Keyboard shortcuts">
+        Keys
+      </button>
     </div>
   </header>
   {#if view === 'notebook'}
@@ -365,8 +320,8 @@
           <button
             class="btn quiet"
             onclick={() => {
-              renaming = mine.name;
-              ui.sheet = 'shelf';
+              app.collection = mine.id;
+              ui.dialog = 'shelf';
             }}
           >
             Rename or delete…
@@ -399,7 +354,7 @@
           onclick={() => open(b)}
           oncontextmenu={e => {
             e.preventDefault();
-            bookSheet(b);
+            ask('book', b);
           }}
           aria-describedby="book-keys"
         >
@@ -418,7 +373,7 @@
         </button>
         <button
           class="more hover-reveal"
-          onclick={() => bookSheet(b)}
+          onclick={() => ask('book', b)}
           aria-label="Collections and more for {b.title} (A)"
           tabindex="-1"
         >
@@ -461,236 +416,6 @@
     hidden
   />
 </section>
-
-{#if !hidden && ui.sheet === 'help'}
-  <Help onclose={() => (ui.sheet = null)} />
-{/if}
-{#if !hidden && ui.sheet === 'book' && sheetBook}
-  {@const b = sheetBook}
-  <!-- a book's sheet: the book, its collections, then what can be done with it (one list,
-       as a phone's action sheets have it), Done -->
-  <Sheet
-    label={b.title}
-    onclose={() => {
-      ui.sheet = null;
-      sheetBook = null;
-    }}
-    onkey={e => {
-      if ((e.target as Element).closest?.('input')) return false;
-      const n = +e.key;
-      if (n >= 1 && n <= 9 && shelves.list[n - 1]) {
-        toggleShelf(shelves.list[n - 1].id, b.id);
-        return true;
-      }
-      if (e.key === 'x' || e.key === 'Delete') {
-        removing = b;
-        sheetBook = null;
-        ui.sheet = 'remove';
-        return true;
-      }
-      return false;
-    }}
-  >
-    <div>
-      <h2>{b.title}</h2>
-      {#if b.author}<p class="by">{b.author}</p>{/if}
-      {#if stale(b) && !b.source}<p class="where">
-          Opened by an earlier version. Add the file again to update it.
-        </p>{/if}
-    </div>
-    <div class="cols" role="group" aria-label="Collections">
-      <h3>Collections</h3>
-      {#each shelves.list as c (c.id)}
-        <label class="col-row">
-          <input type="checkbox" checked={c.books.includes(b.id)} onchange={() => toggleShelf(c.id, b.id)} /><span
-            class="cn"
-          >
-            {c.name}
-          </span>
-        </label>
-      {/each}
-      <form
-        class="new"
-        onsubmit={e => {
-          e.preventDefault();
-          addNew(b);
-        }}
-      >
-        <input
-          class="field"
-          type="text"
-          placeholder="New collection"
-          bind:value={newName}
-          aria-label="New collection"
-        />
-        <button class="btn" type="submit" disabled={!newName.trim()}>Add</button>
-      </form>
-    </div>
-    <div class="actions" role="group" aria-label="Actions">
-      <button
-        onclick={() => {
-          sharing = b;
-          sheetBook = null;
-          ui.sheet = 'share';
-        }}
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M6 12v7h12v-7" /></svg>Share as a link…
-      </button>
-      {#if b.source}<button
-          onclick={() => {
-            epubOf = b;
-            sheetBook = null;
-            ui.sheet = 'epub';
-          }}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M8 11l4 4 4-4M5 19h14" /></svg>Save as EPUB…
-        </button>{/if}
-      <button
-        class="danger"
-        onclick={() => {
-          removing = b;
-          sheetBook = null;
-          ui.sheet = 'remove';
-        }}
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" /></svg>Remove from
-        library…
-      </button>
-    </div>
-    <div class="acts">
-      <button
-        class="btn primary"
-        data-autofocus
-        onclick={() => {
-          ui.sheet = null;
-          sheetBook = null;
-        }}
-      >
-        Done
-      </button>
-    </div>
-  </Sheet>
-{/if}
-{#if !hidden && ui.sheet === 'share' && sharing}
-  <ShareSheet
-    {core}
-    book={sharing}
-    onclose={() => {
-      ui.sheet = null;
-      sharing = null;
-    }}
-  />
-{/if}
-{#if !hidden && ui.sheet === 'epub' && epubOf}
-  <EpubSheet
-    {core}
-    book={epubOf}
-    onclose={() => {
-      ui.sheet = null;
-      epubOf = null;
-    }}
-  />
-{/if}
-{#if !hidden && ui.sheet === 'draft' && draftOf}
-  <DraftSheet
-    {core}
-    from={draftOf.from}
-    to={draftOf.to}
-    {remove}
-    onclose={() => {
-      ui.sheet = null;
-      draftOf = null;
-    }}
-  />
-{/if}
-{#if !hidden && ui.sheet === 'invite' && app.invite}
-  <InviteSheet {core} />
-{/if}
-{#if !hidden && ui.sheet === 'shelf' && mine}
-  {@const c = mine}
-  <Sheet label="Collection {c.name}" onclose={() => (ui.sheet = null)}>
-    <div>
-      <p class="eyebrow">Collection</p>
-      <h2>{c.name}</h2>
-      <p class="where">
-        {c.books.length} book{c.books.length === 1 ? '' : 's'}. Deleting it leaves the books in the library.
-      </p>
-    </div>
-    <form
-      class="new"
-      onsubmit={e => {
-        e.preventDefault();
-        renameShelf(c.id, renaming);
-        ui.sheet = null;
-      }}
-    >
-      <input class="field" type="text" bind:value={renaming} aria-label="Name" data-autofocus />
-      <button class="btn" type="submit" disabled={!renaming.trim() || renaming.trim() === c.name}>Rename</button>
-    </form>
-    <div class="acts two">
-      <button
-        class="btn quiet"
-        onclick={() => {
-          deleteShelf(c.id);
-          ui.sheet = null;
-          setShelf('all');
-          toast(`Deleted “${c.name}”.`);
-        }}
-      >
-        Delete the collection
-      </button>
-      <button class="btn primary" onclick={() => (ui.sheet = null)}>Done</button>
-    </div>
-  </Sheet>
-{/if}
-{#if !hidden && ui.sheet === 'remove' && removing}
-  {@const b = removing}
-  <Sheet
-    label="Remove a book"
-    onclose={() => {
-      ui.sheet = null;
-      removing = null;
-    }}
-    onkey={e => {
-      if (e.key === 'y' || e.key === 'Enter') {
-        ui.sheet = null;
-        void remove(b);
-        return true;
-      }
-      return false;
-    }}
-  >
-    <div>
-      <p class="eyebrow">Remove from the library</p>
-      <h2>{b.title}</h2>
-      <p class="where">
-        Your place, highlights and notes for this book are removed too.{#if sharedOf(b.id)}
-          Its link stops working, and readers’ notes waiting for you go with it.{/if}
-      </p>
-    </div>
-    <div class="acts two">
-      <button
-        class="btn"
-        data-autofocus
-        onclick={() => {
-          ui.sheet = null;
-          removing = null;
-        }}
-      >
-        Keep it
-      </button>
-      <button
-        class="btn primary"
-        onclick={() => {
-          ui.sheet = null;
-          void remove(b);
-        }}
-      >
-        Remove
-      </button>
-    </div>
-  </Sheet>
-{/if}
 
 <style>
   /* the shelf scrolls down and only down: covers' shadows reach past its sides, and a
@@ -898,108 +623,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .by {
-    margin: 4px 0 0;
-    font: 500 var(--t-m) / 1.3 var(--f-ui);
-    color: var(--ink-3);
-  }
-  .cols {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-  }
-  .cols h3 {
-    margin: 0 0 4px;
-    font: 600 var(--t-s) / 1.3 var(--f-ui);
-    color: var(--ink-3);
-  }
-  /* what can be done with the book: rows of one group, a hairline between them */
-  /* (the first and last rows rounded as the list is: a list that clipped them could be
-     squeezed by a short sheet, its rows cut off) */
-  .actions {
-    display: grid;
-    border-radius: var(--r-m);
-    background: var(--surface);
-    border: 1px solid var(--rule);
-  }
-  .actions button:first-child {
-    border-radius: calc(var(--r-m) - 1px) calc(var(--r-m) - 1px) 0 0;
-  }
-  .actions button:last-child {
-    border-radius: 0 0 calc(var(--r-m) - 1px) calc(var(--r-m) - 1px);
-  }
-  .actions button {
-    appearance: none;
-    border: 0;
-    background: none;
-    cursor: pointer;
-    min-height: 48px;
-    padding: 0 16px;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    text-align: left;
-    font: 500 var(--t-m) / 1.2 var(--f-ui);
-    color: var(--ink);
-  }
-  .actions button + button {
-    border-top: 1px solid var(--rule);
-  }
-  .actions svg {
-    flex: none;
-    width: 20px;
-    height: 20px;
-    stroke: currentColor;
-    fill: none;
-    stroke-width: var(--stroke);
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    color: var(--ink-2);
-  }
-  .actions .danger,
-  .actions .danger svg {
-    color: var(--danger);
-  }
-  :global(html:not(.touchui)) .actions button:hover {
-    background: var(--hover);
-  }
-  .col-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-height: 44px;
-    padding: 0 10px;
-    border-radius: var(--r-s);
-    cursor: pointer;
-    font: 600 var(--t-m) / 1.2 var(--f-ui);
-    color: var(--ink);
-  }
-  :global(html:not(.touchui)) .col-row:hover {
-    background: var(--hover);
-  }
-  .col-row input {
-    width: 18px;
-    height: 18px;
-    accent-color: var(--accent);
-    margin: 0;
-  }
-  .col-row .cn {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .new {
-    display: flex;
-    gap: 8px;
-    margin-top: 8px;
-  }
-  .new input {
-    flex: 1;
-    min-width: 0;
-    width: 0;
   }
   h1 {
     margin: 0;

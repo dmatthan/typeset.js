@@ -184,7 +184,7 @@ export function typeFor(family: string): TypeSpec {
 }
 
 /** What a theme's palette gives the interface on its page: a surface for what lies on it
- *  (a menu, a card, a panel; `sheet`, a sheet), the paper a step lighter (by day toward
+ *  (a menu, a card, a panel; `dialog`, a dialog), the paper a step lighter (by day toward
  *  white, by night toward the ink, as the app's own are), and a ground a step darker for
  *  what sits beside it (the contents); and the quieter inks, `ink2` for
  *  what is secondary, `ink3` for what is quietest (the running head, the page's number),
@@ -192,9 +192,9 @@ export function typeFor(family: string): TypeSpec {
  *  a mix alone left Slate's and Warm's at 3.1 to 4.2. `more`: more contrast asked for. */
 export function uiPalette(p: Palette, dark: boolean, more = false) {
   const surface = dark ? mix(p.paper, p.ink, 0.03) : mix(p.paper, '#ffffff', 0.4);
-  const sheet = dark ? mix(p.paper, p.ink, 0.05) : mix(p.paper, '#ffffff', 0.25);
+  const dialog = dark ? mix(p.paper, p.ink, 0.05) : mix(p.paper, '#ffffff', 0.25);
   const ground = dark ? mix(p.paper, '#000000', 0.2) : mix(p.paper, p.ink, 0.035);
-  const worst = (c: string) => Math.min(...[p.paper, surface, sheet, ground].map(g => contrast(c, g)));
+  const worst = (c: string) => Math.min(...[p.paper, surface, dialog, ground].map(g => contrast(c, g)));
   // the most of the way to the paper (at most `t`) that still reads at 4.5:1 (4.6, for
   // rounding): the ink itself reads (7:1 and more), so the search has an answer
   const quiet = (t: number) => {
@@ -212,7 +212,7 @@ export function uiPalette(p: Palette, dark: boolean, more = false) {
     t2 = Math.min(more ? 0.1 : 0.26, t3 * 0.68);
   return {
     surface,
-    sheet,
+    dialog,
     ground,
     ink2: mix(p.ink, p.paper, t2),
     ink3: mix(p.ink, p.paper, t3),

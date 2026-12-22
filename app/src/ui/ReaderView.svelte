@@ -1,6 +1,6 @@
 <script lang="ts">
   /** The reader's view: the page, its controls (the bar, the foot, the menu), and the
-   *  panels and sheets it opens. */
+   *  panels and dialogs it opens. */
   import { droppedFiles } from './files';
   import { embedded, embedOpts, features, wayBack } from '../core/embed';
   import { bigger, biggerName, closeOut } from './keys';
@@ -12,18 +12,13 @@
   import type { Contents as ContentsCtl } from '../reader/contents.svelte';
   import Contents from './Contents.svelte';
   import Progress from './Progress.svelte';
-  import SettingsPanel from './SettingsPanel.svelte';
   import FindBar from './FindBar.svelte';
   import BookNote from './BookNote.svelte';
   import SideNotes from './SideNotes.svelte';
   import Lightbox from './Lightbox.svelte';
-  import ThemeEditor from './ThemeEditor.svelte';
-  import { editor } from './editor.svelte';
-  import Help from './Help.svelte';
+  import ReaderDialogs from './ReaderDialogs.svelte';
   import Chip from './Chip.svelte';
   import ReaderMenu from './ReaderMenu.svelte';
-  import NoteSheet from './NoteSheet.svelte';
-  import LinkSheet from './LinkSheet.svelte';
 
   let {
     reader,
@@ -60,7 +55,7 @@
     full: HTMLElement | undefined = $state();
   const held = () => [bar, foot, more, full].some(el => el?.matches(':hover, :focus-within'));
   // the bar put away (Type and appearance keeps it, and finding hides it)
-  const stepped = $derived((away && ui.sheet !== 'settings') || reader.finder.open);
+  const stepped = $derived((away && ui.dialog !== 'settings') || reader.finder.open);
   // a page with nothing of its own to come back to (the title page, the colophon) offers no
   // bookmark
   const bookmarkable = $derived.by(() => {
@@ -98,7 +93,7 @@
   }
   // a book opening shows the bar for a moment, then it steps aside
   $effect(() => {
-    if (!hidden && !ui.sheet) {
+    if (!hidden && !ui.dialog) {
       show();
       hideSoon(1800);
     }
@@ -121,7 +116,7 @@
 
 <svelte:window onpointermove={onMove} />
 
-<!-- the reader and all it shows (its menus, panels and sheets), under the theme's colours
+<!-- the reader and all it shows (its menus, panels and dialogs), under the theme's colours
      (reader.svelte.ts, paint); no box of its own -->
 <div class="look">
   <section
@@ -284,12 +279,7 @@
 
   {#if features.contents}<Contents {contents} {reader} />{/if}
 
-  <!-- the reader's own sheets; the app adds those about sharing (App.svelte) -->
-  {#if !hidden && features.settings && ui.sheet === 'settings'}<SettingsPanel {reader} />{/if}
-  {#if !hidden && features.settings && ui.sheet === 'theme' && editor.draft}<ThemeEditor {reader} />{/if}
-  {#if !hidden && ui.sheet === 'help'}<Help onclose={() => (ui.sheet = null)} />{/if}
-  {#if !hidden && features.highlights && ui.sheet === 'note'}<NoteSheet {reader} />{/if}
-  {#if !hidden && features.links && ui.sheet === 'link'}<LinkSheet />{/if}
+  {#if !hidden}<ReaderDialogs {reader} />{/if}
 </div>
 
 <style>
@@ -297,7 +287,7 @@
     display: contents;
   }
   /* (over the notes' rail and its cards: its controls are the window's; under the contents,
-     the selection's menu and the sheets) */
+     the selection's menu and the dialogs) */
   .bar {
     position: absolute;
     top: calc(env(safe-area-inset-top) + var(--pad, 0px));

@@ -2,7 +2,7 @@
   /** A book as an EPUB file (crates/ingest/src/write.rs): all of it (a Word or Markdown
    *  manuscript as an EPUB), or some chapters, a sample to put online, so that the whole
    *  book never has to be. */
-  import Sheet from '../../ui/Sheet.svelte';
+  import Dialog from '../../ui/Dialog.svelte';
   import { toast } from '../../state.svelte';
   import { shell } from '../../core/shell';
   import type { Core, LibEntry } from '../../core/types';
@@ -41,7 +41,7 @@
   }
 </script>
 
-<Sheet label="Save as EPUB" {onclose}>
+<Dialog label="Save as EPUB" {onclose}>
   <div>
     <p class="eyebrow">Save as EPUB</p>
     <h2>{book.title}</h2>
@@ -58,7 +58,7 @@
       {busy ? 'Saving…' : whole ? 'Save the book' : 'Save the sample'}
     </button>
   </div>
-</Sheet>
+</Dialog>
 
 <style>
   .range {

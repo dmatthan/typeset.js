@@ -3,7 +3,7 @@
    *  this reader's notes carried over, or later. Asked when the book opens, never while
    *  it is being read. */
   import { count } from '../../core/say';
-  import Sheet from '../../ui/Sheet.svelte';
+  import Dialog from '../../ui/Dialog.svelte';
   import type { Reader } from '../../reader/reader.svelte';
   import { ui, toast } from '../../state.svelte';
   import { app } from '../state.svelte';
@@ -15,7 +15,7 @@
   // svelte-ignore state_referenced_locally
   const version = app.newDraft ?? 0;
   function later() {
-    ui.sheet = null;
+    ui.dialog = null;
     app.newDraft = null;
   }
   async function take() {
@@ -24,7 +24,7 @@
       const old = (await reader.core.library()).find(e => e.id === reader.book?.id);
       if (!old) return;
       const { entry, carried } = await takeNewDraft(reader.core, old, version);
-      ui.sheet = null;
+      ui.dialog = null;
       app.newDraft = null;
       reader.close();
       await removeBook(reader.core, old.id);
@@ -41,7 +41,7 @@
   }
 </script>
 
-<Sheet label="A new draft" onclose={later}>
+<Dialog label="A new draft" onclose={later}>
   <div>
     <p class="eyebrow">A new draft</p>
     <h2>{reader.book?.title}</h2>
@@ -53,4 +53,4 @@
       {busy ? 'Opening…' : 'Read the new draft'}
     </button>
   </div>
-</Sheet>
+</Dialog>

@@ -5,7 +5,7 @@
    *  without it (the desktop app, the dev server), the writer saves the sealed file and
    *  puts it where readers can fetch it. */
   import { tick } from 'svelte';
-  import Sheet from '../../ui/Sheet.svelte';
+  import Dialog from '../../ui/Dialog.svelte';
   import { copyText } from '../../core/clipboard';
   import { toast } from '../../state.svelte';
   import { app } from '../state.svelte';
@@ -199,7 +199,7 @@
   }
 </script>
 
-<Sheet label="Share {book.title} as a link" {onclose}>
+<Dialog label="Share {book.title} as a link" {onclose}>
   <div>
     <p class="eyebrow">Share as a link</p>
     <h2>{book.title}</h2>
@@ -295,7 +295,7 @@
       </li>
     </ol>
   {/if}
-</Sheet>
+</Dialog>
 
 <style>
   .steps {
