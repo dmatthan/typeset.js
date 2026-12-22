@@ -6,8 +6,7 @@ pub mod anchor;
 pub mod find;
 pub mod search;
 
-use rustc_hash::{FxHashMap, FxHasher};
-use std::hash::{Hash, Hasher};
+use rustc_hash::FxHashMap;
 use std::sync::Arc;
 pub use typeset_model::{Book, SectionKind, outward, percent_decode};
 pub use typeset_press::Params;
@@ -110,12 +109,6 @@ impl Request {
             hyphenate: self.hyphenate,
         }
     }
-
-    fn key(&self) -> u64 {
-        let mut h = FxHasher::default();
-        format!("{self:?}").hash(&mut h);
-        h.finish()
-    }
 }
 
 /// What a library lists about a book, the same in every shell (each adds when and how the
@@ -158,13 +151,25 @@ pub const DEFAULT_FAMILY: &str = "Literata";
 /// The face of preformatted text.
 pub const MONO_FAMILY: &str = "JetBrains Mono";
 
+/// A book's sections as laid out for one request: another request's take their place.
+struct Layouts {
+    request: Request,
+    sections: FxHashMap<u32, SectionLayout>,
+}
+
+impl Layouts {
+    fn of(r: &Request) -> Layouts {
+        Layouts { request: r.clone(), sections: FxHashMap::default() }
+    }
+}
+
 pub struct Engine {
     families: FxHashMap<String, Arc<Family>>,
     /// One press per typeface (fallback chain).
     presses: FxHashMap<Vec<String>, Press>,
     books: FxHashMap<String, Book>,
-    /// Layouts for the most recent parameters of each book.
-    cache: FxHashMap<String, (u64, FxHashMap<u32, SectionLayout>)>,
+    /// Each book's layouts, as last asked for.
+    cache: FxHashMap<String, Layouts>,
     /// Folded text for find, built on a book's first search.
     finders: FxHashMap<String, find::Index>,
     /// Hyphenation patterns by language code (`typeset_press::hyph`).
@@ -431,17 +436,18 @@ impl Engine {
 
     /// Lays out the given sections (all when empty) and returns the encoded table.
     pub fn layout(&mut self, id: &str, sections: &[u32], r: &Request) -> Result<Vec<u8>, String> {
-        let key = r.key();
         let p = r.params();
         let missing: Vec<u32> = {
             let book = self.books.get(id).ok_or("missing book")?;
-            let entry = self.cache.entry(id.to_string()).or_insert_with(|| (key, FxHashMap::default()));
-            if entry.0 != key {
-                *entry = (key, FxHashMap::default());
+            let entry = self.cache.entry(id.to_string()).or_insert_with(|| Layouts::of(r));
+            if entry.request != *r {
+                *entry = Layouts::of(r);
             }
             let want: Vec<u32> =
                 if sections.is_empty() { (0..book.sections.len() as u32).collect() } else { sections.to_vec() };
-            want.into_iter().filter(|s| (*s as usize) < book.sections.len() && !entry.1.contains_key(s)).collect()
+            want.into_iter()
+                .filter(|s| (*s as usize) < book.sections.len() && !entry.sections.contains_key(s))
+                .collect()
         };
         if !missing.is_empty() {
             let book = self.books.remove(id).ok_or("missing book")?;
@@ -450,14 +456,15 @@ impl Engine {
             self.books.insert(id.to_string(), book);
             let entry = self.cache.get_mut(id).unwrap();
             for (s, l) in res? {
-                entry.1.insert(s, l);
+                entry.sections.insert(s, l);
             }
         }
         let book = &self.books[id];
         let entry = &self.cache[id];
         let want: Vec<u32> =
             if sections.is_empty() { (0..book.sections.len() as u32).collect() } else { sections.to_vec() };
-        let refs: Vec<(u32, &SectionLayout)> = want.iter().filter_map(|s| entry.1.get(s).map(|l| (*s, l))).collect();
+        let refs: Vec<(u32, &SectionLayout)> =
+            want.iter().filter_map(|s| entry.sections.get(s).map(|l| (*s, l))).collect();
         Ok(typeset_press::encode(&refs))
     }
 }
@@ -585,6 +592,40 @@ mod report_tests {
             [r#"[{"author":"A","text":"T"}]"#, r#"[{"quote":"q","text":"T"}]"#, r#"[{"quote":"q","author":"A"}]"#]
         {
             assert!(annotate_docx(&docx, missing).is_err(), "{missing}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod cache_tests {
+    use super::*;
+
+    /// The layouts kept are those of one setting: asked for again as it was, what is there
+    /// stays; asked for with anything about it changed, it is laid out again.
+    #[test]
+    fn layouts_are_kept_for_the_last_setting_alone() {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+        let mut e = Engine::new();
+        e.add_font("Literata", std::fs::read(format!("{root}/assets/fonts/Literata.ttf")).unwrap()).unwrap();
+        let book = typeset_ingest::any(b"# One\n\nA line.\n\n# Two\n\nAnother.\n", "t.md").unwrap();
+        let id = e.insert(book);
+        let kept = |e: &Engine| {
+            let mut k: Vec<u32> = e.cache[&id].sections.keys().copied().collect();
+            k.sort();
+            k
+        };
+        let r = Request { font: vec!["Literata".into()], ..Request::plain(19.0, 580.0, 24) };
+        e.layout(&id, &[0], &r).unwrap();
+        e.layout(&id, &[1], &r.clone()).unwrap();
+        assert_eq!(kept(&e), [0, 1]);
+        for other in [
+            Request { ws: 0.5, ..r.clone() },
+            Request { axes: vec![("SOFT".into(), 50.0)], ..r.clone() },
+            Request { link_runs: true, ..r.clone() },
+        ] {
+            e.layout(&id, &[0, 1], &r).unwrap();
+            e.layout(&id, &[1], &other).unwrap();
+            assert_eq!(kept(&e), [1], "{other:?}");
         }
     }
 }
