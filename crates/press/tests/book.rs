@@ -211,3 +211,24 @@ fn a_rule_the_book_draws_is_drawn_between_the_rows_of_its_break_at_its_width_and
     assert!(l.lines.iter().any(|x| x.block == 5 && x.flags & flag::BREAK != 0 && x.flags & flag::FIRST != 0));
     assert!(!l.lines.iter().any(|x| x.block == 5 && x.flags & flag::RULE != 0));
 }
+
+/// A line of code too wide for the measure wraps wherever it must, whatever it is written in.
+#[test]
+fn code_wraps_at_any_character_and_loses_none() {
+    for line in ["─".repeat(200), "// ".to_string() + &"слово за словом ".repeat(20), "x".repeat(60) + &"é".repeat(90)]
+    {
+        let sec = front(vec![block(1, Kind::Pre, &line)]);
+        let l = press().section(&book_of(sec), 0, &params(330.0, 0), None);
+        let lines: Vec<_> = l.lines.iter().filter(|x| x.e > x.s).collect();
+        assert!(lines.len() > 1, "{line}");
+        let units: Vec<u16> = line.encode_utf16().collect();
+        let mut at = 0;
+        for x in lines {
+            // what a line leaves out before it is only the space it broke at
+            assert!(units[at..x.s as usize].iter().all(|&u| u == b' ' as u16), "{line}");
+            assert!(x.natural <= x.avail, "{line}");
+            at = x.e as usize;
+        }
+        assert!(units[at..].iter().all(|&u| u == b' ' as u16), "{line}");
+    }
+}

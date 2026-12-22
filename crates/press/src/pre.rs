@@ -39,9 +39,9 @@ pub(crate) fn set_pre(m: &mut Measurer, mono: &mut Mono, b: &Block, bi: u32, p: 
             }
             let mut next = stop;
             if stop < end {
-                if let Some(sp) = b.text[start..=stop]
-                    .rfind(' ')
-                    .map(|i| start + i)
+                if let Some(sp) = Some(stop)
+                    .filter(|&i| b.text[i..].starts_with(' '))
+                    .or_else(|| b.text[start..stop].rfind(' ').map(|i| start + i))
                     .filter(|&i| !b.text[start..i].trim_start().is_empty())
                 {
                     stop = b.text[start..sp].trim_end_matches(' ').len() + start;

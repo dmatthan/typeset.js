@@ -311,6 +311,12 @@ impl Measurer {
         m
     }
 
+    /// How much text has been measured, in bytes.
+    #[cfg(test)]
+    pub(crate) fn measured(&self) -> usize {
+        self.cache.iter().flat_map(|c| c.keys()).map(|k| k.len()).sum()
+    }
+
     /// The same faces and settings at another size.
     pub fn at_size(&self, size: f32) -> Measurer {
         let mut m = Measurer {
