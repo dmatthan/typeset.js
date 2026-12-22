@@ -33,6 +33,9 @@ import { open, serveFrom } from 'typeset.js';
 serveFrom('/static/reader/');   // only if it is served elsewhere, before any book is shown
 ```
 
+The import does nothing on a server, so a page rendered there first (Next.js, Astro,
+SvelteKit) may import it as it is.
+
 Without npm, unpack `typeset.js.zip` from a
 [release](https://github.com/dmatthan/typeset.js/releases) into a folder of your site instead.
 

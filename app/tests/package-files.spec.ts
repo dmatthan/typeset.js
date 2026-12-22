@@ -4,6 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { ready } from './page';
 
 /** A page of this site (or of another, at `origin`, with the package from OTHER) with `body` on
@@ -103,6 +104,13 @@ test('npx typeset.js, given a file, says so and leaves it', () => {
     "page.html is not a reader's folder: nothing was written. Name a new folder, or an empty one.\n",
   ]);
   expect(readFileSync(join(site, 'page.html'), 'utf8')).toBe('mine');
+});
+
+test("the package's entry is imported on a server too, where there is no page (a framework renders there first)", () => {
+  const entry = pathToFileURL(join(process.cwd(), '../packages/typeset.js/index.js')).href;
+  const script = `import { open, serveFrom } from '${entry}'; serveFrom('/reader/'); console.log(typeof open);`;
+  const r = spawnSync('node', ['--input-type=module', '-e', script], { encoding: 'utf8' });
+  expect([r.stderr, r.stdout]).toEqual(['', 'function\n']);
 });
 
 test("the package's entry, bundled into a site's own script, finds the reader where npx typeset.js put it, or where serveFrom says", async ({

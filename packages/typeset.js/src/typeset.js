@@ -50,12 +50,18 @@
 //   small range requests; a host that does not take them sends the file whole, read
 //   only up to 4 MB).
 
+// (imported on a server too, where a framework renders the page first: nothing is shown or
+// defined there, and the browser's own import does both)
+const inBrowser = 'HTMLElement' in globalThis;
+const Base = inBrowser ? HTMLElement : /** @type {typeof HTMLElement} */ (class {});
+
 // (named apart: a bundler takes `new URL('…', import.meta.url)` with a literal for a file of
 // its own to copy, and the reader is not one)
 const EMBED = 'embed.html';
 let reader = new URL(EMBED, import.meta.url);
 /** @param {string} path */
 export function serveFrom(path) {
+  if (!inBrowser) return;
   reader = new URL(EMBED, new URL(path.replace(/\/?$/, '/'), location.href));
 }
 // the messages between this page and the reader's frame: their version (app/src/core/embed.ts)
@@ -75,7 +81,7 @@ const css = `
   :host([open]) { background: var(--paper, transparent); position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important; min-height: 0 !important; margin: 0 !important; border-radius: 0 !important; box-shadow: none !important; z-index: 2147483647 !important; }
 `;
 
-class TypesetBook extends HTMLElement {
+class TypesetBook extends Base {
   static observedAttributes = [
     'src',
     'chapters',
@@ -432,7 +438,7 @@ async function epubCover(src) {
  *  plain board. */
 const COVER = `.c { box-sizing: border-box; width: 100%; aspect-ratio: 2 / 3; border-radius: 4px; background: color-mix(in oklab, currentColor 7%, transparent) center / cover no-repeat; box-shadow: 0 1px 2px rgb(0 0 0 / .18); display: grid; place-items: center; padding: 14px; text-align: center; font-size: 1.05em; line-height: 1.25; font-family: Georgia, serif; text-wrap: balance; }`;
 
-class TypesetLibrary extends HTMLElement {
+class TypesetLibrary extends Base {
   constructor() {
     super();
     this.root = this.attachShadow({ mode: 'open' });
@@ -563,7 +569,7 @@ export function open(attrs = {}, onclose) {
   return { book, close: () => book.collapse() };
 }
 
-class TypesetOpen extends HTMLElement {
+class TypesetOpen extends Base {
   constructor() {
     super();
     /** the book while it is open, and how to close it
@@ -634,6 +640,7 @@ class TypesetOpen extends HTMLElement {
 
 // (once the script importing this has run: a serveFrom of its comes before any frame)
 queueMicrotask(() => {
+  if (!inBrowser) return;
   if (!customElements.get('typeset-book')) customElements.define('typeset-book', TypesetBook);
   if (!customElements.get('typeset-open')) customElements.define('typeset-open', TypesetOpen);
   if (!customElements.get('typeset-library')) customElements.define('typeset-library', TypesetLibrary);
