@@ -27,7 +27,8 @@ const ready = (async () => {
 /** Files this worker fetched (for the service worker to keep: start.ts). */
 const fetched = new Set<string>();
 
-/** Bundled families are fetched the first time a layout asks for them. */
+/** Bundled families are fetched the first time a layout asks for them; one that does not
+ *  come fails that layout, and the next asks again. */
 const loading = new Map<string, Promise<void>>();
 function family(name: string): Promise<void> {
   const files = bundledFiles(name);
@@ -40,11 +41,17 @@ function family(name: string): Promise<void> {
         files.map(f => {
           const u = at('fonts/' + f.file);
           fetched.add(u);
-          return fetch(u, { cache: 'force-cache' }).then(x => x.arrayBuffer());
+          return fetch(u, { cache: 'force-cache' }).then(x => {
+            if (!x.ok) throw new Error(String(x.status));
+            return x.arrayBuffer();
+          });
         }),
-      );
+      ).catch(() => {
+        throw new Error(`the typeface ${name.replace('~ext', '')} could not be fetched`);
+      });
       for (const b of bufs) eng.addFont(name, new Uint8Array(b));
     })();
+    p.catch(() => loading.delete(name));
     loading.set(name, p);
   }
   return p;
