@@ -138,6 +138,19 @@ export async function removeBook(core: Core, id: string) {
   forgetBook(id);
 }
 
+/** A book taken out of the library, and said; kept, and why, when its link could not be
+ *  withdrawn. */
+export async function takeOut(core: Core, id: string) {
+  try {
+    await removeBook(core, id);
+  } catch (e) {
+    toast(`Couldn’t withdraw the link (${(e as Error).message}). The book was kept.`, 6000);
+    return;
+  }
+  toast('Removed from the library.');
+  app.libVersion++;
+}
+
 /** The library kept for good: a browser may clear a site's storage when it is short of
  *  room (Safari after some days unvisited, unless the site is installed). Asked once a
  *  book of one's own is added (Firefox asks the person; Chrome and Safari decide). */

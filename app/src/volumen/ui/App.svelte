@@ -18,10 +18,7 @@
   import Library from './Library.svelte';
   import ReaderView from '../../ui/ReaderView.svelte';
   import Shell from '../../ui/Shell.svelte';
-  import SendDialog from './SendDialog.svelte';
-  import WelcomeDialog from './WelcomeDialog.svelte';
-  import FeedbackExportDialog from './FeedbackExportDialog.svelte';
-  import NewDraftDialog from './NewDraftDialog.svelte';
+  import AppDialogs from './AppDialogs.svelte';
 
   let { core }: { core: Core } = $props();
   // svelte-ignore state_referenced_locally
@@ -228,10 +225,5 @@
 <Shell>
   <Library bind:this={library} {core} {reader} hidden={ui.view !== 'library'} />
   <ReaderView {reader} {contents} hidden={ui.view !== 'reader'} bind:chip bind:findBar />
-  {#if ui.view === 'reader' && reader.book}
-    {#if ui.dialog === 'send'}<SendDialog {reader} />{/if}
-    {#if ui.dialog === 'welcome'}<WelcomeDialog {reader} />{/if}
-    {#if ui.dialog === 'newdraft' && app.newDraft}<NewDraftDialog {reader} />{/if}
-  {/if}
-  {#if ui.view === 'reader' && ui.dialog === 'fbexport' && reader.readersNotes}<FeedbackExportDialog {reader} />{/if}
+  <AppDialogs {core} {reader} />
 </Shell>

@@ -303,6 +303,17 @@
   .dialog :global(.acts.two) {
     grid-template-columns: 1fr 1fr;
   }
+  /* a field with its button beside it */
+  .dialog :global(.new) {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .dialog :global(.new input) {
+    flex: 1;
+    min-width: 0;
+    width: 0;
+  }
   .dialog :global(.chips) {
     display: flex;
     flex-wrap: wrap;

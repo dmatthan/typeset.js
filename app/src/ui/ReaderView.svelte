@@ -12,18 +12,13 @@
   import type { Contents as ContentsCtl } from '../reader/contents.svelte';
   import Contents from './Contents.svelte';
   import Progress from './Progress.svelte';
-  import SettingsPanel from './SettingsPanel.svelte';
   import FindBar from './FindBar.svelte';
   import BookNote from './BookNote.svelte';
   import SideNotes from './SideNotes.svelte';
   import Lightbox from './Lightbox.svelte';
-  import ThemeEditor from './ThemeEditor.svelte';
-  import { editor } from './editor.svelte';
-  import Help from './Help.svelte';
+  import ReaderDialogs from './ReaderDialogs.svelte';
   import Chip from './Chip.svelte';
   import ReaderMenu from './ReaderMenu.svelte';
-  import NoteDialog from './NoteDialog.svelte';
-  import LinkDialog from './LinkDialog.svelte';
 
   let {
     reader,
@@ -284,12 +279,7 @@
 
   {#if features.contents}<Contents {contents} {reader} />{/if}
 
-  <!-- the reader's own dialogs; the app adds those about sharing (App.svelte) -->
-  {#if !hidden && features.settings && ui.dialog === 'settings'}<SettingsPanel {reader} />{/if}
-  {#if !hidden && features.settings && ui.dialog === 'theme' && editor.draft}<ThemeEditor {reader} />{/if}
-  {#if !hidden && ui.dialog === 'help'}<Help onclose={() => (ui.dialog = null)} />{/if}
-  {#if !hidden && features.highlights && ui.dialog === 'note'}<NoteDialog {reader} />{/if}
-  {#if !hidden && features.links && ui.dialog === 'link'}<LinkDialog />{/if}
+  {#if !hidden}<ReaderDialogs {reader} />{/if}
 </div>
 
 <style>
