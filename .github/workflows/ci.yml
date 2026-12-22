@@ -1,9 +1,10 @@
 # Every push and pull request, in jobs that run side by side: the fast gate (scripts/lint.sh)
 # and what a page with typeset.js downloads; the crates' tests; the browser tests by suite
 # (the app in Chromium; its production build, the sharing service and the package on an
-# ordinary site; the app in Firefox). `check` passes once all of them have: it is the check
-# the branch protection requires, so the jobs can change without changing the rule. Safari's
-# engine, and the suites with the CPU slowed, run nightly (nightly.yml).
+# ordinary site; the app in Firefox), the longest shared between machines. `check` passes
+# once all of them have: it is the check the branch protection requires, so the jobs can
+# change without changing the rule. Safari's engine, and the suites with the CPU slowed, run
+# nightly (nightly.yml).
 name: CI
 
 on:
@@ -52,9 +53,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { suite: app, browser: chromium, projects: "--project=chromium" }
+          - { suite: app 1 of 3, browser: chromium, projects: "--project=chromium --shard=1/3" }
+          - { suite: app 2 of 3, browser: chromium, projects: "--project=chromium --shard=2/3" }
+          - { suite: app 3 of 3, browser: chromium, projects: "--project=chromium --shard=3/3" }
           - { suite: site, browser: chromium, projects: "--project=build --project=service --project=package", service: true }
-          - { suite: firefox, browser: firefox, projects: "--project=firefox" }
+          - { suite: firefox 1 of 2, browser: firefox, projects: "--project=firefox --shard=1/2" }
+          - { suite: firefox 2 of 2, browser: firefox, projects: "--project=firefox --shard=2/2" }
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup

@@ -1,0 +1,101 @@
+/** What the package holds and what npx typeset.js puts in a folder of a site. */
+import { expect, test } from './base';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ready } from './page';
+
+/** A page of this site (or of another, at `origin`, with the package from OTHER) with `body` on
+ *  it and the package's element script; what its book says is collected in `heard`. */
+// (the pages as they come: an embed's storage is what the test of it checks; base.ts)
+test.use({ motion: null });
+
+test('the package holds the reader and nothing else: no desktop code, no build inputs, nothing only the app shows', () => {
+  const root = join(process.cwd(), '../packages/typeset.js/reader');
+  const files = (function walk(d: string): string[] {
+    return readdirSync(join(root, d), { withFileTypes: true }).flatMap(e =>
+      e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)],
+    );
+  })('');
+  // what the reader loads, and the faces' and patterns' licences
+  const kinds = [
+    /^embed\.html$/,
+    /^typeset\.js$/,
+    /^assets\/[\w-]+\.(js|css|wasm)$/,
+    /^fonts\/[\w-]+(\.ext)?\.ttf$/,
+    /^fonts\/[\w]+-OFL\.txt$/,
+    /^hyph\/[\w-]+\.bin$/,
+    /^hyph\/LICENSE-[\w-]+$/,
+    /^ui\/shadow-(12|16)\.png$/,
+  ];
+  expect(files.filter(f => !kinds.some(k => k.test(f)))).toEqual([]);
+  // the desktop app's own code (its engine, its windows), which a browser never runs
+  expect(files.filter(f => f.endsWith('.js') && /__TAURI|tauri/i.test(readFileSync(join(root, f), 'utf8')))).toEqual(
+    [],
+  );
+  // the reader's page names only what is there, and nothing of the app's (installing it, its name)
+  const page = readFileSync(join(root, 'embed.html'), 'utf8');
+  expect([...page.matchAll(/(?:href|src)="\.\/([^"#?]+)"/g)].map(m => m[1]).filter(f => !files.includes(f))).toEqual(
+    [],
+  );
+  expect(page).not.toMatch(/manifest|apple-|theme-color|Volumen/);
+});
+
+test("the reader's policy is the site's /embed's: one page, its own, the header there adding frame-ancestors alone", () => {
+  const policy = (html: string) => /<meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(html)?.[1];
+  const built = policy(readFileSync(join(process.cwd(), '../packages/typeset.js/reader/embed.html'), 'utf8'));
+  expect(built).toContain("default-src 'self'");
+  // the page's source, which the site's /embed is built from as well (service.spec.ts)
+  expect(built).toBe(policy(readFileSync(join(process.cwd(), 'embed.html'), 'utf8')));
+  // and the site's header for /embed says what a page cannot, and nothing else
+  const headers = readFileSync(join(process.cwd(), '../assets/_headers'), 'utf8');
+  const embed = /^\/embed\n((?:[ \t]+.*\n)*)/m.exec(headers)?.[1] ?? '';
+  expect([...embed.matchAll(/^[ \t]+Content-Security-Policy: (.+)$/gm)].map(m => m[1])).toEqual(['frame-ancestors *']);
+});
+
+test('npx typeset.js puts the reader in a folder of the site, puts it there again over itself, and writes over nothing else', () => {
+  const bin = join(process.cwd(), '../packages/typeset.js/bin/typeset.mjs'),
+    site = mkdtempSync(join(tmpdir(), 'typeset-'));
+  const run = (...args: string[]) => execFileSync('node', [bin, ...args], { cwd: site, stdio: 'pipe' }).toString();
+  // (no folder named: public/typeset, served as /typeset/, what the package's entry expects)
+  const said = run();
+  expect(
+    existsSync(join(site, 'public/typeset/embed.html')) && existsSync(join(site, 'public/typeset/typeset.js')),
+  ).toBe(true);
+  expect(said).toContain('<script type="module" src="/typeset/typeset.js"></script>');
+  // again (a newer version): what is gone from it goes from the folder too
+  writeFileSync(join(site, 'public/typeset/assets/old-1234.js'), '');
+  run('public/typeset');
+  expect(existsSync(join(site, 'public/typeset/assets/old-1234.js'))).toBe(false);
+  // a folder with anything else in it is left as it is
+  mkdirSync(join(site, 'public/books'));
+  writeFileSync(join(site, 'public/books/index.html'), 'mine');
+  expect(() => run('public/books')).toThrow(/not a reader/);
+  expect(readdirSync(join(site, 'public/books'))).toEqual(['index.html']);
+  expect(readFileSync(join(site, 'public/books/index.html'), 'utf8')).toBe('mine');
+});
+
+test("the package's entry, bundled into a site's own script, finds the reader where npx typeset.js put it, or where serveFrom says", async ({
+  page: p,
+}) => {
+  for (const [script, at] of [
+    [`import { open } from '/pkg/typeset.js/index.js'; window.vol = open;`, '/typeset/'],
+    [
+      `import { serveFrom } from '/pkg/typeset.js/index.js'; serveFrom('/pkg/typeset.js/reader/');`,
+      '/pkg/typeset.js/reader/',
+    ],
+  ]) {
+    await p.route('**/t/app.html', r =>
+      r.fulfill({
+        contentType: 'text/html',
+        body: `<!doctype html><meta charset="utf-8"><script type="module">${script}</script>
+      <typeset-book src="/books/meditations.epub" style="height: 500px"></typeset-book>
+      <script>window.heard = []; addEventListener('typeset-ready', e => heard.push(['ready', e.detail]));</script>`,
+      }),
+    );
+    await p.goto('/t/app.html');
+    await ready(p);
+    expect(new URL((await p.locator('typeset-book iframe').getAttribute('src'))!).pathname).toBe(at + 'embed.html');
+  }
+});

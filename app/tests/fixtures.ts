@@ -53,3 +53,52 @@ export const settled = (p: Page) =>
     const m = (window as any).__typeset.reader.motion;
     return !m.moving && Number.isInteger(m.p);
   });
+
+/** The column the page begins at. */
+export const cur = (p: Page) => p.evaluate(() => (window as any).__typeset.reader.cur as number);
+
+/** Where the reader is, as a screen reader hears it: "Page 12 of 324, III · …". */
+export const place = (p: Page) =>
+  p
+    .getByRole('slider', { name: 'Place in the book' })
+    .getAttribute('aria-valuetext')
+    .then(v => v ?? '');
+
+/** The chapter the reader is in. */
+export const runhead = async (p: Page) => (await place(p)).replace(/^Page \d+ of \d+, /, '');
+
+/** A key that moves the track, pressed, and the track landed where it went. */
+export const turn = async (p: Page, key: string) => {
+  const from = await cur(p);
+  await p.keyboard.press(key);
+  await expect.poll(() => cur(p)).not.toBe(from);
+  await settled(p);
+};
+
+export async function openSample(p: Page) {
+  await p.goto('/');
+  await p.evaluate(() => localStorage.clear());
+  await p.goto('/');
+  await p.locator('.book[data-id]').first().click();
+  // reading begins before the whole book is laid out; tests want all of it
+  await p.waitForFunction(() => {
+    const r = (window as any).__typeset.reader;
+    return r.strip && r.strip.layouts.size === r.book.sections.length;
+  });
+}
+
+/** Moves to the first text column of chapter I through the contents, as a reader would. */
+export async function toChapterOne(p: Page) {
+  await p.keyboard.press('m');
+  await expect(p.locator('.contents')).toBeVisible();
+  await p.locator('.contents .row', { hasText: /^Chapter I ·/ }).click();
+  await expect(p.locator('.contents')).toHaveCount(0);
+  await expect.poll(() => runhead(p)).toMatch(/^I · /);
+  await settled(p);
+}
+
+/** The whole book laid out again (a setting, the rail) and at rest. */
+export const laidOut = async (p: Page) => {
+  await p.evaluate(() => (window as any).__typeset.reader.whole);
+  await settled(p);
+};

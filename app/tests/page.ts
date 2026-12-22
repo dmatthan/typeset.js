@@ -1,0 +1,58 @@
+/** A page of an ordinary site with the reader on it, for the package's specs: typeset.js put
+ *  in a folder of the site (served by Python's http.server, nothing of ours) and placed on
+ *  its pages. The pages are the repository's examples/. */
+import { type Page } from '@playwright/test';
+import { expect } from './base';
+
+export async function hostPage(p: Page, body: string, origin = '') {
+  const elements = origin ? `${OTHER}/typeset/typeset.js` : '/typeset/typeset.js';
+  const url = origin ? `${origin}/` : '/t/page.html';
+  // (a page as authors make them: sized for the device it is read on)
+  await p.route(origin ? url : '**' + url, r =>
+    r.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <script type="module" src="${elements}"></script>${body}
+    <script>window.heard = []; for (const t of ['ready', 'progress', 'end', 'error', 'back', 'place']) addEventListener('typeset-' + t, e => heard.push([t, e.detail]));</script>`,
+    }),
+  );
+  await p.goto(url);
+}
+
+/** The package's site as two sites on the web see it: a public address (a page on one may not
+ *  frame a local address), its files from this test's server. */
+export const OTHER = 'http://other.test';
+
+export const heardOf = (p: Page, type: string) =>
+  p.evaluate(t => (window as any).heard.filter((h: any) => h[0] === t).map((h: any) => h[1]), type);
+
+/** The reader's bar brought up as a reader would: the pointer to its band, or (a finger)
+ *  a tap in the middle of the page while it is away (a tap while it shows puts it away). */
+export async function barUp(p: Page, touch = false) {
+  const f = p.frameLocator('typeset-book iframe'),
+    bar = f.locator('.bar');
+  const box = (await p.locator('typeset-book').boundingBox())!;
+  if (!touch) {
+    await p.mouse.move(box.x + box.width / 2, box.y + 10);
+    await expect(bar).not.toHaveClass(/away/);
+    return;
+  }
+  await expect(async () => {
+    if (/away/.test((await bar.getAttribute('class')) ?? ''))
+      await p.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(bar).not.toHaveClass(/away/, { timeout: 1000 });
+  }).toPass();
+}
+
+export const ready = (p: Page) => expect.poll(() => heardOf(p, 'ready'), { timeout: 30000 }).toHaveLength(1);
+
+/** A colour as its three channels, from a hex or what a page computes (rgb()). */
+export const channels = (c: string) =>
+  c.startsWith('#')
+    ? c
+        .slice(1)
+        .match(/../g)!
+        .map(h => parseInt(h, 16))
+    : c.match(/\d+/g)!.slice(0, 3).map(Number);
+
+export const near = (a: string, b: string) => channels(a).every((v, i) => Math.abs(v - channels(b)[i]) <= 3);

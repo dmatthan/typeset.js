@@ -1,7 +1,7 @@
 /** The reader's input: keys, the wheel and trackpad, and the pointer (a mouse, a pen, a
  *  finger). It decides what the hand meant and asks the reader and its motion for it.
- *  The rules it keeps (tests/reader.spec.ts holds it to them): Space turns the set in view,
- *  an arrow one column, a held arrow glides; a wheel notch is one column and every notch
+ *  The rules it keeps (tests/turning.spec.ts and tests/selection.spec.ts hold it to them):
+ *  Space turns the set in view, an arrow one column, a held arrow glides; a wheel notch is one column and every notch
  *  counts; a drag or trackpad moves the track 1:1 and lands on the nearest column (a push
  *  of less than one goes on to the next); key repeat is ignored; a mouse click on the text
  *  does nothing, a tap in a page's outer fifth turns it; the text is selected as anywhere
