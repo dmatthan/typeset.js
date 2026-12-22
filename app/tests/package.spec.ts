@@ -548,3 +548,13 @@ test('a book that is read but cannot be set (its faces do not come) is an error 
   expect((await heardOf(p, 'error'))[0].message).toMatch(/^The book could not be opened \(.+\)\.$/);
   await expect(p.frameLocator('typeset-book iframe').locator('.embed-wait')).toHaveText(/could not be opened/);
 });
+
+test('a book whose file name has a bare % in it opens', async ({ page: p }) => {
+  await p.route('**/books/100%.epub', async r =>
+    r.fulfill({ response: await r.fetch({ url: 'http://127.0.0.1:8791/books/meditations.epub' }) }),
+  );
+  await hostPage(p, '<typeset-book src="/books/100%.epub" style="height: 400px"></typeset-book>');
+  await expect
+    .poll(async () => [...(await heardOf(p, 'ready')), ...(await heardOf(p, 'error'))], { timeout: 30000 })
+    .toEqual([expect.objectContaining({ title: 'Meditations' })]);
+});
