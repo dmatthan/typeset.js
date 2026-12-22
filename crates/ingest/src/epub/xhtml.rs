@@ -79,10 +79,17 @@ pub(super) struct Extractor {
 }
 
 /// What inline text collection notices besides the text.
-pub(super) struct Inl<'a> {
+pub(super) struct Inl<'a, 'e> {
     pub(super) path: &'a str,
     pub(super) ids: Vec<(String, bool)>,
-    pub(super) images: Vec<Picture>,
+    pub(super) met: Vec<Met<'e>>,
+}
+
+/// What inline content holds that is not text: a picture, or a drawing or formula to be
+/// drawn as it is (rich.rs). Each is set after the paragraph it is in.
+pub(super) enum Met<'e> {
+    Picture(Picture),
+    Drawn(ElementRef<'e>),
 }
 
 pub(super) fn notelike(e: &ElementRef) -> bool {
@@ -114,8 +121,16 @@ pub(super) fn notelike(e: &ElementRef) -> bool {
 /// An image element's source as a zip path, its description, and the pixel density of
 /// the source chosen (the densest a srcset offers).
 pub(super) fn image_src(e: &ElementRef, path: &str) -> Option<(String, String, f32)> {
-    let alt = e.attr("alt").unwrap_or("").trim().to_string();
-    let mut best: Option<(&str, f32)> = e.attr("src").map(|s| (s, 1.0));
+    // (an object is described by what is inside it)
+    let alt = if e.value().name() == "object" { text_of(*e) } else { e.attr("alt").unwrap_or("").trim().to_string() };
+    // (an SVG `image` names its file by `href`, in XLink's namespace in most books; an
+    // `object` by `data`)
+    let src = match e.value().name() {
+        "image" => e.value().attrs().find(|(k, _)| k.ends_with("href")).map(|(_, v)| v),
+        "object" => e.attr("data"),
+        _ => e.attr("src"),
+    };
+    let mut best: Option<(&str, f32)> = src.map(|s| (s, 1.0));
     if let Some(set) = e.attr("srcset") {
         for c in set.split(',') {
             let mut it = c.split_whitespace();
@@ -134,9 +149,7 @@ pub(super) fn image_src(e: &ElementRef, path: &str) -> Option<(String, String, f
     Some((resolve(path, src), alt, d))
 }
 
-pub(super) const SKIP: &[&str] = &[
-    "script", "style", "head", "title", "svg", "math", "video", "audio", "iframe", "object", "picture", "canvas", "nav",
-];
+pub(super) const SKIP: &[&str] = &["script", "style", "head", "title", "video", "audio", "iframe", "canvas", "nav"];
 pub(super) const BLOCK: &[&str] = &[
     "p",
     "div",
@@ -153,6 +166,7 @@ pub(super) const BLOCK: &[&str] = &[
     "h5",
     "h6",
     "pre",
+    "figure",
     "figcaption",
     "header",
     "footer",
@@ -222,10 +236,14 @@ impl Extractor {
     /// what it says, for find and for a screen reader.
     pub(super) fn rich(&mut self, e: ElementRef) {
         self.see_id(&e, false);
+        let picture = self.drawn(e);
+        self.push_image(picture);
+    }
+
+    fn drawn(&mut self, e: ElementRef) -> Picture {
         let text: String = e.text().collect::<Vec<_>>().join(" ").split_whitespace().collect::<Vec<_>>().join(" ");
         let alt = e.attr("alttext").or(e.attr("aria-label")).map(str::to_string).unwrap_or(text);
-        let picture = self.pictures.of_rich(self.doc.fragment(&e), alt);
-        self.push_image(picture);
+        self.pictures.of_rich(self.doc.fragment(&e), alt)
     }
 
     pub(super) fn push_image(&mut self, img: Picture) {
@@ -237,12 +255,19 @@ impl Extractor {
         }
     }
 
-    /// Takes what inline collection noticed: ids for the next block, images for after it.
-    pub(super) fn absorb(&mut self, ids: Vec<(String, bool)>, images: Vec<Picture>) {
+    /// Takes what inline collection noticed: ids for the next block, what it met that is no
+    /// text for after it.
+    pub(super) fn absorb(&mut self, ids: Vec<(String, bool)>, met: Vec<Met>) {
         for (place, notelike) in ids {
             self.refs.see(place, notelike);
         }
-        self.pictures.wait(images);
+        for m in met {
+            let picture = match m {
+                Met::Picture(p) => p,
+                Met::Drawn(e) => self.drawn(e),
+            };
+            self.pictures.wait(picture);
+        }
     }
 
     /// An element's id, if it has one: the next block's.
@@ -293,21 +318,21 @@ impl Extractor {
                     if name == "aside" {
                         if let (true, Some(id)) = (notelike(&e), e.value().id()) {
                             let mut b = TextBuilder::new();
-                            let mut cx = Inl { path: &self.doc.path, ids: vec![], images: vec![] };
+                            let mut cx = Inl { path: &self.doc.path, ids: vec![], met: vec![] };
                             inline(e, &mut b, 0, &mut cx);
                             self.refs.asides.insert(self.doc.place(id), b.finish_with_links());
                         }
                         continue;
                     }
-                    if name == "figure" || name == "img" {
+                    if name == "figcaption" {
                         self.flush_para(ctx);
-                        self.figure(e);
+                        self.caption(e);
                         continue;
                     }
                     // what the press cannot set from text: drawn as the publisher made it
+                    // (a formula in a line of text is set in it: `inline`)
                     if (name == "table" && rich::is_diagram_table(&e))
-                        || (name == "svg" && rich::is_figure_svg(&e))
-                        || name == "math"
+                        || (name == "math" && self.para.as_ref().is_none_or(TextBuilder::is_empty))
                     {
                         self.flush_para(ctx);
                         self.rich(e);
@@ -327,16 +352,20 @@ impl Extractor {
                         continue;
                     }
                     if !BLOCK.contains(&name.as_str()) && !is_verse(&e) {
+                        // a picture in block position stands where it is
+                        if matches!(name.as_str(), "img" | "picture" | "svg" | "object") {
+                            self.flush_para(ctx);
+                        }
                         // inline content in block position joins the open paragraph
                         if contains_target(&e, &self.doc.targets) {
                             self.flush_para(ctx);
                             self.check_target(&e);
                         }
-                        let mut cx = Inl { path: &self.doc.path, ids: vec![], images: vec![] };
+                        let mut cx = Inl { path: &self.doc.path, ids: vec![], met: vec![] };
                         let p = self.para.get_or_insert_with(TextBuilder::new);
-                        inline(e, p, 0, &mut cx);
-                        let Inl { ids, images, .. } = cx;
-                        self.absorb(ids, images);
+                        inline_element(e, p, 0, &mut cx);
+                        let Inl { ids, met, .. } = cx;
+                        self.absorb(ids, met);
                         continue;
                     }
                     self.flush_para(ctx);
@@ -352,10 +381,10 @@ impl Extractor {
     /// Text collected inline from `e`, with what it noticed absorbed.
     pub(super) fn collect(&mut self, e: ElementRef, b: &mut TextBuilder, st: u8) {
         let st = css::apply(st, css::of(&e));
-        let mut cx = Inl { path: &self.doc.path, ids: vec![], images: vec![] };
+        let mut cx = Inl { path: &self.doc.path, ids: vec![], met: vec![] };
         inline(e, b, st, &mut cx);
-        let Inl { ids, images, .. } = cx;
-        self.absorb(ids, images);
+        let Inl { ids, met, .. } = cx;
+        self.absorb(ids, met);
     }
 
     /// A block element, by what it is: a rule, a heading, verse, a container of blocks
@@ -575,87 +604,121 @@ pub(super) fn push_lines(b: &mut TextBuilder, s: &str, st: u8) {
     }
 }
 
-pub(super) fn inline(e: ElementRef, b: &mut TextBuilder, st: u8, cx: &mut Inl) {
+/// The text inside `e`, in style `st`, with what it holds that is not text noted in `cx`.
+pub(super) fn inline<'e>(e: ElementRef<'e>, b: &mut TextBuilder, st: u8, cx: &mut Inl<'_, 'e>) {
     for child in e.children() {
         match child.value() {
             Node::Text(t) => b.push(t, st),
-            Node::Element(_) => {
-                let c = ElementRef::wrap(child).unwrap();
-                let n = c.value().name().to_ascii_lowercase();
-                if let Some(id) = c.value().id() {
-                    cx.ids.push((format!("{}#{}", cx.path, id), notelike(&c)));
-                }
-                if n == "img" {
-                    if let Some(src) = image_src(&c, cx.path) {
-                        cx.images.push(src);
-                    }
-                    continue;
-                }
-                if SKIP.contains(&n.as_str()) || has_class(&c, SKIP_CLASSES) || css::hidden(&c) {
-                    continue;
-                }
-                // a table inside a cell is read as text, cell by cell
-                if n == "td" || n == "th" {
-                    b.push(" ", st);
-                }
-                let s = match n.as_str() {
-                    "br" => {
-                        b.newline();
-                        continue;
-                    }
-                    // (emphasis in italic type is set roman, as a typesetter would: a title
-                    // in an italic passage still stands out)
-                    "em" | "i" | "cite" | "dfn" | "var" => st ^ style::ITALIC,
-                    "strong" | "b" => st | style::BOLD,
-                    "sup" => st | style::SUP,
-                    "sub" => st | style::SUB,
-                    _ if c.value().classes().any(|k| {
-                        let k = k.to_ascii_lowercase();
-                        k == "smcap" || k == "smcaps" || k == "sc" || k.contains("smallcap") || k.contains("small-caps")
-                    }) =>
-                    {
-                        st | style::SMALLCAPS
-                    }
-                    _ => st,
-                };
-                let s = css::apply(s, css::of(&c));
-                // a link: "u|url" for the web, else "<1 if marked a note reference>|<target path#frag>|<own path#id>"
-                let link = if n == "a" {
-                    c.attr("href").map(|h| {
-                        if h.contains("://") || h.starts_with("mailto:") {
-                            format!("u|{h}")
-                        } else {
-                            let (f, frag) = split_href(h);
-                            let file = if f.is_empty() { cx.path.to_string() } else { resolve(cx.path, f) };
-                            let own = c.value().id().map(|i| format!("{}#{}", cx.path, i)).unwrap_or_default();
-                            format!(
-                                "{}|{}{}|{}",
-                                is_noteref(&c) as u8,
-                                file,
-                                frag.map(|f| format!("#{f}")).unwrap_or_default(),
-                                own
-                            )
-                        }
-                    })
-                } else {
-                    None
-                };
-                if let Some(l) = &link {
-                    b.begin_link(l.clone());
-                }
-                if BLOCK.contains(&n.as_str()) {
-                    b.newline();
-                    inline(c, b, s, cx);
-                    b.newline();
-                } else {
-                    inline(c, b, s, cx);
-                }
-                if link.is_some() {
-                    b.end_link();
-                }
-            }
+            Node::Element(_) => inline_element(ElementRef::wrap(child).unwrap(), b, st, cx),
             _ => {}
         }
+    }
+}
+
+fn inline_element<'e>(c: ElementRef<'e>, b: &mut TextBuilder, st: u8, cx: &mut Inl<'_, 'e>) {
+    let n = c.value().name().to_ascii_lowercase();
+    if let Some(id) = c.value().id() {
+        cx.ids.push((format!("{}#{}", cx.path, id), notelike(&c)));
+    }
+    if n == "img" || n == "image" {
+        cx.met.extend(image_src(&c, cx.path).map(Met::Picture));
+        return;
+    }
+    if SKIP.contains(&n.as_str()) || has_class(&c, SKIP_CLASSES) || css::hidden(&c) {
+        return;
+    }
+    // a drawing, or the pictures an SVG only frames
+    if n == "svg" {
+        cx.met.extend(
+            c.descendent_elements()
+                .filter(|d| d.value().name() == "image")
+                .filter_map(|d| image_src(&d, cx.path).map(Met::Picture)),
+        );
+        if rich::is_figure_svg(&c) {
+            cx.met.push(Met::Drawn(c));
+        }
+        return;
+    }
+    if n == "math" {
+        if math::displayed(&c) {
+            cx.met.push(Met::Drawn(c));
+        } else {
+            math::text(c, b, st);
+        }
+        return;
+    }
+    // (another kind of object gives way to what is inside it)
+    if n == "object" && c.attr("type").is_some_and(|t| t.starts_with("image/")) {
+        cx.met.extend(image_src(&c, cx.path).map(Met::Picture));
+        return;
+    }
+    // a reading (ruby) follows what it is over in parentheses, unless the book gives its own
+    if n == "rt"
+        && !c.next_siblings().chain(c.prev_siblings()).filter_map(ElementRef::wrap).any(|s| s.value().name() == "rp")
+    {
+        b.push("(", st);
+        inline(c, b, st, cx);
+        b.push(")", st);
+        return;
+    }
+    // a table inside a cell is read as text, cell by cell
+    if n == "td" || n == "th" {
+        b.push(" ", st);
+    }
+    let s = match n.as_str() {
+        "br" => {
+            b.newline();
+            return;
+        }
+        // (emphasis in italic type is set roman, as a typesetter would: a title
+        // in an italic passage still stands out)
+        "em" | "i" | "cite" | "dfn" | "var" => st ^ style::ITALIC,
+        "strong" | "b" => st | style::BOLD,
+        "sup" => st | style::SUP,
+        "sub" => st | style::SUB,
+        _ if c.value().classes().any(|k| {
+            let k = k.to_ascii_lowercase();
+            k == "smcap" || k == "smcaps" || k == "sc" || k.contains("smallcap") || k.contains("small-caps")
+        }) =>
+        {
+            st | style::SMALLCAPS
+        }
+        _ => st,
+    };
+    let s = css::apply(s, css::of(&c));
+    // a link: "u|url" for the web, else "<1 if marked a note reference>|<target path#frag>|<own path#id>"
+    let link = if n == "a" {
+        c.attr("href").map(|h| {
+            if h.contains("://") || h.starts_with("mailto:") {
+                format!("u|{h}")
+            } else {
+                let (f, frag) = split_href(h);
+                let file = if f.is_empty() { cx.path.to_string() } else { resolve(cx.path, f) };
+                let own = c.value().id().map(|i| format!("{}#{}", cx.path, i)).unwrap_or_default();
+                format!(
+                    "{}|{}{}|{}",
+                    is_noteref(&c) as u8,
+                    file,
+                    frag.map(|f| format!("#{f}")).unwrap_or_default(),
+                    own
+                )
+            }
+        })
+    } else {
+        None
+    };
+    if let Some(l) = &link {
+        b.begin_link(l.clone());
+    }
+    if BLOCK.contains(&n.as_str()) {
+        b.newline();
+        inline(c, b, s, cx);
+        b.newline();
+    } else {
+        inline(c, b, s, cx);
+    }
+    if link.is_some() {
+        b.end_link();
     }
 }
 

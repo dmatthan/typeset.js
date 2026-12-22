@@ -272,6 +272,29 @@ test('a link out of the book asks first, naming the address, then opens in a new
   await expect(ask).toHaveCount(0);
 });
 
+test('a drawing of no size of its own fills the column, one with a size keeps it', async ({ page: p }) => {
+  await p.goto('/');
+  const sizes = await p.evaluate(async () => {
+    const path = '/src/reader/rich.ts';
+    const { measureRich }: typeof import('../src/reader/rich') = await import(/* @vite-ignore */ path);
+    const block = (css: string, svg: string) =>
+      `<div class="typeset-rich"><style>${css}</style><svg xmlns="http://www.w3.org/2000/svg" ${svg}><path d="M0 0h9"/></svg></div>`;
+    return measureRich([
+      block('', 'viewBox="0 0 240 120"'),
+      block('svg { width: 100%; height: auto }', 'viewBox="0 0 240 120"'),
+      block('', 'viewBox="0 0 240 120" width="240" height="120"'),
+      block('svg { width: 12em }', 'viewBox="0 0 240 120"'),
+    ]);
+  });
+  const near = (h: number) => expect.closeTo(h, -1);
+  expect(sizes).toEqual([
+    { w: 900, h: near(450) },
+    { w: 900, h: near(450) },
+    { w: 240, h: near(120) },
+    { w: 192, h: near(96) },
+  ]);
+});
+
 test('rich blocks are measured where nothing runs or fetches, never in the page', async ({ page: p }) => {
   await p.goto('/');
   let fetched = 0;

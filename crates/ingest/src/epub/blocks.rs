@@ -1,39 +1,15 @@
-//! The blocks the walk sets whole rather than as running text: a figure (its pictures,
-//! then its caption), a table (its rows and cells as one block), preformatted text (its
+//! The blocks the walk sets whole rather than as running text: a figure's caption, a table (its rows and cells as one block), preformatted text (its
 //! lines and spaces as written).
 use super::*;
 
 impl Extractor {
-    /// A figure or a lone image: its images as image blocks, then its caption.
-    pub(super) fn figure(&mut self, e: ElementRef) {
+    /// A figure's caption, in italic, as captions are set (its own styles may still undo it).
+    pub(super) fn caption(&mut self, e: ElementRef) {
         self.see_id(&e, false);
-        let imgs: Vec<_> = if e.value().name().eq_ignore_ascii_case("img") {
-            vec![e]
-        } else {
-            e.descendent_elements().filter(|d| d.value().name().eq_ignore_ascii_case("img")).collect()
-        };
-        for img in imgs {
-            if let Some(src) = image_src(&img, &self.doc.path) {
-                self.push_image(src);
-            }
-        }
-        // a figure drawn in SVG, or a diagram in a table
-        for d in e.descendent_elements() {
-            let n = d.value().name().to_ascii_lowercase();
-            if (n == "svg" && rich::is_figure_svg(&d)) || (n == "table" && rich::is_diagram_table(&d)) || n == "math" {
-                self.rich(d);
-            }
-        }
-        if let Some(cap) = e.descendent_elements().find(|d| d.value().name().eq_ignore_ascii_case("figcaption")) {
-            let mut b = TextBuilder::new();
-            let mut cx = Inl { path: &self.doc.path, ids: vec![], images: vec![] };
-            // a caption in italic, as captions are set (its own styles may still undo it)
-            inline(cap, &mut b, css::apply(style::ITALIC, css::of(&cap)), &mut cx);
-            let cx = Inl { path: "", ids: cx.ids, images: vec![] };
-            let Inl { ids, images, .. } = cx;
-            self.absorb(ids, images);
-            self.push(Kind::Center, b);
-        }
+        let mut b = TextBuilder::new();
+        self.collect(e, &mut b, style::ITALIC);
+        self.push(Kind::Center, b);
+        self.flush_para(Ctx::default());
     }
 
     /// A table: its rows and cells as one block (`Kind::Table`). Rows come from `tr` in

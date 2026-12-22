@@ -30,7 +30,12 @@ export async function measureRich(xhtmls: string[]): Promise<{ w: number; h: num
     const body = frame.contentDocument!.body;
     return xhtmls.map(x => {
       body.innerHTML = `<div style="${FACE} width:max-content;max-width:${MAX_W}px;display:flow-root">${x}</div>`;
-      const r = body.firstElementChild!.getBoundingClientRect();
+      const box = body.firstElementChild as HTMLElement;
+      // (a drawing in SVG that gives no width of its own takes what there is, so it is given
+      // a column to fill: in a box as wide as what it holds, it would have none)
+      const svg = box.querySelector(':scope > .typeset-rich > svg');
+      if (svg) box.style.width = `${MAX_W}px`;
+      const r = (svg ?? box).getBoundingClientRect();
       return { w: Math.max(24, Math.ceil(r.width)), h: Math.max(24, Math.ceil(r.height)) };
     });
   } finally {
