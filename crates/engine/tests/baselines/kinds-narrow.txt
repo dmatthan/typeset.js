@@ -1,6 +1,6 @@
 §0 cols 3 head_rows 0
-0 c0 r0 b0 0-35 f110 w303.2 "A head long enough that it w"
-1 c0 r1 b0 36-68 f10 w287.1 "the narrower of the two meas"
+0 c0 r0 b0 0-35 f110 w303.3 "A head long enough that it w"
+1 c0 r1 b0 36-68 f10 w287.2 "the narrower of the two meas"
 2 c0 r2 b1 0-36 f101 w307.9 "A paragraph long enough to b"
 3 c0 r3 b1 37-78 f1 w321.5 "over several lines at either"
 4 c0 r4 b1 79-112 f1 w278.0 "to be hyphenated somewhere i"
