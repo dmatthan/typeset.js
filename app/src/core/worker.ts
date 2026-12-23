@@ -73,8 +73,10 @@ const ops = {
    *  whose book is among those it `has` is not read again, and its id is given. */
   async read(bytes: Uint8Array, name: string, chapters?: [number, number], has: string[] = []): Promise<Read | string> {
     await ready;
-    const known = bookId(bytes, ...(chapters ?? []));
-    if (has.includes(known)) return known;
+    if (has.length) {
+      const known = bookId(bytes, ...(chapters ?? []));
+      if (has.includes(known)) return known;
+    }
     // (an extract of some chapters, for a page: typeset.js)
     const id = chapters ? eng.import_chapters(bytes, name, chapters[0], chapters[1]) : eng.import(bytes, name);
     const images = Array.from({ length: eng.imageCount(id) }, (_, i) => {
