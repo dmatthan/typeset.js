@@ -244,7 +244,7 @@ the wheel and by swipes up and down too. (For a book that is the whole page, lin
 `<typeset-open>`, below.)
 
 **Expand**, at the bottom left, fills the page's window with the book; the page behind it
-keeps its scroll position (an ancestor with a `transform` confines the element to its box).
+keeps its scroll position.
 From there the same control is **Full screen**, the browser's, where the frame allows it
 (not on an iPhone). **×** at the top left returns the book to its box from either; Escape
 goes back one step, and the browser's Back returns to the page.
