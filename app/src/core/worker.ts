@@ -1,13 +1,12 @@
-/** The engine, in a Web Worker: WebAssembly, asked by message. Books' bytes live in
- *  IndexedDB, so the page never holds or parses a whole book. */
+/** The engine, in a Web Worker: WebAssembly, asked by message. It keeps nothing: a book it is
+ *  asked about and does not have, it asks the page for (web.ts). */
 /// <reference lib="webworker" />
 import init, { Engine, catchPanics, lastPanic, importerVersion } from './pkg/typeset_wasm.js';
 import wasmUrl from './pkg/typeset_wasm_bg.wasm?url';
-import type { FamilyLoad, Kept, LayoutParams, NoteAnchor, Place, WorkerOps } from './types';
+import type { FamilyLoad, LayoutParams, NoteAnchor, Place, Read, WorkerOps } from './types';
 import { filesAt } from './fonts';
 import { at } from './root';
 import { ruler } from './ruler';
-import { tx } from './db';
 
 let eng: Engine;
 let wasm: { memory: WebAssembly.Memory };
@@ -97,30 +96,32 @@ async function facesOf(names: string[], weights: number[], id?: string) {
   ]);
 }
 
+/** Thrown for a book the engine does not have: the page gives it, and asks again. */
+class Lacking {
+  constructor(readonly id: string) {}
+}
 async function ensure(id: string) {
   await ready;
-  if (eng.has(id)) return;
-  const blob = await tx<Uint8Array | undefined>('books', 'readonly', s => s.get(id));
-  if (!blob) throw new Error('This book is no longer kept in this browser.');
-  eng.restore(blob);
+  if (!eng.has(id)) throw new Lacking(id);
 }
 
 const ops = {
-  /** Reads a file and stores the book (in a worker of its own, ended afterwards: see
-   *  web.ts); the list of the books kept is the page's. */
-  async importFile(bytes: Uint8Array, name: string, chapters?: [number, number]): Promise<Kept> {
+  /** Reads a file (in a worker of its own, ended once it has given the book: see web.ts). */
+  async read(bytes: Uint8Array, name: string, chapters?: [number, number]): Promise<Read> {
     await ready;
     // (an extract of some chapters, for a page: typeset.js)
     const id = chapters ? eng.import_chapters(bytes, name, chapters[0], chapters[1]) : eng.import(bytes, name);
-    await tx('books', 'readwrite', s => s.put(eng.save(id)!, id));
-    // (a book read again: the images of its earlier reading go)
-    await tx('images', 'readwrite', s => s.delete(IDBKeyRange.bound(`${id}/`, `${id}/\uffff`)));
-    for (let i = 0, n = eng.imageCount(id); i < n; i++) {
+    const images = Array.from({ length: eng.imageCount(id) }, (_, i) => {
       const bytes = eng.imageBytes(id, i),
         mime = eng.imageMime(id, i);
-      if (bytes && mime) await tx('images', 'readwrite', s => s.put({ mime, bytes }, `${id}/${i}`));
-    }
-    return { id, importer: importerVersion() };
+      return bytes && mime ? { mime, bytes } : null;
+    });
+    return { kept: { id, importer: importerVersion() }, saved: eng.save(id)!, images };
+  },
+  async take(saved: Uint8Array) {
+    await ready;
+    // (which typefaces it needs, the first thing asked of it: known by then)
+    eng.extWanted(eng.restore(saved));
   },
   async open(id: string) {
     await ensure(id);
@@ -161,12 +162,13 @@ const ops = {
     await ensure(id);
     return JSON.parse(eng.findCfi(id, cfi) ?? 'null');
   },
-  /** Sizes the reader measured for rich blocks: in the engine, and kept with the book. */
+  /** Sizes the reader measured for rich blocks. */
   async setImageSizes(id: string, flat: number[]) {
     await ensure(id);
-    if (eng.setImageSizes(id, new Uint32Array(flat))) await tx('books', 'readwrite', s => s.put(eng.save(id)!, id));
+    eng.setImageSizes(id, new Uint32Array(flat));
+    return eng.save(id)!;
   },
-  /** A book removed, or imported again: the engine's copy goes. */
+  /** A book removed: the engine's copy goes. */
   async forget(id: string) {
     await ready;
     if (eng.has(id)) eng.forget(id);
@@ -198,9 +200,9 @@ self.onmessage = async (e: MessageEvent) => {
   try {
     // (the client sends what its `call`, typed by WorkerOps, lets it)
     const value = await (ops[op] as (...a: unknown[]) => Promise<unknown>)(...args);
-    const transfer = value instanceof ArrayBuffer ? [value] : value instanceof Uint32Array ? [value.buffer] : [];
-    (self as unknown as Worker).postMessage({ n, ok: true, value }, transfer);
+    (self as unknown as Worker).postMessage({ n, ok: true, value }, handed(op, value));
   } catch (err) {
+    if (err instanceof Lacking) return (self as unknown as Worker).postMessage({ n, lacks: err.id });
     const f = fault(err);
     // after a fault this instance is unusable: the page starts another (web.ts)
     (self as unknown as Worker).postMessage({
@@ -211,6 +213,16 @@ self.onmessage = async (e: MessageEvent) => {
     });
   }
 };
+
+/** What of an answer is handed over rather than copied: its bytes. */
+function handed(op: keyof WorkerOps, value: unknown): Transferable[] {
+  if (op === 'read') {
+    const { saved, images } = value as Read;
+    return [saved.buffer, ...images.flatMap(im => (im ? [im.bytes.buffer] : []))] as ArrayBuffer[];
+  }
+  if (value instanceof ArrayBuffer) return [value];
+  return value instanceof Uint32Array || value instanceof Uint8Array ? [value.buffer as ArrayBuffer] : [];
+}
 
 /** A fault inside the engine (a Rust panic, or its stack or memory running out) stops the
  *  WebAssembly instance: says what it was, as plainly as it can be said. */
