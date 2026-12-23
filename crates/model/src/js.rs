@@ -82,6 +82,9 @@ pub struct JsBlock<'a> {
     /// For a table: its shape.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tb: Option<&'a crate::TableShape>,
+    /// For a list item: what marks it (`Block::listed`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub m: Option<&'a str>,
 }
 
 pub fn to_js(book: &Book) -> JsBook<'_> {
@@ -156,5 +159,14 @@ fn js_block(b: &crate::Block) -> JsBlock<'_> {
             (cur.at(l.start as usize), cur.at(l.end as usize), to)
         })
         .collect();
-    JsBlock { k: b.kind as u8, key: format!("{:016x}", b.key), t: &b.text, r, l, img: b.image, tb: b.table.as_ref() }
+    JsBlock {
+        k: b.kind as u8,
+        key: format!("{:016x}", b.key),
+        t: &b.text,
+        r,
+        l,
+        img: b.image,
+        tb: b.table.as_ref(),
+        m: (b.kind == crate::Kind::Li).then(|| b.listed().1),
+    }
 }

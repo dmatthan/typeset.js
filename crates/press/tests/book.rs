@@ -312,3 +312,35 @@ fn a_wide_table_keeps_inside_the_measure() {
         }
     }
 }
+
+/// A list's items hang from their marks: set in as far as the widest of their list needs, the
+/// inner list's from there; and in a narrow column no further than half of it.
+#[test]
+fn a_lists_items_are_set_in_by_its_widest_mark_and_the_lists_around_it() {
+    use typeset_model::Item;
+    let item = |depth: u8, marker: &str| Block {
+        item: Some(Item { depth, marker: marker.into() }),
+        ..block(1, Kind::Li, "An item.")
+    };
+    let blocks = vec![
+        item(0, "1."),
+        item(1, "•"),
+        item(0, "2."),
+        block(1, Kind::P, "Between."),
+        item(0, "9."),
+        item(0, "1000."),
+        item(1, "a)"),
+        item(0, ""),
+    ];
+    let set = |measure: f32| {
+        let l = press().section(&book_of(front(blocks.clone())), 0, &params(measure, 0), None);
+        l.lines.iter().map(|x| x.x).collect::<Vec<_>>()
+    };
+    let x = set(400.0);
+    let step = 1.3 * 16.0;
+    // (a bullet is narrower than the least step, a figure and its stop a little wider)
+    assert!(x[0] >= step && x[0] < 1.1 * step && x[2] == x[0], "{x:?}");
+    assert!((x[1] - x[0] - step).abs() < 0.01, "{x:?}");
+    assert!(x[4] > 1.5 * step && x[4] == x[5] && x[5] == x[7] && x[6] >= x[5] + step, "{x:?}");
+    assert!(set(60.0).iter().all(|&x| x <= 30.0));
+}

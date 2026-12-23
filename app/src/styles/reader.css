@@ -169,8 +169,8 @@ html.boxed body {
   text-align: right;
 }
 .ln.rtl .bul {
-  left: auto;
-  right: -0.95em;
+  right: auto;
+  left: calc(100% + 0.45em);
 }
 .ln.j {
   text-align: justify;
@@ -232,9 +232,10 @@ html.boxed body {
 :is(.ln, .hline) sub {
   top: 0.2em;
 }
+/* what marks a list's item, hung before its text: the press leaves it the room (fill.rs) */
 .ln .bul {
   position: absolute;
-  left: -0.95em;
+  right: calc(100% + 0.45em);
   color: var(--ink-3);
 }
 .ln.pre {

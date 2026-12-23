@@ -1,6 +1,6 @@
 //! The saved forms of earlier releases, read into this one. Form 3 was written by every
 //! release from the first (0.1.0) to 0.3.0, and form 5 by 0.4.0 (this one, less which way the
-//! pages turn and where the text stands in its files: `Book::restore`): both are read.
+//! pages turn, where the text stands in its files, and its lists' marks: `Book::restore`): both are read.
 //! Form 7 is this one. Forms 1, 2, 4 and 6 were never written by a release, and are refused. What an earlier
 //! form lacks (heads as the book wrote them, the book's leading) comes with the next
 //! import of the book's file.
@@ -119,12 +119,13 @@ fn a_book_saved_by_an_earlier_release_is_read_and_this_form_keeps_what_it_adds()
         elements: vec![super::Element { parent: 0, step: 0, id: String::new() }],
         blocks: vec![(3, vec![super::Mark { at: 0, element: 0, step: 1, off: 4 }])],
     }];
-    let b = super::Book { leading: Some(1.5), rtl: true, ..b };
+    let mut b = super::Book { leading: Some(1.5), rtl: true, ..b };
     let saved = b.save().unwrap();
     assert_eq!(super::Book::restore(&saved).unwrap(), b);
-    // (form 5, as 0.4.0 wrote it: all but the last two)
-    let five = [&super::SAVE_MAGIC_V5[..], &saved[4..saved.len() - 2]].concat();
+    // (form 5, as 0.4.0 wrote it: all but the last three)
+    let five = [&super::SAVE_MAGIC_V5[..], &saved[4..saved.len() - 3]].concat();
     assert_eq!(super::Book::restore(&five).unwrap(), super::Book { rtl: false, ..b.clone() });
+    b.sections[0].blocks[0].item = Some(super::Item { depth: 1, marker: "b)".into() });
     let b = super::Book { sources, ..b };
     assert_eq!(super::Book::restore(&b.save().unwrap()).unwrap(), b);
 }

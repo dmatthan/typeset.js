@@ -16,6 +16,7 @@ mod blocks;
 mod css;
 mod images;
 mod links;
+mod list;
 mod math;
 mod package;
 mod rich;
@@ -26,6 +27,7 @@ mod xhtml;
 
 use images::*;
 use links::*;
+use list::Lists;
 use sections::*;
 use state::*;
 use xhtml::*;

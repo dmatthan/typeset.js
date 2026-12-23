@@ -148,7 +148,7 @@ pub fn percent_decode(s: &str) -> String {
 
 /// Saved books start with this tag and a format number; the first format had neither.
 /// 2 added notes, links and images; 3 tables; 5 heads and the leading; 7 which way the pages
-/// turn, and where the text stands in its files.
+/// turn, where the text stands in its files, and what marks a list's items.
 pub const SAVE_MAGIC: &[u8; 4] = b"VOL\x07";
 const SAVE_MAGIC_V5: &[u8; 4] = b"VOL\x05";
 const SAVE_MAGIC_V3: &[u8; 4] = b"VOL\x03";
@@ -234,20 +234,33 @@ impl Book {
     }
 
     pub fn save(&self) -> Option<Vec<u8>> {
+        // the book, then its list items by their place (few blocks are one)
+        let items: Vec<(usize, usize, &Item)> = (self.sections.iter().enumerate())
+            .flat_map(|(s, x)| x.blocks.iter().enumerate().filter_map(move |(b, x)| Some((s, b, x.item.as_ref()?))))
+            .collect();
         let mut out = SAVE_MAGIC.to_vec();
-        out.extend(postcard::to_allocvec(self).ok()?);
+        out.extend(postcard::to_allocvec(&(self, items)).ok()?);
         Some(out)
     }
 
     /// Reads a saved book of this form or of an earlier release's (`earlier`); any other
     /// is refused, and the book is imported again from its file.
     pub fn restore(bytes: &[u8]) -> Result<Book, String> {
+        let read = |bytes: &[u8]| {
+            let (mut book, items): (Book, Vec<(usize, usize, Item)>) =
+                postcard::from_bytes(bytes).map_err(|e| e.to_string())?;
+            for (s, b, item) in items {
+                book.sections.get_mut(s).and_then(|s| s.blocks.get_mut(b)).ok_or("a list item is nowhere")?.item =
+                    Some(item);
+            }
+            Ok(book)
+        };
         if let Some(rest) = bytes.strip_prefix(SAVE_MAGIC) {
-            return postcard::from_bytes(rest).map_err(|e| e.to_string());
+            return read(rest);
         }
         if let Some(rest) = bytes.strip_prefix(SAVE_MAGIC_V5) {
-            // (this form less its last two fields: `rtl`, not so, and `sources`, none)
-            return postcard::from_bytes(&[rest, &[0, 0]].concat()).map_err(|e| e.to_string());
+            // (this form less its end: `rtl`, not so, `sources` and list items, none)
+            return read(&[rest, &[0, 0, 0]].concat());
         }
         if let Some(rest) = bytes.strip_prefix(SAVE_MAGIC_V3) {
             let v3: earlier::V3 = postcard::from_bytes(rest).map_err(|e| e.to_string())?;
@@ -389,6 +402,19 @@ pub struct Block {
     pub set: Option<Setting>,
     /// A break the book draws as a line (an `hr` with a border), not the reader's ⁂.
     pub rule: Option<Rule>,
+    /// For `Kind::Li`: its place in its list; none, a bullet's in a list by itself. (Saved
+    /// apart from the block: `Book::save`.)
+    #[serde(skip)]
+    pub item: Option<Item>,
+}
+
+/// A list item's place: how deep its list is (0 the outermost), and what marks it, as its book
+/// counts ("3.", "b)", "•"); nothing for what follows an item's first paragraph, or where the
+/// book marks none.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Item {
+    pub depth: u8,
+    pub marker: String,
 }
 
 /// A rule as its book draws it: its width, a share of the measure, and where it is set
@@ -412,7 +438,12 @@ pub struct Setting {
 
 impl Block {
     pub fn new(key: u64, kind: Kind, text: String, runs: Vec<Run>) -> Self {
-        Block { key, kind, text, runs, links: Vec::new(), image: None, table: None, set: None, rule: None }
+        Block { key, kind, text, runs, links: Vec::new(), image: None, table: None, set: None, rule: None, item: None }
+    }
+
+    /// How deep in lists it is, and its marker (`item`).
+    pub fn listed(&self) -> (u8, &str) {
+        self.item.as_ref().map_or((0, "•"), |i| (i.depth, &i.marker))
     }
 
     /// Style at every byte boundary is resolved by walking runs; this yields

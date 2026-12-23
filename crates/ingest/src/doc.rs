@@ -5,14 +5,14 @@
 
 use crate::builder::{TextBuilder, apply_lead_in};
 use crate::{Error, finish_book, fnv64, heads};
-use typeset_model::{Block, Kind, Link, Meta, Note, Section, SectionKind, TableShape, Target};
+use typeset_model::{Block, Item, Kind, Link, Meta, Note, Section, SectionKind, TableShape, Target};
 
 pub(crate) enum Para {
     /// A heading of this level (1 the highest; a document title is 0).
     Heading(u8, TextBuilder),
     P(TextBuilder),
     Quote(TextBuilder),
-    Item(TextBuilder),
+    Item(TextBuilder, Item),
     /// Code or preformatted text: lines and spaces kept.
     Pre(String),
     /// A table: its cells by rows, as `Kind::Table` has them.
@@ -135,7 +135,7 @@ fn take_title(doc: &mut Doc, name: &str) {
 /// headings, read as text: as chapters they would all be empty.
 fn headings_as_text(paras: &mut [Para]) {
     if !paras.iter().any(|p| match p {
-        Para::P(b) | Para::Quote(b) | Para::Item(b) => !b.is_empty(),
+        Para::P(b) | Para::Quote(b) | Para::Item(b, _) => !b.is_empty(),
         Para::Pre(t) => !t.trim().is_empty(),
         Para::Table(..) => true,
         _ => false,
@@ -189,7 +189,7 @@ fn chapters(paras: Vec<Para>, chap: Option<u8>, file: u64) -> Vec<Section> {
             Para::P(b) if is_break(b.text()) => Block::new(0, Kind::Break, String::new(), vec![]),
             Para::P(b) => block(b, Kind::P, key()),
             Para::Quote(b) => block(b, Kind::Q, key()),
-            Para::Item(b) => block(b, Kind::Li, key()),
+            Para::Item(b, item) => Block { item: Some(item), ..block(b, Kind::Li, key()) },
             Para::Pre(t) => Block::new(key(), Kind::Pre, t, vec![]),
             Para::Table(b, shape) => {
                 let mut t = block(b, Kind::Table, key());
