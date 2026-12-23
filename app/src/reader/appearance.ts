@@ -39,9 +39,10 @@ export class Appearance {
 
   /** Paints `look` on the page: the appearance on the root, the theme's colours on the
    *  reader and all it shows (its menus, panels and dialogs: the theme's paper, softened, as
-   *  their surface, so that all of it is of one piece with the page), the type the lines are set in (on the root, so calibration probes
-   *  anywhere are set as the lines are). Only with the text set for it (`Reader.commit`), or
-   *  a look that sets nothing differently (another appearance: `themeChanged`). */
+   *  their surface, so that all of it is of one piece with the page), the type the lines are
+   *  set in (on the root, so calibration probes anywhere are set as the lines are). Only with
+   *  the text set for it (`Reader.commit`), or a look that sets nothing differently (another
+   *  appearance: `themeChanged`). */
   paint(look: Resolved) {
     const root = document.documentElement,
       stage = this.r.stage;
@@ -58,11 +59,10 @@ export class Appearance {
     stage?.parentElement?.classList.toggle('dark-paper', this.isDark());
     root.classList.toggle('synth-sc', look.synthSc);
     setVars(root, typeVars(look, this.r.M?.fs ?? 20));
-    this.paintEdges(1400);
+    this.paintEdges(0);
   }
 
-  /** The colour around the page follows the surface in view (`core/edges.ts`); `ms` as the
-   *  surface changes: the reader fades between themes over 1.4 s. */
+  /** The colour around the page follows the surface in view (`core/edges.ts`), over `ms`. */
   paintEdges(ms: number) {
     const c = ui.lightbox ? '#0c0d11' : ui.open ? (this.look.palette?.paper ?? 'var(--paper)') : 'var(--ground)';
     edges(c, ms);
