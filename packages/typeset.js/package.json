@@ -7,10 +7,13 @@
   "repository": { "type": "git", "url": "git+https://github.com/dmatthan/typeset.js.git", "directory": "packages/typeset.js" },
   "homepage": "https://volumen.page",
   "keywords": ["epub", "reader", "ebook", "web-components", "typesetting", "docx", "markdown"],
-  "exports": { ".": { "types": "./index.d.ts", "default": "./index.js" } },
+  "exports": {
+    ".": { "types": "./index.d.ts", "default": "./index.js" },
+    "./react": { "types": "./react.d.ts", "default": "./index.js" }
+  },
   "types": "./index.d.ts",
   "bin": { "typeset.js": "bin/typeset.mjs" },
-  "files": ["index.js", "index.d.ts", "bin", "reader", "LICENSE"],
+  "files": ["index.js", "index.d.ts", "react.d.ts", "bin", "reader", "LICENSE"],
   "sideEffects": true,
   "engines": { "node": ">=22" },
   "scripts": { "prepack": "cp ../../LICENSE . && test -f reader/embed.html" }

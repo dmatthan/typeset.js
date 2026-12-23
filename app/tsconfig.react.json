@@ -1,0 +1,15 @@
+{
+  // The package's types as a React site uses them (its elements in JSX), React's own from here.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "noEmit": true,
+    "strict": true,
+    "paths": { "react": ["./node_modules/@types/react"], "react/*": ["./node_modules/@types/react/*"] },
+    "types": []
+  },
+  "include": ["../packages/typeset.js/types.react.check.tsx", "../packages/typeset.js/react.d.ts"]
+}
