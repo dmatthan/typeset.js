@@ -68,6 +68,8 @@ export function webCore(): Core & {
 
   /** Hands a book to the engine: what is asked of it next waits its turn there. */
   const give = async (id: string) => call('take', [await books.saved(id)]);
+  /** A book on its way there before it is asked for. */
+  let expected: { id: string; given: Promise<unknown> } | null = null;
 
   /** Imports run one at a time, each in a worker of its own, ended once it has given the
    *  book: reading a large file grows a WebAssembly memory, which never shrinks, and
@@ -130,7 +132,11 @@ export function webCore(): Core & {
   return {
     expectFile,
     importFile,
+    // (one it cannot be given is asked for again when it is opened, and what is wrong said then)
+    expect: id => void (expected = { id, given: give(id).catch(() => {}) }),
     open: async id => {
+      if (expected?.id === id) await expected.given;
+      expected = null;
       const read = fresh?.id === id ? fresh.json : call('open', [id]);
       fresh = null;
       return JSON.parse(await read) as BookData;

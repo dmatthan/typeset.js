@@ -268,10 +268,10 @@ export const themes = $state({
 export const allThemes = (): Theme[] => [...BUILTIN.map(t => (t.id === 'book' && themes.mine) || t), ...themes.user];
 export const themeById = (id: string): Theme => allThemes().find(t => t.id === id) ?? BUILTIN[0];
 
-/** The options a theme is designed with; Book's leading the open book's where it sets one, to the panel's
- *  step and within what the themes' own span (1.2 to 1.6: a book set double for a
- *  manuscript, or solid, reads as neither), so that the reader's own change is a change
- *  from it and a reset goes back to it. */
+/** The options a theme is designed with; Book's leading is the open book's where it sets one, to
+ *  the panel's step and within what the themes' own span (1.2 to 1.6: a book set double for a
+ *  manuscript, or solid, reads as neither), so that the reader's own change is a change from it
+ *  and a reset goes back to it. */
 export const designOf = (t: Theme): Options => ({
   ...t.options,
   ...(t.id === 'book' && themes.leading

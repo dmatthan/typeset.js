@@ -152,7 +152,7 @@ script is given one of your own. Setup installs Chromium and Firefox; WebKit, fo
 | `node bench/layers.mjs [w h dpr]` | the compositor's layers while reading | dev server |
 | `node bench/memory.mjs [chromium\|webkit] [book]` | memory per process over a reading session | dev server; Linux |
 | `node bench/memory-infra.mjs` | where a Chromium renderer's memory goes | dev server |
-| `node bench/budgets.mjs [chromium\|webkit]` | first visit, frames, memory: the reader as built | the reader built (`npm --prefix app run build`); Linux |
+| `node bench/budgets.mjs [chromium\|webkit]` | first visit and the next, frames, memory: the reader as built (`NET=10`, a slow line; `PHONE=1 CPU=4`, a slowed phone) | the reader built (`npm --prefix app run build`); Linux |
 | `node bench/shots.mjs outdir [panel,find]` | pictures: the type panel, a search | dev server |
 | `node bench/content-shots.mjs outdir` | pictures: an image, the lightbox, a note | dev server |
 | `node bench/phone-shots.mjs outdir [webkit\|chromium] [device] [light\|dark]` | pictures: every surface on an emulated phone | dev server |

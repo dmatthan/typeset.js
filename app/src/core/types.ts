@@ -216,6 +216,8 @@ export interface Read {
 export interface Core {
   /** A file is on its way: the engine that will read it starts now. */
   expectFile(): void;
+  /** A book kept will most likely be opened: the engine takes it in now. */
+  expect(id: string): void;
   /** Reads a file; with `chapters`, only those (an extract); not again, if its book is one of
    *  those the browser `has`. The book can be opened at once; `stored` is when it is kept, and
    *  fails if it cannot be. */
