@@ -1,9 +1,10 @@
 /** Turning pages: keys, the wheel, a trackpad, a drag, a gesture during a turn. */
-import { cur, expect, openSample, settled, test, toChapterOne, turn } from './fixtures';
+import { cur, expect, openSample, settled, test, toChapterOne, turn, withSample } from './fixtures';
 
 test('less motion is the default: a key turns the page at once, and Aa says so', async ({ browser }, info) => {
   // (a context of its own: the tests' pages follow the system's motion, base.ts)
   const ctx = await browser.newContext({ baseURL: info.project.use.baseURL });
+  await withSample(ctx);
   const p = await ctx.newPage();
   await openSample(p);
   await p.evaluate(() => (window as any).__typeset.reader.jump(6));

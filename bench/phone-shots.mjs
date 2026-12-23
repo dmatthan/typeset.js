@@ -25,21 +25,21 @@ const V = (f, a) => p.evaluate(f, a);
 await read(p);
 await V(() => window.__typeset.reader.jump(10));
 await p.waitForTimeout(800);
-await shot('04-reader');
+await shot('01-reader');
 const box = await p.locator('.stage').boundingBox();
 await p.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
-await shot('05-bar');
+await shot('02-bar');
 await V(() => {
   window.__typeset.ui.dialog = 'settings';
 });
-await shot('06-settings');
+await shot('03-settings');
 await p.locator('.panel .row.nav', { hasText: 'Style' }).tap();
-await shot('07-style');
+await shot('04-style');
 await p.locator('.panel .back').tap();
 await V(() => {
   window.__typeset.ui.dialog = 'help';
 });
-await shot('08-help');
+await shot('05-help');
 // a note on the first full line in view: the dialog with the passage quoted
 await V(() => {
   const r = window.__typeset.reader,
@@ -51,17 +51,13 @@ await V(() => {
   window.__typeset.ui.noteFor = a.id;
   window.__typeset.ui.dialog = 'note';
 });
-await shot('09-note');
-await V(() => {
-  window.__typeset.ui.dialog = 'send';
-});
-await shot('10-send');
+await shot('06-note');
 await V(() => {
   window.__typeset.ui.dialog = null;
   window.__typeset.contents.open();
 });
 await p.waitForTimeout(500);
-await shot('11-contents');
+await shot('07-contents');
 await V(() => window.__typeset.contents.setTab('highlights'));
-await shot('12-highlights');
+await shot('08-highlights');
 await b.close();

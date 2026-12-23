@@ -2,6 +2,7 @@
 target/
 node_modules
 site/dist/
+site/.wrangler/
 app/package-site/
 app/graph/
 packages/typeset.js/reader/
