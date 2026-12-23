@@ -53,6 +53,15 @@
     press = null;
     dragging = false;
   };
+  /** Left goes on where the pages run from the right: Safari's slider, unlike others', takes
+   *  Left for less whichever way it runs. */
+  function sideways(e: KeyboardEvent) {
+    const way = { ArrowLeft: 1, ArrowRight: -1 }[e.key];
+    if (!ui.rtl || !way || !line || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    line.stepUp(way);
+    void reader.travelTo(+line.value);
+  }
   let kept = $state({ page: 0, pages: 0 });
   $effect(() => {
     if (!ui.settling) kept = { page: ui.page, pages: ui.pages };
@@ -93,6 +102,7 @@
         style:--on={ui.rtl ? '270deg' : '90deg'}
         aria-label="Place in the book"
         aria-valuetext="Page {first} of {pages}{where ? `, ${where}` : ''}"
+        onkeydown={sideways}
         oninput={e => {
           dragging = true;
           at = +e.currentTarget.value;
