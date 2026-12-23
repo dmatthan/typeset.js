@@ -133,6 +133,16 @@ export interface TypesetBook extends HTMLElement {
     listener: EventListenerOrEventListenerObject,
     options?: boolean | AddEventListenerOptions,
   ): void;
+  removeEventListener<K extends keyof TypesetBookEvents>(
+    type: K,
+    listener: (this: TypesetBook, e: TypesetBookEvents[K]) => void,
+    options?: boolean | EventListenerOptions,
+  ): void;
+  removeEventListener(
+    type: string,
+    listener: EventListenerOrEventListenerObject,
+    options?: boolean | EventListenerOptions,
+  ): void;
 }
 
 /** <typeset-open>: what it holds (or the book's cover) opens the book over the window. */
