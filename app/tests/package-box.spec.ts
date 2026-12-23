@@ -267,6 +267,51 @@ for (const [w, hasTouch] of [
     await ctx.close();
   });
 
+for (const [size, use] of [
+  ['desktop', { viewport: { width: 700, height: 700 } }],
+  ['phone', phone],
+] as const)
+  test(`the foot is one row with the bar up (${size}): the arrows and the line in a capsule as tall as the buttons and level with them; put away, the arrows stay where they were`, async ({
+    browser,
+  }, info) => {
+    const ctx = await browser.newContext({ ...use, baseURL: info.project.use.baseURL });
+    const p = await ctx.newPage();
+    const touch = size === 'phone';
+    await hostPage(p, '<typeset-book src="/books/meditations.epub" style="height: 560px"></typeset-book>');
+    await ready(p);
+    const f = p.frameLocator('typeset-book iframe');
+    const fr = p.frames().find(x => x.url().includes('embed'))!;
+    const at = () => f.getByRole('slider', { name: 'Place in the book' }).getAttribute('aria-valuetext');
+    const row = () =>
+      f.locator('.reader').evaluate(el =>
+        ['.full .ibtn', '.capsule', '.more .ibtn', '.arrow.left svg', '.arrow.right svg'].map(q => {
+          const r = el.querySelector(q)!.getBoundingClientRect();
+          return { l: r.left, r: r.right, h: r.height, mid: (r.top + r.bottom) / 2 };
+        }),
+      );
+    await expect(f.locator('.bar')).toHaveClass(/away/, { timeout: 10_000 });
+    await still(fr);
+    const rest = await row();
+    await expect(f.locator('.capsule')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    // a press between an arrow and the corner is the arrow's while the corner's button is away
+    if (touch) {
+      const box = (await p.locator('typeset-book').boundingBox())!;
+      await p.touchscreen.tap(box.x + box.width - 30, box.y + rest[4].mid + 20);
+      await expect.poll(at).toMatch(/^Page 2 of/);
+    }
+    await barUp(p, touch);
+    await still(fr);
+    const [full, capsule, more, left, right] = await row();
+    for (const b of [capsule, more]) {
+      expect(b.h).toBeCloseTo(full.h, 0);
+      expect(Math.abs(b.mid - full.mid)).toBeLessThanOrEqual(0.5);
+    }
+    expect(Math.min(capsule.l - full.r, more.l - capsule.r)).toBeGreaterThanOrEqual(7.5);
+    expect([left, right]).toEqual(rest.slice(3));
+    await expect(f.locator('.capsule')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await ctx.close();
+  });
+
 test('a book opened over the window has no arrows, from its first page on', async ({ page: p }) => {
   await hostPage(p, '<typeset-open src="/books/meditations.epub"><button id="go">Read</button></typeset-open>');
   // (any arrow that ever comes into the frame, however briefly)
