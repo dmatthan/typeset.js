@@ -523,13 +523,29 @@ test.describe('a phone, whose frames have no full screen', () => {
       })
       .toEqual([true, true, true]);
     expect(await strips.evaluate(s => s.some(e => e.isConnected))).toBe(false);
-    // turned on its side and back: new strips each time, once the window has its size (Safari
-    // had put the page's colour in the bar, and looked again only at a new theme's)
+    // turned on its side and back: new strips each time, once the window has its size, of
+    // another colour first (Safari had put the page's in the bar, and takes no strip of the
+    // paper it had before), then of the paper
     const upright = p.viewportSize()!;
     for (const size of [{ width: upright.height, height: upright.width }, upright]) {
-      const old = await book.evaluateHandle(b => [...b.shadowRoot!.querySelectorAll('.edge')]);
+      const seen = await book.evaluateHandle(b => {
+        const colours: string[] = [];
+        new MutationObserver(all => {
+          for (const e of all.flatMap(m => [...m.addedNodes]))
+            if ((e as Element).matches?.('.edge.top')) colours.push(getComputedStyle(e as Element).backgroundColor);
+        }).observe(b.shadowRoot!, { childList: true });
+        return colours;
+      });
       await p.setViewportSize(size);
-      await expect.poll(() => old.evaluate(s => s.length === 2 && !s.some(e => e.isConnected))).toBe(true);
+      // (the last two: the theme's own paper may still be on its way)
+      await expect
+        .poll(() =>
+          seen.evaluate(s => {
+            const [off, on] = s.slice(-2).map(c => c.match(/[\d.]+/g)!.map(Number));
+            return on && off.map((v, i) => Math.abs(v - on[i]));
+          }),
+        )
+        .toEqual([0, 0, 1]);
       const now = await paper();
       expect((await bars(p)).map(c => near(c!, now))).toEqual([true, true]);
     }

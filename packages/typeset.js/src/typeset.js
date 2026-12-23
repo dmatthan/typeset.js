@@ -145,11 +145,15 @@ class TypesetBook extends Base {
      *  @type {(() => void) | null} */
     this.closing = null;
     this.onPop = () => this.collapse(true);
-    // the window at another size (a phone turned): its edges tinted anew once it has settled
+    // the window at another size (a phone turned): its edges tinted anew once it has settled,
+    // by way of a colour a shade off (`tint`)
     this.turning = 0;
     this.onTurn = () => {
       clearTimeout(this.turning);
-      this.turning = setTimeout(() => this.tint(), 400);
+      this.turning = setTimeout(() => {
+        this.tint(beside(this.tone));
+        this.turning = setTimeout(() => this.tint(), 300);
+      }, 400);
     };
     // what is sent only from the reader's own frame and origin, in this version, is heard
     /** @param {MessageEvent} e */
@@ -254,13 +258,17 @@ class TypesetBook extends Base {
    *  strip at each edge. Safari takes a bar's colour from the fixed box it finds 4 px inside
    *  the edge, whatever its opacity from a tenth up (WebKit `fixedContainerEdges`), but once
    *  only from one the window's size, as the frame is; and it looks again as a fixed box
-   *  comes or goes: so each paper has new strips, a phone turned on its side or back too
-   *  (`onTurn`), and none are left once the book is back in its box, or their colour would
-   *  stay. */
-  tint() {
-    if (!this.tinted || !this.tone) return;
-    for (const [m] of this.tinted.metas) m.content = this.tone;
-    document.documentElement.style.backgroundColor = this.tone;
+   *  comes or goes: so each paper has new strips, and none are left once the book is back in
+   *  its box, or their colour would stay. After a phone is turned on its side and back it has
+   *  the page's own colour in the bar, and new strips of the paper it had before leave it
+   *  there (seen on iOS 27): only another colour is taken, so `onTurn` gives it one no eye
+   *  tells apart, then the paper itself.
+   *  @param {string} paper */
+  tint(paper = this.tone) {
+    if (!this.tinted || !paper) return;
+    this.style.setProperty('--paper', paper);
+    for (const [m] of this.tinted.metas) m.content = paper;
+    document.documentElement.style.backgroundColor = paper;
     this.edged(['top', 'foot']);
   }
   /** @param {string[]} sides */
@@ -396,6 +404,12 @@ class TypesetBook extends Base {
     this.dispatchEvent(new CustomEvent('typeset-error', { detail: { message }, bubbles: true }));
     this.collapse();
   }
+}
+
+/** The colour one step of blue from a #rrggbb; another as it is.
+ *  @param {string} hex */
+function beside(hex) {
+  return /^#[0-9a-f]{6}$/i.test(hex) ? '#' + (parseInt(hex.slice(1), 16) ^ 1).toString(16).padStart(6, '0') : hex;
 }
 
 /** A colour as it is painted, as #rrggbb (any CSS colour; null for none or a transparent
