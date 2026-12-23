@@ -40,7 +40,8 @@ export const heardOf = (p: Page, type: string) =>
 export async function barUp(p: Page, touch = false) {
   const f = p.frameLocator('typeset-book iframe'),
     bar = f.locator('.bar');
-  const box = (await p.locator('typeset-book').boundingBox())!;
+  // (the frame's place: over the window, it leaves the element's on the page)
+  const box = (await p.locator('typeset-book iframe').boundingBox())!;
   if (!touch) {
     await p.mouse.move(box.x + box.width / 2, box.y + 10);
     await expect(bar).not.toHaveClass(/away/);
