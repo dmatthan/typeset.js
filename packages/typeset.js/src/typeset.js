@@ -425,6 +425,9 @@ class TypesetBook extends Base {
   connectedCallback() {
     addEventListener('message', this.onMessage);
     this.load();
+    // (a mouse's window has no bars that slide)
+    if (matchMedia('(hover: none) and (pointer: coarse)').matches)
+      import('./steady.js').then(s => s.steady(this)).catch(() => {});
   }
   disconnectedCallback() {
     removeEventListener('message', this.onMessage);
