@@ -316,10 +316,15 @@ export async function embeddedBook(core: Core): Promise<{ id: string; old?: Book
   try {
     const { id, stored } = await core.importFile(bytes, name, chapters);
     kv.set(memo, { id, tag });
-    // (read already; where it cannot be kept, it is only read again the next time)
+    // (read already: where the browser stores nothing it is only read again the next time, which
+    // matters to a page that asked for its reader to be remembered)
     stored
       .then(() => visited(id, embedOpts.remember, before))
-      .catch(e => console.warn(`typeset.js: the book could not be kept in this browser (${(e as Error).message}).`));
+      .catch(
+        e =>
+          embedOpts.remember &&
+          console.warn(`typeset.js: this browser remembers nothing here (${(e as Error).message}).`),
+      );
     return { id, old };
   } catch (e) {
     return { error: `The file at ${host} could not be read as a book (${(e as Error).message}).` };

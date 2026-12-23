@@ -1,7 +1,9 @@
 /** What the reader keeps in the browser: with no room for all of it, and with the same site
  *  open in two tabs. */
 import { type Page } from '@playwright/test';
-import { comeBack, expect, openSample, test, toChapterOne } from './fixtures';
+import { comeBack, expect, openFile, openSample, test } from './fixtures';
+
+const BEAGLE = new URL('../../bench/fixtures/beagle.epub', import.meta.url).pathname;
 
 test('what the browser has no room for costs nothing else, and is written once there is room', async ({ page: p }) => {
   await openSample(p);
@@ -89,17 +91,63 @@ test('books kept from two tabs at once are both kept', async ({ page: a }) => {
   await b.close();
 });
 
-test('a book the browser will not keep is read all the same, and said to the page’s author', async ({ page: p }) => {
-  const said: string[] = [];
-  p.on('console', m => said.push(m.text()));
-  // (its engine's storage full, as it writes the book)
-  await p.route(/\/core\/worker\.ts/, async r => {
-    const got = await r.fetch();
-    const full = `IDBObjectStore.prototype.put = () => { throw new DOMException('no room', 'QuotaExceededError'); };`;
-    await r.fulfill({ response: got, body: `${await got.text()}\n${full}` });
+for (const [how, refuse, why] of [
+  [
+    'has no room for',
+    () => {
+      IDBObjectStore.prototype.put = () => {
+        throw new DOMException('no room', 'QuotaExceededError');
+      };
+    },
+    'no room',
+  ],
+  [
+    // (site data blocked, as Chrome and Firefox do it in a frame of another site's)
+    'may not store',
+    () => {
+      Object.defineProperty(window, 'localStorage', {
+        get() {
+          throw new DOMException('denied', 'SecurityError');
+        },
+      });
+      IDBFactory.prototype.open = () => {
+        throw new DOMException('denied', 'SecurityError');
+      };
+    },
+    'denied',
+  ],
+] as const)
+  test(`a book the browser ${how} is read all the same, its pictures shown, and its page's author told`, async ({
+    page: p,
+  }) => {
+    const said: string[] = [];
+    p.on('console', m => said.push(m.text()));
+    await p.addInitScript(refuse);
+    await openFile(p, BEAGLE);
+    await expect.poll(() => said.filter(t => t.includes(`remembers nothing here (${why})`)).length).toBe(1);
+    const at = await p.evaluate(async () => {
+      const R = (window as any).__typeset.reader;
+      await R.whole;
+      const sec = R.book.sections.findIndex((s: any) => s.blocks.some((b: any) => b.img !== undefined));
+      const block = R.book.sections[sec].blocks.find((b: any) => b.img !== undefined);
+      await R.travelTo(R.strip.resolve({ key: block.key, off: 0 }));
+      return { kept: await R.core.kept(), img: block.img };
+    });
+    expect(at.kept).toEqual([]);
+    const shown = () =>
+      p
+        .locator(`.col img[data-i="${at.img}"]`)
+        .first()
+        .evaluate(im => (im as HTMLImageElement).naturalWidth);
+    await expect.poll(shown).toBeGreaterThan(0);
+    // the engine started again has the book from the page
+    const after = await p.evaluate(async () => {
+      const R = (window as any).__typeset.reader;
+      await R.core.faultForTest().catch(() => {});
+      return R.core.layout(R.book.id, [1], R.appearance.params(R.M)).then(
+        () => 'ok',
+        (e: Error) => e.message,
+      );
+    });
+    expect(after).toBe('ok');
   });
-  await openSample(p);
-  await toChapterOne(p);
-  await expect.poll(() => said.filter(t => /could not be kept in this browser \(no room\)/.test(t)).length).toBe(1);
-  expect(await p.evaluate(() => (window as any).__typeset.reader.core.kept())).toEqual([]);
-});

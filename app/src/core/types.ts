@@ -192,14 +192,12 @@ export type WorkerOps = Pick<
 > & {
   /** Reads a file: the book as it is saved, for the engine that will lay it out. */
   read(bytes: Uint8Array, name: string, chapters?: [number, number]): Promise<Read>;
-  /** Stores the book just read, and its images. */
-  store(id: string): Promise<void>;
   /** Takes a book another engine has read, as saved, and finds what it is written in. */
   take(saved: Uint8Array): Promise<void>;
   /** The book, as JSON. */
   open(id: string): Promise<string>;
-  /** The measured sizes, three numbers to a block. */
-  setImageSizes(id: string, flat: number[]): Promise<void>;
+  /** The measured sizes, three numbers to a block; gives the book as it is then to be saved. */
+  setImageSizes(id: string, flat: number[]): Promise<Uint8Array>;
   /** The book out of the engine's memory (it stays in storage). */
   forget(id: string): Promise<void>;
   memory(): Promise<{ wasm: number }>;
@@ -210,6 +208,8 @@ export type WorkerOps = Pick<
 export interface Read {
   kept: Kept;
   saved: Uint8Array;
+  /** By index; null for one with nothing to show. */
+  images: ({ mime: string; bytes: Uint8Array } | null)[];
 }
 
 /** What the reader needs from the engine. */
@@ -223,7 +223,7 @@ export interface Core {
     name: string,
     chapters?: [number, number],
   ): Promise<{ id: string; stored: Promise<void> }>;
-  /** The book's content; loads it from storage if needed. */
+  /** The book's content. */
   open(id: string): Promise<BookData>;
   /** Encoded layout table for the given sections (all when empty). */
   layout(id: string, sections: number[], p: LayoutParams): Promise<ArrayBuffer>;
@@ -252,7 +252,7 @@ export interface Core {
   /** A URL the page can show a book's image from. */
   imageURL(id: string, idx: number): Promise<string>;
   /** An image's bytes (a rich block's XHTML). */
-  imageBytes(id: string, idx: number): Promise<ArrayBuffer>;
+  imageBytes(id: string, idx: number): Promise<Uint8Array>;
   /** Sizes measured for rich blocks, `[index, w, h]`, kept with the book. */
   setImageSizes(id: string, sizes: [number, number, number][]): Promise<void>;
 }
