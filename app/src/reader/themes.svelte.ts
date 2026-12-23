@@ -265,8 +265,8 @@ export const themes = $state({
   user: kv.get<Theme[]>('themes', []),
   opts: kv.get<Record<string, Partial<Options>>>('themeOpts', {}),
   desktop: null as DesktopPalette | null,
-  /** Families the press has loaded, by name. */
-  families: {} as Record<string, FamilyLoad>,
+  /** Families the press has loaded, by name; null, one it has not got (`loadFamily`). */
+  families: {} as Record<string, FamilyLoad | null>,
   /** Installed families (desktop), once asked for. */
   system: null as string[] | null,
   /** What a page around an embedded reader chose, for the visit, never kept (ui/Embed.svelte):
@@ -348,10 +348,11 @@ export function typeOf(t: Theme): TypeSpec {
 /* ---------- resolving a theme for the reader ---------- */
 
 /** The family chain the press and the CSS use: the theme's face, then bundled faces for
- *  whatever it lacks. */
+ *  whatever it lacks. A face the press has not got is not in it: the page may find that one
+ *  installed, and would draw with it lines measured in another. */
 export function chainOf(t: TypeSpec): string[] {
   const rest = t.fallback === 'sans' ? ['Inter', 'Literata'] : ['Literata', 'Inter'];
-  return [t.family, ...rest.filter(f => f !== t.family)];
+  return [t.family, ...rest.filter(f => f !== t.family)].filter(f => themes.families[f] !== null);
 }
 export const cssFamily = (chain: string[], fallback?: 'serif' | 'sans') =>
   [
@@ -380,8 +381,7 @@ export function resolve(t: Theme, dark: boolean): Resolved {
   const wght = o.boldText ? ty.boldText : ty.weight;
   const bold = Math.min(1000, ty.bold + (wght - ty.weight));
   const chain = chainOf(ty);
-  const info = themes.families[ty.family];
-  const smcp = info ? info.smcp : BUNDLED_SMCP.has(ty.family);
+  const smcp = themes.families[chain[0]]?.smcp ?? BUNDLED_SMCP.has(chain[0]);
   let palette: Palette | null = dark ? t.dark : t.light;
   const d = themes.desktop;
   if (t.desktop && d && d.dark === dark) palette = { paper: d.paper, ink: d.ink, accent: d.accent };
@@ -408,7 +408,7 @@ const familyLoads = new Map<string, Promise<FamilyLoad | null>>();
 
 /** Makes a family ready in the press and in the webview (system families' files are
  *  handed to the webview as FontFaces, so both read the very same bytes). Unknown
- *  families resolve to null: the chain then falls through to the next face. */
+ *  families resolve to null, and leave the chain (`chainOf`): the next face sets the text. */
 export function loadFamily(core: Core, name: string): Promise<FamilyLoad | null> {
   let p = familyLoads.get(name);
   if (!p) {
@@ -431,8 +431,9 @@ export function loadFamily(core: Core, name: string): Promise<FamilyLoad | null>
         themes.families = { ...themes.families, [name]: info };
         return info;
       } catch {
-        // (asked for again when it is next wanted)
+        // (asked for again when it is next wanted; a bundled one is only late)
         familyLoads.delete(name);
+        if (!bundledFiles(name)) themes.families = { ...themes.families, [name]: null };
         return null;
       }
     })();

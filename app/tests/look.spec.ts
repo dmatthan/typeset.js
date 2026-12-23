@@ -1,7 +1,7 @@
 /** The look: the themes, Aa and its Style, dark paper, high contrast, the colours read on
  *  whatever paper they are on. */
 import { access } from './audit';
-import { expect, openSample, test, toChapterOne } from './fixtures';
+import { expect, laidOut, openSample, test, toChapterOne } from './fixtures';
 
 test("the stock palette (what a theme file, a new theme or a page's paper takes from the default) and the highlights are the app's own", async ({
   page: p,
@@ -339,6 +339,44 @@ test('a pasted theme imports, saves and is chosen', async ({ page: p }) => {
   await expect
     .poll(() => p.evaluate(() => getComputedStyle(document.querySelector('.ln')!).fontFamily))
     .toContain('Charis');
+});
+
+test('a theme whose face only the machine has is set, and drawn, in the next one', async ({ page: p }) => {
+  await openSample(p);
+  // (a face the page finds by its name and the press has not got, as an installed one is:
+  // here a monospaced one, far wider than any the text is measured in)
+  await p.evaluate(async () => {
+    const face = new FontFace('Only Here', 'url(/fonts/JetBrainsMono.ttf)');
+    document.fonts.add(await face.load());
+  });
+  await p.keyboard.press('s');
+  await p.keyboard.press('n');
+  await p.getByRole('button', { name: /From a file or an AI/ }).click();
+  const theme = {
+    format: 'typeset-theme/1',
+    name: 'Elsewhere',
+    font: { family: 'Only Here', fallback: 'serif', weight: 400, boldWeight: 700 },
+    light: { paper: '#ffffff', ink: '#111111', accent: '#2f6f8f' },
+  };
+  await p.getByLabel('Theme to import').fill(JSON.stringify(theme));
+  await p.getByRole('button', { name: 'Use this theme' }).click();
+  // (said where the theme is made, whose preview is drawn as the book will be)
+  await expect(p.locator('.hint.warn')).toBeVisible();
+  await p.getByRole('button', { name: 'Save theme' }).click();
+  await expect(p.locator('.th[aria-checked="true"] .nm')).toHaveText('Elsewhere');
+  await p.keyboard.press('Escape');
+  await laidOut(p);
+  await toChapterOne(p);
+  // the page names the faces the lines were measured in, no other; and they fit
+  const { family, over } = await p.evaluate(() => {
+    const lines = [...document.querySelectorAll<HTMLElement>('.col .ln')];
+    return {
+      family: getComputedStyle(lines[0]).fontFamily,
+      over: lines.filter(ln => (window as any).__typeset.residual(ln) > 0.5).length,
+    };
+  });
+  expect(family).toMatch(/^"?Literata/);
+  expect(over).toBe(0);
 });
 
 test('type and appearance: the themes, Match device, and Style one step in, all by key too', async ({ page: p }) => {
