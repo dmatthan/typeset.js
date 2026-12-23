@@ -91,13 +91,17 @@ const hue = (c: unknown) => (Number.isInteger(c) && (c as number) >= 1 && (c as 
 
 /** The styles a run can have, outermost first, and their elements. */
 const STYLES: [number, string, string][] = [
+  [Style.Struck, '<s>', '</s>'],
   [Style.Italic, '<i>', '</i>'],
   [Style.Bold, '<b>', '</b>'],
   [Style.SmallCaps, '<span class="sc">', '</span>'],
   [Style.Sup, '<sup>', '</sup>'],
   [Style.Sub, '<sub>', '</sub>'],
+  [Style.Code, '<code>', '</code>'],
 ];
 function styled(st: number, html: string) {
+  // (code is upright and has no small capitals, as the press measures it: shape.rs)
+  if (st & Style.Code) st &= ~(Style.Italic | Style.SmallCaps);
   let o = '',
     c = '';
   for (const [bit, open, close] of STYLES)

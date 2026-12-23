@@ -52,16 +52,23 @@ impl Met {
         }
     }
 
-    /// A block's text, every run in its own face, with `add` over all of it. A face without
-    /// small capitals has them made of its capitals, which may be others (ß, SS).
+    /// A stretch of text in a style. A face without small capitals has them made of its
+    /// capitals, which may be others (ß, SS).
+    fn run(&mut self, text: &str, st: u8, at: u8) {
+        if st & style::CODE != 0 {
+            return self.text(MONO, text);
+        }
+        let face = st & (ITALIC | BOLD) | at;
+        self.text(face, text);
+        if st & style::SMALLCAPS != 0 && !text.is_ascii() {
+            self.text(face, &text.to_uppercase());
+        }
+    }
+
+    /// A block's text, every run in its own face, with `add` over all of it.
     fn block(&mut self, b: &Block, add: u8, at: u8) {
         for (s, e, st) in b.spans() {
-            let (st, text) = (st | add, &b.text[s..e]);
-            let face = st & (ITALIC | BOLD) | at;
-            self.text(face, text);
-            if st & style::SMALLCAPS != 0 && !text.is_ascii() {
-                self.text(face, &text.to_uppercase());
-            }
+            self.run(&b.text[s..e], st | add, at);
         }
     }
 
@@ -106,7 +113,7 @@ pub fn beside(b: &Book) -> Faces {
     m.text(0, &b.meta.title);
     for n in &b.notes {
         for (s, e, st) in spans(&n.text, &n.runs) {
-            m.text(st & (ITALIC | BOLD), &n.text[s..e]);
+            m.run(&n.text[s..e], st, 0);
         }
     }
     m.take()

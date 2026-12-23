@@ -228,6 +228,15 @@ html.boxed body {
 :is(.ln, .hline) sub {
   top: 0.2em;
 }
+/* code in a sentence, in a note too: the monospaced face, at a smaller size than the text as its
+   letters are larger (CODE_SCALE in shape.rs) */
+code {
+  font-family: 'JetBrains Mono', var(--f-text, var(--f-book));
+  font-size: 0.82em;
+  line-height: 0;
+  font-variant-ligatures: none;
+  font-variant-numeric: normal;
+}
 /* what marks a list's item, hung before its text: the press leaves it the room (fill.rs) */
 .ln .bul {
   position: absolute;

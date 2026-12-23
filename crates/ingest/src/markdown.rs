@@ -92,7 +92,7 @@ impl Reader {
             Event::InlineHtml(t) => self.tagged(&t),
             Event::Code(t) => {
                 if let Some(b) = self.cur.as_mut() {
-                    b.push(&t, self.st);
+                    b.push(&t, self.st | style::CODE);
                 }
             }
             Event::SoftBreak => {
@@ -140,6 +140,8 @@ impl Reader {
             "b" | "strong" => style::BOLD,
             "sup" => style::SUP,
             "sub" => style::SUB,
+            "s" | "del" | "strike" => style::STRUCK,
+            "code" | "kbd" | "samp" | "tt" => style::CODE,
             _ => return,
         };
         self.st = if tag.starts_with("</") { self.st & !bit } else { self.st | bit };
@@ -236,6 +238,7 @@ impl Reader {
             }
             Tag::Emphasis => self.st |= style::ITALIC,
             Tag::Strong => self.st |= style::BOLD,
+            Tag::Strikethrough => self.st |= style::STRUCK,
             Tag::Link { dest_url, .. } => {
                 if let Some(b) = self.cur.as_mut().filter(|_| typeset_model::outward(&dest_url)) {
                     b.begin_link(format!("u:{dest_url}"));
@@ -287,6 +290,7 @@ impl Reader {
             TagEnd::FootnoteDefinition => self.in_note = None,
             TagEnd::Emphasis => self.st &= !style::ITALIC,
             TagEnd::Strong => self.st &= !style::BOLD,
+            TagEnd::Strikethrough => self.st &= !style::STRUCK,
             TagEnd::Link => {
                 if let Some(b) = self.cur.as_mut().filter(|_| self.linked) {
                     b.end_link();

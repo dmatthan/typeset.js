@@ -29,29 +29,39 @@ struct Style {
     /// and at which level.
     list: Option<String>,
     level: Option<usize>,
-    /// Run properties: italic, bold, small capitals, vertical alignment (1 sup, 2 sub).
-    i: Option<bool>,
-    b: Option<bool>,
-    sc: Option<bool>,
-    va: Option<u8>,
-    hidden: Option<bool>,
+    run: RunProps,
 }
 
+/// What a run, or a style of one, says of its text: italic, bold, small capitals, struck
+/// through, raised or lowered (1, 2), hidden.
 #[derive(Default, Clone, Copy)]
 struct RunProps {
     i: Option<bool>,
     b: Option<bool>,
     sc: Option<bool>,
+    struck: Option<bool>,
     va: Option<u8>,
     hidden: Option<bool>,
 }
 
 impl RunProps {
+    fn read(&mut self, name: &str, e: &BytesStart) {
+        match name {
+            "i" => self.i = Some(toggle(e)),
+            "b" => self.b = Some(toggle(e)),
+            "smallCaps" => self.sc = Some(toggle(e)),
+            "strike" | "dstrike" => self.struck = Some(toggle(e)),
+            "vertAlign" => self.va = raised(e),
+            "vanish" => self.hidden = Some(toggle(e)),
+            _ => {}
+        }
+    }
     fn over(self, top: RunProps) -> RunProps {
         RunProps {
             i: top.i.or(self.i),
             b: top.b.or(self.b),
             sc: top.sc.or(self.sc),
+            struck: top.struck.or(self.struck),
             va: top.va.or(self.va),
             hidden: top.hidden.or(self.hidden),
         }
@@ -66,6 +76,9 @@ impl RunProps {
         }
         if self.sc == Some(true) {
             s |= style::SMALLCAPS;
+        }
+        if self.struck == Some(true) {
+            s |= style::STRUCK;
         }
         match self.va {
             Some(1) => s |= style::SUP,
@@ -145,12 +158,7 @@ fn styles(xml: &str) -> (HashMap<String, Style>, String) {
                                 "outlineLvl" => s.outline = attr(&e, "val").and_then(|v| v.parse().ok()),
                                 "numId" => s.list = attr(&e, "val"),
                                 "ilvl" => s.level = attr(&e, "val").and_then(|v| v.parse().ok()),
-                                "i" => s.i = Some(toggle(&e)),
-                                "b" => s.b = Some(toggle(&e)),
-                                "smallCaps" => s.sc = Some(toggle(&e)),
-                                "vanish" => s.hidden = Some(toggle(&e)),
-                                "vertAlign" => s.va = raised(&e),
-                                _ => {}
+                                n => s.run.read(n, &e),
                             }
                         }
                     }
@@ -189,18 +197,10 @@ fn resolved(styles: &HashMap<String, Style>, id: &str) -> Style {
         out.outline = s.outline.or(out.outline);
         out.list = s.list.clone().or(out.list);
         out.level = s.level.or(out.level);
-        out.i = s.i.or(out.i);
-        out.b = s.b.or(out.b);
-        out.sc = s.sc.or(out.sc);
-        out.va = s.va.or(out.va);
-        out.hidden = s.hidden.or(out.hidden);
+        out.run = out.run.over(s.run);
     }
     // a style's own name decides the heading level over an inherited outline
     out
-}
-
-fn props(s: &Style) -> RunProps {
-    RunProps { i: s.i, b: s.b, sc: s.sc, va: s.va, hidden: s.hidden }
 }
 
 /// What a paragraph's style makes it: (heading level, quotation).
@@ -339,15 +339,11 @@ impl Walk<'_> {
                     (p.rstyle, p.direct) = (None, RunProps::default());
                 }
             }
-            "rStyle" | "i" | "b" | "smallCaps" | "vanish" | "vertAlign" if st.in_rpr => {
+            "rStyle" | "i" | "b" | "smallCaps" | "strike" | "dstrike" | "vanish" | "vertAlign" if st.in_rpr => {
                 let Some(p) = st.p.as_mut() else { return };
                 match n.as_str() {
                     "rStyle" => p.rstyle = attr(e, "val"),
-                    "i" => p.direct.i = Some(toggle(e)),
-                    "b" => p.direct.b = Some(toggle(e)),
-                    "smallCaps" => p.direct.sc = Some(toggle(e)),
-                    "vanish" => p.direct.hidden = Some(toggle(e)),
-                    _ => p.direct.va = raised(e),
+                    n => p.direct.read(n, e),
                 }
             }
             "del" | "moveFrom" if !empty => st.deleted += 1,
@@ -430,7 +426,7 @@ impl Walk<'_> {
             return;
         }
         let Some(p) = st.p.as_mut() else { return };
-        let of = |s: &Option<String>| s.as_deref().map(|s| props(&resolved(self.styles, s))).unwrap_or_default();
+        let of = |s: &Option<String>| s.as_deref().map(|s| resolved(self.styles, s).run).unwrap_or_default();
         let look = of(&p.pstyle).over(of(&p.rstyle)).over(p.direct);
         if look.hidden != Some(true) {
             p.b.push(s, look.style());

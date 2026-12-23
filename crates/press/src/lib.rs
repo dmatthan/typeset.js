@@ -29,8 +29,9 @@ impl Press {
         Press { tf, measurer: None, mono: shape::Mono::default() }
     }
 
-    /// The monospaced face for preformatted text.
+    /// The monospaced face, for preformatted text and for code in a sentence.
     pub fn with_mono(mut self, mono: Option<Typeface>) -> Press {
+        self.tf.mono = mono.as_ref().map(|m| m.families.clone()).unwrap_or_default();
         self.mono = shape::Mono::new(mono);
         self
     }

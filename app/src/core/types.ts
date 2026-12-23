@@ -109,6 +109,8 @@ export const enum Style {
   SmallCaps = 4,
   Sup = 8,
   Sub = 16,
+  Struck = 32,
+  Code = 64,
 }
 
 export interface LayoutParams {

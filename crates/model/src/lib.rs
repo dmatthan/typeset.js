@@ -359,6 +359,10 @@ pub mod style {
     pub const SMALLCAPS: u8 = 4;
     pub const SUP: u8 = 8;
     pub const SUB: u8 = 16;
+    /// Struck through.
+    pub const STRUCK: u8 = 32;
+    /// Code in a sentence: in the monospaced face, upright, whatever else it is.
+    pub const CODE: u8 = 64;
 }
 
 /// A styled byte range of a block's text. Runs never overlap and are sorted.

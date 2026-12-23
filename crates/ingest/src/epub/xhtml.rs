@@ -724,6 +724,8 @@ fn inline_element<'e>(c: ElementRef<'e>, b: &mut TextBuilder, st: u8, cx: &mut I
         "strong" | "b" => st | style::BOLD,
         "sup" => st | style::SUP,
         "sub" => st | style::SUB,
+        "s" | "del" | "strike" => st | style::STRUCK,
+        "code" | "kbd" | "samp" | "tt" => st | style::CODE,
         _ if c.value().classes().any(|k| {
             let k = k.to_ascii_lowercase();
             k == "smcap" || k == "smcaps" || k == "sc" || k.contains("smallcap") || k.contains("small-caps")
