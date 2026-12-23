@@ -10,7 +10,7 @@
    *  tap was a jump far into the book), as a slider on Apple's devices. While the text
    *  is set again (`ui.settling`) the numbers stay as they were, with the page held over it,
    *  until the whole book's are known (a first pass only estimates the chapters before).
-   *  A book in its box on another site's page has quiet arrows either side of the numbers, so
+   *  A book in its box on another site's page has quiet arrows about the middle of its foot, so
    *  that a reader there sees at once that it turns: here they are clear of the text and take
    *  nothing from its width. None bigger than the box (the reader as it is meant to be). */
   import type { Reader } from '../reader/reader.svelte';
@@ -87,18 +87,21 @@
   // the corners' buttons do, on their surface, as tall and level with them, so that the foot is
   // one row (a circle, the capsule, a circle); while reading, only the arrows and the numbers.
   // It lies clear of the corners (a button 12 px in and 44 wide, 8 between), and nothing in it
-  // moves as it comes and goes. None in a box too narrow for the three
-  const CLEAR = 64,
+  // moves as it comes and goes. It is as long for two pages as for one, in the middle between
+  // their numbers and short of them: the arrows are never far apart. None in a box too narrow
+  // for the three
+  const LONG = 300,
+    CLEAR = 64,
     ARROW = 44;
   const capsule = $derived.by(() => {
     ui.layoutVersion;
     const W = reader.M?.W ?? 0;
     if (!embedOpts.features.arrows || ui.place !== 'box' || W < 280 || !mids.length) return null;
-    // (about the numbers, outside every column's)
-    const first = Math.min(...mids),
-      spread = Math.max(...mids) - first;
-    const width = Math.min(W - 2 * CLEAR, spread + 300);
-    return { mid: first + spread / 2, width, line: width - 2 * (ARROW + 4) };
+    const mid = (mids[0] + mids.at(-1)!) / 2;
+    // (a number off the middle, half its own width and some air)
+    const beside = mids.map(x => Math.abs(x - mid)).filter(d => d > 1);
+    const width = Math.min(LONG, W - 2 * CLEAR, ...beside.map(d => 2 * (d - 26)));
+    return { mid, width, line: width - 2 * (ARROW + 4) };
   });
 </script>
 

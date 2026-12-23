@@ -214,8 +214,9 @@ for (const [w, hasTouch] of [
   [361, true],
   [493, false],
   [900, false],
+  [1180, false],
 ] as const)
-  test(`a box's margins (${w} wide), all the way in and out: the text follows every step, the arrows stay by the page's number`, async ({
+  test(`a box's margins (${w} wide), all the way in and out: the text follows every step, the arrows stay about the middle, clear of the pages' numbers`, async ({
     browser,
   }, info) => {
     const ctx = await browser.newContext({ baseURL: info.project.use.baseURL, hasTouch });
@@ -235,11 +236,14 @@ for (const [w, hasTouch] of [
           colH = parseFloat(getComputedStyle(el).getPropertyValue('--colH'));
         const [a, b] = [...el.querySelectorAll('.arrow svg')].map(box);
         const pn = [...el.querySelectorAll('.pn')].map(box);
+        const mid = (pn[0].left + pn.at(-1)!.right) / 2;
         return {
           text: r.left - l.right - G,
           under: Math.min(a.top, b.top) - y0 - colH,
-          before: pn[0].left - a.right,
-          after: b.left - pn.at(-1)!.right,
+          before: mid - a.right,
+          after: b.left - mid,
+          clear: Math.min(...pn.flatMap(n => [a, b].map(x => Math.max(n.left - x.right, x.left - n.right)))),
+          capsule: box(el.querySelector('.capsule')!).width,
         };
       });
     let wider = 0;
@@ -257,7 +261,9 @@ for (const [w, hasTouch] of [
       expect(now.text, said).toBeGreaterThan(wider);
       wider = now.text;
       expect(now.under, said).toBeGreaterThanOrEqual(0);
-      expect(Math.min(now.before, now.after), said).toBeGreaterThan(20);
+      // about the middle of the pages in view, clear of their numbers, and no longer for two
+      expect(now.clear, said).toBeGreaterThan(16);
+      expect(now.capsule, said).toBeLessThanOrEqual(300);
       expect(Math.abs(now.before - now.after), said).toBeLessThanOrEqual(1);
     }
     // pressed, an arrow answers with its ink alone
@@ -361,6 +367,60 @@ test('with a mouse, pages turned by the arrows are turned alone: the bar comes f
   // by the corner's button, it comes: an arrow's room does not reach there for a mouse
   await p.mouse.move(box.x + 34, box.y + 560 - 34, { steps: 4 });
   await expect(bar).not.toHaveClass(/away/);
+});
+
+test('the bar goes once the mouse leaves the book or lies still in it, wherever it was; a button under it, or its menu open, keeps the bar', async ({
+  page: p,
+}) => {
+  await hostPage(
+    p,
+    '<typeset-book src="/books/meditations.epub" start="2" style="height: 560px; width: 640px"></typeset-book>',
+  );
+  await ready(p);
+  const f = p.frameLocator('typeset-book iframe'),
+    bar = f.locator('.bar');
+  const box = (await p.locator('typeset-book').boundingBox())!;
+  const to = (x: number, y: number) => p.mouse.move(box.x + x, box.y + y, { steps: 5 });
+  const gone = () => expect(bar).toHaveClass(/away/, { timeout: 5000 });
+  const here = () => expect(bar).not.toHaveClass(/away/);
+  await to(320, 250);
+  await gone();
+  // out of the book, from the foot, the top and a button
+  for (const [x, y, out] of [
+    [320, 530, 700],
+    [320, 20, -20],
+    [606, 34, -20],
+  ]) {
+    await to(x, y);
+    await here();
+    await p.mouse.move(box.x + x, Math.max(0, box.y + out));
+    await gone();
+  }
+  // still, at the top and over the line at the foot
+  for (const y of [20, 530]) {
+    await to(320, y);
+    await here();
+    await gone();
+    await to(320, 250);
+  }
+  // still on a button, it stays; pressed and left, it goes
+  await to(606, 34);
+  await here();
+  await p.waitForTimeout(3500);
+  await here();
+  await p.mouse.down();
+  await p.mouse.up();
+  await to(320, 250);
+  await gone();
+  // the menu open
+  await to(606, 526);
+  await here();
+  await p.mouse.down();
+  await p.mouse.up();
+  await expect(f.getByRole('menu')).toBeVisible();
+  await to(320, 250);
+  await p.waitForTimeout(3500);
+  await here();
 });
 
 test('a book opened over the window has no arrows, from its first page on', async ({ page: p }) => {

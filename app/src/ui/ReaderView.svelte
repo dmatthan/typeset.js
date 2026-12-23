@@ -3,6 +3,7 @@
    *  panels and dialogs it opens. */
   import { embedOpts, features, wayBack } from '../core/embed';
   import { bigger, biggerName, closeOut } from './keys';
+  import { on } from 'svelte/events';
   import { onMount, untrack } from 'svelte';
   import { slot } from '../reader/geometry';
   import type { Reader } from '../reader/reader.svelte';
@@ -51,10 +52,15 @@
   let foot: HTMLElement | undefined = $state(),
     more: HTMLElement | undefined = $state(),
     full: HTMLElement | undefined = $state();
-  // (not by an arrow the mouse is on, or pressed: the keyboard's focus there does hold them)
+  // the mouse is over the book (`:hover` alone may stay behind as it leaves the frame)
+  let over = false;
+  // what keeps them: the keyboard's focus, a press, the menu open, the mouse on a button (not
+  // on an arrow, there to turn pages)
   const held = () =>
-    [bar, foot, more, full].some(
-      el => el?.matches(':hover, :focus-within') && !el.querySelector('.arrow:is(:hover, :focus:not(:focus-visible))'),
+    [bar, foot, more, full].some(el =>
+      el?.querySelector(
+        `:focus-visible, :active, [aria-expanded='true']${over ? ', :is(button, a):not(.arrow):hover' : ''}`,
+      ),
     );
   // the bar put away (Type and appearance keeps it, and finding hides it)
   const stepped = $derived((away && ui.dialog !== 'settings') || reader.finder.open);
@@ -77,39 +83,50 @@
       .filter(i => at.has(reader.cur + i))
       .map(i => slot(M, i) + M.colW);
   });
-  const show = () => {
-    clearTimeout(hideT);
+  /** They come, and go again after `ms` unless something calls or keeps them. */
+  const show = (ms = 2500) => {
     clearTimeout(seekT);
     seekT = 0;
     away = false;
+    hideSoon(ms);
   };
   const hideSoon = (ms = 700) => {
     clearTimeout(hideT);
     hideT = window.setTimeout(() => {
-      if (!held()) away = true;
+      if (held()) hideSoon();
+      else away = true;
     }, ms);
   };
   // (at the foot, once the pointer rests there a moment, off the arrows: it goes to them to
   // turn pages, one after another, and crosses the band on its way)
   function onMove(e: PointerEvent) {
     if (hidden || e.buttons) return;
+    over = e.pointerType === 'mouse';
     const r = stage?.getBoundingClientRect(),
       arrow = (e.target as Element | null)?.closest?.('.arrow');
     const top = e.clientY - (bar?.getBoundingClientRect().top ?? 0) < ZONE,
       foot = !!r && r.bottom - e.clientY < ZONE && !arrow;
     if (top || (foot && !away)) show();
-    else if (foot) seekT ||= window.setTimeout(show, 120);
-    else {
-      clearTimeout(seekT);
-      seekT = 0;
-      if (!away) hideSoon();
-    }
+    else if (foot) seekT ||= window.setTimeout(() => show(), 120);
+    else leave();
   }
+  function leave() {
+    clearTimeout(seekT);
+    seekT = 0;
+    if (!away) hideSoon();
+  }
+  // (out of the book, the frame hears no more of the mouse)
+  $effect(() =>
+    on(document.documentElement, 'pointerleave', e => {
+      if (e.pointerType !== 'mouse') return;
+      over = false;
+      leave();
+    }),
+  );
   // a book opening shows the bar for a moment, then it steps aside
   $effect(() => {
     if (!hidden && !ui.dialog) {
-      show();
-      hideSoon(1800);
+      show(1800);
     }
   });
   // a finger's tap in the middle of the page shows the bar (for a few seconds), or puts it
@@ -118,8 +135,7 @@
     if (!ui.barToggle) return;
     untrack(() => {
       if (away) {
-        show();
-        hideSoon(4000);
+        show(4000);
       } else {
         clearTimeout(hideT);
         away = true;
@@ -154,12 +170,11 @@
       <header
         class={['bar', { away: stepped }]}
         bind:this={bar}
-        onfocusin={show}
+        onfocusin={() => show()}
         onfocusout={() => hideSoon()}
         onpointerup={e => {
           if (away && e.pointerType !== 'mouse') {
-            show();
-            hideSoon(4000);
+            show(4000);
           }
         }}
       >
