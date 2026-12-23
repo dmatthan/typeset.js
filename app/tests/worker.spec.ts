@@ -8,7 +8,7 @@ test('a fault in the engine: a plain message, and the engine starts again', asyn
       core = R.core,
       id = R.book.id;
     // a layout already asked for when the fault comes is answered by the new engine
-    const late = core.layout(id, [0], R.appearance.params(R.M)).then(
+    const late = core.layout(id, [0], R.appearance.params(R.M), [['Literata', 'Literata.ttf']]).then(
       () => 'ok',
       (e: Error) => e.message,
     );
@@ -16,7 +16,7 @@ test('a fault in the engine: a plain message, and the engine starts again', asyn
       () => 'no fault',
       (e: Error) => e.message,
     );
-    const after = await core.layout(id, [1], R.appearance.params(R.M)).then(
+    const after = await core.layout(id, [1], R.appearance.params(R.M), [['Literata', 'Literata.ttf']]).then(
       () => 'ok',
       (e: Error) => e.message,
     );
@@ -45,7 +45,10 @@ test('an engine out of stack still answers, and starts again', async ({ page: p,
         ),
         new Promise(r => setTimeout(() => r('no answer'), 5000)),
       ]);
-    return [await said(R.core.faultForTest(true)), await said(R.core.layout(R.book.id, [1], R.appearance.params(R.M)))];
+    return [
+      await said(R.core.faultForTest(true)),
+      await said(R.core.layout(R.book.id, [1], R.appearance.params(R.M), [['Literata', 'Literata.ttf']])),
+    ];
   });
   expect(out[0]).toMatch(/^The reader’s engine stopped \(.+; \d+ MB in use\)\.$/);
   expect(out[1]).toBe('ok');

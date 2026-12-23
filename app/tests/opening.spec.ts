@@ -1,7 +1,6 @@
 /** A book opening, and what the reader does meanwhile: leave it, change the page, open
  *  another. Where they were in it is never lost. */
 import { type Page } from '@playwright/test';
-import { basename } from 'node:path';
 import {
   comeBack,
   cur,
@@ -108,12 +107,21 @@ test('a typeface that did not come is said, and comes the next time it is chosen
   expect(widths[0]).not.toBe(widths[1]);
 });
 
-test('a letter the theme’s face lacks brings only the part of another face that has it', async ({ page: p }) => {
+test('a book opens with the faces its first page is set in; the rest come with the rest of it', async ({ page: p }) => {
   // (the site's sample: its notes each end in an arrow back, which Literata has not got)
-  const fetched = new Set<string>();
-  p.on('request', r => void fetched.add(basename(new URL(r.url()).pathname)));
   await openFile(p, '../site/public/sample.epub');
-  expect([...fetched].filter(f => /^Inter.*ttf$/.test(f)).sort()).toEqual(['Inter-Italic.ext.ttf', 'Inter.ext.ttf']);
+  await laidOutWhole(p);
+  const { first, rest } = await p.evaluate(() => {
+    const shown = performance.getEntriesByName('open:shown')[0].startTime;
+    const faces = (performance.getEntriesByType('resource') as PerformanceResourceTiming[])
+      .filter(r => r.name.endsWith('.ttf'))
+      .map(r => ({ name: r.name.split('/').pop()!, early: r.startTime < shown }));
+    const named = (early: boolean) => [...new Set(faces.filter(f => f.early === early).map(f => f.name))].sort();
+    return { first: named(true), rest: named(false) };
+  });
+  expect(first).toEqual(['Literata.ttf']);
+  // (of Inter, only the part with the arrow, in the upright its arrows are in)
+  expect(rest).toEqual(['Inter.ext.ttf', 'Literata-Italic.ext.ttf', 'Literata-Italic.ttf']);
 });
 
 test('Linen, whose face has a file for each weight, fetches those it sets and no others', async ({ page: p }) => {
@@ -131,14 +139,12 @@ test('Linen, whose face has a file for each weight, fetches those it sets and no
       v.setOption(v.themeById('linen'), 'boldText', bold);
       return v.reader.settingsChanged('layout');
     }, bold);
-  // (this book has no character beyond a face's core)
+  // (this book has no character beyond a face's core, and nothing in it is bold and italic)
   const of = (...names: string[]) => names.map(n => `Charis-${n}.ttf`);
   await linen(false);
   await laidOut(p);
-  await expect.poll(() => [...fetched].sort()).toEqual(of('Bold', 'BoldItalic', 'Italic', 'Regular'));
+  await expect.poll(() => [...fetched].sort()).toEqual(of('Bold', 'Italic', 'Regular'));
   await linen(true);
   await laidOut(p);
-  await expect
-    .poll(() => [...fetched].sort())
-    .toEqual(of('Bold', 'BoldItalic', 'Italic', 'Medium', 'MediumItalic', 'Regular'));
+  await expect.poll(() => [...fetched].sort()).toEqual(of('Bold', 'Italic', 'Medium', 'MediumItalic', 'Regular'));
 });

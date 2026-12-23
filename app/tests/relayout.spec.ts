@@ -108,10 +108,10 @@ test('set again (a size, a face, the window): the page as it was until the new o
   await p.evaluate(() => {
     const core = (window as any).__typeset.reader.core,
       layout = core.layout.bind(core);
-    core.layout = (id: string, secs: number[], params: unknown) =>
+    core.layout = (id: string, secs: number[], ...how: unknown[]) =>
       secs.length
-        ? layout(id, secs, params)
-        : new Promise(r => setTimeout(r, 500)).then(() => layout(id, secs, params));
+        ? layout(id, secs, ...how)
+        : new Promise(r => setTimeout(r, 500)).then(() => layout(id, secs, ...how));
   });
   await expect(p.locator('.bar')).toHaveClass(/away/, { timeout: 10_000 });
   const was = await p.locator('.pn').allTextContents();
@@ -269,9 +269,9 @@ test('a change made while the rest of the book is still being set goes first: th
       core = r.core,
       layout = core.layout.bind(core);
     (window as any).__asked = [];
-    core.layout = (id: string, secs: number[], prm: { size: number }) => {
+    core.layout = (id: string, secs: number[], prm: { size: number }, files: unknown) => {
       (window as any).__asked.push([prm.size, secs.length]);
-      return layout(id, secs, prm);
+      return layout(id, secs, prm, files);
     };
   });
   const step = () =>

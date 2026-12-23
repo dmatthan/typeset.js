@@ -4,11 +4,12 @@
 //   - app/src/styles/fonts.css: what the page declares (scripts/subset-fonts.py writes it):
 //     each file's family, style and weight;
 //   - assets/fonts: the files themselves, none missing and none unlisted;
-//   - crates/engine/core-ranges.txt: where subset-fonts.py cut each face, and what the engine
-//     takes a core file to hold; every core file's unicode-range is exactly these ranges, and
-//     no extension's reaches into them (else the page and the engine pick different files).
+//   - scripts/core-ranges.txt: where subset-fonts.py cut each face: a core file's unicode-range
+//     (the characters it has) is all within these ranges, an extension's all outside them.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+
+const CUT = 'scripts/core-ranges.txt';
 
 /** Each disagreement, as a line to print. */
 export async function fontBreaches(root) {
@@ -50,31 +51,20 @@ export async function fontBreaches(root) {
   against(faces, css, 'app/src/styles/fonts.css');
   against(there, disk, 'assets/fonts');
 
-  // the cut: core files hold the core ranges exactly, extensions nothing of them
-  const core = read('crates/engine/core-ranges.txt')
+  // the cut: a core file's characters are all among the core ranges, an extension's none of them
+  const pairs = (text, sep) => text.split(sep).map(r => r.split('-').map(h => parseInt(h, 16)));
+  const lines = read(CUT)
     .split('\n')
-    .map(l => l.split('#')[0].trim())
-    .filter(Boolean)
-    .map(l => l.split('-').map(h => parseInt(h, 16)));
-  const coreText = core.map(([a, b = a]) => 'U+' + (a === b ? hex(a) : `${hex(a)}-${hex(b)}`)).join(', ');
+    .map(l => l.split('#')[0].trim());
+  const core = pairs(lines.filter(Boolean).join(' '), ' ');
   for (const [file, range] of ranges) {
-    if (!file.endsWith('.ext.ttf')) {
-      if (range !== coreText)
-        bad.push(`fonts: ${file}'s unicode-range in app/src/styles/fonts.css is not crates/engine/core-ranges.txt`);
-      continue;
-    }
-    const overlap = range
-      .split(', ')
-      .map(r =>
-        r
-          .slice(2)
-          .split('-')
-          .map(h => parseInt(h, 16)),
-      )
-      .find(([a, b = a]) => core.some(([c, d = c]) => a <= d && c <= b));
-    if (overlap)
+    const ext = file.endsWith('.ext.ttf');
+    const wrong = pairs(range.replaceAll('U+', ''), ', ').find(([a, b = a]) =>
+      ext ? core.some(([c, d = c]) => a <= d && c <= b) : !core.some(([c, d = c]) => c <= a && b <= d),
+    );
+    if (wrong)
       bad.push(
-        `fonts: ${file}'s unicode-range in app/src/styles/fonts.css reaches into crates/engine/core-ranges.txt (U+${overlap.map(hex).join('-')})`,
+        `fonts: ${file}'s unicode-range in app/src/styles/fonts.css ${ext ? 'reaches into' : 'goes beyond'} ${CUT} (U+${wrong.map(hex).join('-')})`,
       );
   }
   return bad;

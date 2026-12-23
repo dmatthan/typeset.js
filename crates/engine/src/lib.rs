@@ -3,10 +3,10 @@
 
 pub mod anchor;
 pub mod cfi;
+pub mod faces;
 pub mod find;
 
 use rustc_hash::FxHashMap;
-use std::cell::OnceCell;
 use std::rc::Rc;
 use std::sync::Arc;
 pub use typeset_model::Book;
@@ -137,8 +137,6 @@ pub struct Engine {
     /// One press per typeface (fallback chain).
     presses: FxHashMap<Vec<String>, Press>,
     books: FxHashMap<String, Book>,
-    /// The characters each book is written in, found when first asked for (`letters`).
-    letters: FxHashMap<String, OnceCell<Vec<char>>>,
     /// Each book's layouts, as last asked for.
     cache: FxHashMap<String, Layouts>,
     /// Folded text for find, built on a book's first search.
@@ -162,7 +160,6 @@ impl Engine {
             families: FxHashMap::default(),
             presses: FxHashMap::default(),
             books: FxHashMap::default(),
-            letters: FxHashMap::default(),
             cache: FxHashMap::default(),
             finders: FxHashMap::default(),
             patterns: FxHashMap::default(),
@@ -216,18 +213,12 @@ impl Engine {
         self.families.get(family).is_some_and(|f| !f.files.is_empty())
     }
 
-    /// Whether a family has small capitals of its own (else the press and the page make them
-    /// from its capitals); none if the engine has not got it.
-    pub fn small_caps(&self, family: &str) -> Option<bool> {
-        self.families.get(family).map(|f| f.smcp())
-    }
-
     /// The press for a request's typeface: its known families in order.
     fn press(&mut self, font: &[String]) -> Result<&mut Press, String> {
         // each family followed by its extension, if loaded: the page picks between a bundled
         // face's two files by unicode-range, which is this order (fonts.css)
         let mut chain: Vec<String> = Vec::new();
-        // (a fallback face may have come with its extension alone: `font_needs`)
+        // (a fallback face may have come with its extension alone: `faces`)
         for f in font {
             chain.extend([f.clone(), format!("{f}~ext")].into_iter().filter(|f| self.has_family(f)));
         }
@@ -266,7 +257,6 @@ impl Engine {
         let id = book.id.clone();
         self.cache.remove(&id);
         self.finders.remove(&id);
-        self.letters.insert(id.clone(), OnceCell::new());
         self.books.insert(id.clone(), book);
         id
     }
@@ -312,70 +302,17 @@ impl Engine {
         self.books.remove(id);
         self.cache.remove(id);
         self.finders.remove(id);
-        self.letters.remove(id);
     }
 
     /// The book as the frontend reads it (JSON, UTF-16 offsets).
     pub fn book_json(&self, id: &str) -> Option<String> {
         let b = self.books.get(id)?;
         let mut js = typeset_model::js::to_js(b);
-        js.ext = self.beyond_core(id).take(4000).collect();
+        js.f = faces::beside(b);
+        for (to, s) in js.sections.iter_mut().zip(&b.sections) {
+            to.f = faces::of_section(s);
+        }
         serde_json::to_string(&js).ok()
-    }
-
-    /// What a book needs beyond its theme's face, which must be loaded (with its extension,
-    /// if the book wants one): its characters that face lacks, each once (the fallback faces
-    /// are fetched only for these); whether any is among the core characters (else the
-    /// fallbacks' extensions alone have them); and whether it has preformatted text (the
-    /// monospaced face). JSON `{ "fallback": "…", "core": bool, "pre": bool }`.
-    pub fn font_needs(&self, id: &str, family: &str) -> Option<String> {
-        let b = self.books.get(id)?;
-        let fams: Vec<&Arc<Family>> =
-            [self.families.get(family), self.families.get(&format!("{family}~ext"))].into_iter().flatten().collect();
-        let lacks = |c: &char| !c.is_whitespace() && !fams.iter().any(|f| f.covers(*c));
-        let fallback: String = self.letters(id).iter().filter(|c| lacks(c)).take(2000).collect();
-        let pre = b.sections.iter().any(|s| s.blocks.iter().any(|x| x.kind == typeset_model::Kind::Pre));
-        let core = fallback.chars().any(in_core);
-        serde_json::to_string(&serde_json::json!({ "fallback": fallback, "core": core, "pre": pre })).ok()
-    }
-
-    /// The book has characters beyond the bundled fonts' core files: their extensions
-    /// (`Name~ext`) are wanted for it.
-    pub fn ext_wanted(&self, id: &str) -> bool {
-        self.beyond_core(id).next().is_some()
-    }
-
-    /// A book's characters that no core file has.
-    fn beyond_core(&self, id: &str) -> impl Iterator<Item = char> {
-        self.letters(id).iter().copied().filter(|&c| !in_core(c))
-    }
-
-    /// Every character of a book that is drawn, each once, in the order they come. (One reading
-    /// of its text: which typefaces it needs is asked several times as it opens.)
-    fn letters(&self, id: &str) -> &[char] {
-        let (Some(b), Some(known)) = (self.books.get(id), self.letters.get(id)) else { return &[] };
-        known.get_or_init(|| {
-            // (a bit for each of the first 65,536 characters, which are nearly all there are)
-            let (mut seen, mut rest) = (vec![0u64; 1024], rustc_hash::FxHashSet::default());
-            let mut out = Vec::new();
-            b.each_text(|t| {
-                for c in t.chars() {
-                    let n = c as usize;
-                    let new = match seen.get_mut(n / 64) {
-                        Some(bits) => {
-                            let was = *bits;
-                            *bits |= 1 << (n % 64);
-                            *bits != was
-                        }
-                        None => rest.insert(c),
-                    };
-                    if new && !c.is_control() && !typeset_press::ignorable(c) {
-                        out.push(c);
-                    }
-                }
-            });
-            out
-        })
     }
 
     /// Finds `query` in a book. Encoded as u32s: `[total, phrase, (sec, block, s, e, near) × hits]`,
@@ -448,26 +385,6 @@ impl Engine {
             want.iter().filter_map(|s| entry.sections.get(s).map(|l| (*s, l))).collect();
         Ok(typeset_press::encode(&refs))
     }
-}
-
-/// The core files' ranges (`core-ranges.txt`, which scripts/subset-fonts.py splits the faces by).
-fn core_ranges() -> &'static [(u32, u32)] {
-    static R: std::sync::OnceLock<Vec<(u32, u32)>> = std::sync::OnceLock::new();
-    R.get_or_init(|| {
-        include_str!("../core-ranges.txt")
-            .lines()
-            .map(|l| l.split('#').next().unwrap_or("").trim())
-            .filter(|l| !l.is_empty())
-            .filter_map(|l| {
-                let (a, b) = l.split_once('-').unwrap_or((l, l));
-                Some((u32::from_str_radix(a, 16).ok()?, u32::from_str_radix(b, 16).ok()?))
-            })
-            .collect()
-    })
-}
-
-fn in_core(c: char) -> bool {
-    core_ranges().iter().any(|&(a, z)| (a..=z).contains(&(c as u32)))
 }
 
 #[cfg(test)]

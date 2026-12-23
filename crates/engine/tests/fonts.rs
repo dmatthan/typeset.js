@@ -1,61 +1,144 @@
-//! Which typefaces a book asks for, and the letters its theme's face lacks, set in another.
+//! Which faces a book says it is set in, section by section, and that the files with those
+//! characters set it as every file there is would.
+use typeset_engine::faces::{Faces, beside, of_section};
 use typeset_engine::{Engine, Request};
+use typeset_press::Family;
 
+const ITALIC: u8 = 1;
+const BOLD: u8 = 2;
+const MONO: u8 = 4;
+const REGULAR: u8 = 8;
+
+fn root(path: &str) -> Vec<u8> {
+    std::fs::read(format!("{}/../../{path}", env!("CARGO_MANIFEST_DIR"))).unwrap()
+}
 fn file(name: &str) -> Vec<u8> {
-    std::fs::read(format!("{}/../../assets/fonts/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap()
+    root(&format!("assets/fonts/{name}"))
 }
 
-/// An engine with Literata whole, and a book of `text`.
-fn reading(text: &str) -> (Engine, String) {
+/// The faces of each of a Markdown text's sections.
+fn faces(text: &str) -> Vec<Faces> {
     let mut e = Engine::new();
-    e.add_font("Literata", file("Literata.ttf")).unwrap();
-    e.add_font("Literata~ext", file("Literata.ext.ttf")).unwrap();
-    let id = e.import(text.as_bytes(), "a.txt").unwrap();
-    (e, id)
+    let id = e.import(text.as_bytes(), "a.md").unwrap();
+    e.book(&id).unwrap().sections.iter().map(of_section).collect()
 }
-
-fn needs(e: &Engine, id: &str) -> serde_json::Value {
-    serde_json::from_str(&e.font_needs(id, "Literata").unwrap()).unwrap()
+fn letters(f: &Faces, face: u8) -> Option<&str> {
+    f.iter().find(|x| x.0 == face).map(|x| x.1.as_str())
 }
 
 #[test]
-fn a_book_asks_for_the_letters_its_face_lacks_and_where_they_are() {
-    // (an arrow back from a note, as Standard Ebooks ends each: with the invisible sign that
-    // asks for its plain form; no face's core has it)
-    let (e, id) = reading("A note on the text. \u{21a9}\u{fe0e}");
-    assert_eq!(needs(&e, &id), serde_json::json!({ "fallback": "\u{21a9}", "core": false, "pre": false }));
-    // nothing to draw: nothing to fetch
-    let (e, id) = reading("A heart\u{fe0e} and a joiner\u{2060}.");
-    assert_eq!(needs(&e, &id), serde_json::json!({ "fallback": "", "core": false, "pre": false }));
-    // a face with nothing of its own (one not installed): the fallback's letters, core and all
-    let (e, id) = reading("Plain.");
-    let all: serde_json::Value = serde_json::from_str(&e.font_needs(&id, "Nowhere").unwrap()).unwrap();
-    assert_eq!(all["core"], true);
+fn a_section_names_its_faces_and_their_letters_beyond_ascii() {
+    let of = faces("# One\n\nPlain é, é again, *itálic* and **bold**.\n\n# Two\n\nOnly ASCII.\n");
+    let (one, two) = (&of[of.len() - 2], &of[of.len() - 1]);
+    assert_eq!(letters(one, 0), Some("é"));
+    assert_eq!(letters(one, ITALIC), Some("á"));
+    assert_eq!(letters(one, BOLD), Some(""));
+    assert_eq!(letters(two, 0), Some(""));
+    assert_eq!((letters(two, ITALIC), letters(two, BOLD), letters(two, MONO)), (None, None, None));
+    assert!(letters(two, REGULAR).is_some(), "its head");
 }
 
 #[test]
-fn a_fallback_sets_its_letters_with_its_extension_alone() {
-    let (mut e, _) = reading("A line of text.");
-    let mut r = Request::plain(19.0, 580.0, 24);
-    r.font = vec!["Literata".into(), "Inter".into()];
-    e.add_font("Inter~ext", file("Inter.ext.ttf")).unwrap();
-    let alone = e.probe(&r, &["\u{21a9}"]).unwrap();
-    e.add_font("Inter", file("Inter.ttf")).unwrap();
-    assert_eq!(alone, e.probe(&r, &["\u{21a9}"]).unwrap());
+fn what_the_reader_adds_is_counted_and_what_no_one_sees_is_not() {
+    // (a list's mark; a break's; a letter past the first 65,536; no sign that only asks for a form)
+    let of = faces("- one\u{2060}\n- two \u{21a9}\u{fe0e} 𝔄𝔄\n\n---\n\n```\nlet é\n```\n");
+    let f = of.last().unwrap();
+    let mut text: Vec<char> = letters(f, 0).unwrap().chars().collect();
+    text.sort();
+    assert_eq!(text, ['•', '⁂', '\u{21a9}', '𝔄']);
+    assert_eq!(letters(f, MONO), Some("é"));
+}
+
+/// The bundled faces the tests' themes are set in, as the page knows their files.
+const FILES: [(&str, &str, bool); 6] = [
+    ("Newsreader", "Newsreader", false),
+    ("Newsreader", "Newsreader-Italic", true),
+    ("Literata", "Literata", false),
+    ("Literata", "Literata-Italic", true),
+    ("Inter", "Inter", false),
+    ("Inter", "Inter-Italic", true),
+];
+
+/// Every file, its family as the engine is told it, and the file alone, to ask what it has.
+fn all_files() -> Vec<(String, bool, Vec<u8>, Family)> {
+    let mut out = Vec::new();
+    for (family, name, italic) in FILES {
+        for (part, end) in [("", ".ttf"), ("~ext", ".ext.ttf")] {
+            let bytes = file(&format!("{name}{end}"));
+            out.push((format!("{family}{part}"), italic, bytes.clone(), Family::of(vec![bytes])));
+        }
+    }
+    out
+}
+
+/// The files the page would choose (`filesFor`, app/src/core/fonts.ts).
+fn chosen(faces: &[Faces], chain: &[&str], files: &[(String, bool, Vec<u8>, Family)]) -> Vec<usize> {
+    let mut out = vec![];
+    let upright: Faces = vec![(0, String::new())];
+    for (face, letters) in faces.iter().chain([&upright]).flatten() {
+        let from: Vec<usize> = chain
+            .iter()
+            .flat_map(|f| [f.to_string(), format!("{f}~ext")])
+            .filter_map(|f| files.iter().position(|x| x.0 == f && x.1 == (face & ITALIC != 0)))
+            .collect();
+        if face & MONO == 0 {
+            out.push(from[0]);
+        }
+        out.extend(letters.chars().filter_map(|c| from.iter().copied().find(|&i| files[i].3.covers(c))));
+    }
+    out.sort();
+    out.dedup();
+    out
 }
 
 #[test]
-fn what_a_book_is_written_in_is_known_again_once_it_changes() {
-    // (a letter past the first 65,536 characters among them)
-    let (mut e, id) = reading("Ἀθῆναι, 𝔄 and again Ἀ𝔄.");
-    let ext = |e: &Engine, id: &str| {
-        serde_json::from_str::<serde_json::Value>(&e.book_json(id).unwrap()).unwrap()["ext"].clone()
-    };
-    assert_eq!(ext(&e, &id), "Ἀθῆναι𝔄");
-    let mut book = e.book(&id).unwrap().clone();
-    book.sections[0].blocks[0].text = "Plain.".into();
-    e.insert(book);
-    assert_eq!(ext(&e, &id), "");
-    e.forget(&id);
-    assert!(!e.ext_wanted(&id));
+fn a_section_set_with_its_own_files_is_set_as_with_every_one() {
+    let files = all_files();
+    let mono = file("JetBrainsMono.ttf");
+    let mut fewer = 0;
+    for path in ["site/public/sample.epub", "bench/fixtures/thursday.epub", "bench/fixtures/manuscript.md"] {
+        for first in ["Newsreader", "Literata", "Inter"] {
+            let mut chain = vec![first];
+            chain.extend(["Literata", "Inter"].into_iter().filter(|f| *f != first));
+            let mut r = Request::plain(19.0, 580.0, 24);
+            r.font = chain.iter().map(|f| f.to_string()).collect();
+            let engine = |of: &[usize]| {
+                let mut e = Engine::new();
+                e.add_font("JetBrains Mono", mono.clone()).unwrap();
+                for &i in of {
+                    e.add_font(&files[i].0, files[i].2.clone()).unwrap();
+                }
+                let id = e.import(&root(path), path).unwrap();
+                (e, id)
+            };
+            let every: Vec<usize> = (0..files.len()).collect();
+            let (mut whole, id) = engine(&every);
+            let book = whole.book(&id).unwrap().clone();
+            // (sections of the same files are set by one engine)
+            let mut by: std::collections::BTreeMap<Vec<usize>, Vec<u32>> = Default::default();
+            for (i, s) in book.sections.iter().enumerate() {
+                by.entry(chosen(&[of_section(s)], &chain, &files)).or_default().push(i as u32);
+            }
+            for (of, sections) in by {
+                fewer += usize::from(of.len() < 3);
+                let (mut some, id) = engine(&of);
+                for s in sections {
+                    assert!(
+                        some.layout(&id, &[s], &r).unwrap() == whole.layout(&id, &[s], &r).unwrap(),
+                        "{path}, section {s} in {first}: set otherwise with {of:?} alone"
+                    );
+                }
+            }
+        }
+    }
+    assert!(fewer > 3, "some sections need one file or two");
+}
+
+#[test]
+fn a_book_names_what_its_title_and_notes_are_set_in() {
+    let mut e = Engine::new();
+    let id = e.import("---\ntitle: Élan\n---\n\nText.[^1]\n\n[^1]: A nóte, *ìtalic*.\n".as_bytes(), "a.md").unwrap();
+    let f = beside(e.book(&id).unwrap());
+    assert_eq!(letters(&f, 0), Some("Éó"));
+    assert_eq!(letters(&f, ITALIC), Some("ì"));
 }

@@ -17,9 +17,8 @@ pub struct JsBook<'a> {
     pub notes: Vec<JsNote<'a>>,
     /// Width, height (0 for a rich block not yet measured), description, type.
     pub images: Vec<(u32, u32, &'a str, &'a str)>,
-    /// Its characters beyond the bundled fonts' core files, each once (set by the engine;
-    /// empty for most books): the page loads the extension faces that have them.
-    pub ext: String,
+    /// The faces its title and notes are set in, as a section's (`JsSection::f`).
+    pub f: Vec<(u8, String)>,
     /// The leading the book sets its text in, where it sets one (`Book::leading`).
     pub leading: Option<f32>,
     /// Its pages turn from right to left (`Book::rtl`).
@@ -46,6 +45,9 @@ pub struct JsSection<'a> {
     pub blocks: Vec<JsBlock<'a>>,
     /// The chapter's head as the book wrote it (`Section::head`); none for Word and Markdown.
     pub h: Option<JsHead<'a>>,
+    /// The faces it is set in, each with its characters beyond ASCII (set by the engine, its
+    /// `faces`): the page loads the typefaces that have them.
+    pub f: Vec<(u8, String)>,
 }
 
 #[derive(Serialize)]
@@ -117,6 +119,7 @@ pub fn to_js(book: &Book) -> JsBook<'_> {
                     above: h.above,
                     below: h.below,
                 }),
+                f: Vec::new(),
             })
             .collect(),
         notes: book
@@ -134,7 +137,7 @@ pub fn to_js(book: &Book) -> JsBook<'_> {
             })
             .collect(),
         images: book.images.iter().map(|i| (i.w, i.h, i.alt.as_str(), i.mime.as_str())).collect(),
-        ext: String::new(),
+        f: Vec::new(),
     }
 }
 

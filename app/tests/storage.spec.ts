@@ -144,7 +144,7 @@ for (const [how, refuse, why] of [
     const after = await p.evaluate(async () => {
       const R = (window as any).__typeset.reader;
       await R.core.faultForTest().catch(() => {});
-      return R.core.layout(R.book.id, [1], R.appearance.params(R.M)).then(
+      return R.core.layout(R.book.id, [1], R.appearance.params(R.M), [['Literata', 'Literata.ttf']]).then(
         () => 'ok',
         (e: Error) => e.message,
       );

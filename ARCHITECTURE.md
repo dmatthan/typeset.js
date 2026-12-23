@@ -55,6 +55,12 @@ strip, the motion); only where a column goes on the page (`slot` and `across` in
 `geometry.ts`) and which way a hand's left and right lead (`way` in `input.ts`) are
 mirrored.
 
+The typefaces are files of a core and an extension each, and a reader downloads those the
+text is set in: the engine says which faces each section uses, and in what characters
+(`crates/engine/src/faces.rs`); the page takes the first file of the theme's chain that has
+each (`app/src/reader/faces.ts`), loads them, and names the same ones to the engine. The
+section a book opens at waits for its own alone; the rest of the book for the rest.
+
 The press predicts each line's width, the page checks every line it draws (`verify.ts`)
 and corrects what the prediction missed: no line ever crosses its margin.
 

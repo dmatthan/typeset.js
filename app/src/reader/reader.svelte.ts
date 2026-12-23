@@ -16,6 +16,7 @@ import { Motion } from './motion';
 import { settings, reduceMotion } from './settings.svelte';
 import { themes, type Resolved } from './themes.svelte';
 import { Appearance } from './appearance';
+import { facesReady } from './faces';
 import { Annotations } from './annotations';
 import { Finder } from './find.svelte';
 import { ReadingProgress } from './progress';
@@ -295,7 +296,12 @@ export class Reader {
     if (!this.wholeLaid) this.whole = new Promise(r => (this.wholeLaid = r));
     // (the numbers wait for the whole book's count: Progress.svelte)
     ui.settling = true;
-    look = await this.appearance.ensureFonts(look);
+    const near = anchor ?? strip.anchorAt(this.cur);
+    let sec = 0;
+    if (near && 'key' in near) sec = strip.keyIndex.get(near.key)?.[0] ?? 0;
+    else if (near && 'sec' in near) sec = Math.max(0, Math.min(book.sections.length - 1, near.sec));
+    // (what this section is drawn in: the rest of the book's faces come with the rest of it)
+    const files = await facesReady(look, [book.sections[sec].f]);
     performance.mark('open:fonts');
     if (gen !== this.gen) return;
     await this.appearance.calibrate(look, M);
@@ -303,11 +309,7 @@ export class Reader {
     if (gen !== this.gen) return;
     const p = this.appearance.params(M, look);
     const pg = ++this.paramGen;
-    const near = anchor ?? strip.anchorAt(this.cur);
-    let sec = 0;
-    if (near && 'key' in near) sec = strip.keyIndex.get(near.key)?.[0] ?? 0;
-    else if (near && 'sec' in near) sec = Math.max(0, Math.min(book.sections.length - 1, near.sec));
-    const first = parseLayout(await this.core.layout(book.id, [sec], p));
+    const first = parseLayout(await this.core.layout(book.id, [sec], p, files));
     performance.mark('open:first-layout');
     if (gen !== this.gen) return;
     // the page as it is, then (in the same frame) the new: its style and its text together
@@ -341,8 +343,10 @@ export class Reader {
     // (One call asked ahead, so the engine is never idle while the page takes an answer.)
     const all = new Map(first);
     const calls = nearest(book.sections.length, sec, REST);
-    const ask = (i: number) => (i < calls.length ? this.core.layout(book.id, calls[i], p) : null);
     try {
+      const files = await facesReady(look, [book.f, ...book.sections.map(s => s.f)]);
+      if (pg !== this.paramGen || this.strip !== strip) return;
+      const ask = (i: number) => (i < calls.length ? this.core.layout(book.id, calls[i], p, files) : null);
       let next = ask(0);
       for (let i = 0; next; i++) {
         const buf = await next;
@@ -425,7 +429,6 @@ export class Reader {
       if (gen !== this.gen) return;
       ui.settling = false;
       this.forceRelayout = true;
-      this.appearance.askFontsAgain();
       toast(`Couldn’t set the page: ${(e as Error).message}`, 5000);
     }
   }

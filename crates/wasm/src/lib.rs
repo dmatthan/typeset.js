@@ -87,24 +87,6 @@ impl Engine {
         self.0.patterns_wanted(id).map(str::to_string)
     }
 
-    /// What a book needs beyond its theme's face (JSON; see `Engine::font_needs`).
-    #[wasm_bindgen(js_name = fontNeeds)]
-    pub fn font_needs(&self, id: &str, family: &str) -> Option<String> {
-        self.0.font_needs(id, family)
-    }
-
-    /// The book has characters beyond the bundled faces' core files.
-    #[wasm_bindgen(js_name = extWanted)]
-    pub fn ext_wanted(&self, id: &str) -> bool {
-        self.0.ext_wanted(id)
-    }
-
-    /// Whether a family has small capitals of its own; none if it has not been added.
-    #[wasm_bindgen(js_name = smallCaps)]
-    pub fn small_caps(&self, family: &str) -> Option<bool> {
-        self.0.small_caps(family)
-    }
-
     /// Reads an EPUB or text file and returns the book id.
     pub fn import(&mut self, bytes: &[u8], name: &str) -> Result<String, JsError> {
         self.0.import(bytes, name).map_err(|e| JsError::new(&e))
