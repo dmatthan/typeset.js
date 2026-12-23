@@ -5,10 +5,12 @@ import './styles/tokens.css';
 import './styles/reader.css';
 import { webCore } from './core/web';
 import { initKV } from './core/kv';
-import { embedOpts } from './core/embed';
+import { embedOpts, tellPage } from './core/embed';
 import { watchTouch, noPageZoom, followKeyboard } from './ui/touch';
 import { ringFollowsKeys } from './ui/ring';
 
+// (what the element on the page looks for: the reader is here, and has begun: book.js `arrived`)
+document.documentElement.dataset.reader = '';
 watchTouch();
 noPageZoom();
 followKeyboard();
@@ -23,9 +25,11 @@ try {
   mount(Embed, { target, props: { core: webCore() } });
 } catch (e) {
   // never a blank page: what went wrong, and what to try
+  const message = `The reader could not start (${(e as Error)?.message || e}). Reloading the page usually helps.`;
   const p = document.createElement('p');
   p.className = 'failed';
-  p.textContent = `The reader could not start (${(e as Error)?.message || e}). Reloading the page usually helps.`;
+  p.textContent = message;
   target.append(p);
+  tellPage('error', { message });
   throw e;
 }

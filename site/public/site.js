@@ -1,4 +1,4 @@
-// volumen.page's own script (the page and the privacy page): the book embedded on the page
+// volumen.page's own script, on each of its pages: the book embedded on the page
 // opens on a page of its text, and each code block has a button that copies it, and its parts
 // in their colours.
 (() => {
