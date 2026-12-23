@@ -61,12 +61,19 @@ export interface Found extends Part {
 }
 
 export type HighlightColor = 'yellow' | 'green' | 'blue' | 'pink';
-/** A reader's highlight, where it begins. */
-export interface Highlight extends Part {
+/** Where something is in the book: an entry of its contents, or nowhere. */
+export type Where = { [k in keyof Part]: Part[k] | null };
+
+/** A reader's highlight, where it begins: nowhere, if the book has changed and no longer has its
+ *  words. */
+export interface Highlight extends Where {
   /** Its name here (`goTo({ highlight })`), the same as long as it is kept. */
   highlight: string;
   /** Its words; paragraphs are a blank line apart. */
   text: string;
+  /** A little of what is on either side, by which its words are found again. */
+  before: string;
+  after: string;
   note: string;
   color: HighlightColor;
   cfi: string | null;
@@ -78,14 +85,14 @@ export interface TypesetBookEvents {
   /** `at`: 0 to 1. `page`: the first in view, from 1, of `pages`, which change with the type
    *  and the window. `cfi`: the first text in view (an EPUB's; a place to keep, whatever the
    *  type). The part of the book is null on the title page and past the text. */
-  'typeset-progress': CustomEvent<
-    { at: number; page: number; pages: number; cfi: string | null } & { [k in keyof Part]: Part[k] | null }
-  >;
+  'typeset-progress': CustomEvent<{ at: number; page: number; pages: number; cfi: string | null } & Where>;
   /** What the reader selects, and where it begins; `text` is empty when nothing is any more.
    *  `cfi`: from its beginning to its end, in an EPUB. */
-  'typeset-select': CustomEvent<{ text: string; cfi: string | null } & { [k in keyof Part]: Part[k] | null }>;
+  'typeset-select': CustomEvent<{ text: string; cfi: string | null } & Where>;
   /** All of them, whenever one is made, changed or removed, by the page or in the reader. */
   'typeset-highlights': CustomEvent<{ highlights: Highlight[] }>;
+  /** One the reader presses. */
+  'typeset-press': CustomEvent<Highlight>;
   'typeset-end': CustomEvent<undefined>;
   'typeset-error': CustomEvent<{ message: string }>;
   /** The reader's Back, with `back` and no address: cancel it to go the page's own way. */
@@ -122,6 +129,10 @@ export interface TypesetBook extends HTMLElement {
   /** Null when there is none such. */
   changeHighlight(highlight: string, as: { color?: HighlightColor; note?: string }): Promise<Highlight | null>;
   removeHighlight(highlight: string): Promise<void>;
+  /** Puts back what the page kept: the book has these highlights and no others. Each goes where its
+   *  `cfi` leads if its words are there, otherwise where its words are found. The answer is all of
+   *  them as they are then. One without a name (`highlight`) is given one. */
+  setHighlights(highlights: (Partial<Highlight> & ({ text: string } | { cfi: string }))[]): Promise<Highlight[]>;
   setTheme(theme: Theme): void;
   addEventListener<K extends keyof TypesetBookEvents>(
     type: K,

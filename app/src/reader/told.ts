@@ -27,8 +27,9 @@ export function partOf(book: BookData, sec: number): Part {
   return all[sec];
 }
 
-/** Not in any part of the book. */
-export const NOWHERE = { section: null, chapter: null, title: null };
+/** The part of the book something is in, or none. */
+export type Where = { [k in keyof Part]: Part[k] | null };
+export const NOWHERE: Where = { section: null, chapter: null, title: null };
 
 /** The EPUB CFIs of stretches of the book's text, null where there is none (Word, Markdown): an
  *  engine that fails takes nothing else the page is told with it. */
