@@ -314,11 +314,10 @@ test('the bar goes once the mouse leaves the book or lies still in it, wherever 
   await p.mouse.up();
   await to(320, 250);
   await gone();
-  // the menu open
+  // the menu open (`click` waits for the button to be there to take it, a frame after the bar is)
   await to(606, 526);
   await here();
-  await p.mouse.down();
-  await p.mouse.up();
+  await f.getByRole('button', { name: 'More' }).click();
   await expect(f.getByRole('menu')).toBeVisible();
   await to(320, 250);
   await p.waitForTimeout(3500);

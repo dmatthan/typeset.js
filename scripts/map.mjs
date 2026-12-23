@@ -43,7 +43,7 @@ for (const [dir, what] of LAYERS) {
     console.log(`  ${f.padEnd(26)} ${s || '(says nothing)'}`);
   }
 }
-console.log('\nwhat ships as written, with no build of its own (scripts/shipped.mjs)');
+console.log('\noutside app/: the elements, and the scripts of volumen.page (scripts/shipped.mjs)');
 for (const f of SHIPPED) {
   const s = says(readFileSync(new URL('../' + f, import.meta.url), 'utf8'));
   if (!s) missing.push(f);

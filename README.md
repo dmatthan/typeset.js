@@ -30,7 +30,7 @@ attributes, events and methods, and serving it from your own site.
 | `crates/wasm` | The engine for the browser (wasm-bindgen) |
 | `app` | The reader (Svelte); the engine runs in a worker |
 | `assets` | What the reader loads beside its code: fonts, hyphenation patterns, shadows |
-| `packages/typeset.js` | The npm package: the elements (`src/typeset.js`), their types, and `npx typeset.js`, which puts the reader in a site |
+| `packages/typeset.js` | The npm package: the elements (`src/`), their types, and `npx typeset.js`, which puts the reader in a site |
 | `examples` | A chapter on a blog, a library from a list |
 | `site` | volumen.page: static pages with the reader on them |
 | `scripts` | Build, deploy, and the checks every change passes |

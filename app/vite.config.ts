@@ -1,18 +1,39 @@
-import { defineConfig, type Plugin } from 'vite';
+import { build, defineConfig, type Plugin } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
-import { readFileSync, readdirSync } from 'node:fs';
 
-/** The elements that put the reader on a page: they ship as they are written. */
-const ELEMENTS = new URL('../packages/typeset.js/src/', import.meta.url);
+/** The elements that put the reader on a page. */
+const ELEMENTS = new URL('../packages/typeset.js/src/typeset.js', import.meta.url).pathname;
 
-/** typeset.js and what it loads, beside the reader's page. */
+/** typeset.js, beside the reader's page: the elements' modules in one file, since a page that
+ *  loads it waits for each file it names in turn; what only some pages need (an EPUB's cover, a
+ *  box on a touch screen) in files of their own, by their names. */
 function elements(): Plugin {
   return {
     name: 'elements',
     apply: 'build',
-    generateBundle() {
-      for (const fileName of readdirSync(ELEMENTS))
-        this.emitFile({ type: 'asset', fileName, source: readFileSync(new URL(fileName, ELEMENTS)) });
+    async generateBundle() {
+      const built = await build({
+        configFile: false,
+        publicDir: false,
+        logLevel: 'warn',
+        build: {
+          write: false,
+          target: 'es2022',
+          modulePreload: false,
+          lib: { entry: ELEMENTS, formats: ['es'] },
+          rolldownOptions: {
+            output: {
+              entryFileNames: '[name].js',
+              chunkFileNames: '[name].js',
+              // (not compressed: `new URL('embed.html', import.meta.url)`, folded into one, is a
+              // file for a site's own bundler to copy; packages/typeset.js/src/page.js)
+              minify: { compress: false, mangle: true, codegen: true },
+            },
+          },
+        },
+      });
+      for (const { output } of [built].flat() as { output: { fileName: string; code: string }[] }[])
+        for (const { fileName, code } of output) this.emitFile({ type: 'asset', fileName, source: code });
     },
   };
 }
