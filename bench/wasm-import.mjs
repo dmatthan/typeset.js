@@ -1,11 +1,11 @@
-// Imports files with the web build's own engine (the WebAssembly one, 32-bit, as a phone
+// Imports files with the browser's own engine (the WebAssembly one, 32-bit, as a phone
 // runs it), each in a fresh instance, and reports faults; with a count, damaged copies too:
 // each file's sections, saved size, memory and time, then every fault and where it began.
 //
 //   node bench/wasm-import.mjs [rounds] [file...]
 //
 // Needs the engine built for the browser (scripts/build-wasm.sh); no browser, no server.
-// Without files, the books and manuscripts in bench/fixtures.
+// Without files, the books in bench/fixtures.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';

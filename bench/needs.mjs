@@ -1,5 +1,5 @@
 // What the bench scripts need, checked before they start: each stops at once and says how
-// to provide what is missing. Playwright is the app's own (@playwright/test, a dev
+// to provide what is missing. Playwright is the reader's own (@playwright/test, a dev
 // dependency of app/), so the browsers are the ones the tests use; scripts/setup.sh
 // installs it and them. Books come from bench/fixtures unless a script is given its own.
 import { existsSync } from 'node:fs';
@@ -14,7 +14,9 @@ export function need(what) {
 
 const PLAYWRIGHT = new URL('../app/node_modules/@playwright/test/index.mjs', import.meta.url);
 if (!existsSync(PLAYWRIGHT))
-  need("Playwright, the app's: run scripts/setup.sh (or npm --prefix app ci && npx --prefix app playwright install)");
+  need(
+    "Playwright, the reader's: run scripts/setup.sh (or npm --prefix app ci && npx --prefix app playwright install)",
+  );
 export const { chromium, firefox, webkit, devices } = await import(PLAYWRIGHT.href);
 
 /** The dev server, as `npm --prefix app run dev` starts it. */

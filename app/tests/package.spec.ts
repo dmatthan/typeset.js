@@ -137,7 +137,7 @@ test("a page's paper, or a theme of its own, is a layer for the visit, not anoth
   await expect(f.locator('.th[aria-checked="true"] .nm')).toHaveText('Harbour');
 });
 
-test("on an author's page: the page's own paper, Back only when asked for, full screen; nothing of Volumen's own", async ({
+test("on an author's page: the page's own paper, Back only when asked for, full screen; nothing of the site's own", async ({
   page: p,
 }) => {
   // inline, as most pages have it: the page is the way back, and the reader carries no brand

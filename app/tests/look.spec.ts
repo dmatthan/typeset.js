@@ -3,7 +3,7 @@
 import { access } from './audit';
 import { expect, laidOut, openSample, test, toChapterOne } from './fixtures';
 
-test("the stock palette (what a theme file, a new theme or a page's paper takes from the default) and the highlights are the app's own", async ({
+test("the stock palette (what a theme file, a new theme or a page's paper takes from the default) and the highlights are the reader's own", async ({
   page: p,
 }) => {
   await openSample(p);
@@ -106,7 +106,7 @@ test("the reader's menus and dialogs take each theme's paper, softened, and its 
         }
         for (const bg of ['--paper', '--surface', '--dialog', '--ground']) {
           const ground = rgb('backgroundColor', `var(${bg})`);
-          // (its own: near the paper, not the app's)
+          // (its own: near the paper, not the default's)
           seen.push(
             `${t.id} ${mode} ${bg} ${ground.map((x, i) => Math.abs(x - paper[i])).reduce((m, x) => Math.max(m, x), 0)}`,
           );

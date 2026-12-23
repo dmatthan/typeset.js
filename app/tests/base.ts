@@ -6,9 +6,9 @@ import { test as pw, expect } from '@playwright/test';
  *  its own are not slowed. */
 const CPU = Number(process.env.CPU) || 0;
 
-/** The tests watch the reader's motion (turns that slide, glides, landings): the app's
+/** The tests watch the reader's motion (turns that slide, glides, landings): the reader's
  *  default is less of it, so their pages follow the system's instead, unless a test has
- *  set it (a page of a context a test makes itself has the app's own default). `motion:
+ *  set it (a page of a context a test makes itself has the reader's own default). `motion:
  *  null` leaves a page's storage as it comes (the package's: an embed keeps nothing there
  *  unless asked, and a test checks it). */
 export const test = pw.extend<{ motion: 'system' | null }>({
