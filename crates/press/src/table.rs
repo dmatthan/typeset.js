@@ -80,6 +80,12 @@ struct Table<'a> {
 }
 
 impl Table<'_> {
+    /// The styles of a cell's text, `s` to `e`, counted from its start.
+    fn spans_in(&self, s: usize, e: usize) -> Vec<(usize, usize, u8)> {
+        let within = self.spans.iter().filter(|&&(a, z, _)| z > s && a < e);
+        within.map(|&(a, z, st)| (a.max(s) - s, z.min(e) - s, st)).collect()
+    }
+
     /// The gaps between columns: one fewer than the columns.
     fn gaps(&self) -> f32 {
         (self.n as f32 - 1.0).max(0.0)
@@ -96,10 +102,10 @@ impl Table<'_> {
             if e <= s {
                 continue;
             }
-            let (mut widest, mut longest) = (0f32, 0f32);
+            let longest = crate::brk::unbroken(m, &text[s..e], &self.spans_in(s, e));
+            let mut widest = 0f32;
             let mut ls = s;
             for line in text[s..e].split('\u{2028}') {
-                longest = longest.max(sp.width(m, text, ls, ls + line.len()));
                 let mut ws = ls;
                 for w in line.split(' ') {
                     let end = ws + w.len();
@@ -217,15 +223,15 @@ impl Table<'_> {
             // must not come out a hair wider than it
             let end = (c + span).min(n);
             let w = (widths[c..end].iter().sum::<f32>() + gutter * (end - c - 1) as f32).max(em).min(p.measure - x[c]);
-            let cell_spans: Vec<(usize, usize, u8)> = self
-                .spans
-                .iter()
-                .filter(|&&(a, z, _)| z > s && a < e)
-                .map(|&(a, z, st)| (a.max(s) - s, z.min(e) - s, st))
-                .collect();
             let sh = crate::brk::Shape { first: w, rest: w, justify: false, hyphenate: w < em * 14.0 };
             let lines = if e > s {
-                break_lines(m, &self.b.text[s..e], &cell_spans, &sh, if sh.hyphenate { self.lang } else { None })
+                break_lines(
+                    m,
+                    &self.b.text[s..e],
+                    &self.spans_in(s, e),
+                    &sh,
+                    if sh.hyphenate { self.lang } else { None },
+                )
             } else {
                 Vec::new()
             };

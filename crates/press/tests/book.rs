@@ -313,6 +313,33 @@ fn a_wide_table_keeps_inside_the_measure() {
     }
 }
 
+/// A table with room for its cells unbroken breaks none, however the browser rounds what it
+/// measures and kerns around a space.
+#[test]
+fn a_table_with_room_keeps_every_cell_on_its_line() {
+    let cells = ["at high water", "To Avery, W. A.", "9 m", "Ty Vo", "after Y or T, V", "f f f", "A V\u{2028}W A Y"];
+    for (round, app_units, space_kern) in [false, true]
+        .into_iter()
+        .flat_map(|r| [false, true].into_iter().flat_map(move |a| (0..3).map(move |k| (r, a, k))))
+    {
+        if round && app_units {
+            continue;
+        }
+        for size in [15.0, 16.6, 17.0, 19.0, 23.4] {
+            for first in cells {
+                let mut b = block(1, Kind::Table, &format!("{first}\tx\ny\tz"));
+                b.table = Some(typeset_model::TableShape { cols: 2, header_rows: 0, spans: vec![1; 4] });
+                b.runs = vec![typeset_model::Run { start: 3, end: 5, style: typeset_model::style::ITALIC }];
+                let typo = Typo { app_units, space_kern, ..Typo::plain(size, round) };
+                let l = press().section(&book_of(front(vec![b])), 0, &Params { typo, ..params(560.0, 0) }, None);
+                let lines = l.lines.iter().filter(|x| x.e > x.s).count();
+                let as_written = 3 + first.split('\u{2028}').count();
+                assert_eq!(lines, as_written, "{first:?} at {size}, round {round}, {app_units}, kern {space_kern}");
+            }
+        }
+    }
+}
+
 /// A list's items hang from their marks: set in as far as the widest of their list needs, the
 /// inner list's from there; and in a narrow column no further than half of it.
 #[test]
