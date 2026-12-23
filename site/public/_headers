@@ -18,6 +18,8 @@
 # the elements, for the site's own pages (other sites serve their own: npx typeset.js)
 /typeset.js
   Cache-Control: public, max-age=3600
+/cover.js
+  Cache-Control: public, max-age=3600
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 # the fonts and hyphenation patterns: names without a hash (the page and the engine ask for

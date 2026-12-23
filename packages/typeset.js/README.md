@@ -172,14 +172,15 @@ A book far down a page is fetched only as it is scrolled near, and `typeset-read
 
 | Event | `detail` |
 | --- | --- |
-| `typeset-ready` | `title`, `chapters` |
-| `typeset-progress` | `at`, 0 to 1 |
+| `typeset-ready` | `title`, `chapters` (how many), `contents`: each entry's `section` (its number there, from 1), `title`, and `chapter`, its number among the chapters or `null` |
+| `typeset-progress` | `at`, 0 to 1; `page` (the first in view) of `pages`, which change with the type and the window; `section`, `chapter` and `title` of where that is, `null` on the title page |
 | `typeset-end` | |
 | `typeset-error` | `message`: why the book could not be opened, or that no reader is served where it was looked for |
 | `typeset-back` | the reader's Back, with `back` and no address: cancel it to go your own way |
 | `typeset-place` | `place`: where the book is now, `box` (in its place on the page) or `window` (filling the page's window) |
 
 Once ready: `book.next()` and `book.prev()` turn the pages; `book.goTo({ chapter: 3 })`,
+`book.goTo({ section: 1 })` (an entry of the contents),
 `book.goTo({ at: 0.5 })` (a place as `typeset-progress` gives it); and `book.setTheme(theme)`, a theme's name or a theme as the reader exports one
 (`{ "format": "typeset-theme/1", … }`).
 

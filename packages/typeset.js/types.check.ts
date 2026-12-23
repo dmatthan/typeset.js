@@ -12,6 +12,7 @@ const { book, close } = open({
 });
 book.addEventListener('typeset-progress', e => console.log(e.detail.at.toFixed(2)));
 book.addEventListener('typeset-ready', e => {
+  if (e.detail.contents[0].chapter === null) book.goTo({ section: 2 });
   if (e.detail.chapters > 3) book.goTo({ chapter: 3 });
   else book.next();
 });
