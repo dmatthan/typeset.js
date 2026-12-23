@@ -681,6 +681,22 @@ fn first_fit(its: &[Item], sh: &Shape) -> Vec<usize> {
     out
 }
 
+/// How wide `text` is unbroken, its widest line where it has breaks of its own: the very sum
+/// `break_lines` holds against a measure, so in one this wide it breaks nowhere else.
+pub fn unbroken(m: &mut Measurer, text: &str, spans: &[(usize, usize, u8)]) -> f32 {
+    let sh = Shape { first: f32::INFINITY, rest: f32::INFINITY, justify: false, hyphenate: false };
+    let its = items(m, text, &opportunities(text), &Spans { spans }, &sh, None, None);
+    let sums = sums(&its);
+    let (mut widest, mut start) = (0f32, line_start(&its, usize::MAX));
+    for (b, it) in its.iter().enumerate() {
+        if matches!(it.k, K::Pen { p, .. } if p <= -INF) {
+            widest = widest.max(sums.w[b] - sums.w[start]);
+            start = line_start(&its, b);
+        }
+    }
+    widest
+}
+
 /// Breaks one paragraph of `text` into lines.
 pub fn break_lines(
     m: &mut Measurer,
