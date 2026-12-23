@@ -28,6 +28,23 @@ export function bundledFiles(name: string): BundledFile[] | undefined {
   return BUNDLED[name];
 }
 
+/** The files of a family that text at these weights is drawn with, upright and italic: for each
+ *  weight the one CSS's font matching takes, as the engine does (`pick`, crates/press/src/shape.rs). */
+export function filesAt(name: string, weights: number[]): BundledFile[] | undefined {
+  const files = bundledFiles(name);
+  if (!files) return undefined;
+  const nearest = (w: number, italic: boolean) =>
+    files.filter(f => f.italic === italic).sort((a, b) => far(w, a.weight) - far(w, b.weight))[0];
+  const all = weights.flatMap(w => [nearest(w, false), nearest(w, true)]);
+  return [...new Set(all.filter(Boolean))];
+}
+/** How far a file's weights are from the one wanted, those on the side CSS looks to first nearer. */
+function far(w: number, [lo, hi]: [number, number]): number {
+  if (lo > w) return lo - w + (w > 500 || (w >= 400 && lo <= 500) ? 0 : w < 400 ? 1000 : 2000);
+  if (hi < w) return w - hi + (w < 400 ? 0 : 1000);
+  return 0;
+}
+
 export const BUNDLED: Record<string, BundledFile[]> = {
   Literata: vf('Literata'),
   Inter: vf('Inter'),
