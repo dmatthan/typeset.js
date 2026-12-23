@@ -112,14 +112,23 @@ test("highlights: what is selected is told, and highlighted, changed, listed, go
   // a word in view, as a mouse selects it
   await expect.poll(() => where(p).then(w => w?.chapter)).toBe(2);
   const at = await where(p);
-  const line = await f.locator('.reader').evaluate(el => {
-    const lines = [...el.querySelectorAll('.col .ln[data-b]')].map(l => l.getBoundingClientRect());
-    const seen = lines.filter(r => r.width > 100 && r.left >= 0 && r.right <= innerWidth);
-    const r = seen[Math.floor(seen.length / 2)];
-    return { x: r.left + 60, y: r.top + r.height / 2 };
+  const word = await f.locator('.reader').evaluate(el => {
+    for (const l of el.querySelectorAll('.col .ln[data-b]')) {
+      const texts = document.createTreeWalker(l, NodeFilter.SHOW_TEXT);
+      for (let t; (t = texts.nextNode());) {
+        const found = /[a-z]{6,}/.exec(t.nodeValue!);
+        if (!found) continue;
+        const range = document.createRange();
+        range.setStart(t, found.index);
+        range.setEnd(t, found.index + found[0].length);
+        const r = range.getBoundingClientRect();
+        if (r.left >= 0 && r.right <= innerWidth) return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      }
+    }
+    return null;
   });
   const box = (await p.locator('typeset-book').boundingBox())!;
-  await p.mouse.dblclick(box.x + line.x, box.y + line.y);
+  await p.mouse.dblclick(box.x + word!.x, box.y + word!.y);
   await expect.poll(() => told('select').then(a => a.at(-1)?.text)).toMatch(/^\S+$/);
   const chosen = (await told('select')).at(-1);
   expect(chosen).toMatchObject({ section: at.section, chapter: 2, title: at.title });

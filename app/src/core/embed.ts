@@ -45,7 +45,7 @@ export interface Features {
   highlights: boolean;
   /** following the book's links out of it */
   links: boolean;
-  /** arrows beside the page's number, in its box on the page */
+  /** arrows at the foot, in its box on the page */
   arrows: boolean;
   /** the keys and gestures (?) */
   help: boolean;

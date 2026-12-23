@@ -2,16 +2,16 @@
 // opens on a page of its text, and each code block has a button that copies it, and its parts
 // in their colours.
 (() => {
-  // the book on this page opens at its Imprint (Standard Ebooks' page, with its picture):
-  // the book's second page, from 0.0016 to 0.0042 of it in its box (493 by 650), so the
-  // middle of that, which is the second page in a book of 290 to 570 pages, whatever the
-  // box a phone gives it (a test holds it there)
+  // the book on this page opens at its Imprint (Standard Ebooks' page, with its picture), by
+  // its name in the contents
   addEventListener(
     'typeset-ready',
     e => {
       // (the event comes from a <typeset-book>: one with goTo)
-      const book = /** @type {HTMLElement & { goTo(where: { at: number }): void }} */ (e.target);
-      if (book.closest?.('.demo')) book.goTo({ at: 0.0029 });
+      const book = /** @type {HTMLElement & { goTo(where: { section: number }): void }} */ (e.target);
+      const { contents } = /** @type {CustomEvent<{ contents: { section: number, title: string }[] }>} */ (e).detail;
+      const imprint = contents.find(c => c.title === 'Imprint');
+      if (imprint && book.closest?.('.demo')) book.goTo(imprint);
     },
     { once: true },
   );

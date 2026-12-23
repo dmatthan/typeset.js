@@ -3,8 +3,9 @@
 //   <script type="module" src="/typeset/typeset.js"></script>
 //   <typeset-book src="/books/sample.epub"></typeset-book>
 //
-// The element fills the box the page gives it (by default the width of its column, and
-// 70% of the window's height; style it as anything else). The reader runs in a frame
+// The element is a page's shape by itself (500 by 650 px, less where there is less room; two
+// or three pages wide with columns="2" or "3"), in the middle of its column; the page's own
+// width, height and margin on it win, as on anything else. The reader runs in a frame
 // from the folder this file is in, the site's own (`npx typeset.js public/typeset` puts it
 // there); a copy of this file bundled into the site's own script is told where that
 // folder is served: serveFrom('/typeset/') (the package's entry, index.js, says so).
@@ -94,7 +95,9 @@ const PROTOCOL = 1;
 // its bars from (`tint`): 6 px of each in the window, faint, not to be seen over a sheet or
 // a dimmed page
 const css = `
-  :host { display: block; position: relative; width: 100%; height: 70vh; min-height: 420px; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent); }
+  :host { display: block; position: relative; width: min(100%, 500px); height: clamp(420px, 85vh, 650px); margin-inline: auto; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent); }
+  :host([columns='2']) { width: min(100%, 1000px); }
+  :host([columns='3']) { width: min(100%, 1500px); }
   iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
   :host([full]) iframe { position: fixed; z-index: 2147483647; background: var(--paper, transparent); }
   .edge { position: fixed; left: 0; right: 0; height: 16px; z-index: 2147483647; background: var(--paper); opacity: 0.12; pointer-events: none; }

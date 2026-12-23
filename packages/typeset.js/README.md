@@ -137,9 +137,21 @@ export default function Book() {
 
 ### `<typeset-book>`
 
-A book in the box the page gives it: by default the column's width and 70% of the
-window's height, with rounded corners and a 1 px border in the page's text colour. Style
-the element (`border-radius`, `box-shadow`) to change them.
+A book in its place on the page. By itself it is the shape of a page, 500 by 650 px, in the
+middle of its column, and smaller where there is less room (a phone's width, a low window);
+with `columns="2"` or `"3"` it is two or three pages wide.
+
+Any other size is the element's own CSS, `width` and `height`; the book is set to fit, one
+page or two:
+
+```css
+typeset-book { width: 100%; height: 80vh; }      /* as wide as its column */
+typeset-book { width: 320px; height: 480px; }    /* a sidebar */
+typeset-book { margin-inline: 0; }               /* at the column's start, not its middle */
+```
+
+It has rounded corners and a 1 px border in the page's text colour: `border-radius` and
+`box-shadow` change them.
 
 | Attribute | |
 | --- | --- |
@@ -157,8 +169,8 @@ the element (`border-radius`, `box-shadow`) to change them.
 | `back` | a way back, shown as Back: an address (opened in the page's window), or with no value the page's own history. Without it, none (the page is the way back) |
 | `end-href`, `end-label` | a way on, on a card at the end |
 | `remember` | keep the reader's place, highlights and bookmarks in the browser, also when the book's file changes (off by default) |
-| `ui` | the reader's own interface: `full` (the default: Back where asked for, a bookmark, Expand, and a menu with the contents, find, and type and theme; arrows beside the page number), `minimal` (the title and page number only) or `none`. Keys follow what is shown: with `minimal` or `none` the book turns pages and follows links, nothing more |
-| `off` | features to turn off, any of `contents settings find highlights links arrows` (`highlights` includes bookmarks; `arrows` are the ones beside the page number, in the book's box); their buttons, keys and Help entries are removed |
+| `ui` | the reader's own interface: `full` (the default: Back where asked for, a bookmark, Expand, and a menu with the contents, find, and type and theme; arrows at the foot), `minimal` (the title and page number only) or `none`. Keys follow what is shown: with `minimal` or `none` the book turns pages and follows links, nothing more |
+| `off` | features to turn off, any of `contents settings find highlights links arrows` (`highlights` includes bookmarks; `arrows` are the ones at the foot, in the book's box); their buttons, keys and Help entries are removed |
 
 How the book is set (`size` to `appearance`) is where a reader starts from: they may change it
 in the reader, and their change stays. A value an attribute does not take is left out, and the
@@ -252,13 +264,15 @@ a `rendition` has nothing to do here:
 | --- | --- |
 | `ePub(url)`, `book.renderTo()`, `rendition.display()` | `<typeset-book src>`, or `open({ src })` over the window |
 | `rendition.next()`, `prev()` | `book.next()`, `book.prev()`; the reader also turns by itself (keys, wheel, swipe, the page's edges) |
-| `rendition.display(href)` | `book.goTo({ chapter: 3 })`, by the chapter's number |
+| `rendition.display(href)` | `book.goTo({ section: 3 })`, an entry of the contents, or `{ chapter: 3 }`; `start` for where it opens |
 | `book.locations`, `percentageFromCfi()`, the `relocated` event | `typeset-progress`, whose `at` is from 0 to 1; nothing to generate first |
 | a CFI kept to come back to | `remember`; or keep `at`, and `book.goTo({ at })` |
 | `book.ready`, `displayed`, `displayerror` | `typeset-ready`, `typeset-error` |
 | `book.loaded.metadata`, `coverUrl()` | `title`, in `typeset-ready`; covers are shown by `<typeset-open>` and `<typeset-library>` |
 | `themes.register()`, `select()`, `fontSize()`, `font()` | `theme`, `book.setTheme()`; readers choose their own type in the reader |
-| `annotations`, `selected`, `book.navigation` | the reader's own highlights, notes and contents; the page is not told of them |
+| `annotations`, the `selected` event | the reader's own highlights and notes; or `typeset-select`, `book.highlight()` and `book.highlights()` |
+| `book.navigation` | the reader's own contents; or `contents`, in `typeset-ready` |
+| `book.spine`, `section.find()` | the reader's own Find; or `book.find()` |
 | `resize()` | CSS on the element |
 | `destroy()` | remove the element; `open()` returns `close()` |
 
