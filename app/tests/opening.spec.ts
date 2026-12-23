@@ -77,6 +77,39 @@ test('the page changed while a book opens: it opens at its place, as the page wa
   expect(now).toBe(col);
 });
 
+test('a book known here is in the engine by the time its address says it is the same', async ({ page: p }) => {
+  await openSample(p);
+  await laidOutWhole(p);
+  let answer = () => {};
+  const asked = new Promise<void>(r => (answer = r));
+  await p.route('**/*.epub', async r => {
+    await asked;
+    await r.continue();
+  });
+  // (what the engine is asked and has answered: the book is given it by `take`, core/worker.ts)
+  await p.addInitScript(() => {
+    const { Worker } = window;
+    window.Worker = class extends Worker {
+      asked = new Map<number, string>();
+      constructor(...a: ConstructorParameters<typeof Worker>) {
+        super(...a);
+        this.addEventListener('message', e => {
+          if (this.asked.get(e.data.n) === 'take' && e.data.ok) (window as any).__taken = true;
+        });
+      }
+      override postMessage(m: { n: number; op: string }, ...rest: any[]) {
+        this.asked.set(m.n, m.op);
+        super.postMessage(m, ...rest);
+      }
+    };
+  });
+  await p.reload({ waitUntil: 'commit' });
+  await p.waitForFunction(() => (window as any).__taken);
+  expect(await p.evaluate(() => (window as any).__typeset.ui.open)).toBe(false);
+  answer();
+  await laidOut(p);
+});
+
 test('a typeface that did not come is said, and comes the next time it is chosen', async ({ page: p }) => {
   let down = true;
   await p.route('**/fonts/Newsreader*.ttf', r => (down ? r.fulfill({ status: 503, body: 'down' }) : r.continue()));

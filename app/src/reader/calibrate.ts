@@ -3,8 +3,8 @@
 import type { FontFile } from '../core/fonts';
 import type { Core, LayoutParams } from '../core/types';
 
-// Does this browser position glyphs on whole pixels? On sixtieths of one? The
-// press can model each; it is asked for the widths of a few strings, to compare with what is drawn.
+// Does this browser position glyphs on whole pixels? On sixtieths of one? The press can model
+// each; it is asked for the widths of a few strings, to compare with what is drawn.
 
 /** Probe widths come back from the engine as [exact, whole px, 1/60 px] per string. */
 const PROBES = [
