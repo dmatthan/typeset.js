@@ -142,8 +142,8 @@ export function noteHTML(t: string, r: number[]): string {
 function noteDots(anns: Piece[] | undefined, s: number, e: number, top: number, M: Metrics): string {
   const dots = (anns ?? []).filter(a => a.first && a.note && a.s >= s && a.s < e);
   // in the column's half of the gutter, whole (a dot is 7 across, and 1 to spare before the
-  // middle, where the paper beside the spread begins: a phone's gutter is 24), so a press on
-  // it is the reader's; several on a line one above another, about its middle, 10 apart
+  // middle, where the paper beside the spread begins), so a press on it is the reader's;
+  // several on a line one above another, about its middle, 10 apart
   const x = M.colW + Math.min(M.G / 2 - 4.5, 14);
   return dots
     .map((d, i) => {
@@ -289,8 +289,11 @@ function textHTML({ flags, spaces, top, bi, b, x, avail, nat, s, e }: Line, { M,
   for (const [bit, c] of LINE_CLASSES) if (flags & bit) cls += c;
   if (b.k === BlockKind.Sign) cls += ' sc2';
   const left = rtl(b) ? ((cls += ' rtl'), M.colW - x - avail) : x;
-  // an indented line knows its indent, so a mark's bar and wash start at the column's edge
-  let style = `top:${top}px;left:${left.toFixed(2)}px;width:${avail.toFixed(2)}px${x > 0 ? `;--x:${x.toFixed(2)}px` : ''}`;
+  // a line knows how far it is from the column's edges (its indent; less than nothing where it
+  // hangs), so that the wash of a paragraph picked is one block; a table's cell, from the left
+  const edge = (name: string, px: number) => (Math.abs(px) < 0.01 ? '' : `;${name}:${px.toFixed(2)}px`);
+  const edges = edge('--x', left) + (flags & Flag.Cell ? '' : edge('--xr', M.colW - left - avail));
+  let style = `top:${top}px;left:${left.toFixed(2)}px;width:${avail.toFixed(2)}px${edges}`;
   // a table set smaller: its size, and optical sizes to match (as the press measures)
   const sized = flags & Flag.Sized ? spaces / 16 : 0;
   if (sized)

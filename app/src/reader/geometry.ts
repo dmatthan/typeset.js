@@ -65,6 +65,9 @@ export const PLAIN_LOOK: Look = { size: 13, lineSpacing: 1.2, margins: 0 };
 
 /** The curtains' fade, px, from the gutter's middle out (reader.css). */
 export const FADE = 10;
+/** The most a line's punctuation stands out past its column, in em (the press's hang.rs: a full
+ *  stop's or a low quotation mark's), and a little over. */
+const HANG = 0.2;
 /** A spread of exactly the chosen columns filling the window, like an open book, each column
  *  a page.
  *  - A page's margins are a tenth of its width, as Apple Books sets a phone's.
@@ -72,9 +75,11 @@ export const FADE = 10;
  *    down to 30% of it at the least.
  *  - A line is 32 em at most, some 65 characters: a wide window gets wider margins, not longer
  *    lines, and there a step changes the line by what it would have changed the margins.
- *  Nothing beside the spread shows: during a turn, columns pass under the paper at its sides. */
+ *  Nothing beside the spread shows: during a turn, columns pass under the paper at its sides. So
+ *  each half of a gutter holds the fade and what the lines beyond hang into it, and 2 px (a fade
+ *  that ends where a glyph begins lets a pixel of it through); a phone's is no wider than that. */
 function spread(W: number, fs: number, phone: boolean, q: number, layout: Layout): Across {
-  const G = phone ? 24 : Math.round(Math.min(84, Math.max(40, fs * 2.6, W * 0.035)));
+  const G = phone ? 2 * (FADE + Math.ceil(fs * HANG) + 2) : Math.round(Math.min(84, Math.max(40, fs * 2.6, W * 0.035)));
   const comfortable = Math.round(fs * 25),
     minMeasure = Math.round(fs * 21),
     cap = Math.round(fs * 32);
