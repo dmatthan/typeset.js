@@ -3,13 +3,13 @@
 // hyphenation patterns are left out: they come with each book, as its languages and theme
 // need them.
 //
-//   node scripts/sizes.mjs [dir] [budget in KB]     defaults: packages/typeset.js/reader, 1020
+//   node scripts/sizes.mjs [dir] [budget in KB]     defaults: packages/typeset.js/reader, 930
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { brotliCompressSync, constants } from 'node:zlib';
 
 const dir = process.argv[2] ?? new URL('../packages/typeset.js/reader', import.meta.url).pathname;
-const budget = Number(process.argv[3] ?? 1020) * 1024;
+const budget = Number(process.argv[3] ?? 930) * 1024;
 
 function* files(d) {
   for (const name of readdirSync(d)) {
