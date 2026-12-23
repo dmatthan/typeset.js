@@ -24,6 +24,10 @@ test('the contents, and where the reader is, in the same words', async ({ page: 
   expect(contents.every((c: any) => typeof c.title === 'string' && c.title)).toBe(true);
   // the title page is no part of it
   await expect.poll(() => where(p)).toMatchObject({ page: 1, section: null, chapter: null, title: null });
+  // an entry as it is given, one that is no chapter
+  const front = contents.find((c: any) => !c.chapter);
+  await call(p, 'goTo', front);
+  await expect.poll(() => where(p)).toMatchObject(front);
   // each kind of place, told as the contents have it
   const third = contents.find((c: any) => c.chapter === 3);
   await call(p, 'goTo', { chapter: 3 });

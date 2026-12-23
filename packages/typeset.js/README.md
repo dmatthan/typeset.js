@@ -194,7 +194,8 @@ A book far down a page is fetched only as it is scrolled near, and `typeset-read
 | `typeset-place` | `place`: where the book is now, `box` (in its place on the page) or `window` (filling the page's window) |
 
 Once ready: `book.next()` and `book.prev()` turn the pages; `book.goTo({ chapter: 3 })`,
-`book.goTo({ section: 1 })` (an entry of the contents),
+`book.goTo({ section: 1 })` (an entry of the contents; one from `typeset-ready` can be given
+as it is, as can a match or a highlight, below),
 `book.goTo({ at: 0.5 })` (a place as `typeset-progress` gives it); and `book.setTheme(theme)`, a theme's name or a theme as the reader exports one
 (`{ "format": "typeset-theme/1", … }`).
 
