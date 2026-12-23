@@ -1,8 +1,8 @@
 # How it is built
 
-typeset.js is the engine and the reader; Volumen (volumen.page, the
-sharing service) is built on it, in the same repository. Three parts, each doing one thing,
-and the line between them is kept:
+typeset.js is the engine and the reader; Volumen (volumen.page, the sharing
+service) is built on it, in the same repository. Three parts, each doing one thing, and the
+line between them is kept:
 
 - **`crates/` (Rust)** reads books and sets their text.
   - `ingest`: EPUB, Word, Markdown and plain text, made into the model; and out again: a

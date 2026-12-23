@@ -18,8 +18,8 @@ The package's [README](packages/typeset.js) is the reference: the elements, thei
 attributes, events and methods, and serving it from your own site.
 
 This repository is also [Volumen](https://volumen.page), the reading app built on it: a
-library in the browser, and manuscripts shared with readers whose
-highlights and notes go back to the writer.
+library in the browser, and manuscripts shared with readers whose highlights and notes go
+back to the writer.
 
 ## Layout
 
@@ -71,9 +71,9 @@ git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z
 npm stage list typeset.js && npm stage approve <id>   # the staged package made public, with a second factor
 ```
 
-The tag builds the zip, attached to a release with notes from the commits (`.github/workflows/release.yml`), and builds, tests and
-stages the package on npm (`.github/workflows/npm.yml`, npm's trusted publisher: no token is
-kept). Both first check that the tag names the version and that CI passed on its commit
+The tag builds the zip, attached to a release with notes from the commits
+(`.github/workflows/release.yml`), and builds, tests and stages the package on npm
+(`.github/workflows/npm.yml`, npm's trusted publisher: no token is kept). Both first check that the tag names the version and that CI passed on its commit
 (`.github/actions/release-gate`).
 
 ## Sharing service
