@@ -3,6 +3,7 @@
    *  phone, from the screen's edge): the size, the themes and the appearance first; everything else about the type
    *  one step in (Style), each a change from the theme's design that resets on its own.
    *  Nothing here blurs. */
+  import Icon from './Icon.svelte';
   import { copyText } from '../core/clipboard';
   import { wrapTab } from './focus';
   import { onMount, tick } from 'svelte';
@@ -333,20 +334,20 @@
                 ></span>{/if}
             </span>
             <span class="sum">
-              Font, spacing, margins <svg class="chev" viewBox="0 0 24 24"><path d="m10 7 5 5-5 5" /></svg>
+              Font, spacing, margins <span class="chev"><Icon sign="right" size={18} /></span>
             </span>
           </button>
           {#if touchUI()}
             <button class="row nav" onclick={() => (ui.dialog = 'help')}>
               <span class="lbl">Gestures</span>
-              <svg class="chev" viewBox="0 0 24 24"><path d="m10 7 5 5-5 5" /></svg>
+              <span class="chev"><Icon sign="right" size={18} /></span>
             </button>
           {/if}
         </div>
       {:else}
         <header class="ph sub">
           <button class="back" data-first onclick={() => go('main')} aria-label="Back" title="Back (Esc)">
-            <svg viewBox="0 0 24 24"><path d="m14 7-5 5 5 5" /></svg>
+            <Icon sign="left" />
           </button>
           <h2>Style</h2>
           <button
@@ -507,15 +508,6 @@
   button:disabled {
     opacity: 0.35;
     cursor: default;
-  }
-  svg {
-    width: 20px;
-    height: 20px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: var(--stroke);
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .back {
     width: 30px;
@@ -706,8 +698,7 @@
     color: var(--ink);
   }
   .chev {
-    width: 18px;
-    height: 18px;
+    display: grid;
     color: var(--ink-3);
   }
   .dot {

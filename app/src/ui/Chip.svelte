@@ -33,6 +33,7 @@
 </script>
 
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import { copyText } from '../core/clipboard';
   import type { Reader } from '../reader/reader.svelte';
   import { ui, toast } from '../state.svelte';
@@ -160,20 +161,14 @@
       aria-label={ann?.note ? 'Edit note' : 'Note'}
       title="{ann?.note ? 'Edit note' : 'Note'} (N)"
     >
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-4 4v-4H5z" /></svg>
+      <Icon sign="note" />
     </button>
     {#if c.ann}
       <button class="act" onclick={copy} aria-label="Copy with reference" title="Copy with reference (C)">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="9" y="9" width="10" height="10" rx="2" /><path
-            d="M15 9V6a1 1 0 0 0-1-1H6a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h3"
-          />
-        </svg>
+        <Icon sign="copy" />
       </button>
       <button class="act" onclick={remove} aria-label="Remove highlight" title="Remove highlight (X)">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10.5 11v5M13.5 11v5" />
-        </svg>
+        <Icon sign="remove" />
       </button>
     {/if}
   </div>
@@ -257,15 +252,6 @@
     justify-content: center;
     white-space: nowrap;
     color: var(--ink-2);
-  }
-  .act svg {
-    width: 20px;
-    height: 20px;
-    stroke: currentColor;
-    fill: none;
-    stroke-width: var(--stroke);
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   :global(html:not(.touchui)) .act:hover,
   :global(html:not(.touchui)) .dot:hover {

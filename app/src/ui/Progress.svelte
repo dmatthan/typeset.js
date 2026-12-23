@@ -13,6 +13,7 @@
    *  A book in its box on another site's page has quiet arrows about the middle of its foot, so
    *  that a reader there sees at once that it turns: here they are clear of the text and take
    *  nothing from its width. None bigger than the box (the reader as it is meant to be). */
+  import Icon from './Icon.svelte';
   import type { Reader } from '../reader/reader.svelte';
   import { embedOpts } from '../core/embed';
   import { slot } from '../reader/geometry';
@@ -114,7 +115,7 @@
     {#if capsule}
       <div class="capsule" style:left="{capsule.mid}px" style:width="{capsule.width}px">
         <!-- (a page at a time, as an arrow key) -->
-        {#each ['left', 'right'] as side (side)}
+        {#each ['left', 'right'] as const as side (side)}
           {const on = $derived((side === 'right') !== ui.rtl)}
           {const name = $derived(on ? 'Next page' : 'Previous page')}
           <button
@@ -124,9 +125,7 @@
             aria-label={name}
             title="{name} ({side === 'left' ? '←' : '→'})"
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d={side === 'left' ? 'M14.5 6l-6 6 6 6' : 'M9.5 6l6 6-6 6'} />
-            </svg>
+            <Icon sign={side} />
           </button>
         {/each}
       </div>
@@ -274,15 +273,6 @@
   .arrow:disabled {
     opacity: 0.35;
     cursor: default;
-  }
-  .arrow svg {
-    width: 20px;
-    height: 20px;
-    stroke: currentColor;
-    fill: none;
-    stroke-width: var(--stroke);
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   /* with the bar: the line takes the numbers' place, and the number steps down below it,
      becoming "N of Total" on the way (both move down together, the one fading into the other) */

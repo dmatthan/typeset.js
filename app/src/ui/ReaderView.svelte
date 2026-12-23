@@ -1,6 +1,7 @@
 <script lang="ts">
   /** The reader's view: the page, its controls (the bar, the foot, the menu), and the
    *  panels and dialogs it opens. */
+  import Icon from './Icon.svelte';
   import { embedOpts, features, wayBack } from '../core/embed';
   import { bigger, biggerName, closeOut } from './keys';
   import { on } from 'svelte/events';
@@ -184,16 +185,16 @@
            same everywhere -->
           {#if ui.place !== 'box' && embedOpts.ui === 'full'}
             <button class="ibtn" onclick={closeOut} aria-label="Close" title="Close (Esc)">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg>
+              <Icon sign="close" />
             </button>
           {:else if back && embedOpts.ui === 'full'}
             {#if 'href' in back}
               <a class="ibtn" href={back.href} target="_top" aria-label="Back" title="Back">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" /></svg>
+                <Icon sign="left" />
               </a>
             {:else}
               <button class="ibtn" onclick={back.go} aria-label="Back" title="Back">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" /></svg>
+                <Icon sign="left" />
               </button>
             {/if}
           {/if}
@@ -216,9 +217,7 @@
               aria-label="Bookmark this page"
               title="Bookmark this page (B)"
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path class={{ on: marked.length > 0 }} d="M7 4h10v16l-5-4-5 4z" />
-              </svg>
+              <Icon sign="bookmark" filled={marked.length > 0} />
             </button>
           {/if}
         </div>
@@ -244,12 +243,7 @@
     {#if step}
       <div class={['full corner start', { shown: !away }]} bind:this={full}>
         <button class="ibtn" onclick={bigger} aria-label={step} title="{step} (F)">
-          {#if ui.place === 'screen'}<svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4 14h6v6M10 14l-7 7M20 10h-6V4M14 10l7-7" />
-            </svg>
-          {:else}<svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" />
-            </svg>{/if}
+          <Icon sign={ui.place === 'screen' ? 'shrink' : 'expand'} />
         </button>
       </div>
     {/if}
@@ -308,21 +302,6 @@
   }
   .side.right {
     justify-content: flex-end;
-  }
-  /* a control at the top: a round button on the page's surface (.ibtn, tokens.css) */
-  .ibtn svg {
-    width: 20px;
-    height: 20px;
-    stroke: currentColor;
-    fill: none;
-    stroke-width: var(--stroke);
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  /* a marked page's bookmark, filled */
-  .ibtn path.on {
-    fill: var(--accent);
-    stroke: var(--accent);
   }
   .side,
   .runhead {

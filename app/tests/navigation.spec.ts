@@ -60,7 +60,7 @@ test('the controls: Close, the title in the middle, a bookmark; the rest in one 
   // (the way out as everywhere a book is above where it came from: × Close, the same icon)
   const close = bar.getByRole('button', { name: 'Close', exact: true });
   await expect(close).toBeVisible();
-  expect(await close.locator('path').getAttribute('d')).toBe('M6.5 6.5l11 11M17.5 6.5l-11 11');
+  expect(await close.locator('path').getAttribute('d')).toBe('M5 5l10 10M15 5 5 15');
   await expect(bar.getByRole('button', { name: 'Bookmark this page' })).toBeVisible();
   const mid = await p.locator('.runhead').evaluate(e => {
     const r = e.getBoundingClientRect();

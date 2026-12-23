@@ -4,6 +4,7 @@
    *  is the same at any size and on any device (only what the page offers). It shows with the bar
    *  and goes with it; open, it holds them. The keys: the arrows go through it, Escape puts
    *  it away (back to its button), any other key does what it does in the reader. */
+  import Icon, { type Sign } from './Icon.svelte';
   import { features } from '../core/embed';
   import type { Contents } from '../reader/contents.svelte';
   import type { Reader } from '../reader/reader.svelte';
@@ -23,47 +24,29 @@
     menu: HTMLElement | undefined = $state();
 
   interface Item {
+    when: boolean;
     label: string;
-    icon: string;
+    icon: Sign;
     run: () => void;
   }
-  const items = $derived.by((): Item[] => [
-    ...(features.contents
-      ? [
-          {
-            label: 'Contents',
-            icon: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
-            run: () => contents.open('contents'),
-          },
-        ]
-      : []),
-    ...(features.contents && features.highlights
-      ? [{ label: 'Bookmarks', icon: 'M7 4h10v16l-5-4-5 4z', run: () => contents.open('bookmarks') }]
-      : []),
-    ...(features.find
-      ? [
-          {
-            label: 'Find in the book',
-            icon: 'M11 4.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13M16 16l4 4',
-            run: () => openFind({ reader, contents, findBar }),
-          },
-        ]
-      : []),
-    ...(features.settings
-      ? [
-          {
-            label: 'Type and appearance',
-            icon: 'M4 19 9 5l5 14M6 14h6M15 19l3-8 3 8M16 17h4',
-            run: () => (ui.dialog = 'settings'),
-          },
-        ]
-      : []),
+  const all = (): Item[] => [
+    { when: features.contents, label: 'Contents', icon: 'contents', run: () => contents.open('contents') },
     {
-      label: 'Keys and gestures',
-      icon: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6M12 17h.01',
-      run: () => (ui.dialog = 'help'),
+      when: features.contents && features.highlights,
+      label: 'Bookmarks',
+      icon: 'bookmark',
+      run: () => contents.open('bookmarks'),
     },
-  ]);
+    {
+      when: features.find,
+      label: 'Find in the book',
+      icon: 'find',
+      run: () => openFind({ reader, contents, findBar }),
+    },
+    { when: features.settings, label: 'Type and appearance', icon: 'type', run: () => (ui.dialog = 'settings') },
+    { when: true, label: 'Keys and gestures', icon: 'help', run: () => (ui.dialog = 'help') },
+  ];
+  const items = $derived(all().filter(it => it.when));
 
   const entries = () => [...(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
   // (focus moved without scrolling: on another site's page, the page itself would scroll)
@@ -133,7 +116,7 @@
       <div class="items">
         {#each items as it (it.label)}
           <button role="menuitem" tabindex="-1" onclick={() => pick(it)}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={it.icon} /></svg>
+            <Icon sign={it.icon} />
             <span>{it.label}</span>
           </button>
         {/each}
@@ -149,9 +132,7 @@
     aria-expanded={open}
     title="More"
   >
-    <svg class="dots" viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="6" cy="12" r="1.3" /><circle cx="12" cy="12" r="1.3" /><circle cx="18" cy="12" r="1.3" />
-    </svg>
+    <Icon sign="more" />
   </button>
 </div>
 
@@ -161,20 +142,6 @@
   .ibtn[aria-expanded='true'] {
     color: var(--ink);
     background: color-mix(in srgb, var(--ink) 6%, var(--surface));
-  }
-  svg {
-    width: 20px;
-    height: 20px;
-    stroke: currentColor;
-    fill: none;
-    stroke-width: var(--stroke);
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  /* (points, not lines: filled) */
-  .dots {
-    fill: currentColor;
-    stroke: none;
   }
   /* the menu rises from the button, on the surface every menu of the reader's has */
   .menu {
@@ -219,8 +186,7 @@
     font: 400 var(--t-m) / 1.2 var(--f-ui);
     color: var(--ink);
   }
-  .menu button svg {
-    flex: none;
+  .menu button :global(svg) {
     color: var(--ink-2);
   }
   .menu button span {
