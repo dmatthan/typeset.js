@@ -303,6 +303,7 @@ export async function embeddedBook(core: Core): Promise<{ id: string; old?: Book
     r.body?.cancel().catch(() => {});
     return { id: had.id };
   }
+  core.expectFile();
   const bytes = new Uint8Array(await r.arrayBuffer());
   let name = new URL(src).pathname.split('/').pop() || 'book.epub';
   try {
@@ -313,10 +314,13 @@ export async function embeddedBook(core: Core): Promise<{ id: string; old?: Book
   // (as it is kept now: read again, it takes its own place)
   const old = had && (await core.open(had.id).catch(() => undefined));
   try {
-    const e = await core.importFile(bytes, name, chapters);
-    kv.set(memo, { id: e.id, tag });
-    await visited(e.id, embedOpts.remember, before);
-    return { id: e.id, old };
+    const { id, stored } = await core.importFile(bytes, name, chapters);
+    kv.set(memo, { id, tag });
+    // (read already; where it cannot be kept, it is only read again the next time)
+    stored
+      .then(() => visited(id, embedOpts.remember, before))
+      .catch(e => console.warn(`typeset.js: the book could not be kept in this browser (${(e as Error).message}).`));
+    return { id, old };
   } catch (e) {
     return { error: `The file at ${host} could not be read as a book (${(e as Error).message}).` };
   }

@@ -3,7 +3,7 @@
 /// <reference lib="webworker" />
 import init, { Engine, catchPanics, lastPanic, importerVersion } from './pkg/typeset_wasm.js';
 import wasmUrl from './pkg/typeset_wasm_bg.wasm?url';
-import type { FamilyLoad, Kept, LayoutParams, NoteAnchor, Place, WorkerOps } from './types';
+import type { FamilyLoad, LayoutParams, NoteAnchor, Place, Read, WorkerOps } from './types';
 import { filesAt } from './fonts';
 import { at } from './root';
 import { ruler } from './ruler';
@@ -106,12 +106,15 @@ async function ensure(id: string) {
 }
 
 const ops = {
-  /** Reads a file and stores the book (in a worker of its own, ended afterwards: see
-   *  web.ts); the list of the books kept is the page's. */
-  async importFile(bytes: Uint8Array, name: string, chapters?: [number, number]): Promise<Kept> {
+  /** Reads a file (in a worker of its own, ended once the book is stored: see web.ts). */
+  async read(bytes: Uint8Array, name: string, chapters?: [number, number]): Promise<Read> {
     await ready;
     // (an extract of some chapters, for a page: typeset.js)
     const id = chapters ? eng.import_chapters(bytes, name, chapters[0], chapters[1]) : eng.import(bytes, name);
+    return { kept: { id, importer: importerVersion() }, saved: eng.save(id)! };
+  },
+  /** (the list of the books kept is the page's) */
+  async store(id: string) {
     await tx('books', 'readwrite', s => s.put(eng.save(id)!, id));
     // (a book read again: the images of its earlier reading go)
     await tx('images', 'readwrite', s => s.delete(IDBKeyRange.bound(`${id}/`, `${id}/\uffff`)));
@@ -120,7 +123,11 @@ const ops = {
         mime = eng.imageMime(id, i);
       if (bytes && mime) await tx('images', 'readwrite', s => s.put({ mime, bytes }, `${id}/${i}`));
     }
-    return { id, importer: importerVersion() };
+  },
+  async take(saved: Uint8Array) {
+    await ready;
+    // (which typefaces it needs, the first thing asked of it: known by then)
+    eng.extWanted(eng.restore(saved));
   },
   async open(id: string) {
     await ensure(id);

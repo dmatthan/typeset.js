@@ -188,8 +188,14 @@ export interface Kept {
  *  `Core`'s own where they travel as they are; written out where the wire differs. */
 export type WorkerOps = Pick<
   Core,
-  'importFile' | 'layout' | 'loadFamily' | 'find' | 'fontNeeds' | 'place' | 'cfis' | 'findCfi' | 'probe'
+  'layout' | 'loadFamily' | 'find' | 'fontNeeds' | 'place' | 'cfis' | 'findCfi' | 'probe'
 > & {
+  /** Reads a file: the book as it is saved, for the engine that will lay it out. */
+  read(bytes: Uint8Array, name: string, chapters?: [number, number]): Promise<Read>;
+  /** Stores the book just read, and its images. */
+  store(id: string): Promise<void>;
+  /** Takes a book another engine has read, as saved, and finds what it is written in. */
+  take(saved: Uint8Array): Promise<void>;
   /** The book, as JSON. */
   open(id: string): Promise<string>;
   /** The measured sizes, three numbers to a block. */
@@ -200,10 +206,23 @@ export type WorkerOps = Pick<
   faultForTest(overflow: boolean): Promise<void>;
 };
 
+/** A book just read from its file (`WorkerOps.read`). */
+export interface Read {
+  kept: Kept;
+  saved: Uint8Array;
+}
+
 /** What the reader needs from the engine. */
 export interface Core {
-  /** Reads a file and keeps the book; with `chapters`, only those (an extract). */
-  importFile(bytes: Uint8Array, name: string, chapters?: [number, number]): Promise<Kept>;
+  /** A file is on its way: the engine that will read it starts now. */
+  expectFile(): void;
+  /** Reads a file; with `chapters`, only those (an extract). The book can be opened at once;
+   *  `stored` is when it is kept, and fails if it cannot be. */
+  importFile(
+    bytes: Uint8Array,
+    name: string,
+    chapters?: [number, number],
+  ): Promise<{ id: string; stored: Promise<void> }>;
   /** The book's content; loads it from storage if needed. */
   open(id: string): Promise<BookData>;
   /** Encoded layout table for the given sections (all when empty). */

@@ -1,7 +1,7 @@
 /** What the reader keeps in the browser: with no room for all of it, and with the same site
  *  open in two tabs. */
 import { type Page } from '@playwright/test';
-import { comeBack, expect, openSample, test } from './fixtures';
+import { comeBack, expect, openSample, test, toChapterOne } from './fixtures';
 
 test('what the browser has no room for costs nothing else, and is written once there is room', async ({ page: p }) => {
   await openSample(p);
@@ -87,4 +87,19 @@ test('books kept from two tabs at once are both kept', async ({ page: a }) => {
   });
   expect(ids).toBe(80);
   await b.close();
+});
+
+test('a book the browser will not keep is read all the same, and said to the page’s author', async ({ page: p }) => {
+  const said: string[] = [];
+  p.on('console', m => said.push(m.text()));
+  // (its engine's storage full, as it writes the book)
+  await p.route(/\/core\/worker\.ts/, async r => {
+    const got = await r.fetch();
+    const full = `IDBObjectStore.prototype.put = () => { throw new DOMException('no room', 'QuotaExceededError'); };`;
+    await r.fulfill({ response: got, body: (await got.text()) + full });
+  });
+  await openSample(p);
+  await toChapterOne(p);
+  await expect.poll(() => said.filter(t => /could not be kept in this browser \(no room\)/.test(t)).length).toBe(1);
+  expect(await p.evaluate(() => (window as any).__typeset.reader.core.kept())).toEqual([]);
 });
