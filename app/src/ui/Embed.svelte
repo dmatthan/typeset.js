@@ -125,6 +125,10 @@
   document.addEventListener('fullscreenchange', placed);
   // svelte-ignore state_referenced_locally
   const asked = new Asked(reader);
+  // (their count of changes, 0 until the first)
+  $effect(() => {
+    if (ui.annVersion) tellPage('highlights', { highlights: asked.highlights() });
+  });
   onCommand(c => void command(c));
   async function command(c: Command) {
     if (c.type === 'place') {
@@ -155,6 +159,10 @@
     }
     if (c.result !== undefined) {
       if (c.result >= 1 && c.result <= reader.finder.hits.length) reader.finder.go(c.result - 1);
+      return;
+    }
+    if (c.highlight !== undefined) {
+      asked.goTo(c.highlight);
       return;
     }
     // a chapter or an entry of the contents (counted from 1, as the page counts them), or a

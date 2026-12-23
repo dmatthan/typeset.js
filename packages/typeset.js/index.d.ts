@@ -60,12 +60,27 @@ export interface Found extends Part {
   after: string;
 }
 
+export type HighlightColor = 'yellow' | 'green' | 'blue' | 'pink';
+/** A reader's highlight, where it begins. */
+export interface Highlight extends Part {
+  /** Its name here (`goTo({ highlight })`), the same as long as it is kept. */
+  highlight: string;
+  /** Its words; paragraphs are a blank line apart. */
+  text: string;
+  note: string;
+  color: HighlightColor;
+}
+
 export interface TypesetBookEvents {
   /** `chapters`: how many. */
   'typeset-ready': CustomEvent<{ title: string; chapters: number; contents: Part[] }>;
   /** `at`: 0 to 1. `page`: the first in view, from 1, of `pages`, which change with the type
    *  and the window. The part of the book is null on the title page and past the text. */
   'typeset-progress': CustomEvent<{ at: number; page: number; pages: number } & { [k in keyof Part]: Part[k] | null }>;
+  /** What the reader selects, and where it begins; `text` is empty when nothing is any more. */
+  'typeset-select': CustomEvent<{ text: string } & { [k in keyof Part]: Part[k] | null }>;
+  /** All of them, whenever one is made, changed or removed, by the page or in the reader. */
+  'typeset-highlights': CustomEvent<{ highlights: Highlight[] }>;
   'typeset-end': CustomEvent<undefined>;
   'typeset-error': CustomEvent<{ message: string }>;
   /** The reader's Back, with `back` and no address: cancel it to go the page's own way. */
@@ -79,12 +94,22 @@ export interface TypesetBook extends HTMLElement {
   /** Once ready: turns to the next page (or the next two, side by side), or back. */
   next(): void;
   prev(): void;
-  /** Once ready: to a chapter (counted from 1), an entry of the contents, a match last found, or a
-   *  place (0 to 1, as `typeset-progress` says it). */
-  goTo(where: { chapter: number } | { section: number } | { result: number } | { at: number }): void;
+  /** Once ready: to a chapter (counted from 1), an entry of the contents, a match last found, a
+   *  highlight, or a place (0 to 1, as `typeset-progress` says it). */
+  goTo(
+    where: { chapter: number } | { section: number } | { result: number } | { highlight: string } | { at: number },
+  ): void;
   /** Once ready: finds words, as the reader's own Find does, and marks them in the book: how many
    *  matches there are, and the first 1000. An empty query puts the marks away. */
   find(query: string): Promise<{ total: number; results: Found[] }>;
+  /** Once ready: the reader's highlights, in the book's order. */
+  highlights(): Promise<Highlight[]>;
+  /** Highlights what is selected (yellow, unless told); null when nothing is. One over others takes
+   *  them in, their notes with them. */
+  highlight(as?: { color?: HighlightColor; note?: string }): Promise<Highlight | null>;
+  /** Null when there is none such. */
+  changeHighlight(highlight: string, as: { color?: HighlightColor; note?: string }): Promise<Highlight | null>;
+  removeHighlight(highlight: string): Promise<void>;
   setTheme(theme: Theme): void;
   addEventListener<K extends keyof TypesetBookEvents>(
     type: K,

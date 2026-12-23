@@ -18,6 +18,9 @@ book.addEventListener('typeset-ready', e => {
 });
 const b: TypesetBook | null = document.querySelector('typeset-book');
 b?.setTheme('linen');
+b?.addEventListener('typeset-select', e => e.detail.text && void b.highlight({ color: 'green' }));
+// @ts-expect-error: not a colour it has
+void b?.highlight({ color: 'red' });
 void b?.find('virtue').then(({ results }) => b.goTo({ result: results[0].result }));
 document.querySelector('typeset-open')?.open();
 close();

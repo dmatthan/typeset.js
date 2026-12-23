@@ -94,6 +94,10 @@ export class ReaderInput {
       ann: null,
     };
   }
+  /** What is selected of the book, for the page around it. */
+  selection() {
+    return this.selected(false)?.sel ?? null;
+  }
   /** Something of the book is selected (by the hand or the system). */
   private selecting() {
     const s = getSelection();

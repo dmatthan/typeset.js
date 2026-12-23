@@ -94,3 +94,61 @@ test('find: what is found, marked in the book and gone to; asked again, the last
   });
   expect(gone).toMatch(/opened again/);
 });
+
+test("highlights: what is selected is told, and highlighted, changed, listed, gone to and removed by the page's asking", async ({
+  page: p,
+}) => {
+  await show(p, 'ui="none" start="2" remember');
+  await p.evaluate(() => {
+    (window as any).told = [];
+    for (const t of ['select', 'highlights'])
+      addEventListener('typeset-' + t, e => (window as any).told.push([t, (e as CustomEvent).detail]));
+  });
+  const told = (t: string) =>
+    p.evaluate(t => (window as any).told.filter((x: any) => x[0] === t).map((x: any) => x[1]), t);
+  const f = p.frameLocator('typeset-book iframe');
+  expect(await call(p, 'highlights', undefined)).toEqual([]);
+  expect(await call(p, 'highlight', {})).toBeNull();
+  // a word in view, as a mouse selects it
+  await expect.poll(() => where(p).then(w => w?.chapter)).toBe(2);
+  const at = await where(p);
+  const line = await f.locator('.reader').evaluate(el => {
+    const lines = [...el.querySelectorAll('.col .ln[data-b]')].map(l => l.getBoundingClientRect());
+    const seen = lines.filter(r => r.width > 100 && r.left >= 0 && r.right <= innerWidth);
+    const r = seen[Math.floor(seen.length / 2)];
+    return { x: r.left + 60, y: r.top + r.height / 2 };
+  });
+  const box = (await p.locator('typeset-book').boundingBox())!;
+  await p.mouse.dblclick(box.x + line.x, box.y + line.y);
+  await expect.poll(() => told('select').then(a => a.at(-1)?.text)).toMatch(/^\S+$/);
+  const chosen = (await told('select')).at(-1);
+  expect(chosen).toMatchObject({ section: at.section, chapter: 2, title: at.title });
+  const made: any = await call(p, 'highlight', { color: 'green', note: 'Mine' });
+  expect(made).toEqual({ ...chosen, highlight: expect.any(String), text: chosen.text, color: 'green', note: 'Mine' });
+  await expect(f.locator('.col mark.h2')).toHaveText(chosen.text);
+  // the selection is over, and the page knows it, and of the highlight
+  await expect.poll(() => told('select').then(a => a.at(-1)?.text)).toBe('');
+  await expect.poll(() => told('highlights').then(a => a.at(-1))).toEqual({ highlights: [made] });
+  // changed
+  const change = (id: string, as: object) =>
+    p.evaluate(([id, as]) => (document.querySelector('typeset-book') as any).changeHighlight(id, as), [
+      id,
+      as,
+    ] as const);
+  expect(await change(made.highlight, { color: 'pink' })).toEqual({ ...made, color: 'pink' });
+  await expect(f.locator('.col mark.h4')).toHaveText(chosen.text);
+  expect(await change('none', { color: 'pink' })).toBeNull();
+  await expect(change(made.highlight, { color: 'red' })).rejects.toThrow(/yellow, green, blue or pink/);
+  // left, and gone back to
+  await call(p, 'goTo', { at: 0.9 });
+  await expect.poll(() => where(p).then(w => w.at)).toBeGreaterThan(0.8);
+  await call(p, 'goTo', { highlight: made.highlight });
+  await expect(f.locator('.col mark.h4')).toBeInViewport();
+  // kept with the book, and removed
+  await p.waitForTimeout(1000);
+  await show(p, 'ui="none" start="2" remember');
+  expect(await call(p, 'highlights', undefined)).toEqual([{ ...made, color: 'pink' }]);
+  await call(p, 'removeHighlight', made.highlight);
+  expect(await call(p, 'highlights', undefined)).toEqual([]);
+  await expect(f.locator('.col mark')).toHaveCount(0);
+});

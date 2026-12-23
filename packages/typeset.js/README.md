@@ -175,6 +175,8 @@ A book far down a page is fetched only as it is scrolled near, and `typeset-read
 | `typeset-ready` | `title`, `chapters` (how many), `contents`: each entry's `section` (its number there, from 1), `title`, and `chapter`, its number among the chapters or `null` |
 | `typeset-progress` | `at`, 0 to 1; `page` (the first in view) of `pages`, which change with the type and the window; `section`, `chapter` and `title` of where that is, `null` on the title page |
 | `typeset-end` | |
+| `typeset-select` | what the reader selects: `text` (empty when nothing is any more), and its `section`, `chapter` and `title` |
+| `typeset-highlights` | `highlights`, all of them, whenever one is made, changed or removed, by the page or in the reader |
 | `typeset-error` | `message`: why the book could not be opened, or that no reader is served where it was looked for |
 | `typeset-back` | the reader's Back, with `back` and no address: cancel it to go your own way |
 | `typeset-place` | `place`: where the book is now, `box` (in its place on the page) or `window` (filling the page's window) |
@@ -188,6 +190,13 @@ Once ready: `book.next()` and `book.prev()` turn the pages; `book.goTo({ chapter
 and gives `{ total, results }`: of the first 1000, each its number `result`
 (`book.goTo({ result: 1 })`), the words `match` with some `before` and `after`, and its
 `section`, `chapter` and `title`. `book.find('')` puts the marks away.
+
+`await book.highlight({ color: 'green', note: '…' })` highlights what is selected (`yellow`,
+`green`, `blue` or `pink`) and gives the highlight: its name `highlight`, `text`, `note`,
+`color`, `section`, `chapter` and `title`; `null` when nothing is selected. `book.highlights()`
+lists them, `book.changeHighlight(name, { color, note })` and `book.removeHighlight(name)`
+do as they say, and `book.goTo({ highlight: name })` goes to one. They are kept in the browser
+with `remember`, otherwise until the page is left.
 
 In its box, a finger or a mouse wheel moving up or down over the book scrolls the page
 around it, as over anything else there; the book turns by its arrows, a tap at its edges, a
