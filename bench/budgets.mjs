@@ -8,7 +8,8 @@
 //
 // Linux only (memory is read from /proc). DIST=dir measures a reader in another folder (a
 // published version's, unpacked: package/reader); PHONE=1 a phone's screen and
-// touch, CPU=4 a slowed processor; FILES=1 lists what the first visit fetched.
+// touch, CPU=4 a slowed processor, NET=10 a line of 10 Mbit/s with 40 ms to the host; FILES=1
+// lists what the first visit fetched.
 import { chromium, webkit, devices, need, linux, SAMPLE } from './needs.mjs';
 import { createServer } from 'node:http';
 import path from 'node:path';
@@ -27,6 +28,26 @@ try {
 // served as a plain host serves files (kept ten minutes, as GitHub Pages has them): with the
 // browser's cache at work, so that what the page and the engine both ask for comes once
 // (Playwright answering a request itself would turn the cache off)
+const LINE = +process.env.NET || 0,
+  LATENCY = 40;
+/** When the line is free again, and what was sent over it once, as a host would send it. */
+let free = 0;
+const packed = new Map();
+const br9 = b => brotliCompressSync(b, { params: { [constants.BROTLI_PARAM_QUALITY]: 9 } });
+/** A body over the slow line: every answer shares it, a packet each in turn. */
+async function slowly(r, file, body, headers) {
+  if (!packed.has(file)) packed.set(file, br9(body));
+  const all = packed.get(file);
+  await new Promise(go => setTimeout(go, LATENCY));
+  r.writeHead(200, { ...headers, 'content-encoding': 'br' });
+  for (let at = 0; at < all.length; at += 16384) {
+    const some = all.subarray(at, at + 16384);
+    free = Math.max(free, performance.now()) + (some.length * 8) / (LINE * 1000);
+    await new Promise(go => setTimeout(go, free - performance.now()));
+    r.write(some);
+  }
+  r.end();
+}
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm' };
 const host = createServer((q, r) => {
   const file = path.normalize(decodeURIComponent(q.url.split('?')[0]));
@@ -37,7 +58,9 @@ const host = createServer((q, r) => {
     return r.writeHead(404).end();
   }
   const type = TYPES[path.extname(file)] ?? 'application/octet-stream';
-  r.writeHead(200, { 'content-type': type, 'cache-control': 'max-age=600', etag: `"${file}"` }).end(body);
+  const headers = { 'content-type': type, 'cache-control': 'max-age=600', etag: `"${file}"` };
+  if (LINE) void slowly(r, file, body, headers);
+  else r.writeHead(200, headers).end(body);
 });
 await new Promise(ready => host.listen(0, ready));
 const URL0 = `http://localhost:${host.address().port}/`;
@@ -85,25 +108,26 @@ ctx.on('requestfinished', async q => {
     const file = new URL(q.url()).pathname,
       body = read(file);
     bytes += body.length;
-    const c = brotliCompressSync(body, { params: { [constants.BROTLI_PARAM_QUALITY]: 9 } }).length;
+    const c = br9(body).length;
     br += Math.min(c, body.length);
     files.push([file, Math.round(body.length / 1024), Math.round(Math.min(c, body.length) / 1024)]);
   } catch {}
 });
 const base = pss();
-const t0 = Date.now();
-const text = p.locator('.col .ln').first();
+// (by the reader's own mark, from the visit's start: asking the page whether the text is there
+// yet, over and over, adds up to a tenth of a second)
+const visited = async () => {
+  await p.locator('.col .ln').first().waitFor();
+  return Math.round(await p.evaluate(() => performance.getEntriesByName('open:shown')[0].startTime));
+};
 await p.goto(`${URL0}embed.html#src=${encodeURIComponent('/books/sample.epub')}&rem=1`);
-await text.waitFor();
-const firstMs = Date.now() - t0;
+const firstMs = await visited();
 await p.waitForTimeout(2000);
 const firstVisit = { ms: firstMs, kB: Math.round(bytes / 1024), brotliKB: Math.round(br / 1024) };
 counting = false;
 if (process.env.FILES) for (const f of files.sort((a, z) => z[2] - a[2])) console.log(f.join('\t'));
-const t1 = Date.now();
 await p.reload();
-await text.waitFor();
-const againMs = Date.now() - t1;
+const againMs = await visited();
 await p.waitForTimeout(2500);
 // a held arrow: the frames it takes
 const frames = await p.evaluate(

@@ -292,13 +292,11 @@ export function embedMoved(where: { at: number }, end: boolean, cfi: () => Promi
   const mine = (tellT = window.setTimeout(() => void tell(), 250));
 }
 
-/** A book on its way: what it is called and where, as its reader is told of it, what it is known
- *  by from visit to visit, the state it is in there, if that can be told without the whole of it,
- *  and its bytes. */
+/** A book on its way: what it is called and where, as its reader is told of it, the state it is
+ *  in there, if that can be told without the whole of it, and its bytes. */
 interface Source {
   name: string;
   where: string;
-  memo: string;
   tag: string;
   bytes: () => Promise<ArrayBuffer>;
   /** It will not be needed after all. */
@@ -326,7 +324,6 @@ async function fetched(src: string): Promise<Source | { error: string }> {
   return {
     name,
     where: `The file at ${host}`,
-    memo: src,
     tag:
       r.headers.get('etag') ??
       (r.headers.get('last-modified') ? `${r.headers.get('last-modified')}/${r.headers.get('content-length')}` : ''),
@@ -342,7 +339,7 @@ const given = (name: string): Promise<Source> =>
       if (!fromPage(e) || e.data.type !== 'file' || !(e.data.file instanceof Blob)) return;
       removeEventListener('message', got);
       const { file } = e.data;
-      res({ name, where: `“${name}”`, memo: 'file:' + name, tag: '', bytes: () => file.arrayBuffer() });
+      res({ name, where: `“${name}”`, tag: '', bytes: () => file.arrayBuffer() });
     });
     tellPage('file');
   });
@@ -356,11 +353,15 @@ export async function embeddedBook(core: Core): Promise<{ id: string; old?: Book
     return {
       error: 'No book is named: the address should end with #src= and the address of an EPUB, Word or Markdown file.',
     };
+  const memo = 'embed.' + (file ? `file:${file}` : src) + (chapters ? `#${chapters.join('-')}` : '');
+  const known = kv.get<{ id: string; tag: string } | null>(memo, null);
+  // (what the browser has of it is brought out while its address is asked whether it is the same;
+  // if it is not, the old one is still wanted, for what its reader left in it)
+  if (known) core.expect(known.id);
+  const kept = core.kept();
   const from = file ? await given(file) : await fetched(src!);
   if ('error' in from) return from;
-  const memo = 'embed.' + from.memo + (chapters ? `#${chapters.join('-')}` : '');
-  const known = kv.get<{ id: string; tag: string } | null>(memo, null);
-  const before = await core.kept();
+  const before = await kept;
   const had = before.find(e => e.id === known?.id);
   // the same file as last time: no need to have it again
   if (from.tag && known?.tag === from.tag && had && !stale(had)) {

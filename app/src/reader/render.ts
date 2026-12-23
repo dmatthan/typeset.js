@@ -287,7 +287,8 @@ function textHTML({ flags, spaces, top, bi, b, x, avail, nat, s, e }: Line, { M,
   for (const [bit, c] of LINE_CLASSES) if (flags & bit) cls += c;
   if (b.k === BlockKind.Sign) cls += ' sc2';
   const left = rtl(b) ? ((cls += ' rtl'), M.colW - x - avail) : x;
-  // an indented line knows its indent, so the wash and bar of a paragraph picked start at the column's edge
+  // an indented line knows its indent, so the wash and bar of a paragraph picked start at the
+  // column's edge
   let style = `top:${top}px;left:${left.toFixed(2)}px;width:${avail.toFixed(2)}px${x > 0 ? `;--x:${x.toFixed(2)}px` : ''}`;
   // a table set smaller: its size, and optical sizes to match (as the press measures)
   const sized = flags & Flag.Sized ? spaces / 16 : 0;
