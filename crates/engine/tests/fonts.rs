@@ -43,3 +43,19 @@ fn a_fallback_sets_its_letters_with_its_extension_alone() {
     e.add_font("Inter", file("Inter.ttf")).unwrap();
     assert_eq!(alone, e.probe(&r, &["\u{21a9}"]).unwrap());
 }
+
+#[test]
+fn what_a_book_is_written_in_is_known_again_once_it_changes() {
+    // (a letter past the first 65,536 characters among them)
+    let (mut e, id) = reading("Ἀθῆναι, 𝔄 and again Ἀ𝔄.");
+    let ext = |e: &Engine, id: &str| {
+        serde_json::from_str::<serde_json::Value>(&e.book_json(id).unwrap()).unwrap()["ext"].clone()
+    };
+    assert_eq!(ext(&e, &id), "Ἀθῆναι𝔄");
+    let mut book = e.book(&id).unwrap().clone();
+    book.sections[0].blocks[0].text = "Plain.".into();
+    e.insert(book);
+    assert_eq!(ext(&e, &id), "");
+    e.forget(&id);
+    assert!(!e.ext_wanted(&id));
+}
