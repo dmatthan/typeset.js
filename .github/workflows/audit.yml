@@ -1,5 +1,6 @@
 # The dependencies, audited: the Rust crates' advisories, licences and sources (cargo-deny,
-# deny.toml) and the npm packages' runtime dependencies' advisories (npm audit). On a pull
+# deny.toml) and the advisories of the npm packages built into the reader (npm audit:
+# app/package.json's `dependencies`; the tools that build and test it are its others). On a pull
 # request that changes them, and weekly: an advisory is published without a change here.
 # (Unused Rust dependencies are the fast gate's: scripts/lint.sh.)
 name: Audit
@@ -20,7 +21,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with: { tool: cargo-deny }
       - run: cargo deny check
 
