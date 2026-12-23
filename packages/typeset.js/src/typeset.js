@@ -180,8 +180,10 @@ class TypesetBook extends Base {
       if (type === 'expand') return this.expand();
       if (type === 'close') return this.collapse();
       if (type === 'answer') {
-        this.asked.get(detail.id)?.resolve(detail.value);
+        const asked = this.asked.get(detail.id);
         this.asked.delete(detail.id);
+        if (detail.error) asked?.reject(new Error(detail.error));
+        else asked?.resolve(detail.value);
         return;
       }
       if (type === 'paper') {
@@ -345,7 +347,7 @@ class TypesetBook extends Base {
    *  @param {string} query
    *  @returns {Promise<{ total: number, results: object[] }>} */
   find(query) {
-    return this.ask({ type: 'find', query: String(query) });
+    return this.ask('find', { query: String(query) });
   }
 
   /** A theme by name, or one made in the reader (its exported JSON, as an object).
@@ -354,13 +356,14 @@ class TypesetBook extends Base {
     this.send({ type: 'theme', theme });
   }
 
-  /** A command the reader answers.
-   *  @param {{ type: string, [k: string]: unknown }} command
+  /** What the reader answers.
+   *  @param {string} what
+   *  @param {Record<string, unknown>} [detail]
    *  @returns {Promise<any>} */
-  ask(command) {
+  ask(what, detail) {
     return new Promise((resolve, reject) => {
       const id = ++asks;
-      this.send({ ...command, id });
+      this.send({ ...detail, type: 'ask', what, id });
       this.asked.set(id, { resolve, reject });
     });
   }

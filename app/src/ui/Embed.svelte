@@ -4,10 +4,11 @@
   import type { BookData, Core } from '../core/types';
   import { embedOpts, embeddedBook, onCommand, tellPage, type Command } from '../core/embed';
   import { kv } from '../core/kv';
+  import { Asked } from '../reader/asked';
   import { carryOwn, carryPlace } from '../reader/carry';
   import { settings } from '../reader/settings.svelte';
   import { onPaper, themeById, themes, parseTheme } from '../reader/themes.svelte';
-  import { contentsOf, findings } from '../reader/told';
+  import { contentsOf } from '../reader/told';
   import { ui } from '../state.svelte';
   import type { Anchor } from '../reader/strip';
   import { reading } from './reading.svelte';
@@ -122,14 +123,8 @@
   }
   placed();
   document.addEventListener('fullscreenchange', placed);
-  // (one search after another, each answered with its own: the finder keeps only the last)
-  let finding = Promise.resolve();
-  async function find(id: number, query: string) {
-    const { finder, book } = reader;
-    finder.query = query;
-    await finder.run();
-    if (book) tellPage('answer', { id, value: findings(book, finder) });
-  }
+  // svelte-ignore state_referenced_locally
+  const asked = new Asked(reader);
   onCommand(c => void command(c));
   async function command(c: Command) {
     if (c.type === 'place') {
@@ -150,9 +145,12 @@
       if (useTheme(c.theme)) await reader.settingsChanged('layout');
       return;
     }
-    // (found without the reader's own find bar: the page shows the results its own way)
-    if (c.type === 'find') {
-      finding = finding.then(() => find(c.id, c.query));
+    if (c.type === 'ask') {
+      const answer = await asked.answer(c.what, c.detail).then(
+        value => ({ value }),
+        (e: Error) => ({ error: e.message }),
+      );
+      tellPage('answer', { id: c.id, ...answer });
       return;
     }
     if (c.result !== undefined) {

@@ -10,12 +10,12 @@
  *  side to the other's origin only:
  *    frame → page   ready { title, chapters, contents }   progress { at: 0…1, page, pages,
  *                   section, chapter, title }   end   error { message }
- *                   answer { id, value } (to what the page asked: find)
+ *                   answer { id, value } or { id, error } (to an ask)
  *                   back (the reader's Back, where the page asked for one with no address)
  *                   expand (the page fills its window with the book)   close (its box again)
  *                   paper { paper } (the reader's, for the page's edges)
  *    page → frame   goto { chapter } | goto { section } | goto { at } | goto { result }
- *                   find { id, query } (an empty query puts the marks away)   theme { theme: id or typeset-theme/1 }
+ *                   ask { id, what: 'find', query } (reader/asked.ts)   theme { theme: id or typeset-theme/1 }
  *                   place { place } (where the book is now: box or window)
  *  The page names its origin in the address (`host`); without it the frame says nothing
  *  and takes no commands. */
@@ -183,7 +183,7 @@ export function wayBack(): { href: string } | { go: () => void } | null {
 /** What the page may ask of the reader. */
 export type Command =
   | { type: 'goto'; chapter?: number; section?: number; result?: number; at?: number }
-  | { type: 'find'; id: number; query: string }
+  | { type: 'ask'; id: number; what: string; detail: Record<string, unknown> }
   | { type: 'turn'; by: 1 | -1 }
   | { type: 'theme'; theme: unknown }
   | { type: 'place'; place: 'box' | 'window' };
@@ -205,8 +205,8 @@ export function onCommand(run: (c: Command) => void) {
         (typeof d.at === 'number' && d.at >= 0 && d.at <= 1))
     )
       run({ type: 'goto', chapter: d.chapter, section: d.section, result: d.result, at: d.at });
-    else if (d.type === 'find' && counted(d.id) && typeof d.query === 'string')
-      run({ type: 'find', id: d.id, query: d.query });
+    else if (d.type === 'ask' && counted(d.id) && typeof d.what === 'string')
+      run({ type: 'ask', id: d.id, what: d.what, detail: d });
     else if (d.type === 'turn' && (d.by === 1 || d.by === -1)) run({ type: 'turn', by: d.by });
     else if (d.type === 'theme') run({ type: 'theme', theme: d.theme });
     else if (d.type === 'place' && (d.place === 'box' || d.place === 'window')) run({ type: 'place', place: d.place });
