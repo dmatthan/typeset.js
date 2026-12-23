@@ -69,7 +69,7 @@ const SETTINGS: [(&str, f32, f32, u32); 2] = [("wide", 19.0, 580.0, 24), ("narro
 fn press() -> (Press, Option<Patterns>) {
     let font = |n: &str| std::fs::read(format!("{ROOT}/assets/fonts/{n}")).unwrap();
     let press = Press::new(Typeface::single(vec![font("Literata.ttf"), font("Literata-Italic.ttf")]).unwrap());
-    let hyph = Patterns::new(std::fs::read(format!("{ROOT}/assets/hyph/en.bin")).unwrap());
+    let hyph = Patterns::new("en", std::fs::read(format!("{ROOT}/assets/hyph/en.bin")).unwrap());
     (press, hyph)
 }
 

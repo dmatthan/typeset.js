@@ -242,7 +242,7 @@ fn a_line_broken_at_a_soft_hyphen_ends_in_one() {
     let word = "Donau\u{ad}dampf\u{ad}schiff\u{ad}fahrts\u{ad}gesell\u{ad}schafts\u{ad}kapitän";
     let text = format!("Der {word} und die {word} sahen den {word} an der Donau, als der {word} kam.");
     let de = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/hyph/de.bin")).unwrap();
-    let de = typeset_press::hyph::Patterns::new(de).unwrap();
+    let de = typeset_press::hyph::Patterns::new("de", de).unwrap();
     for measure in [150.0, 190.0, 230.0, 310.0] {
         for (hyphenate, justify) in [(true, true), (true, false), (false, true)] {
             let p = Params { hyphenate, justify, ..params(measure, 0) };
