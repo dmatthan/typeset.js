@@ -153,10 +153,6 @@ Changes since 0.3.0. Earlier changes are in the commit history.
 - **repo:** Make the bench scripts run from a clone (#158)
 - **deps:** Bump zip from 9.9.0 to 9.10.0 (#254)
 - **deps:** Bump the app group in /app with 4 updates (#255)
-
-### Other
-
-- **repo:** Merge main
 ## 0.4.0 (2026-11-28)
 
 ### Documentation
