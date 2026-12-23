@@ -305,10 +305,10 @@ function textHTML(
     const seps = (b.t.slice(s, e).match(/[ \u00a0]/g) || []).length || (sized ? 0 : spaces);
     if (seps) style += `;--fit:${((avail - nat) / seps - 0.02).toFixed(3)}px`;
   }
-  const bullet = flags & Flag.Bullet ? '<span class="bul" aria-hidden="true">•</span>' : '';
+  const mark = flags & Flag.Bullet && b.m ? `<span class="bul" aria-hidden="true">${esc(b.m)}</span>` : '';
   const anns = highlightsOf?.(b.key);
   return (
-    `<div class="${cls}" style="${style}" data-b="${bi}" data-s="${s}">${bullet}${inline(b, s, e, anns)}</div>` +
+    `<div class="${cls}" style="${style}" data-b="${bi}" data-s="${s}">${mark}${inline(b, s, e, anns)}</div>` +
     noteDots(anns, s, e, top, M)
   );
 }

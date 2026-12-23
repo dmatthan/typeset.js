@@ -61,7 +61,8 @@ pub(super) struct HeadMetrics {
 #[derive(Clone, Copy, Default)]
 pub(super) struct Ctx {
     pub(super) quote: bool,
-    pub(super) li: bool,
+    /// In a list's item, and how deep the list is.
+    pub(super) item: Option<u8>,
     /// Inside an `hgroup`: its paragraphs are lines of the heading (a subtitle).
     pub(super) hgroup: bool,
 }
@@ -74,6 +75,7 @@ pub(super) struct Extractor {
     pub(super) para: Option<TextBuilder>,
     pub(super) doc: Doc,
     pub(super) refs: Refs,
+    pub(super) lists: Lists,
     pub(super) pictures: Pictures,
     pub(super) spacing: Spacing,
     pub(super) sources: Vec<typeset_model::Source>,
@@ -291,7 +293,14 @@ impl Extractor {
 
     pub(super) fn flush_para(&mut self, ctx: Ctx) {
         if let Some(b) = self.para.take() {
-            self.push(if ctx.quote { Kind::Q } else { Kind::P }, b);
+            let kind = match ctx {
+                Ctx { item: Some(_), .. } => Kind::Li,
+                Ctx { quote: true, .. } => Kind::Q,
+                _ => Kind::P,
+            };
+            if self.push(kind, b).is_some() {
+                self.listed(ctx);
+            }
         }
         for (img, node) in self.pictures.waited() {
             self.push_image(img, node);
@@ -448,14 +457,32 @@ impl Extractor {
             let n = c.value().name().to_ascii_lowercase();
             BLOCK.contains(&n.as_str()) || is_verse(&c) || contains_target(&c, &self.doc.targets)
         });
-        if has_block_child {
-            let c =
-                Ctx { quote: ctx.quote || name == "blockquote", li: ctx.li, hgroup: ctx.hgroup || name == "hgroup" };
-            self.walk(e, c);
-            self.flush_para(c);
-            return;
+        // (a quotation in a list's item is a quotation, a list in a quotation a list)
+        let ctx = match name {
+            "li" => Ctx { quote: false, item: Some(self.lists.item(&e)), ..ctx },
+            "blockquote" => Ctx { quote: true, item: None, ..ctx },
+            "hgroup" => Ctx { hgroup: true, ..ctx },
+            _ => ctx,
+        };
+        if !has_block_child {
+            return self.text(e, name, ctx);
         }
-        self.text(e, name, ctx);
+        let list = matches!(name, "ol" | "ul");
+        if list {
+            self.lists.begin(&e);
+        }
+        self.walk(e, ctx);
+        self.flush_para(ctx);
+        if list {
+            self.lists.end();
+        }
+    }
+
+    /// The block just pushed, in its place in the list it is in, if it is in one.
+    fn listed(&mut self, ctx: Ctx) {
+        if let Some(depth) = ctx.item {
+            self.last().item = Some(self.lists.place(depth));
+        }
     }
 
     /// A line where its border shows (a browser's own does: centred, the full width), its
@@ -518,13 +545,14 @@ impl Extractor {
     fn text(&mut self, e: ElementRef, name: &str, ctx: Ctx) {
         let mut b = TextBuilder::new();
         self.collect(e, &mut b, 0);
-        let kind = kind_of(e, name, ctx);
+        let kind = kind_of(e, ctx);
         let pushed = self.push(kind, b).is_some();
         let p = css::of(&e);
         if pushed && kind == Kind::P {
             self.setting(e, &p);
         }
         if pushed {
+            self.listed(ctx);
             self.spacing.leave(p.margin_bottom.unwrap_or(if name == "p" { 1.0 } else { 0.0 }));
         }
         self.flush_para(ctx);
@@ -735,11 +763,11 @@ fn inline_element<'e>(c: ElementRef<'e>, b: &mut TextBuilder, st: u8, cx: &mut I
 
 /// What a block of text is: the publisher's alignment where a style sheet gives it, else
 /// what its class says.
-fn kind_of(e: ElementRef, name: &str, ctx: Ctx) -> Kind {
+fn kind_of(e: ElementRef, ctx: Ctx) -> Kind {
     let align = css::of(&e).align;
-    if name == "li" {
+    if ctx.item.is_some() {
         Kind::Li
-    } else if ctx.quote || name == "blockquote" {
+    } else if ctx.quote {
         Kind::Q
     } else if align == Some(1)
         || (align.is_none() && e.value().classes().any(|c| c.contains("center") || c.contains("centre")))
