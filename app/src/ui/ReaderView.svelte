@@ -46,11 +46,16 @@
   // page's layout: all of it floats over bands the text never uses.
   const ZONE = 76;
   let away = $state(false);
-  let hideT = 0;
+  let hideT = 0,
+    seekT = 0;
   let foot: HTMLElement | undefined = $state(),
     more: HTMLElement | undefined = $state(),
     full: HTMLElement | undefined = $state();
-  const held = () => [bar, foot, more, full].some(el => el?.matches(':hover, :focus-within'));
+  // (not by an arrow the mouse is on, or pressed: the keyboard's focus there does hold them)
+  const held = () =>
+    [bar, foot, more, full].some(
+      el => el?.matches(':hover, :focus-within') && !el.querySelector('.arrow:is(:hover, :focus:not(:focus-visible))'),
+    );
   // the bar put away (Type and appearance keeps it, and finding hides it)
   const stepped = $derived((away && ui.dialog !== 'settings') || reader.finder.open);
   // a page with nothing of its own to come back to (the title page, the colophon) offers no
@@ -74,6 +79,8 @@
   });
   const show = () => {
     clearTimeout(hideT);
+    clearTimeout(seekT);
+    seekT = 0;
     away = false;
   };
   const hideSoon = (ms = 700) => {
@@ -82,11 +89,21 @@
       if (!held()) away = true;
     }, ms);
   };
+  // (at the foot, once the pointer rests there a moment, off the arrows: it goes to them to
+  // turn pages, one after another, and crosses the band on its way)
   function onMove(e: PointerEvent) {
     if (hidden || e.buttons) return;
-    const r = stage?.getBoundingClientRect();
-    if (e.clientY - (bar?.getBoundingClientRect().top ?? 0) < ZONE || (r && r.bottom - e.clientY < ZONE)) show();
-    else if (!away) hideSoon();
+    const r = stage?.getBoundingClientRect(),
+      arrow = (e.target as Element | null)?.closest?.('.arrow');
+    const top = e.clientY - (bar?.getBoundingClientRect().top ?? 0) < ZONE,
+      foot = !!r && r.bottom - e.clientY < ZONE && !arrow;
+    if (top || (foot && !away)) show();
+    else if (foot) seekT ||= window.setTimeout(show, 120);
+    else {
+      clearTimeout(seekT);
+      seekT = 0;
+      if (!away) hideSoon();
+    }
   }
   // a book opening shows the bar for a moment, then it steps aside
   $effect(() => {
