@@ -56,3 +56,32 @@ test("a height a page gives in px is the page's to change, bars or none", async 
   await p.locator('typeset-book').evaluate((e: HTMLElement) => (e.style.height = '430px'));
   await expect.poll(() => height(p)).toBe(430);
 });
+
+test("a book in its box is at none of the screen's edges, and keeps clear of them over the window", async ({
+  page: p,
+}) => {
+  // (the page runs to the phone's edges, as many are made to)
+  await hostPage(
+    p,
+    '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><typeset-book src="/books/meditations.epub"></typeset-book>',
+  );
+  await ready(p);
+  const corner = p.frameLocator('typeset-book iframe').locator('.corner').first();
+  const foot = () => corner.evaluate(e => Math.round(innerHeight - e.getBoundingClientRect().bottom));
+  const there = await foot();
+  // the app's bars away: the home indicator's edge is the page's
+  const cdp = await p.context().newCDPSession(p);
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 59, bottom: 34 } });
+  const told = () =>
+    corner.evaluate(() => {
+      const d = document.body.appendChild(document.createElement('div'));
+      d.style.paddingBottom = 'env(safe-area-inset-bottom)';
+      const px = getComputedStyle(d).paddingBottom;
+      d.remove();
+      return px;
+    });
+  await expect.poll(told).toBe('34px');
+  expect(await foot()).toBe(there);
+  await p.locator('typeset-book').evaluate((e: any) => e.expand());
+  await expect.poll(foot).toBeGreaterThanOrEqual(34);
+});

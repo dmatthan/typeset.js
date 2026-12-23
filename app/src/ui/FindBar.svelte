@@ -145,7 +145,7 @@
   .find {
     position: absolute;
     z-index: 44;
-    top: calc(10px + env(safe-area-inset-top));
+    top: calc(10px + var(--edge-top));
     left: 50%;
     transform: translateX(-50%);
     width: min(600px, calc(100% - 28px));

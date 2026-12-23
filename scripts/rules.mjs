@@ -3,6 +3,8 @@
 //   - The importer's version is the same number in Rust and TypeScript.
 //   - A chapter head's leading is the same in the press (which counts the head's rows at
 //     it) and the reader's stylesheet (which sets the head's lines at it).
+//   - The screen's edges are asked of the browser in one place, which knows whether the
+//     book is at any (tokens.css, `--edge-…`).
 //   - The bundled fonts are the same in every list of them (fonts.mjs).
 //   - The hyphenation patterns are the files their checksums name, one for each language
 //     the press offers (hyph.mjs).
@@ -63,6 +65,12 @@ if (!pressLeading || Number(pressLeading) !== Number(cssLeading))
   bad.push(
     `head leading: ${pressLeading} in crates/press/src/lib.rs (HEAD_LEADING), ${cssLeading} in app/src/styles/reader.css (.chead .hline) (the same, always)`,
   );
+
+// one place that asks for the screen's edges: a book in a box is at none of them
+const EDGES = 'app/src/styles/tokens.css';
+for (const f of files(src, ['.ts', '.svelte', '.css']))
+  if (relative(root, f) !== EDGES && /env\(\s*safe-area/.test(readFileSync(f, 'utf8')))
+    bad.push(`${relative(root, f)}: env(safe-area-…) is ${EDGES}'s alone (var(--edge-…) elsewhere)`);
 
 // one inventory of the bundled fonts (scripts/fonts.mjs)
 bad.push(...(await fontBreaches(root)));

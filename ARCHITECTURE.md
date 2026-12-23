@@ -28,7 +28,8 @@ doing one thing, and the line between them is kept:
     frame say to each other is `core/embed.ts`.
 - **`packages/typeset.js/`** is the npm package: the elements (`src/typeset.js`), which put
   the reader in a frame on the page (an EPUB's cover, `src/cover.js`, fetched when one is
-  shown); their types; `npx typeset.js`, which puts the built
+  shown; its box's height kept while a phone app's bars slide, `src/steady.js`, on a touch
+  screen); their types; `npx typeset.js`, which puts the built
   reader in a site's own folder.
 
 `site/` is volumen.page: static pages, with the package's reader beside them.

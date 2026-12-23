@@ -2,6 +2,22 @@
 @import './fonts.css';
 /* Fonts are local files: the same ones the press measures with (core/fonts.ts lists them). */
 
+/* The screen's edges (a phone's notch and home indicator), kept clear: said here and nowhere else
+   (scripts/rules.mjs). A book in its box on a page is at none of them, though a browser tells its
+   frame of them all the same; and the browser inside a phone's app tells it of the indicator only
+   while the app's bars are away, which moved the foot up over the text at every scroll. */
+:root {
+  --edge-top: env(safe-area-inset-top, 0px);
+  --edge-right: env(safe-area-inset-right, 0px);
+  --edge-bottom: env(safe-area-inset-bottom, 0px);
+  --edge-left: env(safe-area-inset-left, 0px);
+}
+:root.boxed {
+  --edge-top: 0px;
+  --edge-right: 0px;
+  --edge-bottom: 0px;
+  --edge-left: 0px;
+}
 /* The default theme. Every colour is a token. */
 :root {
   --h: 80; /* paper hue: warm, and steady through a book */
@@ -180,7 +196,7 @@ html.touchui,
 }
 .edge-strip.top {
   top: 0;
-  height: env(safe-area-inset-top);
+  height: var(--edge-top);
   z-index: 40;
 }
 .edge-strip.bottom {

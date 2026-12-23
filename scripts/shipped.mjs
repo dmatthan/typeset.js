@@ -6,6 +6,7 @@
 export const SHIPPED = [
   'packages/typeset.js/src/typeset.js',
   'packages/typeset.js/src/cover.js',
+  'packages/typeset.js/src/steady.js',
   'site/public/site.js',
   'site/public/sw.js',
 ];

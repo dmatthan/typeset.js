@@ -47,9 +47,7 @@ html.boxed body {
 .corner {
   position: absolute;
   z-index: 26;
-  bottom: calc(
-    env(safe-area-inset-bottom) + max((var(--foot, 52px) - var(--pad, 0px) - 40px) / 2, var(--pad, 0px) + 6px)
-  );
+  bottom: calc(var(--edge-bottom) + max((var(--foot, 52px) - var(--pad, 0px) - 40px) / 2, var(--pad, 0px) + 6px));
   opacity: 0;
   visibility: hidden;
   transition:
@@ -69,9 +67,7 @@ html.boxed body {
 /* on a touch screen, for a finger's 44 px; in a box on a page (`--pad`) as far from the foot
    as from the side, as the top bar's buttons are from its top (ReaderView's .bar) */
 .touchui .corner {
-  bottom: calc(
-    env(safe-area-inset-bottom) + max((var(--foot, 52px) - var(--pad, 0px) - 44px) / 2, var(--pad, 0px) + 4px)
-  );
+  bottom: calc(var(--edge-bottom) + max((var(--foot, 52px) - var(--pad, 0px) - 44px) / 2, var(--pad, 0px) + 4px));
 }
 .touchui .corner.start {
   left: calc(10px + var(--pad, 0px) / 4);

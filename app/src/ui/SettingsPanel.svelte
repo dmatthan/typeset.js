@@ -433,7 +433,7 @@
     /* rising from the menu's button at the end of the foot, where it was asked for */
     position: absolute;
     z-index: 45;
-    bottom: calc(env(safe-area-inset-bottom) + 64px);
+    bottom: calc(var(--edge-bottom) + 64px);
     right: 10px;
     width: 344px;
     max-width: calc(100% - 20px);
@@ -811,13 +811,13 @@
       bottom: var(--kb, 0px);
       width: auto;
       max-width: none;
-      max-height: calc(100% - 52px - env(safe-area-inset-top));
+      max-height: calc(100% - 52px - var(--edge-top));
       border-radius: var(--r-l) var(--r-l) 0 0;
       border-width: 1px 0 0;
       animation: rise 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
     }
     .page {
-      padding: 14px 16px calc(12px + env(safe-area-inset-bottom));
+      padding: 14px 16px calc(12px + var(--edge-bottom));
       gap: 10px;
     }
     .th {
