@@ -111,7 +111,7 @@ export interface LayoutParams {
   hyphenate: boolean;
   /** Row height, px (images fill whole rows). */
   lh: number;
-  /** Glyph advances rounded to whole px (webviews without subpixel positioning). */
+  /** Glyph advances rounded to whole px (browsers without subpixel positioning). */
   round: boolean;
   /** Glyph advances rounded to 1/60 px (Firefox lays text out in such units). */
   appUnits: boolean;
@@ -127,10 +127,10 @@ export interface LayoutParams {
   ws: number;
   /** Further font axes, e.g. ["SOFT", 50]. */
   axes: [string, number][];
-  /** How the webview kerns around word spaces, for faces that kern with the space:
+  /** How the browser kerns around word spaces, for faces that kern with the space:
    *  0 not at all, 1 a glyph with the space after it (WebKit), 2 both sides (Chromium). */
   spaceKern: 0 | 1 | 2;
-  /** The webview shapes each inline element on its own: no kerning across a link's edge
+  /** The browser shapes each inline element on its own: no kerning across a link's edge
    *  (WebKit). */
   linkRuns: boolean;
 }

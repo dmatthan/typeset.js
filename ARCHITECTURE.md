@@ -18,13 +18,15 @@ doing one thing, and the line between them is kept:
   `npm --prefix app run graph` draws them):
   - `core/`: the platform: the engine behind one interface (`Core`), storage, the
     browser.
-  - `reader/`: reading: laying a book out, putting it on the page, moving it, marking it.
+  - `reader/`: reading: laying a book out, putting it on the page, moving it, marking it;
+    and what the page around it is told (`told.ts`) and may ask (`asked.ts`).
   - `ui/`: the components: they show and ask; what they do lives in `reader/` and `core/`.
   - The reader's page is `embed.html` (`embed.ts`, `ui/Embed.svelte`): one book, read in a
     frame on another page, with its own content security policy. What the page and the
     frame say to each other is `core/embed.ts`.
 - **`packages/typeset.js/`** is the npm package: the elements (`src/typeset.js`), which put
-  the reader in a frame on the page; their types; `npx typeset.js`, which puts the built
+  the reader in a frame on the page (an EPUB's cover, `src/cover.js`, fetched when one is
+  shown); their types; `npx typeset.js`, which puts the built
   reader in a site's own folder.
 
 `site/` is volumen.page: static pages, with the package's reader beside them.

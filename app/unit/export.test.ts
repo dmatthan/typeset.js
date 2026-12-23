@@ -9,7 +9,7 @@ import { notesFile } from '../src/reader/notesfile';
 import { notesMarkdown } from '../src/reader/notesmd';
 import { toWebAnno } from '../src/reader/webanno';
 
-vi.mock('../src/core/identity', () => ({ me: () => ({ id: 'r1', name: '' }) }));
+vi.mock('../src/core/identity', () => ({ me: () => ({ id: 'r1' }) }));
 vi.useFakeTimers({ now: 1_700_000_200_000, toFake: ['Date'] });
 
 const texts = ['Plain words -- of <b>it</b>.', 'Two lines.\nThe second.', '# not a heading', 'The last words.'];
@@ -56,7 +56,7 @@ const entries = notebookOf(book, keyIndexOf(book), own, ['k01', 'gone']);
 
 test('highlights and marked paragraphs exported as Markdown', () => {
   expect(notesMarkdown(book, entries)).toMatchInlineSnapshot(`
-    "<!-- typeset-notes/1 {"book":{"id":"b1","title":"A Book -\\u002d \\u003cof> Notes","author":"# Ann"},"from":{"id":"r1","name":""},"sent":1700000200000} -->
+    "<!-- typeset-notes/1 {"book":{"id":"b1","title":"A Book -\\u002d \\u003cof> Notes","author":"# Ann"},"from":{"id":"r1"},"sent":1700000200000} -->
     # A Book -- <of> Notes
 
     \\# Ann

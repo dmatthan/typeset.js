@@ -47,7 +47,7 @@ test("the reader's policy is the site's /embed's: one page, its own, the header 
   const policy = (html: string) => /<meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(html)?.[1];
   const built = policy(readFileSync(join(process.cwd(), '../packages/typeset.js/reader/embed.html'), 'utf8'));
   expect(built).toContain("default-src 'self'");
-  // the page's source, which the site's /embed is built from as well (service.spec.ts)
+  // the page's source, which the site's /embed is built from as well
   expect(built).toBe(policy(readFileSync(join(process.cwd(), 'embed.html'), 'utf8')));
   // and the site's header for /embed says what a page cannot, and nothing else
   const headers = readFileSync(join(process.cwd(), '../site/public/_headers'), 'utf8');
