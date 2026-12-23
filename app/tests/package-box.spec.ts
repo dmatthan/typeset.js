@@ -245,7 +245,7 @@ test('each arrow is drawn in the middle of its bare paper, in a wide box, a narr
 for (const [w, hasTouch, least] of [
   [361, true, -1],
   [493, false, -5],
-  [640, false, -5],
+  [640, false, -4],
 ] as const)
   test(`a box's margins (${w} wide), all the way in and out: the text follows every step, and an arrow has bare paper to itself or is not there`, async ({
     browser,
