@@ -57,6 +57,35 @@ test('the page shows the reader on it, at the book’s Imprint, and opens it fro
   expect(errors).toEqual([]);
 });
 
+test('the guide’s examples open a book as they are written, and nothing in them is left out', async ({ page: p }) => {
+  test.setTimeout(120_000);
+  const said: string[] = [];
+  p.on('console', m => {
+    if (m.type() === 'error' || m.type() === 'warning') said.push(m.text());
+  });
+  await p.goto('/guide');
+  const examples = (await p.locator('pre.code code').allTextContents()).filter(c => c.includes('<typeset-'));
+  expect(examples.length).toBeGreaterThan(6);
+  await p.goto('/privacy');
+  await p.addScriptTag({ type: 'module', url: '/typeset.js' });
+  for (const code of examples) {
+    const ready = p.evaluate(
+      () => new Promise(done => addEventListener('typeset-ready', () => done(true), { once: true })),
+    );
+    await p.evaluate(html => {
+      const at = document.createElement('div');
+      at.innerHTML = html.replaceAll('/books/my-book.epub', '/sample.epub');
+      document.querySelector('main')!.replaceChildren(...at.children);
+      // (one that opens over the page is pressed)
+      const opener = document.querySelector('typeset-open');
+      (opener?.querySelector('button') ?? opener?.shadowRoot?.querySelector('button'))?.click();
+    }, code);
+    expect(await ready, code).toBe(true);
+    await p.evaluate(() => (document.querySelector('typeset-open') as any)?.close());
+  }
+  expect(said).toEqual([]);
+});
+
 test('the reading app’s offline worker, where a browser still has it, is ended, and what it kept deleted', async ({
   page: p,
 }) => {
