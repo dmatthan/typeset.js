@@ -21,6 +21,9 @@ strip = true
 [profile.wasm]
 inherits = "release"
 panic = "abort"
+# (every reader downloads the importers and a book is imported once: small, a tenth slower)
+[profile.wasm.package.typeset-ingest]
+opt-level = "s"
 
 # Line numbers are enough for a backtrace; full debug info made target/ tens of gigabytes.
 [profile.dev]
