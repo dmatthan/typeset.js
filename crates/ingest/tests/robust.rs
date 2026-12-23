@@ -74,6 +74,7 @@ fn files_that_are_not_books_say_what_they_are() {
     let err = |b: &[u8], n: &str| {
         let e = typeset_ingest::any(b, n).err().map(|e| e.to_string()).unwrap_or_default();
         assert!(!e.contains("Volumen"), "{e}");
+        assert!(!e.ends_with('.'), "shown in brackets, before a full stop: {e}");
         e
     };
     assert!(err(b"%PDF-1.7\n\x00\x01binary", "a.pdf").starts_with("it is a PDF"));
@@ -246,7 +247,35 @@ fn a_small_file_that_unpacks_to_far_more_than_a_book_is_refused() {
         assert!(bytes.len() < 1 << 20);
         let start = std::time::Instant::now();
         let e = typeset_ingest::any(&bytes, name).unwrap_err().to_string();
-        assert!(e.contains("unpacks to"), "{name}: {e}");
+        assert!(e.contains("too large"), "{name}: {e}");
         assert!(start.elapsed().as_secs() < 5, "{name}: {:?}", start.elapsed());
     }
+}
+
+#[test]
+fn a_class_makes_a_signature_only_by_a_whole_word() {
+    let of = |class: &str| {
+        let bytes = epub_of(&format!(r#"<p class="{class}">Ann Author, 1851</p>"#));
+        let b = typeset_ingest::any(&bytes, "b.epub").unwrap();
+        b.sections.iter().flat_map(|s| &s.blocks).find(|x| x.text.starts_with("Ann Author")).unwrap().kind
+    };
+    for class in ["copyright", "design-note", "assigned"] {
+        assert_eq!(of(class), typeset_model::Kind::P, "{class}");
+    }
+    for class in ["right", "signature", "text-right", "sign"] {
+        assert_eq!(of(class), typeset_model::Kind::Sign, "{class}");
+    }
+}
+
+#[test]
+fn a_word_file_that_cannot_be_read_says_why() {
+    let err = |b: &[u8]| typeset_ingest::any(b, "a.docx").err().unwrap().to_string();
+    // damaged: its text does not match its checksum
+    let mut z = common::archive(&[("word/document.xml", b"<w:document>words words words</w:document>")]);
+    let at = 30 + "word/document.xml".len();
+    z[at + 8] ^= 1;
+    assert_eq!(err(&z), "it is damaged");
+    assert_eq!(err(&common::archive(&[("a.xml", b"<a/>")])), "it is not a Word document");
+    // (Word keeps a document with a password in the container of its older format)
+    assert!(err(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1").contains("password"));
 }

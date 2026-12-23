@@ -26,7 +26,7 @@ import type { FontFile } from './fonts';
 /** What the importer makes of a file, as a number: `typeset_ingest::VERSION` (scripts/rules.mjs
  *  checks they agree).
  *  A book read by an earlier one is read again from its address (core/embed.ts). */
-export const IMPORTER_VERSION = 9;
+export const IMPORTER_VERSION = 10;
 /** A book read by an earlier importer than this one. */
 export const stale = (e: Kept) => (e.importer ?? 0) < IMPORTER_VERSION;
 

@@ -203,14 +203,12 @@ pub fn parse(bytes: &[u8]) -> Result<crate::Book, Error> {
     let mut z = Zip { z, left: BOOK_LIMIT, over: false };
     let container = z.text("META-INF/container.xml").ok_or(Error::Unreadable("it has no META-INF/container.xml"))?;
     if locked(&mut z) {
-        return Err(Error::Unreadable(
-            "it is locked by the shop that sold it (DRM), and only books without DRM are read here",
-        ));
+        return Err(Error::Unreadable("it has copy protection (DRM); only books without DRM can be opened"));
     }
     let cdoc = document(&container);
     let opf_path = elements(&cdoc, "rootfile")
         .find_map(|e| e.attr("full-path").map(str::to_string))
-        .ok_or(Error::Unreadable("its container names no package file"))?;
+        .ok_or(Error::Unreadable("META-INF/container.xml names no package file"))?;
     let opf_src = z.text(&opf_path).ok_or(Error::Unreadable("its package file is missing"))?;
     let opf = document(&expand_self_closing(&opf_src));
     let meta = package::meta(&opf);

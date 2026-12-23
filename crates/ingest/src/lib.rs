@@ -17,33 +17,15 @@ pub use typeset_model::Book;
 use std::io::Read;
 use typeset_model::{Block, Kind, Meta, Section, SectionKind};
 
-/// The importer's version: raised when a book read again would come out differently, so that books
-/// an earlier one read are read again from their address. `IMPORTER_VERSION` in
-/// app/src/core/types.ts is the same (scripts/rules.mjs checks).
-///
-/// 1. Before the version was kept.
-/// 2. The publisher's styles: hidden text, alignment. Rich blocks: tables drawn as diagrams, SVG,
-///    MathML.
-/// 3. A book's apparatus, known by its semantics.
-/// 4. Writing without spaces (Chinese, Japanese) counted fairly, so that its short chapters are
-///    not taken for title pages. A book of pictures keeps its pages.
-/// 5. Rich blocks keep only what draws (`rich.rs`). Links out of a book lead only to the web and
-///    mail (`typeset_model::outward`); Markdown's links are kept.
-/// 6. A chapter's head as the book wrote it (`Section::head`).
-/// 7. The book's own leading (`Book::leading`), the place of each line of a head, ragged paragraphs
-///    in a justified text, rules (`Block::rule`).
-/// 8. What a block holds beside its words: pictures however framed, SVG files, formulas in a
-///    sentence, ruby in parentheses. Notes kept together wherever they are printed, and short
-///    sections that say something. Older encodings. Which way the pages turn (`Book::rtl`). Word's
-///    text boxes, hidden text and numbered characters; Markdown's tables, HTML and nested lists.
-/// 9. Where the text stands in an EPUB's files (`Book::sources`). Text struck through, and code in
-///    a sentence. Word's tables, pictures and links.
-pub const VERSION: u32 = 9;
+/// The version of the importers' output. Raise it with every change after which the same file
+/// gives a different book: the reader then imports again the books it has stored. It is the same
+/// number as `IMPORTER_VERSION` in app/src/core/types.ts (scripts/rules.mjs checks).
+pub const VERSION: u32 = 10;
 
 #[derive(Debug)]
 pub enum Error {
-    /// The file is not one the importers read, or is damaged; the message is what stands in
-    /// the brackets of "The book could not be opened (…)."
+    /// The file is damaged or not in a supported format. The message is shown in brackets:
+    /// "The book could not be opened (…)."
     Unreadable(&'static str),
     /// No readable text was found.
     Empty,
@@ -52,8 +34,8 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Error::Unreadable(m) => write!(f, "{m}."),
-            Error::Empty => write!(f, "no readable text was found in it."),
+            Error::Unreadable(m) => write!(f, "{m}"),
+            Error::Empty => write!(f, "no readable text was found in it"),
         }
     }
 }
@@ -65,7 +47,8 @@ impl std::error::Error for Error {}
 /// thousand; what its directory says of its size is only what it says.)
 pub(crate) const FILE_LIMIT: u64 = 256 << 20;
 pub(crate) const TEXT_LIMIT: u64 = 64 << 20;
-pub(crate) const TOO_LARGE: &str = "it unpacks to more than a book can hold";
+pub(crate) const TOO_LARGE: &str = "it is too large when unpacked";
+pub(crate) const DAMAGED: &str = "it is damaged";
 
 /// Reads an EPUB file.
 pub fn epub(bytes: &[u8]) -> Result<Book, Error> {
@@ -111,23 +94,21 @@ pub fn any(bytes: &[u8], file_name: &str) -> Result<Book, Error> {
 fn foreign(b: &[u8]) -> Option<&'static str> {
     let at = |o: usize, sig: &[u8]| b.len() >= o + sig.len() && &b[o..o + sig.len()] == sig;
     if at(0, b"%PDF") {
-        return Some(
-            "it is a PDF, which fixes its text on pages; books are read here from text that can be set anew (EPUB, Word, Markdown or plain text)",
-        );
+        return Some("it is a PDF; the supported formats are EPUB, Word (.docx), Markdown and plain text");
     }
     if at(0, b"\xeaDRMION\xee") || (at(60, b"BOOKMOBI") && kindle_locked(b)) {
-        return Some("it is a Kindle book with copy protection, which only Amazon's apps and readers open");
+        return Some("it is a Kindle book with copy protection; only Amazon's apps and devices can open it");
     }
     if at(60, b"BOOKMOBI") || at(60, b"TEXtREAd") {
-        return Some(
-            "it is a Kindle book; books are read here as EPUB (Calibre converts Kindle books that have no copy protection)",
-        );
+        return Some("it is a Kindle book; convert it to EPUB first (Calibre can, if it has no copy protection)");
     }
     if at(0, b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1") {
-        return Some("it is an older Word document (.doc); save it as .docx from Word, Pages or Google Docs");
+        return Some(
+            "it is an older Word document (.doc), or one with a password; save it as .docx without a password",
+        );
     }
     if at(0, b"{\\rtf") {
-        return Some("it is in Rich Text Format; save it as .docx from the program that made it");
+        return Some("it is in Rich Text Format (.rtf); save it as .docx");
     }
     if at(0, b"\xff\xd8\xff")
         || at(0, b"\x89PNG")
@@ -159,13 +140,13 @@ fn foreign(b: &[u8]) -> Option<&'static str> {
             return Some(FICTION_BOOK);
         }
         if all(&[".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", "comicinfo.xml"]) {
-            return Some("it is an archive of pictures (a comic, perhaps), with no text to set");
+            return Some("it is an archive of pictures, such as a comic, and has no text");
         }
     }
     markup(b)
 }
 
-const FICTION_BOOK: &str = "it is a FictionBook file (.fb2); books are read here as EPUB (Calibre converts it)";
+const FICTION_BOOK: &str = "it is a FictionBook file (.fb2); convert it to EPUB first (Calibre can)";
 
 /// Whether a Kindle book is locked: its first record, whose place is the first in the
 /// file's table, says how it is encrypted (0: it is not).

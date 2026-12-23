@@ -94,8 +94,8 @@ pub(super) struct Refs {
     first: HashMap<String, u64>,
     /// By the key of the block they are in.
     pub(super) links: HashMap<u64, Vec<RawLink>>,
-    /// Footnotes printed nowhere in the flow (EPUB 3 asides): `path#id` → text.
-    pub(super) asides: HashMap<String, (String, Vec<Run>)>,
+    /// Footnotes kept out of the text (EPUB 3 asides): `path#id` → text, runs and links.
+    pub(super) asides: HashMap<String, (String, Vec<Run>, Vec<RawLink>)>,
 }
 
 impl Refs {

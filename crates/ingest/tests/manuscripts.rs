@@ -217,3 +217,51 @@ fn a_word_of_roman_letters_is_no_number_and_a_files_name_no_italics() {
     let italic = styled(txt.as_bytes(), "a.txt", typeset_model::style::ITALIC);
     assert_eq!(italic, ["did", "so"]);
 }
+
+#[test]
+fn a_markdown_item_loses_no_words_around_headings_rules_and_code() {
+    // a heading, a rule, then inline code, a note and a link as the first thing after a code block
+    let md = "# One\n\n- Intro\n  ## Sub\n  more\n- Before\n  ***\n  after\n- Code\n  ```\n  x\n  ```\n  `foo` bar\n- Note\n  ```\n  y\n  ```\n  [^1] said\n- Link\n  ```\n  z\n  ```\n  [here](https://example.org) it is\n\n# Two\n\nEnd.\n\n[^1]: A note.\n";
+    assert_eq!(
+        blocks(md.as_bytes(), "a.md"),
+        [
+            "Li Intro",
+            "H Sub",
+            "Li more",
+            "Li Before",
+            "Break ",
+            "Li after",
+            "Li Code",
+            "Pre x",
+            "Li foo bar",
+            "Li Note",
+            "Pre y",
+            "Li 1 said",
+            "Li Link",
+            "Pre z",
+            "Li here it is",
+        ]
+    );
+    let b = typeset_ingest::any(md.as_bytes(), "a.md").unwrap();
+    let links = b.sections.iter().flat_map(|s| &s.blocks).map(|b| b.links.len()).sum::<usize>();
+    assert_eq!(links, 2, "the note and the link lead somewhere");
+}
+
+#[test]
+fn a_chapters_opening_keeps_the_styles_of_its_words() {
+    let md = "# One\n\nHarbour[^1] lay still.\n\n# Two\n\nTHE *CAT* **SAT** down.\n\n[^1]: A note.\n";
+    let on = |bit| styled(md.as_bytes(), "a.md", bit);
+    use typeset_model::style::{BOLD, ITALIC, SUP};
+    assert_eq!((on(SUP), on(ITALIC), on(BOLD)), (vec!["1".into()], vec!["Cat".into()], vec!["Sat".into()]));
+}
+
+#[test]
+fn a_heading_in_capitals_among_others_that_are_not_is_as_written() {
+    let titles = |md: &str| -> Vec<String> {
+        typeset_ingest::any(md.as_bytes(), "a.md").unwrap().sections.iter().map(|s| s.title.clone()).collect()
+    };
+    assert_eq!(titles("# Install\n\nWords.\n\n# FAQ\n\nMore.\n"), ["Install", "FAQ"]);
+    assert_eq!(titles("# FAQ\n\nWords.\n"), ["FAQ"]);
+    // a manuscript whose headings are all in capitals
+    assert_eq!(titles("# THE HARBOUR\n\nWords.\n\n# A STORM\n\nMore.\n"), ["The Harbour", "A Storm"]);
+}

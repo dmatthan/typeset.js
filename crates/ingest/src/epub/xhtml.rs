@@ -95,32 +95,6 @@ pub(super) enum Met<'e> {
     Drawn(ElementRef<'e>),
 }
 
-pub(super) fn notelike(e: &ElementRef) -> bool {
-    let check = |e: &ElementRef| {
-        let t = e.attr("epub:type").unwrap_or("");
-        let r = e.attr("role").unwrap_or("");
-        t.contains("note")
-            || r.contains("footnote")
-            || r.contains("endnote")
-            || e.value().classes().any(|c| {
-                let c = c.to_ascii_lowercase();
-                c.contains("footnote") || c.contains("endnote") || c == "foot" || c == "note"
-            })
-    };
-    if check(e) {
-        return true;
-    }
-    let mut p = e.parent().and_then(ElementRef::wrap);
-    for _ in 0..2 {
-        match p {
-            Some(x) if check(&x) => return true,
-            Some(x) => p = x.parent().and_then(ElementRef::wrap),
-            None => break,
-        }
-    }
-    false
-}
-
 /// An image element's source as a zip path, its description, and the pixel density of
 /// the source chosen (the densest a srcset offers).
 pub(super) fn image_src(e: &ElementRef, path: &str) -> Option<(String, String, f32)> {
@@ -204,10 +178,6 @@ pub(super) fn is_verse(e: &ElementRef) -> bool {
 /// A heading's level, h1 to h6.
 fn heading_level(name: &str) -> Option<usize> {
     name.strip_prefix('h').and_then(|d| d.parse().ok()).filter(|d| (1..=6).contains(d))
-}
-
-pub(super) fn is_noteref(e: &ElementRef) -> bool {
-    e.attr("epub:type").is_some_and(|t| t.contains("noteref")) || e.attr("role") == Some("doc-noteref")
 }
 
 impl Extractor {
@@ -430,7 +400,7 @@ impl Extractor {
             let mut b = TextBuilder::new();
             let mut cx = Inl { path: &self.doc.path, ids: vec![], met: vec![] };
             inline(n, &mut b, 0, &mut cx);
-            self.refs.asides.insert(self.doc.place(n.value().id().unwrap_or_default()), b.finish());
+            self.refs.asides.insert(self.doc.place(n.value().id().unwrap_or_default()), b.finish_with_links());
         }
         true
     }
@@ -738,30 +708,10 @@ fn inline_element<'e>(c: ElementRef<'e>, b: &mut TextBuilder, st: u8, cx: &mut I
         _ => st,
     };
     let s = css::apply(s, css::of(&c));
-    // a link: "u|url" for the web, else
-    // "<1 if marked a note reference>|<target path#frag>|<own path#id>"
-    let link = if n == "a" {
-        c.attr("href").map(|h| {
-            if h.contains("://") || h.starts_with("mailto:") {
-                format!("u|{h}")
-            } else {
-                let (f, frag) = split_href(h);
-                let file = if f.is_empty() { cx.path.to_string() } else { resolve(cx.path, f) };
-                let own = c.value().id().map(|i| format!("{}#{}", cx.path, i)).unwrap_or_default();
-                format!(
-                    "{}|{}{}|{}",
-                    is_noteref(&c) as u8,
-                    file,
-                    frag.map(|f| format!("#{f}")).unwrap_or_default(),
-                    own
-                )
-            }
-        })
-    } else {
-        None
-    };
-    if let Some(l) = &link {
-        b.begin_link(l.clone());
+    let link = if n == "a" { link_of(&c, cx.path) } else { None };
+    let linked = link.is_some();
+    if let Some(l) = link {
+        b.begin_link(l);
     }
     if BLOCK.contains(&n.as_str()) {
         b.newline();
@@ -770,7 +720,7 @@ fn inline_element<'e>(c: ElementRef<'e>, b: &mut TextBuilder, st: u8, cx: &mut I
     } else {
         inline(c, b, s, cx);
     }
-    if link.is_some() {
+    if linked {
         b.end_link();
     }
 }
@@ -779,6 +729,9 @@ fn inline_element<'e>(c: ElementRef<'e>, b: &mut TextBuilder, st: u8, cx: &mut I
 /// what its class says.
 fn kind_of(e: ElementRef, ctx: Ctx) -> Kind {
     let align = css::of(&e).align;
+    let class = |words: &[&str]| {
+        e.value().classes().flat_map(|c| c.split(|c: char| !c.is_alphabetic())).any(|w| words.contains(&w))
+    };
     if ctx.item.is_some() {
         Kind::Li
     } else if ctx.quote {
@@ -789,9 +742,7 @@ fn kind_of(e: ElementRef, ctx: Ctx) -> Kind {
         Kind::Center
     } else if align == Some(2) {
         Kind::Attrib
-    } else if align.is_none()
-        && e.value().classes().any(|c| c.contains("right") || c.contains("signature") || c.contains("sign"))
-    {
+    } else if align.is_none() && class(&["right", "sign", "signed", "signature"]) {
         Kind::Sign
     } else {
         Kind::P

@@ -76,13 +76,16 @@ impl Reader {
         match ev {
             Event::Start(tag) => self.start(tag),
             Event::End(tag) => self.end(tag),
-            Event::Rule => self.paras.push(Para::Break),
+            Event::Rule => {
+                self.close();
+                self.paras.push(Para::Break);
+            }
             Event::Text(t) => {
                 if let Some(c) = self.code.as_mut() {
                     c.push_str(&t);
                 } else {
-                    // (an item's text may go on after what is inside it)
-                    self.cur.get_or_insert_default().push(&t, self.st);
+                    let st = self.st;
+                    self.text().push(&t, st);
                 }
             }
             Event::Html(t) => {
@@ -92,9 +95,8 @@ impl Reader {
             }
             Event::InlineHtml(t) => self.tagged(&t),
             Event::Code(t) => {
-                if let Some(b) = self.cur.as_mut() {
-                    b.push(&t, self.st | style::CODE);
-                }
+                let st = self.st | style::CODE;
+                self.text().push(&t, st);
             }
             Event::SoftBreak => {
                 if let Some(b) = self.cur.as_mut() {
@@ -107,15 +109,20 @@ impl Reader {
                 }
             }
             Event::FootnoteReference(l) => {
-                let i = self.note_of(&l);
-                if let Some(b) = self.cur.as_mut() {
-                    b.begin_link(format!("n:{i}"));
-                    b.push(&(i + 1).to_string(), self.st | style::SUP);
-                    b.end_link();
-                }
+                let (i, st) = (self.note_of(&l), self.st | style::SUP);
+                let b = self.text();
+                b.begin_link(format!("n:{i}"));
+                b.push(&(i + 1).to_string(), st);
+                b.end_link();
             }
             _ => {}
         }
+    }
+
+    /// The open text. One is begun where none is: a list item's text can continue after a block
+    /// inside the item.
+    fn text(&mut self) -> &mut TextBuilder {
+        self.cur.get_or_insert_default()
     }
 
     /// The text begun and not ended, as a paragraph: what comes now is a block of its own.
@@ -174,7 +181,13 @@ impl Reader {
     fn start(&mut self, tag: Tag) {
         if matches!(
             tag,
-            Tag::BlockQuote(_) | Tag::Item | Tag::CodeBlock(_) | Tag::Table(_) | Tag::HtmlBlock | Tag::Paragraph
+            Tag::BlockQuote(_)
+                | Tag::Item
+                | Tag::CodeBlock(_)
+                | Tag::Table(_)
+                | Tag::HtmlBlock
+                | Tag::Heading { .. }
+                | Tag::Paragraph
         ) {
             self.close();
         }
@@ -240,11 +253,9 @@ impl Reader {
             Tag::Emphasis => self.st |= style::ITALIC,
             Tag::Strong => self.st |= style::BOLD,
             Tag::Strikethrough => self.st |= style::STRUCK,
-            Tag::Link { dest_url, .. } => {
-                if let Some(b) = self.cur.as_mut().filter(|_| typeset_model::outward(&dest_url)) {
-                    b.begin_link(format!("u:{dest_url}"));
-                    self.linked = true;
-                }
+            Tag::Link { dest_url, .. } if typeset_model::outward(&dest_url) => {
+                self.text().begin_link(format!("u:{dest_url}"));
+                self.linked = true;
             }
             _ => {}
         }

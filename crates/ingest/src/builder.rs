@@ -374,36 +374,7 @@ pub(crate) fn apply_lead_in(block: &mut Block) {
             block.text.replace_range(start..end, &lead);
         }
     }
-    let (s, e) = (start as u32, end as u32);
-    let mut runs: Vec<Run> = Vec::with_capacity(block.runs.len() + 1);
-    let mut placed = false;
-    for r in block.runs.drain(..) {
-        if r.end <= s {
-            runs.push(r);
-        } else if r.start >= e {
-            if !placed {
-                runs.push(Run { start: s, end: e, style: style::SMALLCAPS });
-                placed = true;
-            }
-            runs.push(r);
-        } else {
-            // overlap: combine styles over the overlap, keep the rest
-            if r.start < s {
-                runs.push(Run { start: r.start, end: s, style: r.style });
-            }
-            if !placed {
-                runs.push(Run { start: s, end: e, style: style::SMALLCAPS | r.style });
-                placed = true;
-            }
-            if r.end > e {
-                runs.push(Run { start: e, end: r.end, style: r.style });
-            }
-        }
-    }
-    if !placed {
-        runs.push(Run { start: s, end: e, style: style::SMALLCAPS });
-    }
-    block.runs = runs;
+    add_style(block, start as u32, end as u32, style::SMALLCAPS);
 }
 
 #[cfg(test)]
@@ -450,9 +421,14 @@ mod tests {
             ("— and", &[], "— and", &[]),
             // over runs: inside one, across its start, its end, two within, one after
             ("Miss Brooke", &[(0, 11, it)], "Miss Brooke", &[(0, 4, sc | it), (4, 11, it)]),
-            ("THE CAT sat", &[(4, 11, it)], "The Cat sat", &[(0, 7, sc | it), (7, 11, it)]),
-            ("“Miss Brooke", &[(0, 5, it)], "“Miss Brooke", &[(0, 3, it), (3, 7, sc | it)]),
-            ("THE CAT sat", &[(0, 3, it), (4, 7, style::BOLD)], "The Cat sat", &[(0, 7, sc | it)]),
+            ("THE CAT sat", &[(4, 11, it)], "The Cat sat", &[(0, 4, sc), (4, 7, sc | it), (7, 11, it)]),
+            ("“Miss Brooke", &[(0, 5, it)], "“Miss Brooke", &[(0, 3, it), (3, 5, sc | it), (5, 7, sc)]),
+            (
+                "THE CAT sat",
+                &[(0, 3, it), (4, 7, style::BOLD)],
+                "The Cat sat",
+                &[(0, 3, sc | it), (3, 4, sc), (4, 7, sc | style::BOLD)],
+            ),
             ("Miss Brooke", &[(5, 11, it)], "Miss Brooke", &[(0, 4, sc), (5, 11, it)]),
         ];
         for (text, before, out, after) in cases {
