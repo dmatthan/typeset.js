@@ -59,6 +59,7 @@ fn every_kind() -> Book {
         images: vec![],
         leading: None,
         rtl: false,
+        sources: vec![],
     }
 }
 

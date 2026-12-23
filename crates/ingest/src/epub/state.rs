@@ -2,6 +2,8 @@
 //! what each part is for: the document being read, ids and the links to them, pictures, and
 //! the space between blocks. Each keeps its own rules in its methods.
 use super::rich;
+use crate::builder::Origin;
+use ego_tree::NodeId;
 use scraper::ElementRef;
 use std::collections::HashMap;
 use typeset_model::Run;
@@ -21,6 +23,8 @@ pub(super) struct Doc {
     /// Its path's hash and the blocks it has given: a block's key is made of the two.
     hash: u64,
     blocks: u64,
+    /// Where each block's text came from, by its key (source.rs).
+    pub(super) origins: Vec<(u64, Vec<Origin>)>,
 }
 
 impl Doc {
@@ -48,8 +52,6 @@ impl Doc {
 
 /// A link as found in a block: its range and payload (see `Inl::link`).
 pub(super) type RawLink = (u32, u32, String);
-/// A block's text as collected, its styles and its links.
-pub(super) type Collected = (String, Vec<Run>, Vec<RawLink>);
 
 struct IdInfo {
     /// The block it opens, once there is one.
@@ -120,7 +122,7 @@ pub(super) struct Pictures {
     /// Rich blocks' XHTML: the picture `rich:<n>` is the nth.
     pub(super) rich: Vec<String>,
     /// Met inside the open paragraph, set after it.
-    waiting: Vec<Picture>,
+    waiting: Vec<(Picture, NodeId)>,
 }
 
 impl Pictures {
@@ -135,11 +137,12 @@ impl Pictures {
         (format!("rich:{}", self.rich.len() - 1), alt, 1.0)
     }
 
-    pub(super) fn wait(&mut self, met: Picture) {
-        self.waiting.push(met);
+    /// A picture met, and the element it is.
+    pub(super) fn wait(&mut self, met: Picture, node: NodeId) {
+        self.waiting.push((met, node));
     }
 
-    pub(super) fn waited(&mut self) -> Vec<Picture> {
+    pub(super) fn waited(&mut self) -> Vec<(Picture, NodeId)> {
         std::mem::take(&mut self.waiting)
     }
 }

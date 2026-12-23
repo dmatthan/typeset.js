@@ -29,6 +29,7 @@ fn book_of(sec: Section) -> Book {
         images: vec![],
         leading: None,
         rtl: false,
+        sources: vec![],
     }
 }
 

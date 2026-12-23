@@ -76,6 +76,7 @@ pub(super) struct Extractor {
     pub(super) refs: Refs,
     pub(super) pictures: Pictures,
     pub(super) spacing: Spacing,
+    pub(super) sources: Vec<typeset_model::Source>,
 }
 
 /// What inline text collection notices besides the text.
@@ -88,7 +89,7 @@ pub(super) struct Inl<'a, 'e> {
 /// What inline content holds that is not text: a picture, or a drawing or formula to be
 /// drawn as it is (rich.rs). Each is set after the paragraph it is in.
 pub(super) enum Met<'e> {
-    Picture(Picture),
+    Picture(Picture, NodeId),
     Drawn(ElementRef<'e>),
 }
 
@@ -220,8 +221,10 @@ impl Extractor {
         if self.sections.is_empty() {
             self.sections.push(RawSection { toc_label: None, blocks: Vec::new(), matter: self.doc.matter });
         }
+        let origins = b.origins();
         let (text, runs, links) = b.finish_with_links();
         let key = self.doc.next_key();
+        self.doc.origins.push((key, origins));
         self.refs.block(key, &self.doc.path, links);
         self.sections
             .last_mut()
@@ -245,7 +248,7 @@ impl Extractor {
     pub(super) fn rich(&mut self, e: ElementRef) {
         self.see_id(&e, false);
         let picture = self.drawn(e);
-        self.push_image(picture);
+        self.push_image(picture, e.id());
     }
 
     fn drawn(&mut self, e: ElementRef) -> Picture {
@@ -254,8 +257,9 @@ impl Extractor {
         self.pictures.of_rich(self.doc.fragment(&e), alt)
     }
 
-    pub(super) fn push_image(&mut self, img: Picture) {
+    pub(super) fn push_image(&mut self, img: Picture, node: NodeId) {
         let mut b = TextBuilder::new();
+        b.from(node);
         b.push(&img.1, 0);
         let idx = self.pictures.add(img);
         if self.push(Kind::Image, b).is_some() {
@@ -270,11 +274,11 @@ impl Extractor {
             self.refs.see(place, notelike);
         }
         for m in met {
-            let picture = match m {
-                Met::Picture(p) => p,
-                Met::Drawn(e) => self.drawn(e),
+            let (picture, node) = match m {
+                Met::Picture(p, node) => (p, node),
+                Met::Drawn(e) => (self.drawn(e), e.id()),
             };
-            self.pictures.wait(picture);
+            self.pictures.wait(picture, node);
         }
     }
 
@@ -289,8 +293,8 @@ impl Extractor {
         if let Some(b) = self.para.take() {
             self.push(if ctx.quote { Kind::Q } else { Kind::P }, b);
         }
-        for img in self.pictures.waited() {
-            self.push_image(img);
+        for (img, node) in self.pictures.waited() {
+            self.push_image(img, node);
         }
     }
 
@@ -317,7 +321,9 @@ impl Extractor {
             match child.value() {
                 Node::Text(t) => {
                     if !t.trim().is_empty() {
-                        self.para.get_or_insert_with(TextBuilder::new).push(t, 0);
+                        let p = self.para.get_or_insert_with(TextBuilder::new);
+                        p.from(child.id());
+                        p.push(t, 0);
                     } else if let Some(p) = self.para.as_mut() {
                         p.push(" ", 0);
                     }
@@ -496,15 +502,14 @@ impl Extractor {
         }
         let mut b = TextBuilder::new();
         self.collect(e, &mut b, 0);
-        let all = b.finish_with_links();
-        let text = &all.0;
+        let text = b.text().trim_end_matches([' ', '\n']);
         let (lines, attrib) = match text.rfind('\n') {
             Some(i) if text[i + 1..].trim_start().starts_with(['—', '-']) => (i, Some(i + 1)),
             _ => (text.len(), None),
         };
-        self.push(Kind::Verse, part(&all, 0, lines));
+        self.push(Kind::Verse, b.part(0, lines));
         if let Some(a) = attrib {
-            self.push(Kind::Attrib, part(&all, a, text.len()));
+            self.push(Kind::Attrib, b.part(a, text.len()));
         }
     }
 
@@ -606,27 +611,14 @@ pub(super) fn contains_target(e: &ElementRef, targets: &HashMap<String, String>)
         || e.descendent_elements().any(|d| d.value().id().is_some_and(|id| targets.contains_key(id)))
 }
 
-/// The part of a text from `from` to `to`, with its styles and links.
-fn part((text, runs, links): &Collected, from: usize, to: usize) -> TextBuilder {
-    let within = |s: u32, e: u32| {
-        let (s, e) = ((s as usize).max(from), (e as usize).min(to));
-        (s < e).then(|| ((s - from) as u32, (e - from) as u32))
-    };
-    let runs: Vec<_> = runs
-        .iter()
-        .filter_map(|r| within(r.start, r.end).map(|(start, end)| typeset_model::Run { start, end, style: r.style }))
-        .collect();
-    let links: Vec<_> = links.iter().filter_map(|(s, e, to)| within(*s, *e).map(|(s, e)| (s, e, to.clone()))).collect();
-    let mut b = TextBuilder::new();
-    b.append(&text[from..to], &runs, &links);
-    b
-}
-
 /// The text inside `e`, in style `st`, with what it holds that is not text noted in `cx`.
 pub(super) fn inline<'e>(e: ElementRef<'e>, b: &mut TextBuilder, st: u8, cx: &mut Inl<'_, 'e>) {
     for child in e.children() {
         match child.value() {
-            Node::Text(t) => b.push(t, st),
+            Node::Text(t) => {
+                b.from(child.id());
+                b.push(t, st);
+            }
             Node::Element(_) => inline_element(ElementRef::wrap(child).unwrap(), b, st, cx),
             _ => {}
         }
@@ -639,7 +631,7 @@ fn inline_element<'e>(c: ElementRef<'e>, b: &mut TextBuilder, st: u8, cx: &mut I
         cx.ids.push((format!("{}#{}", cx.path, id), notelike(&c)));
     }
     if n == "img" || n == "image" {
-        cx.met.extend(image_src(&c, cx.path).map(Met::Picture));
+        cx.met.extend(image_src(&c, cx.path).map(|p| Met::Picture(p, c.id())));
         return;
     }
     if SKIP.contains(&n.as_str()) || has_class(&c, SKIP_CLASSES) || css::hidden(&c) {
@@ -650,7 +642,7 @@ fn inline_element<'e>(c: ElementRef<'e>, b: &mut TextBuilder, st: u8, cx: &mut I
         cx.met.extend(
             c.descendent_elements()
                 .filter(|d| d.value().name() == "image")
-                .filter_map(|d| image_src(&d, cx.path).map(Met::Picture)),
+                .filter_map(|d| image_src(&d, cx.path).map(|p| Met::Picture(p, d.id()))),
         );
         if rich::is_figure_svg(&c) {
             cx.met.push(Met::Drawn(c));
@@ -661,19 +653,22 @@ fn inline_element<'e>(c: ElementRef<'e>, b: &mut TextBuilder, st: u8, cx: &mut I
         if math::displayed(&c) {
             cx.met.push(Met::Drawn(c));
         } else {
+            b.from(c.id());
             math::text(c, b, st);
         }
         return;
     }
     // (another kind of object gives way to what is inside it)
     if n == "object" && c.attr("type").is_some_and(|t| t.starts_with("image/")) {
-        cx.met.extend(image_src(&c, cx.path).map(Met::Picture));
+        cx.met.extend(image_src(&c, cx.path).map(|p| Met::Picture(p, c.id())));
         return;
     }
     // a reading (ruby) follows what it is over in parentheses, unless the book gives its own
     if n == "rt" && c.prev_siblings().find_map(ElementRef::wrap).is_none_or(|s| s.value().name() != "rp") {
+        b.from(c.id());
         b.push("(", st);
         inline(c, b, st, cx);
+        b.from(c.id());
         b.push(")", st);
         return;
     }

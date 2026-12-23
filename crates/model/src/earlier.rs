@@ -1,7 +1,7 @@
 //! The saved forms of earlier releases, read into this one. Form 3 was written by every
 //! release from the first (0.1.0) to 0.3.0, and form 5 by 0.4.0 (this one, less which way the
-//! pages turn: `Book::restore`): both are read. Form 6 is this one.
-//! Forms 1, 2 and 4 were never written by a release, and are refused. What an earlier
+//! pages turn and where the text stands in its files: `Book::restore`): both are read.
+//! Form 7 is this one. Forms 1, 2, 4 and 6 were never written by a release, and are refused. What an earlier
 //! form lacks (heads as the book wrote them, the book's leading) comes with the next
 //! import of the book's file.
 use serde::Deserialize;
@@ -70,6 +70,7 @@ impl From<V3> for super::Book {
             images: b.images,
             leading: None,
             rtl: false,
+            sources: vec![],
         }
     }
 }
@@ -110,19 +111,28 @@ fn a_book_saved_by_an_earlier_release_is_read_and_this_form_keeps_what_it_adds()
         ),
         ("c", "One", "Third.", true)
     );
-    // and this form keeps the book's leading, and which way its pages turn
+    // and this form keeps the book's leading, which way its pages turn, and where its text was
+    let sources = vec![super::Source {
+        spine: 6,
+        item: 2,
+        id: String::new(),
+        elements: vec![super::Element { parent: 0, step: 0, id: String::new() }],
+        blocks: vec![(3, vec![super::Mark { at: 0, element: 0, step: 1, off: 4 }])],
+    }];
     let b = super::Book { leading: Some(1.5), rtl: true, ..b };
     let saved = b.save().unwrap();
     assert_eq!(super::Book::restore(&saved).unwrap(), b);
-    // (form 5, as 0.4.0 wrote it: all but the last)
-    let five = [&super::SAVE_MAGIC_V5[..], &saved[4..saved.len() - 1]].concat();
-    assert_eq!(super::Book::restore(&five).unwrap(), super::Book { rtl: false, ..b });
+    // (form 5, as 0.4.0 wrote it: all but the last two)
+    let five = [&super::SAVE_MAGIC_V5[..], &saved[4..saved.len() - 2]].concat();
+    assert_eq!(super::Book::restore(&five).unwrap(), super::Book { rtl: false, ..b.clone() });
+    let b = super::Book { sources, ..b };
+    assert_eq!(super::Book::restore(&b.save().unwrap()).unwrap(), b);
 }
 
 #[test]
 fn a_form_no_release_wrote_is_refused_with_a_reason() {
-    // (forms 1, 2 and 4: before the repository, and never released)
-    for bytes in [b"VOL\x04\x00".as_slice(), b"VOL\x02\x00", b"\x01a\x00"] {
+    // (forms 1, 2, 4 and 6: never released)
+    for bytes in [b"VOL\x06\x00".as_slice(), b"VOL\x04\x00", b"VOL\x02\x00", b"\x01a\x00"] {
         let err = super::Book::restore(bytes).unwrap_err();
         assert!(err.contains("import"), "{err}");
     }

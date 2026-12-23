@@ -224,6 +224,7 @@ pub(crate) fn finish_book(source: &[u8], meta: Meta, sections: Vec<Section>) -> 
         images: vec![],
         leading: None,
         rtl: false,
+        sources: vec![],
     }
 }
 
