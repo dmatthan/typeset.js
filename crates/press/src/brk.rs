@@ -907,7 +907,8 @@ mod tests {
                 || ends.iter().skip(1).any(|e| e.starts_with('.')),
             "{ends:?}"
         );
-        // and nowhere else inside a word: every line ends at a space, a slash, a hyphen or before a dot
+        // and nowhere else inside a word: every line ends at a space, a slash, a hyphen or before a
+        // dot
         assert!(
             ends.iter().zip(ends.iter().skip(1)).all(|(a, b)| a.ends_with(['/', '-', ',', ' '])
                 || b.starts_with('.')

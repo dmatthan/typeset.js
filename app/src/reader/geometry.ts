@@ -89,7 +89,8 @@ function spread(W: number, fs: number, phone: boolean, q: number, layout: Layout
   // a column 200 wide at the least, but never wider than the box with 12 to spare each side
   // (a sidebar's box on someone's page)
   const floor = Math.min(200, W - 24);
-  // (how many columns, by the design's margins: the reader's steps change a page's margins, never these)
+  // (how many columns, by the design's margins: the reader's steps change a page's margins, never
+  // these)
   const done = (n: number) => ({ N: n, colW: Math.max(floor, set(n).measure), G });
   // auto: two columns when each still gets a comfortable measure, else one
   if (layout === 'auto') return done(set(2, 0).width >= comfortable ? 2 : 1);

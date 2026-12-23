@@ -1,8 +1,8 @@
 <script lang="ts">
   /** Type and appearance, one small panel rising from the menu at the foot (on a
-   *  phone, from the screen's edge): the size, the themes and the appearance first; everything else about the type
-   *  one step in (Style), each a change from the theme's design that resets on its own.
-   *  Nothing here blurs. */
+   *  phone, from the screen's edge): the size, the themes and the appearance first; everything else
+   *  about the type one step in (Style), each a change from the theme's design that resets on its
+   *  own. Nothing here blurs. */
   import Icon from './Icon.svelte';
   import { copyText } from '../core/clipboard';
   import { wrapTab } from './focus';

@@ -738,7 +738,8 @@ fn inline_element<'e>(c: ElementRef<'e>, b: &mut TextBuilder, st: u8, cx: &mut I
         _ => st,
     };
     let s = css::apply(s, css::of(&c));
-    // a link: "u|url" for the web, else "<1 if marked a note reference>|<target path#frag>|<own path#id>"
+    // a link: "u|url" for the web, else
+    // "<1 if marked a note reference>|<target path#frag>|<own path#id>"
     let link = if n == "a" {
         c.attr("href").map(|h| {
             if h.contains("://") || h.starts_with("mailto:") {

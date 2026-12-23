@@ -1,5 +1,6 @@
-/** What a reader marks on the book: highlights with their notes, and the notebook they make, in reading order. The reader holds the book and its annotations; this
- *  changes them and redraws what shows them. */
+/** What a reader marks on the book: highlights with their notes, and the notebook they make, in
+ *  reading order. The reader holds the book and its annotations; this changes them and redraws what
+ *  shows them. */
 import { ui } from '../state.svelte';
 import { notebookOf } from './notebook';
 import type { Reader } from './reader.svelte';

@@ -1,7 +1,8 @@
 /** The book's contents, bookmarks and the reader's highlights, beside the text: the
  *  chapters by the page each starts on, where the reader is and what is read, the pages
  *  marked to come back to, and the notebook (their highlights and notes). Long trips start
- *  here or on the progress line, and the reader animates them across the distance (`Reader.travelTo`). */
+ *  here or on the progress line, and the reader animates them across the distance
+ *  (`Reader.travelTo`). */
 import { copyText } from '../core/clipboard';
 import { BlockKind } from '../core/types';
 import { ui, toast } from '../state.svelte';

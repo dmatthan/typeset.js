@@ -117,6 +117,7 @@ the diff is reviewed with the code.
 - **Two names:** Volumen is the site, volumen.page. Everything else is typeset; and the reader names
   neither, as it is shown on other people's pages.
 - **A comment says why,** in a short plain sentence, and nothing of how the code came to be.
+  Its lines are 100 characters at most.
 
 ## Generated files
 
