@@ -47,11 +47,13 @@ Changes since 0.3.0. Earlier changes are in the commit history.
 - **reader:** Keep every corrected line inside its margin (#238)
 - **reader:** Draw only with the faces the lines were measured in (#245)
 - **package:** Let Safari's bars follow the book's paper (#249)
+- **repo:** Measure a first visit with the browser's cache on (#264)
 
 ### Performance
 
 - **ui:** Show the themes' faces by small previews (#240)
 - **package:** Fetch a book as the reader nears it (#246)
+- **engine:** Fetch only the part of a fallback face a book needs (#266)
 
 ### Structure
 
@@ -114,6 +116,8 @@ Changes since 0.3.0. Earlier changes are in the commit history.
 - **repo:** Split the browser tests by feature, no spec past 800 lines (#175)
 - **repo:** Unit tests for the app's pure modules and the service (#223)
 - **repo:** The reader's tests read on the reader's own page (#251)
+- **ui:** Wait for the bar to go before reading a view (#261)
+- **engine:** Make a note in one helper (#262)
 
 ### Build and CI
 
@@ -147,6 +151,12 @@ Changes since 0.3.0. Earlier changes are in the commit history.
 - **deps:** Bump the cargo group with 3 updates (#149)
 - **deps:** Bump the app group in /app with 10 updates (#152)
 - **repo:** Make the bench scripts run from a clone (#158)
+- **deps:** Bump zip from 9.9.0 to 9.10.0 (#254)
+- **deps:** Bump the app group in /app with 4 updates (#255)
+
+### Other
+
+- **repo:** Merge main
 ## 0.4.0 (2026-11-28)
 
 ### Documentation
