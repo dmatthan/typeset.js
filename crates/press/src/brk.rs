@@ -147,7 +147,16 @@ fn items(
     // kerning belongs to the space's glue: it vanishes with the glue at a line break, as
     // the space does. (glue item, last character before the space, its style, the space's)
     let mut pending: Option<(usize, char, u8, u8)> = None;
-    for &(idx, op) in breaks {
+    for (i, &(idx, op)) in breaks.iter().enumerate() {
+        // a dash ends a line and never starts one: it stays with the word before it, but
+        // where the two are wider than a line together
+        if let Some(&(next, _)) = breaks.get(i + 1)
+            && text[idx..].starts_with('—')
+            && !text[..idx].ends_with(char::is_whitespace)
+            && spans.width(m, text, prev, prev + text[prev..next].trim_end().len()) <= sh.first.min(sh.rest)
+        {
+            continue;
+        }
         let seg = &text[prev..idx];
         // only ASCII spaces are word spaces; a thin or non-breaking space is part of the word
         let content_len = seg.trim_end_matches([' ', '\t', '\n', '\r', '\u{2028}']).len();
@@ -212,12 +221,19 @@ fn items(
     out
 }
 
-/// Where a line may break: Unicode's rules, and inside a web address (which they leave
-/// whole), after each slash and before each dot, as addresses are broken in print; never
-/// between the two slashes after its scheme.
+/// Where a line may break: Unicode's rules, and where they leave whole what print breaks:
+/// after a dash, a quotation's opening mark next; and inside a web address, after each slash
+/// and before each dot, but never between the two slashes after its scheme.
 fn opportunities(text: &str) -> Vec<(usize, BreakOpportunity)> {
     let mut out: Vec<(usize, BreakOpportunity)> = linebreaks(text).collect();
+    let quoted = |s: &str| {
+        let word = s.trim_start_matches(['“', '‘', '«', '‹', '"', '\'', '’']);
+        word.len() < s.len() && word.starts_with(char::is_alphanumeric)
+    };
+    let dashes = text.match_indices('—').map(|(i, d)| i + d.len());
+    out.extend(dashes.filter(|&i| quoted(&text[i..])).map(|i| (i, BreakOpportunity::Allowed)));
     if !text.contains("://") && !text.contains("www.") {
+        out.sort_by_key(|&(k, _)| k);
         return out;
     }
     let mut at = 0;
@@ -917,6 +933,30 @@ mod tests {
         assert!(!ends.iter().any(|e| e.ends_with("https:/")), "{ends:?}");
         // and filled: no line of the address shorter than half the measure but the last
         assert!(lines[..lines.len() - 1].iter().all(|l| l.natural > 130.0), "{ends:?}");
+    }
+
+    #[test]
+    fn a_dash_stays_with_the_word_before_it_where_the_two_fit_a_line() {
+        let f = faces();
+        let mut m = Measurer::new(&f, Typo::plain(16.0, false), "en");
+        let text = "He paused—then went on—slowly at first—and said it—all of it—“aloud”—to nobody—";
+        let spans = [(0, text.len(), 0u8)];
+        let mut set = |w: f32, justify: bool| -> Vec<&str> {
+            let sh = Shape { first: w, rest: w, justify, hyphenate: false };
+            let lines = break_lines(&mut m, text, &spans, &sh, None);
+            lines.iter().map(|l| text[l.s as usize..l.e as usize].trim_end()).collect()
+        };
+        let mut ended = 0;
+        for w in 80..400 {
+            let lines = set(w as f32, w % 2 == 0);
+            assert!(!lines.iter().any(|l| l.starts_with('—')), "{w}: {lines:?}");
+            ended += lines[..lines.len() - 1].iter().filter(|l| l.ends_with('—')).count();
+        }
+        assert!(ended > 0);
+        // a quotation's mark goes with its word
+        assert!((80..400).any(|w| set(w as f32, false).iter().any(|l| l.starts_with("“aloud"))));
+        // in a cell too narrow for "paused—", the dash goes over and the word is not cut
+        assert_eq!(set(56.0, false)[1..3], ["paused", "—then"]);
     }
 
     #[test]
