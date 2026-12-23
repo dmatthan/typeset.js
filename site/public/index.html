@@ -51,7 +51,7 @@
   <section id="embed" class="part" aria-labelledby="embed-h">
     <div class="wrap">
       <h2 id="embed-h" class="label">Put a book on your site</h2>
-      <p class="intro">The reader is a folder of static files that you host beside your books, on any host: GitHub Pages, Netlify, Cloudflare or your own server. No account, no tracking, nothing loaded from elsewhere.</p>
+      <p class="intro">The reader is a folder of static files that you host with your books, on any static host, such as GitHub Pages, Netlify, Cloudflare or your own server. Its code and fonts are loaded from your site.</p>
       <ol class="three steps">
         <li>
           <h3><span class="num" aria-hidden="true">1</span>Add the reader</h3>
@@ -59,7 +59,7 @@
           <div class="then">
             <pre class="code"><code>npm install typeset.js
 npx typeset.js public/typeset</code></pre>
-            <p>No npm? Download <a href="https://github.com/dmatthan/typeset.js/releases/latest/download/typeset.js.zip">typeset.js.zip</a>, unzip it, and upload the <code>typeset</code> folder to your site: <a href="/guide">step by step</a>.</p>
+            <p>Without npm, download <a href="https://github.com/dmatthan/typeset.js/releases/latest/download/typeset.js.zip">typeset.js.zip</a>, unzip it, and upload the <code>typeset</code> folder to your site. The <a href="/guide">step-by-step guide</a> explains how.</p>
           </div>
         </li>
         <li>
@@ -73,21 +73,21 @@ npx typeset.js public/typeset</code></pre>
 &lt;typeset-book
   src="/books/my-book.epub"&gt;
 &lt;/typeset-book&gt;</code></pre>
-            <p>It is the shape of a page by itself; give it a width and height in CSS to change its size.</p>
+            <p>By default it is at most 500 by 650 pixels. Set a width and height in CSS to change its size.</p>
           </div>
         </li>
         <li>
           <h3><span class="num" aria-hidden="true">3</span>Choose what it shows</h3>
-          <p>Attributes set the rest:</p>
+          <p>Set options with attributes:</p>
           <div class="then">
             <dl class="opts">
               <dt><code>chapters="1-3"</code></dt><dd>only these chapters</dd>
               <dt><code>theme="linen"</code></dt><dd>one of six themes</dd>
-              <dt><code>paper="page"</code></dt><dd>your page’s own colour</dd>
-              <dt><code>end-href="/shop"</code></dt><dd>a link at the end, named by <code>end-label</code></dd>
-              <dt><code>off="highlights"</code></dt><dd>features to leave out</dd>
+              <dt><code>paper="page"</code></dt><dd>your page’s background colour</dd>
+              <dt><code>end-href="/shop"</code></dt><dd>a link at the end, with the text in <code>end-label</code></dd>
+              <dt><code>off="highlights"</code></dt><dd>features to remove</dd>
             </dl>
-            <p>Everything else, with events and methods for scripts, is in the <a href="https://www.npmjs.com/package/typeset.js">reference</a>.</p>
+            <p>All attributes, events and methods are in the <a href="https://www.npmjs.com/package/typeset.js">reference</a>.</p>
           </div>
         </li>
       </ol>
@@ -98,23 +98,23 @@ npx typeset.js public/typeset</code></pre>
             <typeset-open src="/sample.epub"><button class="btn" type="button">Read it</button></typeset-open>
           </div>
           <h3>A cover that opens the book</h3>
-          <p>Shows the book’s own cover; a press opens the reader over the whole window, and × or the browser’s Back returns to the page.</p>
+          <p>Shows the book’s cover. Clicking it opens the book over the whole window; × or the browser’s Back button returns to the page.</p>
           <pre class="code"><code>&lt;typeset-open
   src="/books/my-book.epub"&gt;
 &lt;/typeset-open&gt;</code></pre>
         </div>
         <div class="way">
           <h3>A shelf of books</h3>
-          <p>A list of your books, as JSON, becomes a shelf of covers, each opened in place.</p>
+          <p>Shows the books in a JSON list as a grid of covers. Each book opens in place.</p>
           <pre class="code"><code>&lt;typeset-library
   src="/books.json"&gt;
 &lt;/typeset-library&gt;</code></pre>
         </div>
       </div>
       <dl class="facts">
-        <div><dt>Engine</dt><dd>Rust, compiled to WebAssembly: under 1 MB compressed, in a worker.</dd></div>
-        <div><dt>Typesetting</dt><dd>Paragraphs broken whole and hyphenated; words shaped by HarfRust.</dd></div>
-        <div><dt>Formats</dt><dd>EPUB 2 and 3 with their own styles, Word (.docx), Markdown.</dd></div>
+        <div><dt>Engine</dt><dd>Rust, compiled to WebAssembly, in a Web Worker. Under 1 MB compressed.</dd></div>
+        <div><dt>Typesetting</dt><dd>Knuth–Plass line breaking, hyphenation, and shaping with HarfRust.</dd></div>
+        <div><dt>Formats</dt><dd>EPUB 2 and 3, Word (.docx), Markdown and plain text.</dd></div>
         <div><dt>Licence</dt><dd>MIT. The source is on <a href="https://github.com/dmatthan/typeset.js">GitHub</a>.</dd></div>
       </dl>
     </div>

@@ -1,7 +1,7 @@
 {
   "name": "typeset.js",
   "version": "0.5.0",
-  "description": "Books on any web page: EPUB, Word and Markdown, typeset and read in place, served from your own site.",
+  "description": "E-reader for web pages: custom elements that display EPUB, Word and Markdown books, served from your own site.",
   "license": "MIT",
   "type": "module",
   "repository": { "type": "git", "url": "git+https://github.com/dmatthan/typeset.js.git", "directory": "packages/typeset.js" },

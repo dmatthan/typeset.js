@@ -1,82 +1,86 @@
-// typeset.js: the elements and functions a site's script uses (the elements' attributes, events
-// and methods are the package's README).
+// The public types of typeset.js: the elements, their events, `open()` and `serveFrom()`. The
+// README documents the attributes, events and methods.
 
-/** A bundled theme's name, or a theme as the reader exports one. */
+/** The name of a bundled theme, or a custom theme exported from the reader. */
 export type Theme =
   'book' | 'slate' | 'linen' | 'clear' | 'warm' | 'open' | { format: 'typeset-theme/1'; [k: string]: unknown };
 
-/** What a book is opened with: <typeset-book>'s attributes, in camelCase or as written, or a
- *  file in place of an address; not `back` (closing the book is the way back). */
+/** The options of `open()`: the attributes of <typeset-book> in camelCase, except `back`. */
 export interface BookOptions {
-  /** The book: EPUB, Word (.docx), Markdown or plain text, by its address, or as a file the page
-   *  has (`TypesetBook.load`). */
+  /** The book: EPUB, Word (.docx), Markdown or plain text, as a URL or a file. */
   src: string | Blob | ArrayBuffer;
-  /** What a file is called, where it is not a `File`: `notes.md`. */
+  /** The file name of a `Blob` or an `ArrayBuffer`, such as `notes.md`. */
   name?: string;
-  /** Only these chapters: "3", "1-3". */
+  /** The chapters to show: "3" or "1-3". */
   chapters?: string | number;
-  /** Where it opens: "text" (its first chapter, past the title page), a chapter's number, from
-   *  1, or an EPUB CFI. A place kept (`remember`) comes first. */
+  /** Where the book opens: "text" (the first chapter), a chapter number, from 1, or an EPUB CFI.
+   *  A position saved by `remember` takes precedence. */
   start?: 'text' | number | `epubcfi(${string})`;
-  /** This and the seven below are where the reader starts from: they may change them, and their
-   *  change stays (on later visits, with `remember`). As attributes of an element, all eight can
-   *  be changed while the book is open. */
+  /** The initial theme. The options from `theme` to `paper` set the initial appearance, which the
+   *  user can change in the reader. The corresponding attributes can be changed while the book is
+   *  open. */
   theme?: Exclude<Theme, object>;
-  /** The type, in steps from the theme's own size: -6 to 6. */
+  /** Type size, in steps from the default: -6 to 6. */
   size?: number;
-  /** -10 to 10, wider as it grows. */
+  /** Page margins, in steps from the default: -10 (narrowest) to 10 (widest). */
   margins?: number;
-  /** 1 to 2, of the type's size. */
+  /** Line height as a multiple of the type size: 1 to 2. */
   lineSpacing?: number;
-  /** As many as fit, without it. */
+  /** Default: one or two, depending on the width. */
   columns?: 1 | 2 | 3;
   align?: 'justify' | 'start';
-  /** The system's, without it. */
+  /** Default: the system setting. */
   appearance?: 'light' | 'dark';
-  /** A colour, or "page" (whatever is behind the element). */
+  /** Background: an opaque CSS colour, or "page" for the background behind the element. */
   paper?: string;
+  /** URL of a link after the last page. */
   endHref?: string;
+  /** Text of that link, at most 60 characters. */
   endLabel?: string;
-  /** Keep the reader's place, highlights, bookmarks and settings in the browser. */
+  /** Saves the position, highlights, bookmarks and settings in the browser. */
   remember?: boolean;
-  /** The reader's own interface; what it does not show, no key opens (`minimal`, `none`: turning
-   *  pages and following links alone). */
+  /** How much of the interface is shown. `minimal` is the title and page number. Keyboard shortcuts
+   *  are limited accordingly. */
   ui?: 'full' | 'minimal' | 'none';
-  /** Any of "contents settings find highlights links arrows", space separated. */
+  /** Features to remove, separated by spaces: contents, settings, find, highlights, links,
+   *  arrows. */
   off?: string;
+  /** Accessible name of the iframe. */
   title?: string;
 }
 
-/** An entry of the book's contents. */
+/** An entry in the book's contents. */
 export interface Part {
-  /** Its number in the contents, from 1 (`goTo({ section })`). */
+  /** Its number in the contents, from 1. */
   section: number;
-  /** Its number among the chapters, from 1; null, not a chapter (a preface). */
+  /** Its number among the chapters, from 1. Null if it is not a chapter, such as a preface. */
   chapter: number | null;
   title: string;
 }
 
-/** A match: its number among those found, from 1 (`goTo({ result })`), and its words with some
- *  of those either side. */
+/** A search result. */
 export interface Found extends Part {
+  /** Its number, from 1. */
   result: number;
+  /** Text before the match. */
   before: string;
   match: string;
+  /** Text after the match. */
   after: string;
 }
 
 export type HighlightColor = 'yellow' | 'green' | 'blue' | 'pink';
-/** Where something is in the book: an entry of its contents, or nowhere. */
+/** The entry of the contents that a position is in. All fields are null if it is in none. */
 export type Where = { [k in keyof Part]: Part[k] | null };
 
-/** A reader's highlight, where it begins: nowhere, if the book has changed and no longer has its
- *  words. */
+/** A highlight. `section`, `chapter` and `title` are those of its start, or null if its text is no
+ *  longer in the book. */
 export interface Highlight extends Where {
-  /** Its name here (`goTo({ highlight })`), the same as long as it is kept. */
+  /** Its id, which does not change. */
   highlight: string;
-  /** Its words; paragraphs are a blank line apart. */
+  /** The highlighted text, with a blank line between paragraphs. */
   text: string;
-  /** A little of what is on either side, by which its words are found again. */
+  /** A few words of context, used to find the text again. */
   before: string;
   after: string;
   note: string;
@@ -85,35 +89,40 @@ export interface Highlight extends Where {
 }
 
 export interface TypesetBookEvents {
-  /** `chapters`: how many. */
+  /** The book is open. `chapters` is the number of chapters. */
   'typeset-ready': CustomEvent<{ title: string; chapters: number; contents: Part[] }>;
-  /** `at`: 0 to 1. `page`: the first in view, from 1, of `pages`, which change with the type
-   *  and the window. `cfi`: the first text in view (an EPUB's; a place to keep, whatever the
-   *  type). The part of the book is null on the title page and past the text. */
+  /** The page in view has changed. `at` is from 0 to 1. `page` is the first page in view, from 1;
+   *  `page` and `pages` depend on the type size and the box. `cfi` is the first text in view, or
+   *  null if the book is not an EPUB. `section`, `chapter` and `title` are null on the title page
+   *  and the closing page. */
   'typeset-progress': CustomEvent<{ at: number; page: number; pages: number; cfi: string | null } & Where>;
-  /** What the reader selects, and where it begins; `text` is empty when nothing is any more.
-   *  `cfi`: from its beginning to its end, in an EPUB. */
+  /** The text selection has changed. `text` is empty when the selection is cleared. `cfi` is the
+   *  range of the selection, or null if the book is not an EPUB. */
   'typeset-select': CustomEvent<{ text: string; cfi: string | null } & Where>;
-  /** All of them, whenever one is made, changed or removed, by the page or in the reader. */
+  /** A highlight was added, changed or removed, by the user or by a script. `highlights` is the
+   *  full list. */
   'typeset-highlights': CustomEvent<{ highlights: Highlight[] }>;
-  /** One the reader presses. */
+  /** The user clicked or tapped a highlight. */
   'typeset-press': CustomEvent<Highlight>;
+  /** The last page was reached for the first time. */
   'typeset-end': CustomEvent<Record<string, never>>;
+  /** The book could not be opened, or the reader was not found. */
   'typeset-error': CustomEvent<{ message: string }>;
-  /** The reader's Back, with `back` and no address: cancel it to go the page's own way. */
+  /** The user pressed Back, and `back` has no URL. The default action, going back in the page's
+   *  history, can be cancelled with `preventDefault()`. */
   'typeset-back': CustomEvent<Record<string, never>>;
-  /** Where the book is: in its box on the page, or filling the page's window. */
+  /** The book was expanded to fill the window, or returned to its box. */
   'typeset-place': CustomEvent<{ place: 'box' | 'window' }>;
 }
 
 export interface TypesetOpenEvents {
-  /** The book is over the window: the <typeset-book> whose own events tell of it. */
+  /** The book was opened. `book` is its <typeset-book>, which dispatches the reading events. */
   'typeset-open': CustomEvent<{ book: TypesetBook }>;
+  /** The book was closed. */
   'typeset-close': CustomEvent<Record<string, never>>;
 }
 
-/** `addEventListener`, and its opposite, on an element that has events of its own beside the
- *  browser's. */
+/** `addEventListener` and `removeEventListener` for an element with its own events. */
 interface Listen<Element, Events, Options> {
   <K extends keyof (Events & HTMLElementEventMap)>(
     type: K,
@@ -123,17 +132,17 @@ interface Listen<Element, Events, Options> {
   (type: string, listener: EventListenerOrEventListenerObject, options?: boolean | Options): void;
 }
 
-/** <typeset-book>: a book in its place on the page: a page's shape, unless the page's CSS
- *  sizes it. */
+/** <typeset-book>: a book in a box on the page. */
 export interface TypesetBook extends HTMLElement {
-  /** Opens a book the page has, in place of the one at `src`: a file its visitor chose, or one it
-   *  fetched itself or made. `name`: a File's own, without it (a name in `.md` is Markdown). */
+  /** Opens a file in place of `src`. `name` defaults to the name of a `File`; a name ending in
+   *  `.md` identifies Markdown. */
   load(file: Blob | ArrayBuffer, name?: string): void;
-  /** Once ready: turns to the next page (or the next two, side by side), or back. */
+  /** Turns to the next page, or pair of pages. Throws before `typeset-ready`. */
   next(): void;
+  /** Turns to the previous page, or pair of pages. Throws before `typeset-ready`. */
   prev(): void;
-  /** Once ready: to a chapter (counted from 1), an entry of the contents, a match last found, a
-   *  highlight, or a place (an EPUB CFI, or 0 to 1, as `typeset-progress` says them). */
+  /** Goes to a chapter or an entry of the contents (from 1), a match of the last `find()`, a
+   *  highlight, an EPUB CFI, or a fraction of the book (0 to 1). Throws before `typeset-ready`. */
   goTo(
     where:
       | { chapter: number }
@@ -143,33 +152,36 @@ export interface TypesetBook extends HTMLElement {
       | { cfi: string }
       | { at: number },
   ): void;
-  /** Once ready: finds words, as the reader's own Find does, and marks them in the book: how many
-   *  matches there are, and the first 1000. An empty query puts the marks away. */
+  /** Searches the book and marks the matches. Resolves to the number of matches and the first 1000.
+   *  An empty query removes the marks. Rejects before `typeset-ready`, as do the methods for
+   *  highlights. */
   find(query: string): Promise<{ total: number; results: Found[] }>;
-  /** Once ready: the reader's highlights, in the book's order. */
+  /** The highlights, in the order of the book. */
   highlights(): Promise<Highlight[]>;
-  /** Highlights what is selected (yellow, unless told); null when nothing is. One over others takes
-   *  them in, their notes with them. */
+  /** Highlights the selected text, in yellow by default. Resolves to null if nothing is selected. A
+   *  highlight that overlaps others is merged with them, including their notes. */
   highlight(as?: { color?: HighlightColor; note?: string }): Promise<Highlight | null>;
-  /** Null when there is none such. */
+  /** Changes the colour or the note. Resolves to null if there is no highlight with that id. */
   changeHighlight(highlight: string, as: { color?: HighlightColor; note?: string }): Promise<Highlight | null>;
   removeHighlight(highlight: string): Promise<void>;
-  /** Puts back what the page kept: the book has these highlights and no others. Each goes where its
-   *  `cfi` leads if its words are there, otherwise where its words are found. The answer is all of
-   *  them as they are then. One without a name (`highlight`) is given one. */
+  /** Replaces all highlights. Each is placed by its `cfi` if its text is there, and otherwise by
+   *  searching for its text. One without an id (`highlight`) is given one. Resolves to the
+   *  resulting list. */
   setHighlights(highlights: (Partial<Highlight> & ({ text: string } | { cfi: string }))[]): Promise<Highlight[]>;
+  /** Sets the theme, replacing the user's choice. Throws before `typeset-ready`. */
   setTheme(theme: Theme): void;
-  /** Fills the page's window with the book, as the reader's own Expand does. */
+  /** Fills the browser window with the book, like the Expand button. */
   expand(): void;
-  /** Puts it back in its box. */
+  /** Returns the book to its box. */
   collapse(): void;
   addEventListener: Listen<TypesetBook, TypesetBookEvents, AddEventListenerOptions>;
   removeEventListener: Listen<TypesetBook, TypesetBookEvents, EventListenerOptions>;
 }
 
-/** <typeset-open>: what it holds (or the book's cover) opens the book over the window. */
+/** <typeset-open>: a button, a link or the book's cover, which opens the book over the whole
+ *  window. */
 export interface TypesetOpen extends HTMLElement {
-  /** The <typeset-book> it opened, while open. */
+  /** The open <typeset-book>, or null. */
   readonly book: TypesetBook | null;
   open(): void;
   close(): void;
@@ -177,21 +189,21 @@ export interface TypesetOpen extends HTMLElement {
   removeEventListener: Listen<TypesetOpen, TypesetOpenEvents, EventListenerOptions>;
 }
 
-/** <typeset-library>: a shelf from a list of books, each opened in place. What the open book
- *  tells is heard on it. */
+/** <typeset-library>: a grid of covers for a list of books, each of which opens in place. The
+ *  events of the open book bubble to it. */
 export interface TypesetLibrary extends HTMLElement {
-  /** The <typeset-book> open in it. */
+  /** The open <typeset-book>, or null. */
   readonly book: TypesetBook | null;
   addEventListener: Listen<TypesetLibrary, TypesetBookEvents, AddEventListenerOptions>;
   removeEventListener: Listen<TypesetLibrary, TypesetBookEvents, EventListenerOptions>;
 }
 
-/** A book over the whole window; closing it (×, Escape or the browser's Back) removes it
- *  and restores the page. */
+/** Opens a book over the whole window. When it is closed, by the user or with `close()`, the book
+ *  is removed, the page is restored and `onclose` is called. */
 export function open(options: BookOptions, onclose?: () => void): { book: TypesetBook; close(): void };
 
-/** Where the reader's folder is served (`npx typeset.js` put it there), when not at /typeset/;
- *  before any book is shown. */
+/** Sets the path that the reader's folder is served from, if it is not `/typeset/`. Call it before
+ *  any book is shown. */
 export function serveFrom(path: string): void;
 
 declare global {

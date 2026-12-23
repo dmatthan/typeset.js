@@ -1,6 +1,6 @@
-# text is kept with LF everywhere, on Windows too: what is generated is compared byte for byte
+# LF line endings on every platform, because generated files are compared byte for byte
 * text=auto eol=lf
 assets/** -text
 
-# recorded output, folded in a diff
+# recorded test output, collapsed in diffs
 crates/engine/tests/baselines/** linguist-generated

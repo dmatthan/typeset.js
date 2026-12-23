@@ -1,92 +1,118 @@
-# How it is built
+# Architecture
 
-typeset.js is an engine and a reader, put on a page by three elements. Three parts, each
-doing one thing, and the line between them is kept:
+typeset.js has three parts: an engine in Rust, which reads books and lays out their text; a reader
+in Svelte, which displays them and handles input; and an npm package of custom elements, which puts
+the reader on a page in an iframe.
 
-- **`crates/` (Rust)** reads books and sets their text.
-  - `ingest`: EPUB, Word, Markdown and plain text, made into the model; and a book out
-    again as an EPUB.
-  - `model`: a book is sections of blocks; a block is plain text with style runs and a
-    key from its place in the source, which marks and notes are anchored to. An EPUB's
-    also says where in its files each block's text stands (`Source`), for CFIs.
-  - `press`: measures words, breaks paragraphs (Knuth–Plass, with punctuation hung in the
-    margins), and pours lines into columns of whole rows. Its output is a table of lines:
-    where each sits, what part of which block it holds.
-  - `engine`: the one interface the reader calls: lay out, find, place a note again, name
-    a place as an EPUB CFI and find one (`cfi.rs`).
-  - `wasm`: the engine for a browser, in a Web Worker.
-- **`app/` (Svelte, TypeScript)** shows the book and reads it, in three layers, each
-  importing only from those below it (`app/.dependency-cruiser.mjs` holds it so;
-  `npm --prefix app run graph` draws them):
-  - `core/`: the platform: the engine behind one interface (`Core`), storage, the
-    browser. The page alone stores; an engine keeps nothing, and asks the page for a book it
-    does not have, so a browser that refuses storage still reads.
-  - `reader/`: reading: laying a book out, putting it on the page, moving it, marking it;
-    and what the page around it is told (`told.ts`) and may ask (`asked.ts`).
-  - `ui/`: the components: they show and ask; what they do lives in `reader/` and `core/`.
-  - The reader's page is `embed.html` (`embed.ts`, `ui/Embed.svelte`): one book, read in a
-    frame on another page, with its own content security policy. What the page and the
-    frame say to each other is `core/embed.ts`.
-- **`packages/typeset.js/`** is the npm package: the elements (`src/`), which put the reader in a
-  frame on the page; their types; `npx typeset.js`, which puts the built reader in a site's own
-  folder. A module each: `book.js` (`<typeset-book>`), `over.js` (the page while a book fills its
-  window), `open.js`, `library.js`. The reader's build joins them into one `typeset.js`, as a page
-  waits for each file in turn; two are fetched when they are needed, `cover.js` (an EPUB's cover)
-  and `steady.js` (a box's height on a touch screen).
+## Engine
 
-`site/` is volumen.page: static pages, with the package's reader beside them.
+The crates are in `crates/`:
 
-## A book's way to the screen
+| Crate | |
+| --- | --- |
+| `ingest` | Converts EPUB, Word, Markdown and plain text to the document model, and writes a book as an EPUB |
+| `model` | The document model. A book is a list of sections, and a section a list of blocks. A block is plain text with style runs and a key, which is derived from its place in the source |
+| `press` | Shapes and measures the text, breaks paragraphs into lines (Knuth–Plass, with hanging punctuation), and fills columns with whole rows. The result is a table of lines, each with its position and the range of the block it shows |
+| `engine` | The interface to the other crates: layout, search, finding notes again in a changed text, and conversion to and from EPUB CFIs (`cfi.rs`) |
+| `wasm` | The engine's WebAssembly bindings |
 
-    file ─ ingest ─▶ model ─ press ─▶ lines (per section)
-                                        │
-          strip: every column of the book in order (estimated until laid out),
-          anchors that find a place again after any relayout
-                                        │
-          surface: the columns in view as HTML (render.ts), a few built ahead,
-          on the track: the one element that moves as the pages turn
-                                        │
-          motion: where the track is; a move known when it starts is handed to the
-          compositor whole, so it runs however busy the page is
+Highlights, notes and reading positions refer to block keys. For an EPUB, the model also records
+where the text of each block is in the book's files (`Source`), from which CFIs are computed.
 
-The strip holds every column as a place in the book; the track holds the few that exist
-as HTML at any moment, and moves.
+## Reader
 
-A book whose spine says its pages turn from right to left is counted the same way (the
-strip, the motion); only where a column goes on the page (`slot` and `across` in
-`geometry.ts`) and which way a hand's left and right lead (`way` in `input.ts`) are
-mirrored.
+The reader is in `app/`. Its page is `app/embed.html`, which is loaded in an iframe and has its own
+content security policy. It displays one book. The code in `app/src` has three layers:
 
-Each typeface is a file of Latin letters, one of its symbols and one of the rest
-(`scripts/font-parts.txt`), and a reader downloads those the text is set in: the engine
-says which faces each section uses, and in what characters
-(`crates/engine/src/faces.rs`); the page takes the first file of the theme's chain that
-has each (`app/src/reader/faces.ts`), loads them, and names the same ones to the engine.
-The section a book opens at waits for its own alone; the rest of the book for the rest.
+| Folder | |
+| --- | --- |
+| `core/` | The platform: the interface to the engine (`Core`), storage, and browser features |
+| `reader/` | Layout, rendering, page turning, highlights and search |
+| `ui/` | The Svelte components. They display state and call `reader/` and `core/` |
 
-The press predicts each line's width, the page checks every line it draws (`verify.ts`)
-and corrects what the prediction missed: no line ever crosses its margin, but for the
-marks hung there.
+`core/` imports from neither of the others, `reader/` does not import from `ui/`, and the shared
+state (`state.svelte.ts`) imports only types. Type-only imports are exempt from these rules, which
+are defined in `app/.dependency-cruiser.mjs` and checked by `scripts/lint.sh`.
 
-## Input, and a setting changed
+The engine runs in a Web Worker (`core/worker.ts`). Only the page reads and writes storage: books
+are in IndexedDB (`core/db.ts`), and settings, positions, highlights and bookmarks in `localStorage`
+(`core/kv.ts`). When the worker is asked about a book that it does not have in memory, it requests
+the book from the page. The page keeps a new book in memory until it is stored (`core/books.ts`), so
+a book can be read even if the browser refuses storage.
 
-- `input.ts` takes keys and the pointer; `wheel.ts` tells a mouse wheel's notches from a
-  trackpad's swipes; `cursor.ts` chooses a paragraph from the keyboard; `selection.ts`
-  turns the browser's selection into places in the text.
-- A setting that changes the text (a size, a face, the window) is worked out apart from
-  the page and comes onto it, style and text together, in one frame (`commit` in
-  `reader.svelte.ts`; the style's variables in `paint.ts`).
+## Package
 
-## Each module
+`packages/typeset.js/` has the custom elements (`src/`), their types, and the `npx typeset.js`
+command, which copies the built reader into a folder of a site.
 
-Every file opens by saying what it is. The list, in their own words:
+| Module | |
+| --- | --- |
+| `book.js` | `<typeset-book>`: the iframe, attributes, methods and events |
+| `open.js` | `<typeset-open>` and `open()` |
+| `library.js` | `<typeset-library>` |
+| `over.js` | The page while a book fills the window: scroll position, history entry, theme colour |
+| `cover.js`, `covers.js` | Reading a cover from an EPUB, and displaying covers |
+| `steady.js` | The height of the box on touch screens |
+| `page.js`, `colour.js` | Shared helpers |
 
-    node scripts/map.mjs
+The reader's build bundles the modules into one file, `typeset.js`. `cover.js` and `steady.js`
+remain separate files and are loaded when needed.
 
-## Keeping it so
+The element passes its options to the reader in the fragment of the iframe's URL. After that, the
+page and the iframe exchange messages with `postMessage`. `app/src/core/embed.ts` documents the
+options and the messages, `reader/told.ts` builds the descriptions of places that are sent to the
+page, and `reader/asked.ts` answers the page's requests.
 
-`scripts/lint.sh` holds the layers and the size of files and functions
-([CONTRIBUTING](CONTRIBUTING.md#checks) lists what it checks), and that a fact kept on two sides
-is the same on both: the importer's version, a chapter head's leading (the press and the CSS),
-the bundled fonts (`scripts/rules.mjs`, `scripts/fonts.mjs`). A test of the package holds it to
-the reader alone: every file one the reader loads or a licence.
+`site/` is the website, volumen.page: static pages that embed the reader.
+
+## From file to screen
+
+1. `ingest` parses the file into the model.
+2. `press` lays out one section at a time, for a given column size and typeface. The section where
+   the book opens is laid out first and displayed; the rest follow, a few at a time.
+3. The strip (`reader/strip.ts`) lists every column of the book in order. The number of columns in a
+   section is estimated until the section is laid out. An anchor, a block key and an offset, finds
+   the same place again after a new layout.
+4. The surface (`reader/surface.ts`) keeps the visible columns, and a few ahead of them, in the DOM
+   as HTML (`reader/render.ts`). They are children of one element, the track.
+5. The motion system (`reader/motion.ts`) moves the track when a page turns. A movement whose course
+   is known when it starts is run as a Web Animation, so that it stays smooth while the main thread
+   is busy.
+
+In a book that turns from right to left, columns are counted in the same order. Only their position
+on the page (`slot` and `across` in `reader/geometry.ts`) and the direction of input (`way` in
+`reader/input.ts`) are mirrored.
+
+## Line widths
+
+The engine breaks lines using its own measurements, and the browser then draws the text. The two
+must agree:
+
+- `reader/calibrate.ts` detects how the browser positions glyphs, and the engine measures the same
+  way.
+- `reader/verify.ts` measures every column after it is rendered, and tightens a line that is wider
+  than its box. Only hanging punctuation extends past the margin.
+- The engine and the browser use the same font files. Each typeface is split into a file of Latin
+  letters, one of symbols and one with the rest (`scripts/font-parts.txt`). The engine reports which
+  faces and characters a section uses (`crates/engine/src/faces.rs`). `reader/faces.ts` chooses the
+  files, waits for them to load, and passes the same list to the engine. The first section waits
+  only for its own files.
+
+## Input and settings
+
+- `reader/input.ts` handles the keyboard and the pointer, `reader/wheel.ts` distinguishes a mouse
+  wheel from a trackpad, `reader/cursor.ts` selects paragraphs with the keyboard, and
+  `reader/selection.ts` converts the browser's selection to places in the text.
+- A setting that affects the layout, such as the type size, is applied in two steps. The new layout
+  is computed while the old one remains on screen; then the styles (`reader/paint.ts`) and the text
+  are replaced in the same frame (`commit` in `reader/reader.svelte.ts`).
+
+## Checks
+
+`scripts/lint.sh` checks the layers and the size of files and functions, among other things
+([CONTRIBUTING.md](CONTRIBUTING.md#checks)). It also checks values that are defined in two places:
+the importer's version, the line height of chapter headings (in `press` and in the CSS), and the
+list of bundled fonts (`scripts/rules.mjs`, `scripts/fonts.mjs`). A test of the package checks that
+it contains only files that the reader loads, and licences.
+
+Each module starts with a comment that describes it. `node scripts/map.mjs` prints them all.

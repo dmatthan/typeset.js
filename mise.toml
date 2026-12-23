@@ -1,5 +1,4 @@
-# Each toolchain is pinned where its own tools read it: Node in .node-version (read here),
-# Rust in rust-toolchain.toml (rustup), the wasm-bindgen CLI in Cargo.lock
-# (scripts/bindgen-version.sh).
+# mise installs Node at the version in .node-version. Rust is pinned in rust-toolchain.toml, and the
+# wasm-bindgen CLI in Cargo.lock (scripts/bindgen-version.sh).
 [settings]
 idiomatic_version_file_enable_tools = ["node"]
