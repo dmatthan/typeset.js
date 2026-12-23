@@ -49,8 +49,7 @@
 </script>
 
 <div
-  class="bn lift r12"
-  class:below={n.below}
+  class={['bn lift r12', { below: n.below }]}
   bind:this={card}
   style="left:{left}px;top:{n.y}px;width:{W}px"
   role="dialog"

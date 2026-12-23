@@ -125,7 +125,7 @@
   });
 </script>
 
-<div class="more corner end" class:shown={shown || open} bind:this={el}>
+<div class={['more corner end', { shown: shown || open }]} bind:this={el}>
   {#if open}
     <!-- svelte-ignore a11y_interactive_supports_focus -->
     <!-- (the shadow on the outer box, the scrolling, in a window too short for it, inside) -->

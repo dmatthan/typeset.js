@@ -292,7 +292,7 @@
             <span class="a2">A</span>
           </button>
         </div>
-        <div class="themes" class:in={facesIn} role="radiogroup" aria-label="Theme">
+        <div class={['themes', { in: facesIn }]} role="radiogroup" aria-label="Theme">
           {#each allThemes() as t (t.id)}
             <button
               class="th"

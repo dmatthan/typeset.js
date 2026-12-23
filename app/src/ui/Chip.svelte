@@ -134,7 +134,7 @@
 </script>
 
 {#if ui.chip}
-  {@const c = ui.chip}
+  {const c = $derived(ui.chip)}
   <div
     class="chip-pop lift r12"
     bind:this={pop}
@@ -145,7 +145,10 @@
     aria-label="Highlight"
   >
     {#each [1, 2, 3, 4] as n}
-      <button class="dot h{n}" class:on={ann?.color === n} onclick={() => color(n)} aria-label="Highlight colour {n}"
+      <button
+        class={['dot', `h${n}`, { on: ann?.color === n }]}
+        onclick={() => color(n)}
+        aria-label="Highlight colour {n}"
       ></button>
     {/each}
     <span class="sep"></span>

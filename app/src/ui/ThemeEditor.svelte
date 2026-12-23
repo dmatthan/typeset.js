@@ -131,7 +131,7 @@
     <div class="form">
       <div class="faces" role="radiogroup" aria-label="Face">
         {#each faces as f (f)}
-          {@const t = typeFor(f)}
+          {const t = $derived(typeFor(f))}
           <button
             role="radio"
             aria-checked={d.type.family === f}

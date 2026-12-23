@@ -98,8 +98,7 @@
       <nav class="list" aria-label="Chapters">
         {#each cs.chapters as c (c.sec)}
           <button
-            class="row"
-            class:read={c.read}
+            class={['row', { read: c.read }]}
             aria-current={c.current ? 'true' : undefined}
             onclick={() => contents.go(reader.strip!.secStart[c.sec])}
           >

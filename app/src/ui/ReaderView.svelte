@@ -135,8 +135,7 @@
        seek it with); its buttons take taps only once they show -->
     {#if embedOpts.ui !== 'none'}
       <header
-        class="bar"
-        class:away={stepped}
+        class={['bar', { away: stepped }]}
         bind:this={bar}
         onfocusin={show}
         onfocusout={() => hideSoon()}
@@ -186,7 +185,7 @@
               title="Bookmark this page (B)"
             >
               <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path class:on={marked.length > 0} d="M7 4h10v16l-5-4-5 4z" />
+                <path class={{ on: marked.length > 0 }} d="M7 4h10v16l-5-4-5 4z" />
               </svg>
             </button>
           {/if}
@@ -211,7 +210,7 @@
     {#if embedOpts.ui !== 'none'}<Progress {reader} shown={!away} bind:el={foot} />{/if}
     {#if embedOpts.ui === 'full'}<ReaderMenu {reader} {contents} {findBar} shown={!away} bind:el={more} />{/if}
     {#if step}
-      <div class="full corner start" class:shown={!away} bind:this={full}>
+      <div class={['full corner start', { shown: !away }]} bind:this={full}>
         <button class="ibtn" onclick={bigger} aria-label={step} title="{step} (F)">
           {#if ui.place === 'screen'}<svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M4 14h6v6M10 14l-7 7M20 10h-6V4M14 10l7-7" />
@@ -223,14 +222,14 @@
       </div>
     {/if}
     <!-- a marked page's ribbon, at its top corner, while reading (with the bar, its button says it) -->
-    {#each marked as x (x)}<span class="ribbon" class:hid={!stepped} style:left="{x - 22}px" aria-hidden="true"
+    {#each marked as x (x)}<span class={['ribbon', { hid: !stepped }]} style:left="{x - 22}px" aria-hidden="true"
       ></span>{/each}
     <!-- a book on another site's page: quiet arrows say it turns (geometry.ts
        says when, and keeps them their room); a page at a time, as an arrow key -->
     {#if ui.arrows}
       {#each ['left', 'right'] as side (side)}
-        {@const on = (side === 'right') !== ui.rtl}
-        {@const name = on ? 'Next page' : 'Previous page'}
+        {const on = $derived((side === 'right') !== ui.rtl)}
+        {const name = $derived(on ? 'Next page' : 'Previous page')}
         <button
           class="arrow {side} {ui.arrows}"
           onclick={() => reader.step(on ? 1 : -1, 1)}

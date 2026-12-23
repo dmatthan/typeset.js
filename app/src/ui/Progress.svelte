@@ -81,7 +81,7 @@
   });
 </script>
 
-<div class="progress" class:shown={shown || dragging} bind:this={el}>
+<div class={['progress', { shown: shown || dragging }]} bind:this={el}>
   <!-- (nothing until the book has pages: a place in nothing means nothing) -->
   {#if pages}
     {#each mids as x, i}{#if page + i <= pages}<span class="pn" style:left="{x}px" aria-hidden="true">
@@ -94,7 +94,7 @@
         type="range"
         dir={ui.rtl ? 'rtl' : 'ltr'}
         bind:this={line}
-        class:held={dragging}
+        class={{ held: dragging }}
         min="0"
         max={pages - 1}
         value={dragging ? at : page - 1}
