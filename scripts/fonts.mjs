@@ -4,34 +4,32 @@
 //   - app/src/styles/fonts.css: what the page declares (scripts/subset-fonts.py writes it):
 //     each file's family, style and weight;
 //   - assets/fonts: the files themselves, none missing and none unlisted;
-//   - scripts/core-ranges.txt: where subset-fonts.py cut each face: a core file's unicode-range
-//     (the characters it has) is all within these ranges, an extension's all outside them.
+//   - scripts/font-parts.txt: which part of a face each character is in: every character a file
+//     is declared for (its unicode-range) is one of that part's.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-const CUT = 'scripts/core-ranges.txt';
+const CUT = 'scripts/font-parts.txt';
 
 /** Each disagreement, as a line to print. */
 export async function fontBreaches(root) {
   const read = f => readFileSync(join(root, f), 'utf8');
-  const { BUNDLED, bundledFiles } = await import(join(root, 'app/src/core/fonts.ts'));
+  const { BUNDLED, partWith } = await import(join(root, 'app/src/core/fonts.ts'));
   const bad = [];
 
   // the inventory: file → its family, style and weights
   const faces = new Map();
   for (const fam of Object.keys(BUNDLED))
-    for (const name of [fam, fam + '~ext'])
-      for (const f of bundledFiles(name))
-        faces.set(f.file, `${fam} ${f.italic ? 'italic' : 'normal'} ${f.weight.join('-')}`);
+    for (const f of BUNDLED[fam]) faces.set(f.file, `${fam} ${f.italic ? 'italic' : 'normal'} ${f.weight.join('-')}`);
 
   const css = new Map();
-  const ranges = new Map();
+  const declared = new Map();
   const face =
     /@font-face \{ font-family: "([^"]+)"; src: url\("\/fonts\/([^"]+)"\)[^;]*; font-weight: ([\d ]+); font-style: (\w+);[^}]*?unicode-range: ([^;]+); \}/g;
   for (const [, fam, file, weight, style, range] of read('app/src/styles/fonts.css').matchAll(face)) {
     const [lo, hi = lo] = weight.split(' ');
     css.set(file, `${fam} ${style} ${lo}-${hi}`);
-    ranges.set(file, range);
+    declared.set(file, range);
   }
 
   const disk = new Map(
@@ -39,7 +37,6 @@ export async function fontBreaches(root) {
       .filter(f => f.endsWith('.ttf'))
       .map(f => [f, 'there']),
   );
-  const there = new Map([...faces.keys()].map(f => [f, 'there']));
 
   const against = (want, have, where) => {
     for (const file of new Set([...want.keys(), ...have.keys()]))
@@ -48,26 +45,37 @@ export async function fontBreaches(root) {
           `fonts: ${file} is ${want.get(file) ?? 'not listed'} in app/src/core/fonts.ts, ${have.get(file) ?? 'not listed'} in ${where} (the same, always)`,
         );
   };
+  // (a face has a file for a part only where it has characters of it: those that are declared)
+  for (const file of css.keys()) {
+    const core = file.replace(/\.\w+\.ttf$/, '.ttf');
+    if (faces.has(core)) faces.set(file, faces.get(core));
+  }
   against(faces, css, 'app/src/styles/fonts.css');
-  against(there, disk, 'assets/fonts');
+  against(new Map([...faces.keys()].map(f => [f, 'there'])), disk, 'assets/fonts');
 
-  // the cut: a core file's characters are all among the core ranges, an extension's none of them
-  const pairs = (text, sep) => text.split(sep).map(r => r.split('-').map(h => parseInt(h, 16)));
-  const lines = read(CUT)
-    .split('\n')
-    .map(l => l.split('#')[0].trim());
-  const core = pairs(lines.filter(Boolean).join(' '), ' ');
-  for (const [file, range] of ranges) {
-    const ext = file.endsWith('.ext.ttf');
-    const wrong = pairs(range.replaceAll('U+', ''), ', ').find(([a, b = a]) =>
-      ext ? core.some(([c, d = c]) => a <= d && c <= b) : !core.some(([c, d = c]) => c <= a && b <= d),
-    );
-    if (wrong)
+  // the cut: a file's characters are all of its own part, and tell which that is
+  const parts = new Map();
+  let ranges;
+  for (const line of read(CUT).split('\n')) {
+    const entry = line.split('#')[0].trim();
+    if (/^[a-z]+$/.test(entry)) parts.set(entry, (ranges = []));
+    else if (entry) ranges.push(entry.split('-').map(hex));
+  }
+  const part = c => [...parts].find(([, rs]) => rs.some(([a, b = a]) => a <= c && c <= b))?.[0] ?? 'ext';
+  for (const [file, range] of declared) {
+    const own = /\.(\w+)\.ttf$/.exec(file)?.[1] ?? 'core';
+    const has = new Set();
+    for (const [a, b = a] of range.split(', ').map(r => r.slice(2).split('-').map(hex)))
+      for (let c = a; c <= b; c++) has.add(c);
+    const stray = [...has].find(c => part(c) !== own);
+    if (stray !== undefined)
       bad.push(
-        `fonts: ${file}'s unicode-range in app/src/styles/fonts.css ${ext ? 'reaches into' : 'goes beyond'} ${CUT} (U+${wrong.map(hex).join('-')})`,
+        `fonts: ${file} is declared for U+${stray.toString(16).toUpperCase()} in app/src/styles/fonts.css, which is of the part "${part(stray)}" (${CUT})`,
       );
+    if ((partWith(has) || 'core') !== own)
+      bad.push(`fonts: ${file} is not told by its characters (partWith, app/src/core/fonts.ts)`);
   }
   return bad;
 }
 
-const hex = n => n.toString(16).toUpperCase();
+const hex = h => parseInt(h, 16);

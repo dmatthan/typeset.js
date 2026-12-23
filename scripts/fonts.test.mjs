@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { fontBreaches } from './fonts.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
-const LISTS = ['app/src/core/fonts.ts', 'app/src/styles/fonts.css', 'scripts/core-ranges.txt'];
+const LISTS = ['app/src/core/fonts.ts', 'app/src/styles/fonts.css', 'scripts/font-parts.txt'];
 
 /** A copy of the lists (the font files empty, only their names count), changed by `edit`. */
 async function breachesWith(edit) {
@@ -42,7 +42,7 @@ test('the repository lists one set of fonts everywhere', async () => {
 test('a family gone from fonts.ts alone is caught', async () => {
   const bad = await breachesWith(change('app/src/core/fonts.ts', "  Fraunces: vf('Fraunces'),\n", ''));
   assert.ok(bad.some(b => b.includes('Fraunces.ttf') && b.includes('fonts.css')));
-  assert.ok(bad.some(b => b.includes('Fraunces.ext.ttf') && b.includes('assets/fonts')));
+  assert.ok(bad.some(b => b.includes('Fraunces.sym.ttf') && b.includes('assets/fonts')));
 });
 
 test("a face's weight or style differing in fonts.css is caught", async () => {
@@ -74,15 +74,17 @@ test('a font file missing, or one nothing lists, is caught', async () => {
   assert.match(stray[0], /Stray\.ttf is not listed in app\/src\/core\/fonts\.ts/);
 });
 
-test('a core file holds nothing beyond the core ranges, and an extension nothing of them', async () => {
-  // (the minus sign, which every face has)
-  const beyond = await breachesWith(change('scripts/core-ranges.txt', '\n2212\n', '\n'));
-  const cores = readdirSync(join(root, 'assets/fonts')).filter(f => f.endsWith('.ttf') && !f.endsWith('.ext.ttf'));
-  assert.equal(beyond.length, cores.length);
-  assert.ok(beyond.every(b => /goes beyond .* \(U\+2212/.test(b)));
+test('a file declared for a character of another part is caught, and one that cannot be told', async () => {
+  // (the minus sign, which every face has: moved from the core to the symbols)
+  const moved = await breachesWith(change('scripts/font-parts.txt', '\n2212\n', '\n'));
+  const cores = readdirSync(join(root, 'assets/fonts')).filter(f => /^[\w-]+\.ttf$/.test(f));
+  assert.equal(moved.length, cores.length);
+  assert.ok(moved.every(b => /is declared for U\+2212 .* part "sym"/.test(b)));
   const into = await breachesWith(
     change('app/src/styles/fonts.css', 'unicode-range: U+251, ', 'unicode-range: U+24F, '),
   );
   assert.equal(into.length, 1);
-  assert.match(into[0], /Literata\.ext\.ttf's unicode-range .* reaches into .* \(U\+24F\)/);
+  assert.match(into[0], /Literata\.ext\.ttf is declared for U\+24F .* part "core"/);
+  const untold = await breachesWith(change('app/src/core/fonts.ts', '0x2248', '0x2249'));
+  assert.ok(untold.some(b => /Literata\.sym\.ttf is not told by its characters/.test(b)));
 });

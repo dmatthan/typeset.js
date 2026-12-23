@@ -3,7 +3,7 @@
  *  (crates/engine/src/faces.rs); the first file in the theme's chain that has a character is
  *  the one it is set in, as a browser chooses (fonts.css, `unicode-range`). None is fetched
  *  that nothing would be drawn in. */
-import { BUNDLED, bundledFiles, filesFor, type FontFile } from '../core/fonts';
+import { BUNDLED, bundledFiles, filesFor, partOf, partWith, type FontFile } from '../core/fonts';
 import { at } from '../core/root';
 import type { Faces } from '../core/types';
 import type { Resolved } from './themes.svelte';
@@ -23,8 +23,7 @@ function files(): Map<string, Declared> {
     const family = face.family.replace(/^["']|["']$/g, '');
     if (!BUNDLED[family]) continue;
     const has = characters(face.unicodeRange);
-    // (a family's core has its Latin letters; the rest of it is its extension)
-    const of = bundledFiles(has.has(0x41) ? family : `${family}~ext`)!;
+    const of = bundledFiles(partOf(family, partWith(has)))!;
     const file = of.find(f => f.italic === (face.style === 'italic') && f.weight[0] === +face.weight.split(' ')[0]);
     if (file) declared.set(file.file, { face, has });
   }

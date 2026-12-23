@@ -1,8 +1,8 @@
 /** The families the reader ships (assets/fonts, served at /fonts), and which of their files a
  *  text is set in. fonts.css declares them for the page; scripts/fonts.mjs holds every list of
- *  them to this one. Each file is a core (Latin, punctuation) with an extension beside it,
- *  `<file>.ext.ttf`, the rest of the font: the engine knows it as the family `<name>~ext`
- *  (scripts/subset-fonts.py writes both, and fonts.css). */
+ *  them to this one. Each file listed here is a face's core (Latin, punctuation); beside it are
+ *  its other parts, where the face has any of their characters (scripts/subset-fonts.py writes
+ *  them all, and fonts.css). */
 import type { Faces } from './types';
 
 export interface BundledFile {
@@ -30,11 +30,18 @@ const charis: BundledFile[] = (['Regular', 'Medium', 'SemiBold', 'Bold'] as cons
   },
 ]);
 
-/** A family's files; `Name~ext` is the extension files of `Name`. */
+/** The parts a face comes in: the core, its symbols (`<file>.sym.ttf`), the rest of the font
+ *  (`<file>.ext.ttf`). The engine knows a family's as `Name`, `Name~sym` and `Name~ext`. */
+const PARTS = ['', 'sym', 'ext'];
+/** The part a file is, by the characters it has: each core has an A, and each file of symbols
+ *  an ≈. */
+export const partWith = (has: Set<number>) => (has.has(0x41) ? '' : has.has(0x2248) ? 'sym' : 'ext');
+export const partOf = (family: string, part: string) => (part ? `${family}~${part}` : family);
+
+/** A family's files, or those of a part of it (`Name~ext`). */
 export function bundledFiles(name: string): BundledFile[] | undefined {
-  if (name.endsWith('~ext'))
-    return BUNDLED[name.slice(0, -4)]?.map(f => ({ ...f, file: f.file.replace(/\.ttf$/, '.ext.ttf') }));
-  return BUNDLED[name];
+  const [family, part] = name.split('~');
+  return part ? BUNDLED[family]?.map(f => ({ ...f, file: f.file.replace(/ttf$/, `${part}.ttf`) })) : BUNDLED[family];
 }
 
 /** The file of a family that text at a weight is drawn with, upright or italic: the one CSS's
@@ -91,7 +98,7 @@ export function filesFor(
   for (const [face, all] of letters) {
     const weight = face & (MONO | REGULAR) ? 400 : face & BOLD ? bold : wght;
     const from = (face & MONO ? ['JetBrains Mono', ...chain] : chain)
-      .flatMap(f => [f, `${f}~ext`])
+      .flatMap(f => PARTS.map(part => partOf(f, part)))
       .flatMap((f): FontFile[] => {
         const file = fileAt(f, weight, !!(face & ITALIC));
         return file ? [[f, file]] : [];
