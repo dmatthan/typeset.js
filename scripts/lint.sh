@@ -24,7 +24,7 @@ if [[ "$mode" == --staged ]]; then
   fi
 fi
 
-step "shape: file sizes, versions, head leading, fonts, patterns"; quiet node scripts/rules.mjs
+step "shape: file sizes, comments, versions, head leading, fonts, patterns"; quiet node scripts/rules.mjs
 if touched '^scripts/'; then
   step "scripts: their own tests";                      quiet node --test 'scripts/*.test.mjs'
 fi

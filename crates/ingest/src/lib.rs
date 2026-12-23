@@ -36,8 +36,8 @@ use typeset_model::{Block, Kind, Meta, Section, SectionKind};
 ///    sentence, ruby in parentheses. Notes kept together wherever they are printed, and short
 ///    sections that say something. Older encodings. Which way the pages turn (`Book::rtl`). Word's
 ///    text boxes, hidden text and numbered characters; Markdown's tables, HTML and nested lists.
-/// 9. Where the text stands in an EPUB's files (`Book::sources`). Text struck through, and code in a
-///    sentence. Word's tables, pictures and links.
+/// 9. Where the text stands in an EPUB's files (`Book::sources`). Text struck through, and code in
+///    a sentence. Word's tables, pictures and links.
 pub const VERSION: u32 = 9;
 
 #[derive(Debug)]

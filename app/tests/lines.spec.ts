@@ -123,7 +123,8 @@ async function fitAll(p: Page) {
 }
 
 // (the browser sets these in a face of the device's own, whose widths the press asks it for:
-// taken for a missing glyph's, nearly every line was too long, and closed up until its words ran together)
+// taken for a missing glyph's, nearly every line was too long, and closed up until its words ran
+// together)
 for (const [script, book] of Object.entries({ Hebrew: hebrew, Arabic: arabic }))
   for (const id of ['book', 'clear'])
     test(`lines in letters no bundled face has fit as any others: ${script}, the ${id} theme`, async ({ page: p }) => {

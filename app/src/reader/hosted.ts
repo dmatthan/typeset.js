@@ -1,6 +1,7 @@
 /** How the page around the book has it set: what the reader starts from, in place of our
  *  defaults, as the book opens and whenever the page changes it. What they have changed
- *  themselves stays theirs. All of it is for the visit, never kept (`themes`, settings' `startFrom`). */
+ *  themselves stays theirs. All of it is for the visit, never kept (`themes`, settings'
+ *  `startFrom`). */
 import type { EmbedOptions } from '../core/embed';
 import { settings, startFrom } from './settings.svelte';
 import { BUILTIN, onPaper, parseTheme, themeById, themes } from './themes.svelte';

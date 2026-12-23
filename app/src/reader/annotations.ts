@@ -37,7 +37,8 @@ export interface Piece {
  *  verse is, as ` / `). */
 export const quoteOf = (a: Pick<Annotation, 'ranges'>) => a.ranges.map(r => r.quote.replace(/\n/g, ' / ')).join('\n\n');
 
-/** A highlight saved before one could run over blocks (`ann.<id>`) had one range at its top: read as its one range. */
+/** A highlight saved before one could run over blocks (`ann.<id>`) had one range at its top: read
+ *  as its one range. */
 function normal(a: Annotation & Partial<NoteAnchor>): Annotation {
   if (a.ranges?.length) return a;
   const { key, s, e, quote, prefix, suffix, pos, ...rest } = a;

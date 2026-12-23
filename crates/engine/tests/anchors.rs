@@ -1,8 +1,8 @@
-//! Notes carried to a revised draft. A real book (`bench/fixtures/`) is revised by rule — paragraphs added,
-//! deleted, moved, reworded — with block keys assigned as the importer assigns them (by
-//! place, so everything after an edit gets a new key), and notes made on the first draft
-//! are placed on the second. The revision knows where each note belongs; a note put on
-//! the wrong words is the failure that matters.
+//! Notes carried to a revised draft. A real book (`bench/fixtures/`) is revised by rule —
+//! paragraphs added, deleted, moved, reworded — with block keys assigned as the importer assigns
+//! them (by place, so everything after an edit gets a new key), and notes made on the first draft
+//! are placed on the second. The revision knows where each note belongs; a note put on the wrong
+//! words is the failure that matters.
 use typeset_engine::anchor::{Anchor, Anchorer, How, pos_of};
 use typeset_model::{Block, Book};
 
@@ -191,7 +191,8 @@ fn run(name: &str, seed: u64) -> [usize; 10] {
     let anchors = notes(&v1);
     let t = std::time::Instant::now();
     let a = Anchorer::new(&v2);
-    // [kept: right, other; reworded: carried, lost, misplaced; deleted: lost, placed; total ms*, count]
+    // [kept: right, other; reworded: carried, lost, misplaced; deleted: lost, placed;
+    //  total ms*, count]
     let mut c = [0usize; 10];
     for (si, bi, an, span) in &anchors {
         let p = a.place(an);

@@ -85,12 +85,12 @@
     return M ? Array.from({ length: M.N }, (_, i) => slot(M, i) + M.colW / 2) : [];
   });
   // The arrows stand at the two ends of a capsule, with the progress line between them.
-  // - With the bar, the capsule shows on the same surface as the corners' buttons, as tall and level
-  //   with them, so the foot is one row. While reading, only the arrows and page numbers show;
-  //   nothing moves between the two.
-  // - It lies clear of the corners' buttons (12 px in, 44 wide, 8 between), centred between the page
-  //   numbers and never reaching them. It is no longer for two pages than for one, so the arrows
-  //   are never far apart.
+  // - With the bar, the capsule shows on the same surface as the corners' buttons, as tall and
+  //   level with them, so the foot is one row. While reading, only the arrows and page numbers
+  //   show; nothing moves between the two.
+  // - It lies clear of the corners' buttons (12 px in, 44 wide, 8 between), centred between the
+  //   page numbers and never reaching them. It is no longer for two pages than for one, so the
+  //   arrows are never far apart.
   // - A box too narrow for all three has no capsule.
   const LONG = 300,
     CLEAR = 64,
@@ -343,7 +343,8 @@
   .shown .where {
     translate: -50% calc(-50% + 8px);
   }
-  /* the line: a hairline, read up to where the reader is; the handle only while held, hovered or focused */
+  /* the line: a hairline, read up to where the reader is; the handle only while held, hovered or
+     focused */
   input::-webkit-slider-runnable-track {
     height: 2px;
     border-radius: 1px;

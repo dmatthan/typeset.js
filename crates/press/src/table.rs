@@ -307,8 +307,9 @@ impl Table<'_> {
 }
 
 /// The columns' widths in `avail`: their most if that fits, else shared between least and
-/// most, else their least scaled down; each at least an em, or its even share; then a spanning cell wider than
-/// its columns takes what room the table has left, spread over them, narrowest spans first.
+/// most, else their least scaled down; each at least an em, or its even share; then a spanning cell
+/// wider than its columns takes what room the table has left, spread over them, narrowest spans
+/// first.
 fn widths(bounds: Bounds, avail: f32, em: f32, gutter: f32, n: usize) -> Vec<f32> {
     let Bounds { lo, hi, mut spanning } = bounds;
     let (sl, sh): (f32, f32) = (lo.iter().sum(), hi.iter().sum());

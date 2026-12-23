@@ -1,4 +1,5 @@
-/** What the reader asks of the browser around it: a link opened, the screen filled, a file saved. */
+/** What the reader asks of the browser around it: a link opened, the screen filled, a file
+ *  saved. */
 
 /** Saves a file by following a link to it. */
 function download(blob: Blob, name: string) {

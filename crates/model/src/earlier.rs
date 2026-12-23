@@ -1,9 +1,9 @@
 //! The saved forms of earlier releases, read into this one. Form 3 was written by every
 //! release from the first (0.1.0) to 0.3.0, and form 5 by 0.4.0 (this one, less which way the
-//! pages turn, where the text stands in its files, and its lists' marks: `Book::restore`): both are read.
-//! Form 7 is this one. Forms 1, 2, 4 and 6 were never written by a release, and are refused. What an earlier
-//! form lacks (heads as the book wrote them, the book's leading) comes with the next
-//! import of the book's file.
+//! pages turn, where the text stands in its files, and its lists' marks: `Book::restore`): both are
+//! read. Form 7 is this one. Forms 1, 2, 4 and 6 were never written by a release, and are refused.
+//! What an earlier form lacks (heads as the book wrote them, the book's leading) comes with the
+//! next import of the book's file.
 use serde::Deserialize;
 
 // Form 3, as it was written: its own shapes, frozen (written by the test below).

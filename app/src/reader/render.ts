@@ -173,7 +173,8 @@ function rtl(b: { t: string }): boolean {
 /** The optical size the press measures a size at (shape.rs `opsz`). */
 const opsz = (px: number) => Math.min(144, Math.max(6, px));
 
-/** What a column's lines are drawn with: the strip, the geometry, a block's highlights and hits, the pictures' addresses. */
+/** What a column's lines are drawn with: the strip, the geometry, a block's highlights and hits,
+ *  the pictures' addresses. */
 interface Draw {
   strip: Strip;
   M: Metrics;

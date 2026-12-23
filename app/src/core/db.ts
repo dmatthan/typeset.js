@@ -60,7 +60,8 @@ export const image = (id: string, idx: number) =>
 export const book = (id: string) => tx<Uint8Array | undefined>('books', 'readonly', s => s.get(id));
 export const putBook = (id: string, saved: Uint8Array) => tx('books', 'readwrite', s => s.put(saved, id));
 
-/** A book just read: itself, its images (those of an earlier reading go) and its place in the list. */
+/** A book just read: itself, its images (those of an earlier reading go) and its place in the
+ *  list. */
 export const keep = ({ kept: k, saved, images }: Read) =>
   all<Kept[] | undefined>(['books', 'images', 'meta'], 'readwrite', s => {
     s('books').put(saved, k.id);

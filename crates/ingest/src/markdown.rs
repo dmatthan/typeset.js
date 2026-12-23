@@ -1,7 +1,8 @@
 //! Markdown (CommonMark, with footnotes): headings make the chapters, `*` and `_` italics,
 //! `**` bold, `>` quotations, `---` scene breaks, code blocks preformatted text, links to
 //! the web and mail (others are left as their words). Straight quotes and dashes are made
-//! typographic; tables are tables, and of HTML the text is kept. A front matter block (`---` … `---`) may give `title`, `author` and `lang`.
+//! typographic; tables are tables, and of HTML the text is kept. A front matter block (`---` …
+//! `---`) may give `title`, `author` and `lang`.
 
 use crate::Error;
 use crate::builder::TextBuilder;
