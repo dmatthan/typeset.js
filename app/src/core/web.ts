@@ -1,6 +1,6 @@
 /** The engine in a browser tab: WebAssembly in a Web Worker, started when first needed; the
  *  books are the page's (books.ts), which gives the engine those it asks for. */
-import type { BookData, Core, LayoutParams, WorkerOps } from './types';
+import type { BookData, Core, WorkerOps } from './types';
 import * as books from './books';
 
 export function webCore(): Core & {
@@ -131,7 +131,7 @@ export function webCore(): Core & {
       fresh = null;
       return JSON.parse(await read) as BookData;
     },
-    layout: (id, sections, p: LayoutParams) => call('layout', [id, sections, p]),
+    layout: (id, sections, p, files) => call('layout', [id, sections, p, files]),
     remove: async id => {
       await books.remove(id);
       if (w) await call('forget', [id]);
@@ -140,20 +140,18 @@ export function webCore(): Core & {
     place: (id, anchors) => call('place', [id, anchors]),
     cfis: (id, of) => call('cfis', [id, of]),
     findCfi: (id, cfi) => call('findCfi', [id, cfi]),
-    fontNeeds: (id, family) => call('fontNeeds', [id, family]),
     kept: books.kept,
     imageURL: async (id, idx) => {
       const v = await books.image(id, idx);
       return v ? URL.createObjectURL(new Blob([v.bytes as BlobPart], { type: v.mime })) : '';
     },
-    probe: (p, texts) => call('probe', [p, texts]),
+    probe: (p, texts, files) => call('probe', [p, texts, files]),
     setImageSizes: async (id, sizes) => {
       const now = await call('setImageSizes', [id, sizes.flat()]);
       // (not waited for, nor missed where nothing is stored: measured again the next time)
       books.save(id, now).catch(() => {});
     },
     imageBytes: async (id, idx) => (await books.image(id, idx))?.bytes ?? new Uint8Array(0),
-    loadFamily: name => call('loadFamily', [name]),
     faultForTest: (overflow = false) => call('faultForTest', [overflow]),
     memory: async () => (w ? call('memory', []) : { wasm: 0 }),
   };

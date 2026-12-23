@@ -185,22 +185,6 @@ impl Book {
         Ok(())
     }
 
-    /// Every piece of the book's text a reader may see: its title, each section's title
-    /// and label, every block, every note.
-    pub fn each_text(&self, mut f: impl FnMut(&str)) {
-        f(&self.meta.title);
-        for s in &self.sections {
-            f(&s.title);
-            f(&s.label);
-            for b in &s.blocks {
-                f(&b.text);
-            }
-        }
-        for n in &self.notes {
-            f(&n.text);
-        }
-    }
-
     /// Puts every style run and link back onto its block's characters. Importers keep
     /// them there; this makes a mistake in one a matter of a misplaced italic, not of a
     /// slice through the middle of a character (a crash, and on the web a dead engine).
@@ -446,27 +430,32 @@ impl Block {
         self.item.as_ref().map_or((0, "•"), |i| (i.depth, &i.marker))
     }
 
-    /// Style at every byte boundary is resolved by walking runs; this yields
-    /// maximal (start, end, style) spans covering the whole text.
+    /// Its text in stretches of one style (`spans`).
     pub fn spans(&self) -> impl Iterator<Item = (usize, usize, u8)> + '_ {
-        let len = self.text.len();
-        let mut out = Vec::with_capacity(self.runs.len() * 2 + 1);
-        let mut at = 0usize;
-        for r in &self.runs {
-            let (s, e) = (r.start as usize, r.end as usize);
-            if s > at {
-                out.push((at, s, 0));
-            }
-            if e > s {
-                out.push((s, e, r.style));
-            }
-            at = e;
-        }
-        if at < len {
-            out.push((at, len, 0));
-        }
-        out.into_iter()
+        spans(&self.text, &self.runs)
     }
+}
+
+/// Style at every byte boundary is resolved by walking runs; this yields
+/// maximal (start, end, style) spans covering the whole text.
+pub fn spans(text: &str, runs: &[Run]) -> impl Iterator<Item = (usize, usize, u8)> + use<> {
+    let len = text.len();
+    let mut out = Vec::with_capacity(runs.len() * 2 + 1);
+    let mut at = 0usize;
+    for r in runs {
+        let (s, e) = (r.start as usize, r.end as usize);
+        if s > at {
+            out.push((at, s, 0));
+        }
+        if e > s {
+            out.push((s, e, r.style));
+        }
+        at = e;
+    }
+    if at < len {
+        out.push((at, len, 0));
+    }
+    out.into_iter()
 }
 
 impl Book {

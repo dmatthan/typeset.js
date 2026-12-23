@@ -10,7 +10,6 @@
   import { settings, save, sizeOf } from '../reader/settings.svelte';
   import {
     FACES,
-    loadFamily,
     chainOf,
     cssFamily,
     saveUserTheme,
@@ -30,17 +29,11 @@
   let importing = $state(false);
   let pasted = $state('');
   let importError = $state('');
-  let missing = $state(false);
   let fileInput = $state<HTMLInputElement>();
 
   void loadPreviews();
-  // the chosen face, loaded for the preview
-  $effect(() => {
-    const fam = d.type.family;
-    void loadFamily(reader.core, fam).then(info => {
-      if (editor.draft?.type.family === fam) missing = !info;
-    });
-  });
+  // (a face the reader has not got: another stands in)
+  const missing = $derived(!chainOf(d.type).includes(d.type.family));
 
   // (the reading faces, as Style lists them)
   const faces = FACES.map(f => f.family);

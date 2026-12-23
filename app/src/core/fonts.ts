@@ -1,7 +1,10 @@
-/** The families the reader ships (assets/fonts, served at /fonts). fonts.css declares
- *  them for the page; scripts/fonts.mjs holds every list of them to this one. Each file is a core (Latin, punctuation) with an extension beside it,
+/** The families the reader ships (assets/fonts, served at /fonts), and which of their files a
+ *  text is set in. fonts.css declares them for the page; scripts/fonts.mjs holds every list of
+ *  them to this one. Each file is a core (Latin, punctuation) with an extension beside it,
  *  `<file>.ext.ttf`, the rest of the font: the engine knows it as the family `<name>~ext`
  *  (scripts/subset-fonts.py writes both, and fonts.css). */
+import type { Faces } from './types';
+
 export interface BundledFile {
   file: string;
   italic: boolean;
@@ -34,15 +37,11 @@ export function bundledFiles(name: string): BundledFile[] | undefined {
   return BUNDLED[name];
 }
 
-/** The files of a family that text at these weights is drawn with, upright and italic: for each
- *  weight the one CSS's font matching takes, as the engine does (`pick`, crates/press/src/shape.rs). */
-export function filesAt(name: string, weights: number[]): BundledFile[] | undefined {
-  const files = bundledFiles(name);
-  if (!files) return undefined;
-  const nearest = (w: number, italic: boolean) =>
-    files.filter(f => f.italic === italic).sort((a, b) => far(w, a.weight) - far(w, b.weight))[0];
-  const all = weights.flatMap(w => [nearest(w, false), nearest(w, true)]);
-  return [...new Set(all.filter(Boolean))];
+/** The file of a family that text at a weight is drawn with, upright or italic: the one CSS's
+ *  font matching takes, as the engine does (`pick`, crates/press/src/shape.rs). */
+export function fileAt(name: string, weight: number, italic: boolean): string | undefined {
+  const all = bundledFiles(name)?.filter(f => f.italic === italic);
+  return all?.sort((a, b) => far(weight, a.weight) - far(weight, b.weight))[0]?.file;
 }
 /** How far a file's weights are from the one wanted, those on the side CSS looks to first nearer. */
 function far(w: number, [lo, hi]: [number, number]): number {
@@ -64,3 +63,41 @@ export const BUNDLED: Record<string, BundledFile[]> = {
 
 /** Bundled families with real small capitals (the rest get them synthesised). */
 export const BUNDLED_SMCP = new Set(['Literata', 'Charis']);
+
+/** A file as the engine is given it: the family it knows it by, and its name. */
+export type FontFile = [family: string, file: string];
+
+/** The bits of a face (`Faces`) besides `Style`'s italic and bold. */
+const ITALIC = 1,
+  BOLD = 2,
+  MONO = 4,
+  REGULAR = 8;
+
+/** The files text of these faces is set in, by a theme's families and weights: of each face the
+ *  first family's core, and for every character beyond ASCII the first file that `has` it. */
+export function filesFor(
+  { chain, wght, bold }: { chain: string[]; wght: number; bold: number },
+  faces: Faces,
+  has: (file: string, c: number) => boolean,
+): FontFile[] {
+  // (each face once, with all its characters: a book's sections share most of theirs)
+  const letters = new Map<number, Set<string>>();
+  for (const [face, text] of faces) {
+    const all = letters.get(face) ?? new Set();
+    for (const c of text) all.add(c);
+    letters.set(face, all);
+  }
+  const files = new Map<string, FontFile>();
+  for (const [face, all] of letters) {
+    const weight = face & (MONO | REGULAR) ? 400 : face & BOLD ? bold : wght;
+    const from = (face & MONO ? ['JetBrains Mono', ...chain] : chain)
+      .flatMap(f => [f, `${f}~ext`])
+      .flatMap((f): FontFile[] => {
+        const file = fileAt(f, weight, !!(face & ITALIC));
+        return file ? [[f, file]] : [];
+      });
+    for (const f of [from[0], ...[...all].map(c => from.find(([, file]) => has(file, c.codePointAt(0)!)))])
+      if (f) files.set(f[1], f);
+  }
+  return [...files.values()];
+}

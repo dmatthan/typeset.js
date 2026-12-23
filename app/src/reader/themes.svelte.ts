@@ -2,9 +2,7 @@
  *  palette, and saved, exported and read back. */
 import { embedOpts } from '../core/embed';
 import { kv } from '../core/kv';
-import type { Core, FamilyLoad } from '../core/types';
-import { BUNDLED, BUNDLED_SMCP, bundledFiles } from '../core/fonts';
-import { at } from '../core/root';
+import { BUNDLED, BUNDLED_SMCP } from '../core/fonts';
 import { contrast, fitContrast, fromOklch, hexToRgb, luminance, mix, toOklch } from './color';
 
 /** A theme: a typeface with its own settings, the layout options it is designed for, and
@@ -254,8 +252,6 @@ function highlights(p: Palette, dark: boolean): string[] {
 export const themes = $state({
   user: kv.get<Theme[]>('themes', []),
   opts: kv.get<Record<string, Partial<Options>>>('themeOpts', {}),
-  /** Families the press has loaded, by name; null, one it has not got (`loadFamily`). */
-  families: {} as Record<string, FamilyLoad | null>,
   /** What a page around an embedded reader chose, for the visit, never kept (ui/Embed.svelte):
    *  its paper over one theme (by night or by day, as the paper reads), and a theme it made,
    *  standing in the default's place. Layers on the themes, not themes of their own. */
@@ -337,11 +333,11 @@ export function typeOf(t: Theme): TypeSpec {
 /* ---------- resolving a theme for the reader ---------- */
 
 /** The family chain the press and the CSS use: the theme's face, then bundled faces for
- *  whatever it lacks. A face the press has not got is not in it: the page may find that one
+ *  whatever it lacks. A face the reader does not ship is not in it: the page may find that one
  *  installed, and would draw with it lines measured in another. */
 export function chainOf(t: TypeSpec): string[] {
   const rest = t.fallback === 'sans' ? ['Inter', 'Literata'] : ['Literata', 'Inter'];
-  return [t.family, ...rest.filter(f => f !== t.family)].filter(f => themes.families[f] !== null);
+  return [t.family, ...rest.filter(f => f !== t.family)].filter(f => BUNDLED[f]);
 }
 export const cssFamily = (chain: string[], fallback?: 'serif' | 'sans') =>
   [
@@ -370,7 +366,6 @@ export function resolve(t: Theme, dark: boolean): Resolved {
   const wght = o.boldText ? ty.boldText : ty.weight;
   const bold = Math.min(1000, ty.bold + (wght - ty.weight));
   const chain = chainOf(ty);
-  const smcp = themes.families[chain[0]]?.smcp ?? BUNDLED_SMCP.has(chain[0]);
   let palette: Palette | null = dark ? t.dark : t.light;
   // (an embedding page's paper, over the theme it chose)
   const pp = themes.paper;
@@ -384,92 +379,10 @@ export function resolve(t: Theme, dark: boolean): Resolved {
     wght,
     bold,
     axes: Object.entries(ty.axes).filter(([k]) => k.length === 4),
-    synthSc: !smcp,
+    synthSc: !BUNDLED_SMCP.has(chain[0]),
     palette,
   };
 }
-
-/* ---------- fonts ---------- */
-
-const familyLoads = new Map<string, Promise<FamilyLoad | null>>();
-
-/** Makes a family ready in the press. Unknown
- *  families resolve to null, and leave the chain (`chainOf`): the next face sets the text. */
-export function loadFamily(core: Core, name: string): Promise<FamilyLoad | null> {
-  let p = familyLoads.get(name);
-  if (!p) {
-    p = (async () => {
-      try {
-        const info = await core.loadFamily(name);
-        themes.families = { ...themes.families, [name]: info };
-        return info;
-      } catch {
-        // (asked for again when it is next wanted; a bundled one is only late)
-        familyLoads.delete(name);
-        if (!bundledFiles(name)) themes.families = { ...themes.families, [name]: null };
-        return null;
-      }
-    })();
-    familyLoads.set(name, p);
-  }
-  return p;
-}
-
-/** Waits until the browser has every face a layout may draw with, so nothing is drawn in
- *  a system font while a face is still on its way (WebKit measured an italic ʽ at 6.67 px
- *  for Inter's 5.16 that way). The theme's face, upright and italic, body and bold; with a
- *  book, its extension faces for its characters beyond the core (`ext`), the fallback
- *  faces only for the characters the theme's face lacks (`needs.fallback`), and the
- *  monospaced face only for preformatted text. A face no book needs is never fetched. */
-export async function fontsReady(r: Resolved, size: number, ext = '', needs?: { fallback: string; pre: boolean }) {
-  const loads: Promise<unknown>[] = [];
-  const each = (f: string, text?: string) => {
-    const fam = `"${f.replace(/"/g, '')}"`;
-    for (const w of [r.wght, r.bold])
-      for (const it of ['', 'italic '])
-        loads.push(
-          text === undefined
-            ? document.fonts.load(`${it}${w} ${size}px ${fam}`)
-            : document.fonts.load(`${it}${w} ${size}px ${fam}`, text),
-        );
-  };
-  each(r.chain[0]);
-  if (ext) each(r.chain[0], ext);
-  if (needs?.fallback) for (const f of r.chain.slice(1)) each(f, needs.fallback);
-  if (needs?.pre) {
-    loads.push(document.fonts.load(`400 ${size}px "JetBrains Mono"`));
-    if (ext) loads.push(document.fonts.load(`400 ${size}px "JetBrains Mono"`, ext));
-  }
-  await Promise.all(loads).catch(() => fetchAgain([...r.chain, 'JetBrains Mono']));
-}
-
-/** A browser asks once for a face a style sheet names: one that did not come (the network
- *  was down for a moment) stays failed until the page is loaded again, and its text is drawn
- *  in another. Those of `families` that failed are fetched as faces of our own. */
-async function fetchAgain(families: string[]) {
-  const all = [...document.fonts],
-    named = (f: FontFace) => f.family.replace(/^["']|["']$/g, ''),
-    told = (f: FontFace) => [named(f), f.style, f.weight, f.unicodeRange].join();
-  const come = new Set(all.filter(f => f.status === 'loaded').map(told));
-  const failed = all.filter(f => f.status === 'error' && families.includes(named(f)) && !come.has(told(f)));
-  await Promise.all(
-    failed.map(async f => {
-      // (a family's core begins with Latin; the rest of it is its extension: fonts.css)
-      const files = bundledFiles(named(f) + (f.unicodeRange.startsWith('U+0-') ? '' : '~ext')) ?? [];
-      const file = files.find(b => b.italic === (f.style === 'italic') && +f.weight.split(' ')[0] === b.weight[0]);
-      if (!file) return;
-      const { style, weight, unicodeRange } = f;
-      const face = new FontFace(named(f), `url(${at('fonts/' + file.file)})`, { style, weight, unicodeRange });
-      face.display = 'block';
-      await face.load().then(
-        () => document.fonts.add(face),
-        () => {},
-      );
-    }),
-  );
-}
-
-export const bundledFamilies = () => Object.keys(BUNDLED);
 
 /* ---------- import, export, and the brief for an AI ---------- */
 
@@ -588,7 +501,7 @@ export function parseTheme(text: string): { theme: Theme; notes: string[] } | { 
 
 /** A brief another AI can follow to design a theme the reader imports as it is. */
 export function aiBrief(): string {
-  const fonts = bundledFamilies().join(', ');
+  const fonts = Object.keys(BUNDLED).join(', ');
   return `Design a reading theme for an e-book reader. Reply with one JSON object and nothing else, in exactly this format:
 
 {

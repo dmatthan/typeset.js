@@ -1,5 +1,6 @@
 /** How this browser sets type (glyph advances rounded or not, kerning across word spaces),
  *  measured against the press, so that the press measures as the page draws. */
+import type { FontFile } from '../core/fonts';
 import type { Core, LayoutParams } from '../core/types';
 
 // Does this browser position glyphs on whole pixels? The press can model either; we ask
@@ -25,7 +26,12 @@ export interface Calibration {
 const cache = new Map<string, Calibration>();
 
 /** `host` must carry the reader's type (its CSS variables), as the lines do. */
-export async function calibrate(core: Core, host: HTMLElement, p: LayoutParams): Promise<Calibration> {
+export async function calibrate(
+  core: Core,
+  host: HTMLElement,
+  p: LayoutParams,
+  files: FontFile[],
+): Promise<Calibration> {
   const key = JSON.stringify({
     ...p,
     measure: 0,
@@ -41,7 +47,7 @@ export async function calibrate(core: Core, host: HTMLElement, p: LayoutParams):
   // models of the browser's text: glyph advances rounded or not, and kerning around word
   // spaces not at all, on their left, or on both sides; whichever matches what it draws wins
   const modes = [0, 1, 2] as const;
-  const ws = await Promise.all(modes.map(spaceKern => core.probe({ ...p, spaceKern }, PROBES)));
+  const ws = await Promise.all(modes.map(spaceKern => core.probe({ ...p, spaceKern }, PROBES, files)));
   const probe = document.createElement('div');
   probe.className = 'ln';
   probe.style.cssText = `visibility:hidden;left:0;top:0;width:auto;--o:${Math.min(144, Math.max(6, p.size))};font-size:${p.size}px`;

@@ -6,8 +6,9 @@ import { edges } from '../core/edges';
 import type { LayoutParams } from '../core/types';
 import { metrics, type Look, type Metrics } from './geometry';
 import { calibrate } from './calibrate';
+import { facesReady } from './faces';
 import { settings, SIZES } from './settings.svelte';
-import { themeById, resolve, loadFamily, fontsReady, type Resolved } from './themes.svelte';
+import { themeById, resolve, type Resolved } from './themes.svelte';
 import { paletteVars, PALETTE, setVars, typeVars } from './paint';
 import { ui } from '../state.svelte';
 import type { Reader } from './reader.svelte';
@@ -24,10 +25,6 @@ export class Appearance {
   spaceKern: 0 | 1 | 2 = 0;
   linkRuns = false;
   calibErr = 0;
-  /** The faces, weights and book the fonts were last made ready for: a size changes none
-   *  of them (asking again cost 23 ms of every change of size). */
-  private fontsFor = '';
-
   constructor(private r: Reader) {}
 
   isDark() {
@@ -84,29 +81,6 @@ export class Appearance {
     return { size: look.size, lineSpacing: o.lineSpacing, margins: o.margins };
   }
 
-  /** Loads `look`'s face, nothing on
-   *  the page changing; returns the look as it is known with its face (small capitals). */
-  async ensureFonts(look: Resolved): Promise<Resolved> {
-    const { book, core } = this.r;
-    const key = () => JSON.stringify([look.chain, look.wght, look.bold, book?.id ?? '', book?.ext ?? '']);
-    if (key() === this.fontsFor) return look;
-    // the page's faces first: the engine's copy of them then comes from the browser's
-    // cache (asked for at once, each face was downloaded twice)
-    await fontsReady(look, this.r.M?.fs ?? 20, '', undefined).catch(() => {});
-    await loadFamily(core, look.chain[0]);
-    // whether the family is there, and its small capitals, are known only once it is loaded
-    look = this.wanted();
-    const needs = book ? await core.fontNeeds(book.id, look.chain[0]).catch(() => undefined) : undefined;
-    await fontsReady(look, this.r.M?.fs ?? 20, book?.ext ?? '', needs);
-    this.fontsFor = key();
-    return look;
-  }
-
-  /** The faces last waited for did not all come: they are waited for again. */
-  askFontsAgain() {
-    this.fontsFor = '';
-  }
-
   /** What the press sets lines with: `look` at `M`, as this browser measures. */
   params(M: Metrics, L = this.look): LayoutParams {
     const o = L.options;
@@ -153,7 +127,9 @@ export class Appearance {
     setVars(host, typeVars(look, M.fs));
     document.body.append(host);
     try {
-      return await calibrate(this.r.core, host, { ...this.params(M, look), round: false, appUnits: false });
+      // (by the theme's upright face alone)
+      const files = await facesReady(look, []);
+      return await calibrate(this.r.core, host, { ...this.params(M, look), round: false, appUnits: false }, files);
     } finally {
       host.remove();
     }
@@ -182,11 +158,10 @@ export class Appearance {
 
   /** Measures this browser's glyph positioning once, before any book is opened. */
   async prewarm() {
-    this.paint(this.wanted());
-    const look = await this.ensureFonts(this.look);
-    await document.fonts.ready;
-    if (this.r.book) return;
+    const look = this.wanted();
     this.paint(look);
+    await facesReady(look, []);
+    if (this.r.book) return;
     await this.calibrateFor(
       look,
       metrics(Math.max(640, window.innerWidth), Math.max(480, window.innerHeight), this.lookGeom(look)),

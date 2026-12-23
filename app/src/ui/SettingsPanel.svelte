@@ -12,7 +12,6 @@
   import { ui, toast } from '../state.svelte';
   import { settings, save, sizeOf, SIZES, type Settings, type Layout } from '../reader/settings.svelte';
   import {
-    themes,
     allThemes,
     themeById,
     optionsOf,
@@ -21,7 +20,6 @@
     setOption,
     resetOptions,
     resolve,
-    loadFamily,
     deleteUserTheme,
     exportTheme,
     FACES,
@@ -48,9 +46,6 @@
     return reader.M.fs;
   });
 
-  $effect(() => {
-    for (const t of themes.user) void loadFamily(reader.core, t.type.family);
-  });
   onMount(() => {
     focusFirst();
     const away = (e: PointerEvent) => {

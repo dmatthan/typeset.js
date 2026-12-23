@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { fontBreaches } from './fonts.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
-const LISTS = ['app/src/core/fonts.ts', 'app/src/styles/fonts.css', 'crates/engine/core-ranges.txt'];
+const LISTS = ['app/src/core/fonts.ts', 'app/src/styles/fonts.css', 'scripts/core-ranges.txt'];
 
 /** A copy of the lists (the font files empty, only their names count), changed by `edit`. */
 async function breachesWith(edit) {
@@ -74,15 +74,12 @@ test('a font file missing, or one nothing lists, is caught', async () => {
   assert.match(stray[0], /Stray\.ttf is not listed in app\/src\/core\/fonts\.ts/);
 });
 
-test('the core files hold exactly the core ranges, and the extensions none of them', async () => {
-  const wider = await breachesWith(change('crates/engine/core-ranges.txt', '\n2212\n', '\n2212-2213\n'));
-  // every core file's range is now short of the cut, and an extension holding U+2213 is in it
+test('a core file holds nothing beyond the core ranges, and an extension nothing of them', async () => {
+  // (the minus sign, which every face has)
+  const beyond = await breachesWith(change('scripts/core-ranges.txt', '\n2212\n', '\n'));
   const cores = readdirSync(join(root, 'assets/fonts')).filter(f => f.endsWith('.ttf') && !f.endsWith('.ext.ttf'));
-  assert.equal(
-    wider.filter(b => /unicode-range .* is not crates\/engine\/core-ranges\.txt/.test(b)).length,
-    cores.length,
-  );
-  assert.ok(wider.every(b => /unicode-range/.test(b)));
+  assert.equal(beyond.length, cores.length);
+  assert.ok(beyond.every(b => /goes beyond .* \(U\+2212/.test(b)));
   const into = await breachesWith(
     change('app/src/styles/fonts.css', 'unicode-range: U+251, ', 'unicode-range: U+24F, '),
   );

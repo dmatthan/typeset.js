@@ -5,8 +5,7 @@ only what a book uses (the engine and the page load the same files).
     pip install -r scripts/requirements.txt && python3 scripts/subset-fonts.py
 
 Reads the fonts as published (fetched from SOURCES below, each checked against its
-checksum, kept in target/font-sources) and crates/engine/core-ranges.txt (the engine has
-the same ranges compiled in).
+checksum, kept in target/font-sources) and scripts/core-ranges.txt.
 Writes assets/fonts/<name>.ttf (the core: Latin, punctuation, symbols) and
 assets/fonts/<name>.ext.ttf (everything else the font has), and
 app/src/styles/fonts.css: an @font-face for each, the core's and the extension's
@@ -122,7 +121,7 @@ FACES = [
 
 def core_ranges():
     out = []
-    for line in open(os.path.join(os.path.dirname(__file__), '../crates/engine/core-ranges.txt')):
+    for line in open(os.path.join(os.path.dirname(__file__), 'core-ranges.txt')):
         line = line.split('#')[0].strip()
         if not line:
             continue
@@ -246,9 +245,8 @@ def main():
         sizes = [os.path.getsize(p) for p in (src, os.path.join(OUT, name + '.ttf'), os.path.join(OUT, name + '.ext.ttf'))]
         total = [t + s for t, s in zip(total, sizes)]
         print(f'{name:24s} {sizes[0] // 1024:5d} KB → core {sizes[1] // 1024:4d} KB + ext {sizes[2] // 1024:4d} KB  ({len(core_cps)} + {len(ext_cps)} characters)')
-        core_range = ', '.join(f'U+{a:X}' if a == b else f'U+{a:X}-{b:X}' for a, b in core)
         common = f'font-weight: {weight}; font-style: {style}; font-display: block;'
-        css.append(f'@font-face {{ font-family: "{fam}"; src: url("/fonts/{name}.ttf") format("truetype"); {common} unicode-range: {core_range}; }}')
+        css.append(f'@font-face {{ font-family: "{fam}"; src: url("/fonts/{name}.ttf") format("truetype"); {common} unicode-range: {compact(core_cps)}; }}')
         if ext_cps:
             css.append(f'@font-face {{ font-family: "{fam}"; src: url("/fonts/{name}.ext.ttf") format("truetype"); {common} unicode-range: {compact(ext_cps)}; }}')
     open(CSS, 'w').write('\n'.join(css) + '\n')

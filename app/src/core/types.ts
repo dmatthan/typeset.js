@@ -16,10 +16,12 @@
  *    img   an image block's image (its index in `images`)
  *    tb    a table block's shape
  *    at    the key of the block a note is printed at
- *    ext   the book's characters beyond the bundled faces' core files
+ *    f     the faces a section (or the book's title and notes) is set in (`Faces`)
  *
  *  Elsewhere `s` and `e` are a range's start and end in a block's text, UTF-16. A note's
  *  (`NoteAnchor`) are kept, so those keep their names. */
+import type { FontFile } from './fonts';
+
 /** What the importer makes of a file, as a number: `typeset_ingest::VERSION` (scripts/rules.mjs
  *  checks they agree).
  *  A book read by an earlier one is read again from its address (core/embed.ts). */
@@ -44,10 +46,13 @@ export interface BookData {
   notes: NoteData[];
   /** Each image's width, height (0 for a rich block not yet measured), description, type. */
   images: [number, number, string, string][];
-  /** Its characters beyond the bundled faces' core files (fonts.css), each once; empty
-   *  for most books. The extension faces that have them are loaded for it. */
-  ext: string;
+  /** The faces its title and notes are set in. */
+  f: Faces;
 }
+/** What text is set in: each face used (`Style`'s italic and bold; 4 the monospaced one; 8 at
+ *  the regular weight whatever the theme's) with its characters beyond ASCII, each once
+ *  (crates/engine/src/faces.rs). The page fetches the typefaces that have them. */
+export type Faces = [face: number, letters: string][];
 export interface SectionData {
   /** 0 front matter, 1 chapter */
   k: 0 | 1;
@@ -60,6 +65,8 @@ export interface SectionData {
    *  being 1, and where it is set: 0 the start, 1 centred, 2 the end) and the space above
    *  and below, in the text's em; none for Word and Markdown. */
   h?: { lines: { b: BlockData; z: number; a: 0 | 1 | 2 }[]; above: number; below: number } | null;
+  /** The faces it is set in. */
+  f: Faces;
 }
 export interface BlockData {
   k: BlockKind;
@@ -137,12 +144,6 @@ export interface LayoutParams {
   linkRuns: boolean;
 }
 
-/** A font family as the engine loaded it. */
-export interface FamilyLoad {
-  /** Has real small capitals; without them the press and the CSS synthesise them. */
-  smcp: boolean;
-}
-
 /** Where a note was: its block, UTF-16 offsets (`s` start, `e` end), the words and a
  *  little either side, and how far through the book (0–1), if known. Kept as it is
  *  in the browser (highlights, `ann.<id>`) and in what a reader exports (notesfile.ts
@@ -186,13 +187,10 @@ export interface Kept {
  *  core/worker.ts): each operation's arguments and result as they travel. Both sides are
  *  typed by it, so an operation renamed or changed on one side alone fails type checking.
  *  `Core`'s own where they travel as they are; written out where the wire differs. */
-export type WorkerOps = Pick<
-  Core,
-  'layout' | 'loadFamily' | 'find' | 'fontNeeds' | 'place' | 'cfis' | 'findCfi' | 'probe'
-> & {
+export type WorkerOps = Pick<Core, 'layout' | 'find' | 'place' | 'cfis' | 'findCfi' | 'probe'> & {
   /** Reads a file: the book as it is saved, for the engine that will lay it out. */
   read(bytes: Uint8Array, name: string, chapters?: [number, number]): Promise<Read>;
-  /** Takes a book another engine has read, as saved, and finds what it is written in. */
+  /** Takes a book another engine has read, as saved. */
   take(saved: Uint8Array): Promise<void>;
   /** The book, as JSON. */
   open(id: string): Promise<string>;
@@ -225,16 +223,13 @@ export interface Core {
   ): Promise<{ id: string; stored: Promise<void> }>;
   /** The book's content. */
   open(id: string): Promise<BookData>;
-  /** Encoded layout table for the given sections (all when empty). */
-  layout(id: string, sections: number[], p: LayoutParams): Promise<ArrayBuffer>;
+  /** Encoded layout table for the given sections (all when empty), measured with `files`: all
+   *  they are drawn with (`filesFor`), of which the engine fetches those it has not got. */
+  layout(id: string, sections: number[], p: LayoutParams, files: FontFile[]): Promise<ArrayBuffer>;
   /** A book, and all that is kept with it, removed. */
   remove(id: string): Promise<void>;
   /** Find in book: `[total, phrase, (sec, block, s, e, near) × hits]`, UTF-16 offsets. */
   find(id: string, query: string, limit: number): Promise<Uint32Array>;
-  /** What a book needs beyond its theme's first face (loaded first): the characters
-   *  that face lacks (the fallback faces are fetched only for them) and whether it has
-   *  preformatted text (the monospaced face). */
-  fontNeeds(id: string, family: string): Promise<{ fallback: string; pre: boolean }>;
   /** Places notes on a book as it is now (changed by its author, or read again): where
    *  each belongs and how it was found (see crates/engine/src/anchor.rs). */
   place(id: string, anchors: NoteAnchor[]): Promise<Placed[]>;
@@ -244,9 +239,7 @@ export interface Core {
   /** Where a CFI leads: a place, or a stretch's two; null if it is none, or the book has none. */
   findCfi(id: string, cfi: string): Promise<Spot[] | null>;
   /** [exact, whole px, 1/60 px] widths of each probe string in body text. */
-  probe(p: LayoutParams, texts: string[]): Promise<number[]>;
-  /** Makes a bundled family available to the press. */
-  loadFamily(name: string): Promise<FamilyLoad>;
+  probe(p: LayoutParams, texts: string[], files: FontFile[]): Promise<number[]>;
   /** The books kept. */
   kept(): Promise<Kept[]>;
   /** A URL the page can show a book's image from. */
