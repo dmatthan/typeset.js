@@ -53,6 +53,13 @@ test("the reader's policy is the site's /embed's: one page, its own, the header 
   expect([...embed.matchAll(/^[ \t]+Content-Security-Policy: (.+)$/gm)].map(m => m[1])).toEqual(['frame-ancestors *']);
 });
 
+test("a site's own bundler is given no file to copy: the reader's page is served, not bundled", () => {
+  const built = readFileSync(join(process.cwd(), '../packages/typeset.js/reader/typeset.js'), 'utf8');
+  // (a bundler takes `new URL('a literal', import.meta.url)` for a file of its own)
+  expect(built).toContain('import.meta.url');
+  expect(built).not.toMatch(/new URL\(\s*['"`][^)]*import\.meta\.url/);
+});
+
 test('npx typeset.js puts the reader in a folder of the site, puts it there again over itself, and writes over nothing else', () => {
   const bin = join(process.cwd(), '../packages/typeset.js/bin/typeset.mjs'),
     site = mkdtempSync(join(tmpdir(), 'typeset-'));

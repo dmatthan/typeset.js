@@ -1,0 +1,307 @@
+// <typeset-book>: a book in a box on the page, its reader in a frame.
+import { behind, painted } from './colour.js';
+import { Over } from './over.js';
+import { Base, reader, tell } from './page.js';
+
+// the messages between this page and the reader's frame: their version (app/src/core/embed.ts)
+const PROTOCOL = 1;
+
+// a book on the page: rounded corners and a 1 px border in the page's text colour, which
+// the page's own styles on the element override. Expanded (`expand`): what holds the frame is
+// shown as a popover, in the browser's top layer, over everything and past any ancestor that
+// would confine a fixed box (a transform, a filter, `contain`); a browser without popovers has
+// it fixed, as high as it goes. The page behind does not scroll, the element keeps its place
+// there (removed, the page would reflow and the browser adjust its scroll), and the frame's
+// background is the reader's paper. Over it, at the top and the foot, the strips Safari colours
+// its bars from (`tint`): 6 px of each in the window, faint, not to be seen over a sheet or
+// a dimmed page
+const css = `
+  :host { display: block; position: relative; width: min(100%, 500px); height: clamp(420px, 85vh, 650px); margin-inline: auto; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent); }
+  :host([columns='2']) { width: min(100%, 1000px); }
+  :host([columns='3']) { width: min(100%, 1500px); }
+  .holder { position: absolute; inset: 0; display: block; width: auto; height: auto; margin: 0; border: 0; padding: 0; overflow: visible; background: none; color: inherit; }
+  iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
+  :host([full]) .holder { position: fixed; z-index: 2147483647; }
+  :host([full]) iframe { background: var(--paper, transparent); }
+  .edge { position: fixed; left: 0; right: 0; height: 16px; background: var(--paper); opacity: 0.12; pointer-events: none; }
+  .edge.top { top: -10px; }
+  .edge.foot { bottom: -10px; }
+  :host([open]:not([papered])) { visibility: hidden; }
+  :host([open]) { background: var(--paper, transparent); position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important; min-height: 0 !important; margin: 0 !important; border-radius: 0 !important; box-shadow: none !important; z-index: 2147483647 !important; }
+`;
+
+/** How a book is set and what its reader offers: attributes of all three elements, given to
+ *  the reader as they are written (it says in the console what it cannot read). */
+export const SETTING = [
+  'start',
+  'theme',
+  'size',
+  'margins',
+  'line-spacing',
+  'columns',
+  'align',
+  'appearance',
+  'ui',
+  'off',
+];
+/** What one book is opened with, in a box or over the window. */
+export const BOOK = ['src', 'chapters', 'paper', 'end-href', 'end-label', 'remember', ...SETTING];
+
+/** What has been asked of any book's reader, so far. */
+let asks = 0;
+
+export class TypesetBook extends Base {
+  static observedAttributes = [...BOOK, 'back'];
+
+  constructor() {
+    super();
+    const root = this.attachShadow({ mode: 'open' });
+    // (a book far down the page costs its reader nothing until they come near it)
+    root.innerHTML = `<style>${css}</style><div class="holder" popover="manual"><iframe loading="lazy" allow="fullscreen; clipboard-write"></iframe></div>`;
+    this.holder = /** @type {HTMLElement} */ (root.querySelector('.holder'));
+    this.frame = /** @type {HTMLIFrameElement} */ (root.querySelector('iframe'));
+    this.ready = false;
+    /** what the page has asked of the reader and not been answered yet, by number
+     *  @type {Map<number, { resolve: (value: any) => void, reject: (e: Error) => void }>} */
+    this.asked = new Map();
+    // where the book is: in its box, or filling the page's window
+    this.place = 'box';
+    this.over = new Over(this, () => this.collapse(true));
+    /** a book opened over the page (`open()`): what takes it away once it is back in its box
+     *  @type {(() => void) | null} */
+    this.closing = null;
+    // what is sent only from the reader's own frame and origin, in this version, is heard
+    /** @param {MessageEvent} e */
+    this.onMessage = e => {
+      if (e.source !== this.frame.contentWindow || e.origin !== reader.origin) return;
+      const d = e.data;
+      if (!d || typeof d !== 'object' || d.typeset !== PROTOCOL) return;
+      const { typeset, type, ...detail } = d;
+      // (the reader's asks of the page: bigger, out again, and its paper for the page's edges)
+      if (type === 'expand') return this.expand();
+      if (type === 'close') return this.collapse();
+      if (type === 'answer') {
+        const asked = this.asked.get(detail.id);
+        this.asked.delete(detail.id);
+        if (detail.error) asked?.reject(new Error(detail.error));
+        else asked?.resolve(detail.value);
+        return;
+      }
+      if (type === 'paper') {
+        this.papered(detail.paper);
+        return;
+      }
+      if (!['ready', 'progress', 'end', 'error', 'back', 'select', 'highlights', 'press'].includes(type)) return;
+      if (type === 'ready') {
+        this.ready = true;
+        if (this.place === 'window') this.send({ type: 'place', place: 'window' });
+      }
+      const go = tell(this, type, detail, type === 'back');
+      // the reader's Back, with no address named: where the reader came from, unless the page
+      // goes its own way
+      if (type === 'back' && go) history.back();
+    };
+  }
+
+  /** Bigger than its box: the book over the page's window, until its reader closes it or the
+   *  browser goes back. Past it, the screen, is the frame's own (the browser's full screen). */
+  expand() {
+    if (this.place === 'window') return;
+    this.place = 'window';
+    this.toggleAttribute('full', true);
+    // (the holder moves to the top layer, not the frame out of it: a frame moved loads again)
+    this.holder.showPopover?.();
+    this.over.begin();
+    this.told();
+  }
+
+  /** Back in its box, from any height in one step (the reader's × Close, Escape, the
+   *  browser's Back: `byHistory`); a book opened over the page (`open()`) goes with it. */
+  collapse(byHistory = false) {
+    if (this.place !== 'window') return;
+    this.place = 'box';
+    this.toggleAttribute('full', false);
+    this.holder.hidePopover?.();
+    this.over.end(byHistory);
+    this.told();
+    this.closing?.();
+  }
+
+  /** The reader's paper, as it says it (and again with each theme): the frame painted with
+   *  it; a book over the page shown from then, never before (Safari takes its bars' colour
+   *  from a fixed element as it is shown), and the reader focused.
+   *  @param {string} paper */
+  papered(paper) {
+    this.over.paper = paper;
+    this.style.setProperty('--paper', paper);
+    if (!this.hasAttribute('papered')) {
+      this.setAttribute('papered', '');
+      if (this.hasAttribute('open')) this.frame.focus();
+    }
+    this.over.tint();
+  }
+
+  /** The reader and the page told where the book is now. */
+  told() {
+    if (this.ready) this.send({ type: 'place', place: this.place });
+    tell(this, 'place', { place: this.place });
+  }
+
+  /** Turns to the next page (or the next two, side by side). */
+  next() {
+    this.send({ type: 'turn', by: 1 });
+  }
+  /** Turns back. */
+  prev() {
+    this.send({ type: 'turn', by: -1 });
+  }
+
+  /** Goes to a chapter ({ chapter: 3 }, counted from 1), an entry of the contents
+   *  ({ section: 1 }, as they number them), a match last found ({ result: 1 }), a highlight
+   *  ({ highlight: id }) or a place ({ cfi: 'epubcfi(…)' } or { at: 0.5 }).
+   *  @param {{ chapter: number } | { section: number } | { result: number } | { highlight: string } | { cfi: string } | { at: number }} where */
+  goTo(where) {
+    this.send({ type: 'goto', ...where });
+  }
+
+  /** Finds words in the book, as its reader's Find does, and marks them there; none, and the
+   *  marks go.
+   *  @param {string} query
+   *  @returns {Promise<{ total: number, results: object[] }>} */
+  find(query) {
+    return this.ask('find', { query: String(query) });
+  }
+
+  /** The reader's highlights, in the book's order. */
+  highlights() {
+    return this.ask('highlights');
+  }
+  /** What the reader has selected, highlighted: the highlight, or null when nothing is.
+   *  @param {{ color?: string, note?: string }} [as] */
+  highlight(as) {
+    return this.ask('highlight', as);
+  }
+  /** A highlight in another colour, or with another note: as it is then, or null when there is
+   *  none such.
+   *  @param {string} highlight
+   *  @param {{ color?: string, note?: string }} as */
+  changeHighlight(highlight, as) {
+    return this.ask('change', { ...as, highlight });
+  }
+  /** The book with these highlights and no others, as highlights() gave them (or as little as
+   *  { text } or { cfi }): all of them as they are then.
+   *  @param {object[]} highlights */
+  setHighlights(highlights) {
+    return this.ask('set', { highlights });
+  }
+  /** @param {string} highlight */
+  async removeHighlight(highlight) {
+    await this.ask('remove', { highlight });
+  }
+
+  /** A theme by name, or one made in the reader (its exported JSON, as an object).
+   *  @param {string | { format: 'typeset-theme/1', [k: string]: unknown }} theme */
+  setTheme(theme) {
+    this.send({ type: 'theme', theme });
+  }
+
+  /** What the reader answers.
+   *  @param {string} what
+   *  @param {Record<string, unknown>} [detail]
+   *  @returns {Promise<any>} */
+  ask(what, detail) {
+    return new Promise((resolve, reject) => {
+      const id = ++asks;
+      this.send({ ...detail, type: 'ask', what, id });
+      this.asked.set(id, { resolve, reject });
+    });
+  }
+  /** What was asked of a reader that is there no more. */
+  unanswered() {
+    for (const { reject } of this.asked.values()) reject(new Error('The book was opened again, or taken away.'));
+    this.asked.clear();
+  }
+
+  /** @param {{ type: string, [k: string]: unknown }} command */
+  send(command) {
+    if (!this.ready) throw new Error('The book is not open yet: wait for typeset-ready.');
+    // (ready: the reader's frame has said so, from its window)
+    /** @type {Window} */ (this.frame.contentWindow).postMessage({ typeset: PROTOCOL, ...command }, reader.origin);
+  }
+
+  connectedCallback() {
+    addEventListener('message', this.onMessage);
+    this.load();
+    // (a mouse's window has no bars that slide)
+    if (matchMedia('(hover: none) and (pointer: coarse)').matches)
+      import('./steady.js').then(s => s.steady(this)).catch(() => {});
+  }
+  disconnectedCallback() {
+    removeEventListener('message', this.onMessage);
+    this.unanswered();
+    if (this.place === 'window') {
+      this.closing = null;
+      this.collapse(true);
+    }
+  }
+  attributeChangedCallback() {
+    if (this.isConnected) this.load();
+  }
+
+  load() {
+    const src = this.getAttribute('src');
+    if (!src) return;
+    const p = new URLSearchParams();
+    // (the book's address as the page sees it: the frame is elsewhere)
+    p.set('src', new URL(src, document.baseURI).href);
+    for (const [attr, key] of [
+      ['chapters', 'ch'],
+      ['end-href', 'end'],
+      ['end-label', 'endl'],
+      ...SETTING.map(k => [k, k]),
+    ]) {
+      const v = this.getAttribute(attr);
+      if (v) p.set(key, attr === 'end-href' ? new URL(v, document.baseURI).href : v);
+    }
+    if (this.hasAttribute('remember')) p.set('rem', '1');
+    const paper = this.getAttribute('paper');
+    if (paper) {
+      const hex = paper === 'page' ? behind(this) : painted(paper);
+      if (hex) p.set('paper', hex);
+    }
+    if (this.hasAttribute('back')) {
+      const b = this.getAttribute('back');
+      p.set('back', b ? new URL(b, document.baseURI).href : 'history');
+    }
+    // (opened over the page, never in a box: the reader is laid out for the window at once)
+    if (this.hasAttribute('open')) p.set('place', 'window');
+    // (this page's origin: the reader talks to it alone)
+    p.set('host', location.origin);
+    this.frame.title = this.getAttribute('title') || 'A book';
+    const url = `${reader.href}#${p.toString()}`;
+    if (this.frame.src !== url) {
+      this.ready = false;
+      this.unanswered();
+      // (a new frame each time: one already open would not load an address new only after its
+      // #, and going there would be a step in the page's history)
+      const next = /** @type {HTMLIFrameElement} */ (this.frame.cloneNode());
+      next.src = url;
+      next.addEventListener('load', () => next === this.frame && this.arrived());
+      this.frame.replaceWith(next);
+      this.frame = next;
+    }
+  }
+
+  /** What came for the frame, where this page may look (a reader on its own site): anything
+   *  but the reader (no such page, or the site's own, given for every address) would say
+   *  nothing, so it is said here, and a page under a book opened over it is given back. */
+  arrived() {
+    if (reader.origin !== location.origin) return;
+    if (this.frame.contentDocument?.querySelector('script[src*="assets/embed-"]')) return;
+    const at = new URL('.', reader).pathname;
+    const message = `There is no reader at ${at} on this site. Put it there with “npx typeset.js”, or say where it is with serveFrom().`;
+    console.error('typeset.js: ' + message);
+    tell(this, 'error', { message });
+    this.collapse();
+  }
+}

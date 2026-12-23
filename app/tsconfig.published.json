@@ -1,6 +1,6 @@
 {
-  // The JavaScript that ships as written, checked as the reader's TypeScript is: the
-  // package's elements (copied into every site's reader) and the site's scripts.
+  // The JavaScript outside app/ (scripts/shipped.mjs), checked as the reader's TypeScript is: the
+  // package's elements and the site's scripts.
   "compilerOptions": {
     "target": "ES2022",
     "module": "ESNext",

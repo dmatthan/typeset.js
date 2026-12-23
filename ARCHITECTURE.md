@@ -27,11 +27,12 @@ doing one thing, and the line between them is kept:
   - The reader's page is `embed.html` (`embed.ts`, `ui/Embed.svelte`): one book, read in a
     frame on another page, with its own content security policy. What the page and the
     frame say to each other is `core/embed.ts`.
-- **`packages/typeset.js/`** is the npm package: the elements (`src/typeset.js`), which put
-  the reader in a frame on the page (an EPUB's cover, `src/cover.js`, fetched when one is
-  shown; its box's height kept while a phone app's bars slide, `src/steady.js`, on a touch
-  screen); their types; `npx typeset.js`, which puts the built
-  reader in a site's own folder.
+- **`packages/typeset.js/`** is the npm package: the elements (`src/`), which put the reader in a
+  frame on the page; their types; `npx typeset.js`, which puts the built reader in a site's own
+  folder. A module each: `book.js` (`<typeset-book>`), `over.js` (the page while a book fills its
+  window), `open.js`, `library.js`. The reader's build joins them into one `typeset.js`, as a page
+  waits for each file in turn; two are fetched when they are needed, `cover.js` (an EPUB's cover)
+  and `steady.js` (a box's height on a touch screen).
 
 `site/` is volumen.page: static pages, with the package's reader beside them.
 
