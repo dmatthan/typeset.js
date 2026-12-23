@@ -131,20 +131,19 @@ const frames = await p.evaluate(
 await p.keyboard.down('ArrowRight');
 await p.waitForTimeout(2500);
 await p.keyboard.up('ArrowRight');
-// a step of text size, from the key to a column set again at the new size
+// a step of text size, from the key to the frame the text is in at the new size
 await p.keyboard.press('s');
 await p.waitForTimeout(800);
 const sizeMs = [];
 for (const k of ['=', '-']) {
   await p.evaluate(() => {
-    const col = document.querySelector('.col'),
-      fs = getComputedStyle(document.querySelector('.col .ln')).fontSize,
-      t0 = performance.now();
+    const t0 = performance.now();
     window.__sized = new Promise(res => {
       const tick = () => {
-        const c = document.querySelector('.col'),
-          l = c?.querySelector('.ln');
-        if (c && c !== col && l && getComputedStyle(l).fontSize !== fs) res(performance.now() - t0);
+        // (the reader's own mark: the column the page begins with may be another chapter's,
+        // which comes with the rest of the book)
+        const shown = performance.getEntriesByName('open:shown').at(-1).startTime;
+        if (shown > t0) res(performance.now() - t0);
         else requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);

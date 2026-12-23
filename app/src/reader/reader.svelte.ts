@@ -3,7 +3,8 @@
  *  is set and painted in (appearance.ts), how far it has been read (progress.ts), bookmarks
  *  (bookmarks.svelte.ts), what a press on the text opens (references.ts), highlights (marking.ts), find (find.svelte.ts),
  *  the keyboard's cursor (cursor.ts), pictures (images.ts). */
-import type { BookData, Core, Place } from '../core/types';
+import type { BookData, Core, LayoutParams, Place } from '../core/types';
+import type { FontFile } from '../core/fonts';
 import { flushKV, kv, readAgain } from '../core/kv';
 import { nearest } from '../core/book';
 import { embedMoved, embedOpts } from '../core/embed';
@@ -36,6 +37,15 @@ import { BookImages } from './images';
  *  own): a call of a few is a few tens of ms on a phone. */
 const REST = 6;
 
+/** What the text is to be set to, and which layout begun this is (`Reader.gen`). */
+interface To {
+  gen: number;
+  look: Resolved;
+  M: Metrics;
+  /** The page as it was fades into the new (hold.ts). */
+  fade?: boolean;
+}
+
 export class Reader {
   /* ---------- the open book ---------- */
   core: Core;
@@ -45,7 +55,6 @@ export class Reader {
   /** First column of the focus window, at rest (state: what shows of the page in view,
    *  its ribbon, its bookmark button, is worked out from it again when it lands). */
   cur = $state(0);
-  /** The paragraphs marked (by key). */
   /** This reader's highlights and notes on the open book. */
   ownNotes: Annotations | null = null;
   /** Reading has begun: the first page is set and has the keys. */
@@ -88,6 +97,9 @@ export class Reader {
    *  arrives for older parameters is dropped, one for the current ones always applies. */
   private paramGen = 0;
   private wholeLaid: (() => void) | null = null;
+  /** Over when the text being set is on the page, or another layout has taken its place; until
+   *  its typefaces have come (a download, perhaps), nothing waits for it. */
+  private showing: Promise<unknown> = Promise.resolve();
   /** Changes of the settings: how many there have been, how many the look last taken has (`take`),
    *  and how many the text on the page is set for. While the first and the last differ, a
    *  relayout, whatever asked for it, sets the text again even if the geometry is unchanged. */
@@ -256,12 +268,11 @@ export class Reader {
       Object.assign(ui, { title: book.title, rtl: book.rtl, lang: book.lang, open: true });
       await new Promise(r => requestAnimationFrame(r));
       const look = this.take();
-      await this.layoutFrom(
-        kv.get<Anchor | null>('pos.' + id, null) ?? (await start?.(book)) ?? null,
+      await this.layoutFrom(kv.get<Anchor | null>('pos.' + id, null) ?? (await start?.(book)) ?? null, {
         gen,
         look,
-        this.measure(undefined, look),
-      );
+        M: this.measure(undefined, look),
+      });
       this.begin();
     } catch (e) {
       // (the view put away again, for what the page is told: a book half open is not one)
@@ -297,10 +308,9 @@ export class Reader {
     );
   }
 
-  /** Lays the book out at `M` in `look`, apart from the page, and puts both on the page in
-   *  one frame: around `anchor` (none: where the reader is then), its section first, then
-   *  (not awaited) the rest. `fade`: the page as it was fades into the new (hold.ts). */
-  private async layoutFrom(anchor: Anchor | null, gen: number, look: Resolved, M: Metrics, fade = false) {
+  /** Lays the book out: the section with `anchor` (none: where the reader is
+   *  then) is put on the page as soon as it is set, then the rest of the book. */
+  private async layoutFrom(anchor: Anchor | null, to: To) {
     const strip = this.strip!,
       book = this.book!;
     if (!this.wholeLaid) this.whole = new Promise(r => (this.wholeLaid = r));
@@ -311,17 +321,27 @@ export class Reader {
     if (near && 'key' in near) sec = strip.keyIndex.get(near.key)?.[0] ?? 0;
     else if (near && 'sec' in near) sec = Math.max(0, Math.min(book.sections.length - 1, near.sec));
     // (what this section is drawn in: the rest of the book's faces come with the rest of it)
-    const files = await facesReady(look, [book.sections[sec].f]);
+    const files = await facesReady(to.look, [book.sections[sec].f]);
     performance.mark('open:fonts');
-    if (gen !== this.gen) return;
+    if (to.gen !== this.gen) return;
+    const shown = this.show(sec, anchor, files, to);
+    this.showing = shown.catch(() => {});
+    const as = await shown;
+    if (as) await this.setRest(sec, as.p, as.pg, to.look);
+  }
+
+  /** Sets a section, apart from the page, and puts the look and the text on it in one frame.
+   *  Gives what the rest is set by; nothing if a newer layout has taken this one's place. */
+  private async show(sec: number, anchor: Anchor | null, files: FontFile[], { gen, look, M, fade }: To) {
+    const strip = this.strip!;
     await this.appearance.calibrate(look, M);
     performance.mark('open:calibrated');
-    if (gen !== this.gen) return;
+    if (gen !== this.gen) return null;
     const p = this.appearance.params(M, look);
     const pg = ++this.paramGen;
-    const first = parseLayout(await this.core.layout(book.id, [sec], p, files));
+    const first = parseLayout(await this.core.layout(strip.book.id, [sec], p, files));
     performance.mark('open:first-layout');
-    if (gen !== this.gen) return;
+    if (gen !== this.gen) return null;
     // the page as it is, then (in the same frame) the new: its style and its text together
     const at = anchor ?? strip.anchorAt(this.cur),
       old = this.M;
@@ -346,12 +366,19 @@ export class Reader {
       });
     performance.mark('open:shown');
     this.appearance.calibrateNeighbours();
+    return { p, pg };
+  }
+
+  /** Sets the rest of the book as section `sec`, on the page, is. */
+  private async setRest(sec: number, p: LayoutParams, pg: number, look: Resolved) {
+    const strip = this.strip!,
+      book = strip.book;
     // the rest, a few chapters a call, nearest first: the engine answers one call at a time,
     // and a whole book is one long call (half a second on a desktop, seconds on a phone), so
     // a change made meanwhile waited for all of it, and each change after it for another
     // whole book; now it goes between two calls, and a superseded layout asks for no more.
     // (One call asked ahead, so the engine is never idle while the page takes an answer.)
-    const all = new Map(first);
+    const all = new Map(strip.layouts);
     const calls = nearest(book.sections.length, sec, REST);
     try {
       const files = await facesReady(look, [book.f, ...book.sections.map(s => s.f)]);
@@ -432,7 +459,7 @@ export class Reader {
       return;
     }
     try {
-      await this.layoutFrom(null, gen, look, M, true);
+      await this.layoutFrom(null, { gen, look, M, fade: true });
     } catch (e) {
       // the page stays as it was, and the next change sets it
       if (gen !== this.gen) return;
@@ -440,10 +467,14 @@ export class Reader {
       toast(`Couldn’t set the page: ${(e as Error).message}`, 5000);
     }
   }
-  /** A setting that the text is set by has changed. */
+  /** A setting that the text is set by has changed: the text is set for it at once, and those
+   *  that change while it is being set go in together after (a slider drawn along, a held key). */
   async settingsChanged() {
     if (!this.strip) return;
     this.changes.made++;
+    await this.showing;
+    // (set already, with another's change)
+    if (this.changes.made === this.changes.taken) return this.whole;
     await this.relayout();
   }
   /** The appearance has (light, dark), or a palette: painted at once, or, with text on its way
