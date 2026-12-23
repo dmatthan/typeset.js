@@ -12,7 +12,7 @@ import { ready } from './page';
 // (the pages as they come: an embed's storage is what the test of it checks; base.ts)
 test.use({ motion: null });
 
-test('the package holds the reader and nothing else: no desktop code, no build inputs, nothing only the app shows', () => {
+test('the package holds the reader and nothing else: no build inputs, nothing only the app shows', () => {
   const root = join(process.cwd(), '../packages/typeset.js/reader');
   const files = (function walk(d: string): string[] {
     return readdirSync(join(root, d), { withFileTypes: true }).flatMap(e =>
@@ -31,10 +31,10 @@ test('the package holds the reader and nothing else: no desktop code, no build i
     /^ui\/shadow-(12|16)\.png$/,
   ];
   expect(files.filter(f => !kinds.some(k => k.test(f)))).toEqual([]);
-  // the desktop app's own code (its engine, its windows), which a browser never runs
-  expect(files.filter(f => f.endsWith('.js') && /__TAURI|tauri/i.test(readFileSync(join(root, f), 'utf8')))).toEqual(
-    [],
-  );
+  // every script is one another file loads: one nothing names is code that never runs
+  const text = new Map(files.filter(f => /\.(html|js)$/.test(f)).map(f => [f, readFileSync(join(root, f), 'utf8')]));
+  const named = (f: string) => [...text].some(([g, t]) => g !== f && t.includes(f.slice(f.lastIndexOf('/') + 1)));
+  expect(files.filter(f => f.startsWith('assets/') && f.endsWith('.js') && !named(f))).toEqual([]);
   // the reader's page names only what is there, and nothing of the app's (installing it, its name)
   const page = readFileSync(join(root, 'embed.html'), 'utf8');
   expect([...page.matchAll(/(?:href|src)="\.\/([^"#?]+)"/g)].map(m => m[1]).filter(f => !files.includes(f))).toEqual(

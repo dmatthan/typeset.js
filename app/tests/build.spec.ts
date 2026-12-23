@@ -46,9 +46,8 @@ test('the page at / is plain, shows the reader embedded, sends links meant for t
     )
     .toEqual(['Imprint', '0', 0]);
   await expect(book.locator('.col img').first()).toBeVisible();
-  // installing names this device, with its mark, and its desktop app first
+  // installing names this device
   await expect(p.locator('#here-h')).toHaveText('On this Linux computer');
-  await expect(p.locator('#downloads .btn').first()).toHaveText('Linux');
   await p.getByRole('link', { name: 'Privacy' }).first().click();
   await expect(p.getByRole('heading', { level: 1 })).toHaveText('Privacy Policy');
   await p.getByRole('link', { name: 'Library', exact: true }).click();

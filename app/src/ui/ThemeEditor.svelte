@@ -10,7 +10,6 @@
   import { settings, save, sizeOf } from '../reader/settings.svelte';
   import {
     FACES,
-    systemFamilies,
     loadFamily,
     chainOf,
     cssFamily,
@@ -32,13 +31,10 @@
   let pasted = $state('');
   let importError = $state('');
   let missing = $state(false);
-  let installed = $state<string[]>([]);
   let fileInput = $state<HTMLInputElement>();
 
   void loadPreviews();
-  // svelte-ignore state_referenced_locally
-  void systemFamilies(reader.core).then(v => (installed = v));
-  // the chosen face, loaded for the preview (installed ones come over as FontFaces)
+  // the chosen face, loaded for the preview
   $effect(() => {
     const fam = d.type.family;
     void loadFamily(reader.core, fam).then(info => {
@@ -116,7 +112,7 @@
     (e.target as HTMLInputElement).value = '';
   }
   async function copyBrief() {
-    const text = aiBrief(installed);
+    const text = aiBrief();
     if (await copyText(text)) toast('Brief copied.');
     else {
       pasted = text;
@@ -146,21 +142,6 @@
           </button>
         {/each}
       </div>
-      <!-- (a face installed on this computer, where there are any) -->
-      {#if installed.length}
-        <input
-          class="field"
-          list="families"
-          value={faces.includes(d.type.family) ? '' : d.type.family}
-          onchange={e => pickFace(e.currentTarget.value.trim())}
-          placeholder="Another font on this computer"
-          aria-label="Another font"
-          spellcheck="false"
-        />
-        <datalist id="families">
-          {#each installed as f}<option value={f}></option>{/each}
-        </datalist>
-      {/if}
       {#if missing}<p class="hint warn">
           {d.type.family} is not installed here; {d.type.fallback === 'sans' ? 'Inter' : 'Literata'} stands in.
         </p>{/if}
@@ -324,21 +305,6 @@
   .faces button[aria-checked='true'] {
     background: var(--dialog);
     box-shadow: 0 0 0 1px var(--rule);
-  }
-  .field {
-    box-sizing: border-box;
-    width: 100%;
-    min-height: 42px;
-    border-radius: var(--r-m);
-    border: 1.5px solid var(--rule);
-    background: transparent;
-    color: var(--ink);
-    font: 500 var(--t-m) / 1 var(--f-ui);
-    padding: 0 12px;
-    outline: none;
-  }
-  .field:focus {
-    border-color: var(--accent);
   }
   .hint {
     margin: 0;

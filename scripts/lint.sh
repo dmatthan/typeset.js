@@ -2,7 +2,7 @@
 # The fast gate: what keeps the code from drifting. Each check is quiet when it passes and
 # prints its whole report when it fails. Run by the pre-commit hook (scripts/hooks/pre-commit)
 # and by scripts/check.sh; scripts/setup.sh installs the hook and what the gate needs.
-#   scripts/lint.sh          everything (clippy over the whole workspace, desktop app included)
+#   scripts/lint.sh          everything (clippy over the whole workspace)
 #   scripts/lint.sh --staged only what the staged files touch (the hook: clippy over the
 #                            default members, which need no system libraries)
 set -euo pipefail

@@ -117,10 +117,9 @@
         // fall through to saving the file
       }
     }
-    if (await shell.saveText(fileName, text, 'vnotes')) {
-      toast('Notes saved.');
-      close();
-    }
+    shell.saveText(fileName, text, 'vnotes');
+    toast('Notes saved.');
+    close();
   }
 </script>
 

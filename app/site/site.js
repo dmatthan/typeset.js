@@ -79,7 +79,7 @@
     const appOwn = 'It then opens in a window of its own and reads offline.';
     if (ios) return `Open the library in Safari, then tap Share and choose Add to Home Screen. ${appOwn}`;
     if (firefox)
-      return 'Firefox does not install web apps: Volumen works in a tab here, or installs from Chrome or Edge. The desktop app is coming.';
+      return 'Firefox does not install web apps: Volumen works in a tab here, or installs from Chrome or Edge.';
     if (deferred) return `Install it from the browser as an app of its own. ${appOwn}`;
     if (device === 'android') return `In Chrome, open the library and choose Install app from the menu. ${appOwn}`;
     if (device === 'mac' && !chromium) return `Open the library in Safari, then choose File, Add to Dock. ${appOwn}`;
@@ -110,15 +110,6 @@
     btn.onclick = install;
     // without the browser's install, the library is where it is done
     $('here-open').classList.toggle('main', !deferred);
-    // the desktop app for this computer first
-    const desk = /** @type {Record<string, string | undefined>} */ ({ mac: 'mac', windows: 'windows', linux: 'linux' })[
-      device ?? ''
-    ];
-    const mine = desk && document.querySelector(`#downloads [data-os="${desk}"]`);
-    if (mine) {
-      mine.classList.add('mine');
-      mine.parentElement?.prepend(mine);
-    }
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', show);

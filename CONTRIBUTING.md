@@ -13,8 +13,7 @@ scripts/setup.sh
 
 It installs the pinned Rust toolchain and wasm-bindgen CLI, cargo-machete, the npm packages,
 the engine built for the browser, Playwright's browsers and the pre-commit hook, and says
-what else is wanted: Python 3 for the package's browser tests, and on Linux the WebKitGTK
-development packages for the desktop app (listed in `.github/actions/setup/action.yml`).
+what else is wanted: Python 3 for the package's browser tests.
 
 ## Flow
 
@@ -37,7 +36,7 @@ type(scope): summary
 
 - **type:** `feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `build`, `ci`, `chore`
 - **scope:** `model`, `ingest`, `press`, `engine`, `wasm`, `reader`, `ui`, `package`,
-  `desktop`, `service`, `site`, `deps`, `repo`
+  `service`, `site`, `deps`, `repo`
 - **summary:** imperative, lower case, no full stop, the whole title at most 72 characters
 
 A body, where one is needed, says what changed and why, wrapped at 72 characters. No
@@ -129,7 +128,6 @@ script is given one of your own. Setup installs Chromium and Firefox; WebKit, fo
 | `node bench/content-shots.mjs outdir` | pictures: an image, the lightbox, a note | dev server |
 | `node bench/phone-shots.mjs outdir` | pictures: every surface on an emulated phone | dev server |
 | `node bench/wasm-import.mjs [rounds] [file...]` | imports with the web build's engine, on damaged copies too | the engine built (`scripts/build-wasm.sh`) |
-| `bench/wheel.sh [patterns]` | a real wheel's input through the desktop app | dev server; Linux with Hyprland; the desktop debug build, `/dev/uinput`, python-evdev |
 
 ## Finding your way
 

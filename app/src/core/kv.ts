@@ -1,9 +1,6 @@
 /** Small per-user state (settings, positions, marks, lines). Reads are synchronous from
- *  memory; writes go to the backend in batches: the engine's SQLite in the desktop app,
- *  localStorage in a browser tab. Call `initKV` before anything reads, and `flushKV`
- *  before quitting. */
+ *  memory; writes go to localStorage in batches. Call `initKV` before anything reads. */
 import { merge } from './merge';
-import { isTauri } from './shell';
 
 const P = 'typeset.';
 const mem = new Map<string, string>();
@@ -86,18 +83,6 @@ const local: Backend = {
   },
 };
 
-const sqlite: Backend = {
-  async load() {
-    const { invoke } = await import('@tauri-apps/api/core');
-    return invoke<[string, string][]>('state_load');
-  },
-  async put(changes) {
-    const { invoke } = await import('@tauri-apps/api/core');
-    await invoke('state_put', { changes });
-    return [];
-  },
-};
-
 /** Nothing kept: a book on someone else's page that was not asked to remember. */
 const memory: Backend = {
   async load() {
@@ -116,11 +101,11 @@ let failing = false;
  *  off), once until everything is again: it is held here, and tried with every write. */
 export async function initKV(opts: { memory?: boolean; onfail?: () => void } = {}) {
   onfail = opts.onfail ?? onfail;
-  backend = opts.memory ? memory : isTauri ? sqlite : local;
+  backend = opts.memory ? memory : local;
   const rows = await backend.load().catch(() => [] as [string, string][]);
   for (const [k, v] of rows) mem.set(k, v);
   // a tab closing or going to the background keeps what was changed in its last moments
-  // (localStorage writes at once; the desktop also flushes before it quits)
+  // (localStorage writes at once)
   addEventListener('pagehide', () => {
     void flushKV();
   });

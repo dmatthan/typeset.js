@@ -29,10 +29,9 @@
       const name = whole
         ? `${base}.epub`
         : `${base} — ${from === to ? `chapter ${from}` : `chapters ${from} to ${Math.min(to, n)}`}.epub`;
-      if (await shell.saveBytes(name, bytes)) {
-        toast(whole ? 'Saved as an EPUB.' : 'Saved the sample: only these chapters are in it.', 4200);
-        onclose();
-      }
+      shell.saveBytes(name, bytes);
+      toast(whole ? 'Saved as an EPUB.' : 'Saved the sample: only these chapters are in it.', 4200);
+      onclose();
     } catch (e) {
       toast(`It could not be saved as an EPUB: ${(e as Error).message}`, 6000);
     } finally {

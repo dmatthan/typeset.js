@@ -131,7 +131,7 @@
   async function exportIt() {
     const text = exportTheme({ ...theme, type: typeOf(theme), options: o });
     if (await copyText(text)) toast('Theme copied as text');
-    await shell.saveText(`${theme.name}.theme.json`, text, 'json').catch(() => {});
+    shell.saveText(`${theme.name}.theme.json`, text, 'json');
   }
   function deleteIt() {
     const name = theme.name;
@@ -299,7 +299,7 @@
               role="radio"
               aria-checked={t.id === theme.id}
               onclick={() => set('theme', t.id)}
-              title={t.desktop && themes.desktop ? `${t.name}: colours from ${themes.desktop.name}` : `${t.name} (T)`}
+              title={`${t.name} (T)`}
             >
               <span class="aa" style="{card(t)};{face(t)}">Aa</span>
               <span class="nm">{t.name}</span>

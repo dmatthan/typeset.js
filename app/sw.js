@@ -10,7 +10,7 @@
 // next time the app is opened; never under a reader's hands).
 const VERSION = '__VERSION__';
 const SHELL = __SHELL__;
-// the app's page: / (the desktop app, a local preview) or /read (volumen.page, whose / is
+// the app's page: / (a local preview) or /read (volumen.page, whose / is
 // the site's own page); an address with no network falls back to it
 const START = '__START__';
 const APP = 'app-' + VERSION,

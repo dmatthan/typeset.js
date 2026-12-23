@@ -2,7 +2,7 @@
   /** Shares a book as a link (volumen/core/share.ts): the book sealed with a key of its
    *  own, which only the link holds. With the service (this app served from the web, service/), a
    *  signed-in writer puts the sealed book there and readers' notes come back through it;
-   *  without it (the desktop app, the dev server), the writer saves the sealed file and
+   *  without it (the dev server), the writer saves the sealed file and
    *  puts it where readers can fetch it. */
   import { tick } from 'svelte';
   import Dialog from '../../ui/Dialog.svelte';
@@ -192,7 +192,8 @@
       }
       const s = await seal(src.bytes, src.name, me().name || undefined);
       const name = book.title.replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.vbook';
-      if (await shell.saveBytes(name, s.sealed)) key = s.key;
+      shell.saveBytes(name, s.sealed);
+      key = s.key;
     } finally {
       busy = false;
     }
@@ -206,7 +207,7 @@
     <p class="where">Only people with the link can read it.</p>
   </div>
   {#if !canSeal()}
-    <p class="hint">Sharing needs https, or the desktop app.</p>
+    <p class="hint">Sharing needs https.</p>
   {:else if svc === undefined}
     <p class="hint">…</p>
   {:else if svc}

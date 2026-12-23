@@ -26,9 +26,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      # (clippy builds the desktop app; wasm-opt gives the engine its released size)
+      # (wasm-opt gives the engine its released size)
       - uses: ./.github/actions/setup
-        with: { desktop: "true", wasm-opt: "true" }
+        with: { wasm-opt: "true" }
       - run: scripts/build-wasm.sh
       - run: npm --prefix app ci && npm --prefix service ci
       - run: scripts/lint.sh
@@ -40,7 +40,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
-        with: { desktop: "true" }
       - run: cargo test --workspace
       # the importers given damaged copies of the fixtures: an error each, never a panic
       - run: cargo run -q -p typeset-ingest --example fuzz -- 300 bench/fixtures/*.epub bench/fixtures/manuscript.docx bench/fixtures/manuscript.md

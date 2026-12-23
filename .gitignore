@@ -7,7 +7,6 @@ app/graph/
 packages/typeset.js/reader/
 packages/typeset.js/LICENSE
 app/src/core/pkg/
-src-tauri/gen/
 test-results/
 __pycache__/
 

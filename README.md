@@ -18,7 +18,7 @@ The package's [README](packages/typeset.js) is the reference: the elements, thei
 attributes, events and methods, and serving it from your own site.
 
 This repository is also [Volumen](https://volumen.page), the reading app built on it: a
-library in the browser and on the desktop, and manuscripts shared with readers whose
+library in the browser, and manuscripts shared with readers whose
 highlights and notes go back to the writer.
 
 ## Layout
@@ -31,7 +31,6 @@ highlights and notes go back to the writer.
 | `crates/engine` | One API over the above: layout cache, find, library search, note anchoring |
 | `crates/wasm` | The engine for the web (wasm-bindgen) |
 | `app` | The reader (Svelte), and Volumen around it; the engine runs in a worker. `app/site` is volumen.page |
-| `src-tauri` | Volumen's desktop app (Tauri): SQLite storage and full-text search, system fonts |
 | `service` | Volumen's sharing: a Cloudflare Worker with D1, holding ciphertext only |
 | `assets` | Fonts, hyphenation patterns, the sample book, icons |
 | `packages/typeset.js` | The npm package: the elements (`src/typeset.js`), their types, and `npx typeset.js`, which puts the reader in a site |
@@ -51,20 +50,17 @@ npm --prefix app install
 npm --prefix app run dev              # http://localhost:5193
 cargo test                            # crates
 cargo run -p typeset-ingest --example dump -- book.epub   # what a file imports as
-scripts/run.sh                        # desktop app
-npx --prefix app tauri build          # desktop installers (target/release/bundle)
 ```
 
 `TYPESET_PACKAGE=1` builds the package's reader (`packages/typeset.js/reader`).
 
 `TYPESET_WEB=1 npm --prefix app run build` builds the site as deployed: the reader at
-`/read`, the page at `/`. Without it the reader is at `/`, as the desktop app loads it.
+`/read`, the page at `/`. Without it the reader is at `/`.
 
 ## Releases
 
-One version covers the npm package, the desktop app and `typeset.js.zip`. It is kept in
-`packages/typeset.js/package.json`; the desktop app reads it from there, and
-`node scripts/version.mjs` checks that every manifest agrees.
+One version covers the npm package and `typeset.js.zip`. It is kept in
+`packages/typeset.js/package.json`.
 
 1. A pull request `chore(repo): release X.Y.Z` raises the version and writes the changelog
    (`npx git-cliff@2 --tag vX.Y.Z -o CHANGELOG.md`).
@@ -75,8 +71,7 @@ git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z
 npm stage list typeset.js && npm stage approve <id>   # the staged package made public, with a second factor
 ```
 
-The tag builds the desktop app for Linux, macOS and Windows and the zip, attached to a
-release with notes from the commits (`.github/workflows/release.yml`), and builds, tests and
+The tag builds the zip, attached to a release with notes from the commits (`.github/workflows/release.yml`), and builds, tests and
 stages the package on npm (`.github/workflows/npm.yml`, npm's trusted publisher: no token is
 kept). Both first check that the tag names the version and that CI passed on its commit
 (`.github/actions/release-gate`).

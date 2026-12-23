@@ -1,13 +1,7 @@
-// The release version (version.mjs): every manifest that carries it agrees, and a tag
-// names it: node --test scripts/
+// The release version (version.mjs), and the tag that names it: node --test scripts/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { versions, tagProblem } from './version.mjs';
-
-test('every manifest carries the one version', () => {
-  const found = versions();
-  assert.equal(new Set(Object.values(found)).size, 1, JSON.stringify(found));
-});
+import { tagProblem } from './version.mjs';
 
 test('a release tag is v and the version, nothing else', () => {
   assert.equal(tagProblem('v0.4.0', '0.4.0'), null);

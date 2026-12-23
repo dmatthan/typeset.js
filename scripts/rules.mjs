@@ -4,7 +4,6 @@
 //   - A chapter head's leading is the same in the press (which counts the head's rows at
 //     it) and the reader's stylesheet (which sets the head's lines at it).
 //   - The bundled fonts are the same in every list of them (fonts.mjs).
-//   - The release version is the same in every manifest that carries it (version.mjs).
 //   - The hyphenation patterns are the files their checksums name, one for each language
 //     the press offers (hyph.mjs).
 //   - The app's dialogs are named only in the app (app/src/volumen/): the reader offers
@@ -16,7 +15,6 @@
 //
 // Prints each breach and exits 1 if there is any.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { versions } from './version.mjs';
 import { fontBreaches } from './fonts.mjs';
 import { hyphBreaches } from './hyph.mjs';
 import { dialogBreaches } from './dialogs.mjs';
@@ -43,7 +41,6 @@ const sources = [
   ...files(join(root, 'app/tests'), ['.ts']),
   ...files(join(root, 'app/unit'), ['.ts']),
   ...files(join(root, 'crates'), ['.rs']),
-  ...files(join(root, 'src-tauri/src'), ['.rs']),
   ...files(join(root, 'service/src'), ['.ts']),
   ...files(join(root, 'service/unit'), ['.ts']),
   ...SHIPPED.map(f => join(root, f)),
@@ -70,15 +67,6 @@ const cssLeading = version('app/src/styles/reader.css', /\n\.chead \.hline \{[^}
 if (!pressLeading || Number(pressLeading) !== Number(cssLeading))
   bad.push(
     `head leading: ${pressLeading} in crates/press/src/lib.rs (HEAD_LEADING), ${cssLeading} in app/src/styles/reader.css (.chead .hline) (the same, always)`,
-  );
-
-// one release version in every manifest (scripts/version.mjs)
-const releases = versions();
-if (new Set(Object.values(releases)).size !== 1)
-  bad.push(
-    `release version: ${Object.entries(releases)
-      .map(([f, v]) => `${v} in ${f}`)
-      .join(', ')} (the same, always)`,
   );
 
 // one inventory of the bundled fonts (scripts/fonts.mjs)

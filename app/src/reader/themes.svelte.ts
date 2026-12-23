@@ -4,7 +4,7 @@ import { kv } from '../core/kv';
 import type { Core, FamilyLoad } from '../core/types';
 import { BUNDLED, BUNDLED_SMCP, bundledFiles } from '../core/fonts';
 import { at } from '../core/root';
-import { contrast, fitContrast, fromOklch, hexToRgb, luminance, mix, tame, toOklch } from './color';
+import { contrast, fitContrast, fromOklch, hexToRgb, luminance, mix, toOklch } from './color';
 
 /** A theme: a typeface with its own settings, the layout options it is designed for, and
  *  a light and a dark palette. The reader may change any option; the change is kept per
@@ -45,8 +45,6 @@ export interface Theme {
   id: string;
   name: string;
   builtin?: boolean;
-  /** Takes its colours from the desktop where the desktop publishes them (Omarchy). */
-  desktop?: boolean;
   /** The type's size on a phone, the theme's own design (as each of Apple's themes has its
    *  own): the face chosen in it does not change it; a larger screen and the reader's steps
    *  are counted from it (`sizeOf`). */
@@ -77,7 +75,6 @@ export const BUILTIN: Theme[] = [
     name: 'Book',
     size: 13,
     builtin: true,
-    desktop: true,
     type: { family: 'Literata', fallback: 'serif', weight: 400, bold: 650, boldText: 520, axes: {} },
     options: opts(1.3, true),
     light: null,
@@ -175,8 +172,8 @@ export function nightOf(day: Palette): Palette {
   });
 }
 
-/** The type a face is set in: a bundled face as its theme tunes it (weights, axes), or an
- *  installed one with a book's usual weights, serif or sans by its name. */
+/** The type a face is set in: a bundled face as its theme tunes it (weights, axes), or one a
+ *  theme file names with a book's usual weights, serif or sans by its name. */
 export function typeFor(family: string): TypeSpec {
   const f = FACES.find(x => x.family === family);
   return f
@@ -253,22 +250,11 @@ function highlights(p: Palette, dark: boolean): string[] {
   });
 }
 
-export interface DesktopPalette {
-  name: string;
-  paper: string;
-  ink: string;
-  accent: string;
-  dark: boolean;
-}
-
 export const themes = $state({
   user: kv.get<Theme[]>('themes', []),
   opts: kv.get<Record<string, Partial<Options>>>('themeOpts', {}),
-  desktop: null as DesktopPalette | null,
   /** Families the press has loaded, by name; null, one it has not got (`loadFamily`). */
   families: {} as Record<string, FamilyLoad | null>,
-  /** Installed families (desktop), once asked for. */
-  system: null as string[] | null,
   /** What a page around an embedded reader chose, for the visit, never kept (ui/Embed.svelte):
    *  its paper over one theme (by night or by day, as the paper reads), and a theme it made,
    *  standing in the default's place. Layers on the themes, not themes of their own. */
@@ -383,8 +369,6 @@ export function resolve(t: Theme, dark: boolean): Resolved {
   const chain = chainOf(ty);
   const smcp = themes.families[chain[0]]?.smcp ?? BUNDLED_SMCP.has(chain[0]);
   let palette: Palette | null = dark ? t.dark : t.light;
-  const d = themes.desktop;
-  if (t.desktop && d && d.dark === dark) palette = { paper: d.paper, ink: d.ink, accent: d.accent };
   // (an embedding page's paper, over the theme it chose)
   const pp = themes.paper;
   if (pp && pp.of === t.id && pp.dark === dark) palette = pp.palette;
@@ -406,8 +390,7 @@ export function resolve(t: Theme, dark: boolean): Resolved {
 
 const familyLoads = new Map<string, Promise<FamilyLoad | null>>();
 
-/** Makes a family ready in the press and in the webview (system families' files are
- *  handed to the webview as FontFaces, so both read the very same bytes). Unknown
+/** Makes a family ready in the press. Unknown
  *  families resolve to null, and leave the chain (`chainOf`): the next face sets the text. */
 export function loadFamily(core: Core, name: string): Promise<FamilyLoad | null> {
   let p = familyLoads.get(name);
@@ -415,19 +398,6 @@ export function loadFamily(core: Core, name: string): Promise<FamilyLoad | null>
     p = (async () => {
       try {
         const info = await core.loadFamily(name);
-        if (!info.bundled && core.fontFile) {
-          await Promise.all(
-            info.files.map(async (f, i) => {
-              const bytes = await core.fontFile!(name, i);
-              const face = new FontFace(name, bytes, {
-                style: f.italic ? 'italic' : 'normal',
-                weight: f.wmin === f.wmax ? String(f.wmin) : `${f.wmin} ${f.wmax}`,
-              });
-              await face.load();
-              document.fonts.add(face);
-            }),
-          );
-        }
         themes.families = { ...themes.families, [name]: info };
         return info;
       } catch {
@@ -496,34 +466,7 @@ async function fetchAgain(families: string[]) {
   );
 }
 
-export async function systemFamilies(core: Core): Promise<string[]> {
-  if (themes.system) return themes.system;
-  themes.system = core.systemFamilies ? await core.systemFamilies().catch(() => []) : [];
-  return themes.system;
-}
 export const bundledFamilies = () => Object.keys(BUNDLED);
-
-/* ---------- the desktop's colours ---------- */
-
-export async function readDesktop(core: Core) {
-  const raw = core.desktopPalette ? await core.desktopPalette().catch(() => null) : null;
-  if (!raw || !raw.background || !raw.foreground) {
-    themes.desktop = null;
-    return;
-  }
-  const t = tame(raw.background, raw.foreground, raw.accent || raw.foreground);
-  if (!t) {
-    themes.desktop = null;
-    return;
-  }
-  themes.desktop = {
-    name: raw.name || 'Desktop',
-    paper: t.paper,
-    ink: t.ink,
-    accent: t.accent,
-    dark: raw.mode ? raw.mode === 'dark' : t.dark,
-  };
-}
 
 /* ---------- import, export, and the brief for an AI ---------- */
 
@@ -641,7 +584,7 @@ export function parseTheme(text: string): { theme: Theme; notes: string[] } | { 
 }
 
 /** A brief another AI can follow to design a theme this app imports as it is. */
-export function aiBrief(installed: string[] = []): string {
+export function aiBrief(): string {
   const fonts = bundledFamilies().join(', ');
   return `Design a reading theme for an e-book reader. Reply with one JSON object and nothing else, in exactly this format:
 
@@ -671,7 +614,7 @@ export function aiBrief(installed: string[] = []): string {
 }
 
 Rules:
-- The family must be one the reader has. Shipped with the app: ${fonts}.${installed.length ? `\n- Also installed on this computer: ${installed.slice(0, 400).join(', ')}.` : ''}
+- The family must be one the reader has. Shipped with the app: ${fonts}.
 - Ink on paper needs a contrast ratio of at least 7:1 and should stay under about 15:1; pure black on pure white is harsh for long reading.
 - Paper should be quiet: low saturation. The accent marks headings, highlights and controls and needs at least 3:1 on the paper.
 - The dark palette is the same theme by night, not an inversion: a dim, slightly warm or cool paper with soft, light ink.

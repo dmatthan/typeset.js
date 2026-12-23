@@ -1,5 +1,5 @@
 # Headers for the app's files on Cloudflare (Workers static assets; the API sets its own,
-# service/src/http.ts). Not used by the dev server or the desktop app.
+# service/src/http.ts). Not used by the dev server.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer

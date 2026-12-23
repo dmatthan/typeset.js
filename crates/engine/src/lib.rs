@@ -1,6 +1,5 @@
-//! One engine for both shells: books and fonts in memory, each book's layouts kept for the
-//! setting it was last laid out at (one: a WASM engine's memory never shrinks).
-//! The Tauri shell calls it natively; the web build calls it through WASM.
+//! The engine the reader calls, through WASM: books and fonts in memory, each book's layouts
+//! kept for the setting it was last laid out at (one: a WASM engine's memory never shrinks).
 
 pub mod anchor;
 pub mod find;
@@ -214,16 +213,6 @@ impl Engine {
         Ok(())
     }
 
-    /// Every language's patterns from a directory (native tools and tests).
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn add_patterns_from(&mut self, dir: &std::path::Path) {
-        for code in typeset_press::hyph::LANGS {
-            if let Ok(b) = std::fs::read(dir.join(format!("{code}.bin"))) {
-                self.add_patterns(code, b).ok();
-            }
-        }
-    }
-
     /// The language whose patterns a book needs and the engine lacks, if any (the web
     /// build fetches them before the first layout).
     pub fn patterns_wanted(&self, id: &str) -> Option<&'static str> {
@@ -249,10 +238,6 @@ impl Engine {
 
     pub fn has_family(&self, family: &str) -> bool {
         self.families.get(family).is_some_and(|f| !f.files.is_empty())
-    }
-
-    pub fn family_files(&self, family: &str) -> &[typeset_press::shape::FontFile] {
-        self.families.get(family).map(|f| f.files.as_slice()).unwrap_or(&[])
     }
 
     pub fn family_info(&self, family: &str) -> Option<FamilyInfo> {
@@ -457,12 +442,11 @@ impl Engine {
         if !missing.is_empty() {
             let book = self.books.remove(id).ok_or("missing book")?;
             let hyph = typeset_press::hyph::lang_code(&book.meta.lang).and_then(|c| self.patterns.get(c)).cloned();
-            let res = self.press(&r.font).map(|press| lay(press, &book, &missing, &p, hyph.as_ref()));
+            let laid = self.press(&r.font).map(|press| {
+                missing.iter().map(|&s| (s, press.section(&book, s as usize, &p, hyph.as_ref()))).collect::<Vec<_>>()
+            });
             self.books.insert(id.to_string(), book);
-            let entry = self.cache.get_mut(id).unwrap();
-            for (s, l) in res? {
-                entry.sections.insert(s, l);
-            }
+            self.cache.get_mut(id).unwrap().sections.extend(laid?);
         }
         let book = &self.books[id];
         let entry = &self.cache[id];
@@ -472,52 +456,6 @@ impl Engine {
             want.iter().filter_map(|s| entry.sections.get(s).map(|l| (*s, l))).collect();
         Ok(typeset_press::encode(&refs))
     }
-}
-
-// The sections laid out one after another (the web build: one thread), or across the
-// machine's threads (the desktop app: `parallel`). The two give the same layout: the test
-// below compares them byte for byte.
-#[cfg(feature = "parallel")]
-use lay_parallel as lay;
-#[cfg(not(feature = "parallel"))]
-use lay_serial as lay;
-
-fn lay_serial(
-    press: &mut Press,
-    book: &Book,
-    secs: &[u32],
-    p: &Params,
-    hyph: Option<&Patterns>,
-) -> Vec<(u32, SectionLayout)> {
-    secs.iter().map(|&s| (s, press.section(book, s as usize, p, hyph))).collect()
-}
-
-#[cfg(feature = "parallel")]
-fn lay_parallel(
-    press: &mut Press,
-    book: &Book,
-    secs: &[u32],
-    p: &Params,
-    hyph: Option<&Patterns>,
-) -> Vec<(u32, SectionLayout)> {
-    use rayon::prelude::*;
-    if secs.len() < 3 {
-        return lay_serial(press, book, secs, p, hyph);
-    }
-    // one press per worker thread; longest sections first so threads finish together
-    let tf = press.typeface().clone();
-    let mono = press.mono_typeface().cloned();
-    let mut order: Vec<u32> = secs.to_vec();
-    order.sort_by_key(|&s| {
-        std::cmp::Reverse(book.sections[s as usize].blocks.iter().map(|b| b.text.len()).sum::<usize>())
-    });
-    order
-        .par_iter()
-        .map_init(
-            || Press::new(tf.clone()).with_mono(mono.clone()),
-            |pr, &s| (s, pr.section(book, s as usize, p, hyph)),
-        )
-        .collect()
 }
 
 /// The core files' ranges (`core-ranges.txt`, which scripts/subset-fonts.py splits the faces by).
@@ -631,49 +569,6 @@ mod cache_tests {
             e.layout(&id, &[0, 1], &r).unwrap();
             e.layout(&id, &[1], &other).unwrap();
             assert_eq!(kept(&e), [1], "{other:?}");
-        }
-    }
-}
-
-#[cfg(all(test, feature = "parallel"))]
-mod tests {
-    use super::*;
-
-    /// A whole book laid out one section after another and across threads, at two settings:
-    /// the same encoded layout, byte for byte.
-    #[test]
-    fn serial_and_parallel_layouts_are_the_same() {
-        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
-        let font = |n: &str| std::fs::read(format!("{root}/assets/fonts/{n}")).unwrap();
-        let tf = Typeface::single(vec![font("Literata.ttf"), font("Literata-Italic.ttf")]).unwrap();
-        let hyph = Patterns::new(std::fs::read(format!("{root}/assets/hyph/en.bin")).unwrap());
-        let book =
-            typeset_ingest::any(&std::fs::read(format!("{root}/bench/fixtures/thursday.epub")).unwrap(), "t.epub")
-                .unwrap();
-        let secs: Vec<u32> = (0..book.sections.len() as u32).collect();
-        for (size, measure, rows) in [(19.0, 580.0, 24), (17.0, 330.0, 20)] {
-            let p = Params {
-                typo: Typo::plain(size, false),
-                measure,
-                rows,
-                head_rows: 7,
-                lh: size * 1.5,
-                link_runs: false,
-                justify: true,
-                hyphenate: true,
-            };
-            // (the parallel one returns the sections longest first: in order, for the encoding)
-            let encoded = |mut l: Vec<(u32, SectionLayout)>| {
-                l.sort_by_key(|(s, _)| *s);
-                typeset_press::encode(&l.iter().map(|(s, l)| (*s, l)).collect::<Vec<_>>())
-            };
-            let serial = encoded(lay_serial(&mut Press::new(tf.clone()), &book, &secs, &p, hyph.as_ref()));
-            let parallel = encoded(lay_parallel(&mut Press::new(tf.clone()), &book, &secs, &p, hyph.as_ref()));
-            assert!(!serial.is_empty());
-            assert!(
-                serial == parallel,
-                "at {size} px over {measure} px, the parallel layout differs from the serial one"
-            );
         }
     }
 }

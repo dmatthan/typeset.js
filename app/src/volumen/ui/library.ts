@@ -2,7 +2,7 @@
 import { stale, type Core, type LibEntry } from '../../core/types';
 import { kv } from '../../core/kv';
 import { backup, restore, isBackup } from '../core/backup';
-import { isTauri, shell } from '../../core/shell';
+import { shell } from '../../core/shell';
 import { embedded } from '../../core/embed';
 import { syncShares, hasVault, sharedOf, askService, withdraw, fetchNotes } from '../core/service';
 import { toast } from '../../state.svelte';
@@ -59,12 +59,11 @@ export async function backUp(core: Core) {
   const b = await backup(core);
   const bytes = new Uint8Array(await b.blob.arrayBuffer());
   const day = new Date().toISOString().slice(0, 10);
-  if (await shell.saveBytes(`Volumen library ${day}.vbackup`, bytes)) {
-    toast(
-      `Backed up: ${b.books} book${b.books === 1 ? '' : 's'} and everything about them.${b.missing.length ? ` Not their files: ${b.missing.join(', ')} (added before files were kept: add them again).` : ''}`,
-      6000,
-    );
-  }
+  shell.saveBytes(`Volumen library ${day}.vbackup`, bytes);
+  toast(
+    `Backed up: ${b.books} book${b.books === 1 ? '' : 's'} and everything about them.${b.missing.length ? ` Not their files: ${b.missing.join(', ')} (added before files were kept: add them again).` : ''}`,
+    6000,
+  );
 }
 /** A library put back from its file, then the app started again (settings, themes and
  *  collections are read as it starts). */
@@ -163,7 +162,7 @@ export async function takeOut(core: Core, id: string) {
  *  book of one's own is added (Firefox asks the person; Chrome and Safari decide). */
 let keepAsked = false;
 export async function keepLibrary() {
-  if (keepAsked || isTauri || embedded || !navigator.storage?.persist) return;
+  if (keepAsked || embedded || !navigator.storage?.persist) return;
   keepAsked = true;
   if (!(await navigator.storage.persisted().catch(() => false))) await navigator.storage.persist().catch(() => false);
 }

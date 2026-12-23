@@ -43,9 +43,9 @@ export async function start(shell: () => Promise<{ default: Component<{ core: Co
     throw e;
   }
 
-  // the web build works offline once visited (sw.js); never in development or the desktop app
+  // the web build works offline once visited (sw.js); never in development
   // (not the package's: a service worker would take a part of someone else's site)
-  if (import.meta.env.PROD && !PACKAGE && 'serviceWorker' in navigator && !('__TAURI_INTERNALS__' in window)) {
+  if (import.meta.env.PROD && !PACKAGE && 'serviceWorker' in navigator) {
     navigator.serviceWorker.register(at('sw.js')).catch(() => {});
     // tell it what was fetched before it was in charge; and again now and then, as books
     // open (it keeps only what it lacks)

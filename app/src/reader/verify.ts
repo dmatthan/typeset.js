@@ -34,11 +34,7 @@ export function resetFitStats() {
 /** Lines already counted: a column rebuilt is not a new miss. */
 const counted = new Set<string>();
 
-/** Off only to measure what the check costs (self-test). */
-export const fitControl = { on: true };
-
 export function fitColumn(col: HTMLElement, fs: number) {
-  if (!fitControl.on) return;
   const lines = col.querySelectorAll<HTMLElement>('.ln:not(.brk)');
   fitStats.columns++;
   fitStats.lines += lines.length;

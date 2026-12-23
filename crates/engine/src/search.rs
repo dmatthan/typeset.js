@@ -1,7 +1,5 @@
 //! Search across the library. Matching is find's (`find.rs`): folded text, a phrase at word
-//! starts, else paragraphs with every word. The desktop narrows the paragraphs to look in
-//! with SQLite FTS5 over the same folded text (src-tauri/src/fts.rs); the web build
-//! looks in every paragraph of every book. Both end here, so they find the same things.
+//! starts, else paragraphs with every word, looked for in every paragraph of every book.
 
 use crate::find::{fold_block, fold_str, phrase_in, words_in};
 use serde::Serialize;

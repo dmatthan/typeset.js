@@ -1,5 +1,4 @@
-/** Small colour helpers: hex ↔ OKLCH, WCAG contrast, and taming a desktop palette into
- *  one fit for long reading. */
+/** Small colour helpers: hex ↔ OKLCH, WCAG contrast. */
 
 type RGB = [number, number, number];
 
@@ -101,17 +100,4 @@ export function mix(a: string, b: string, t: number): string {
   const x = hexToRgb(a),
     y = hexToRgb(b);
   return x && y ? rgbToHex(x.map((v, i) => v + (y[i] - v) * t) as RGB) : a;
-}
-
-/** A reading palette from a desktop theme's colours: the background as paper (chroma kept
- *  modest), the foreground near neutral at a comfortable contrast, the accent kept for
- *  headings, highlights and controls but made legible on the paper. */
-export function tame(bg: string, fg: string, accent: string) {
-  const b = hexToRgb(bg);
-  if (!b) return null;
-  const [L, C, H] = toOklch(b);
-  const paper = fromOklch(L, Math.min(C, 0.05), H);
-  const ink = fitContrast(paper, fg, 7, 13, 0.03);
-  const acc = fitContrast(paper, accent, 3.2, 21, 0.2);
-  return { paper, ink, accent: acc, dark: luminance(hexToRgb(paper)!) < 0.18 };
 }
