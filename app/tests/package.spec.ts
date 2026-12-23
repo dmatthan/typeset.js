@@ -287,6 +287,23 @@ test('the reader opened as a page of its own: Back goes where the reader came fr
   await expect(p).toHaveURL(/:8791\/$/);
 });
 
+test("Ctrl+F is the browser's own where the page has turned the reader's Find off", async ({ page: p }) => {
+  for (const [off, taken] of [
+    ['', true],
+    ['off="find"', false],
+  ] as const) {
+    await hostPage(p, `<typeset-book src="/books/meditations.epub" ${off} style="height: 600px"></typeset-book>`);
+    await ready(p);
+    const fr = p.frames().find(f => f.url().includes('embed'))!;
+    const kept = await fr
+      .locator('.stage')
+      .evaluate(el =>
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true })),
+      );
+    expect(!kept, off).toBe(taken);
+  }
+});
+
 test('Help lists the keys of what the page offers, and only those', async ({ page: p }) => {
   await hostPage(
     p,
@@ -488,6 +505,47 @@ test("a book's cover that opens it (the element with nothing in it), and open() 
   await expect(p.locator('typeset-book')).toHaveCount(1);
   await expect.poll(() => heardOf(p, 'ready')).toHaveLength(2);
   await p.evaluate(() => (window as any).h.close());
+  await expect(p.locator('typeset-book')).toHaveCount(0);
+});
+
+test('open() as the first thing a script does, beside its import', async ({ page: p }) => {
+  await p.route('**/t/own.html', r =>
+    r.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><script type="module">
+        import { open } from '/typeset/typeset.js';
+        const { book } = open({ src: '/books/meditations.epub' });
+        book.addEventListener('typeset-ready', () => (document.title = book.place));
+      </script>`,
+    }),
+  );
+  await p.goto('/t/own.html');
+  await expect(p).toHaveTitle('window', { timeout: 20_000 });
+});
+
+test("a page's own buttons expand a book and bring it back, and close one opened over the page", async ({
+  page: p,
+}) => {
+  await hostPage(p, '<typeset-book src="/books/meditations.epub" ui="none" style="height: 460px"></typeset-book>');
+  await ready(p);
+  const height = () => p.locator('typeset-book iframe').evaluate(f => f.getBoundingClientRect().height);
+  const box = await height();
+  await p.evaluate(() => (document.querySelector('typeset-book') as any).expand());
+  await expect.poll(height).toBe(p.viewportSize()!.height);
+  await p.evaluate(() => (document.querySelector('typeset-book') as any).collapse());
+  await expect.poll(height).toBe(box);
+  expect((await heardOf(p, 'place')).map((d: { place: string }) => d.place)).toEqual(['window', 'box']);
+  // its title told to screen readers in place: the book is not opened again
+  await p.evaluate(() => document.querySelector('typeset-book')!.setAttribute('title', 'Meditations'));
+  await expect(p.locator('typeset-book iframe')).toHaveAttribute('title', 'Meditations');
+  expect(await heardOf(p, 'ready')).toHaveLength(1);
+  await hostPage(
+    p,
+    '<typeset-open src="/books/meditations.epub" ui="none"><button id="go">Read</button></typeset-open>',
+  );
+  await p.locator('#go').click();
+  await ready(p);
+  await p.evaluate(() => (document.querySelector('typeset-open') as any).close());
   await expect(p.locator('typeset-book')).toHaveCount(0);
 });
 

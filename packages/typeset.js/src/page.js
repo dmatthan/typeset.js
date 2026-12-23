@@ -6,6 +6,13 @@
 export const inBrowser = 'HTMLElement' in globalThis;
 export const Base = inBrowser ? HTMLElement : /** @type {typeof HTMLElement} */ (class {});
 
+/** An element known to the browser by its name, once.
+ *  @param {string} name
+ *  @param {CustomElementConstructor} element */
+export function define(name, element) {
+  if (inBrowser && !customElements.get(name)) customElements.define(name, element);
+}
+
 /** An element tells its page: `composed`, so that a book opened inside another element (a shelf)
  *  is heard outside it. False if the page cancelled it.
  *  @param {HTMLElement} el

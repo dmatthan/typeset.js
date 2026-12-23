@@ -159,6 +159,9 @@ export interface TypesetBook extends HTMLElement {
    *  them as they are then. One without a name (`highlight`) is given one. */
   setHighlights(highlights: (Partial<Highlight> & ({ text: string } | { cfi: string }))[]): Promise<Highlight[]>;
   setTheme(theme: Theme): void;
+  /** Fills the page's window with the book, as the reader's own Expand does; and back in its box. */
+  expand(): void;
+  collapse(): void;
   addEventListener: Listen<TypesetBook, TypesetBookEvents, AddEventListenerOptions>;
   removeEventListener: Listen<TypesetBook, TypesetBookEvents, EventListenerOptions>;
 }
@@ -168,6 +171,7 @@ export interface TypesetOpen extends HTMLElement {
   /** The <typeset-book> it opened, while open. */
   readonly book: TypesetBook | null;
   open(): void;
+  close(): void;
   addEventListener: Listen<TypesetOpen, TypesetOpenEvents, AddEventListenerOptions>;
   removeEventListener: Listen<TypesetOpen, TypesetOpenEvents, EventListenerOptions>;
 }

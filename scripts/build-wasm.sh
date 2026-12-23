@@ -12,7 +12,7 @@ if [[ "$have" != "$want" ]]; then
   echo "wasm-bindgen $want is needed (Cargo.lock); found ${have:-none}. Install it: cargo install wasm-bindgen-cli --version $want --locked" >&2
   exit 1
 fi
-features=()
+features=(--features "")
 [[ "${TYPESET_TEST_HOOKS:-}" == 1 ]] && features=(--features test-hooks)
 cargo build --profile wasm --target wasm32-unknown-unknown -p typeset-wasm "${features[@]}"
 "$BINDGEN" --target web --out-dir app/src/core/pkg "${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/wasm/typeset_wasm.wasm"

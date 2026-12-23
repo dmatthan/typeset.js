@@ -39,7 +39,9 @@ type(scope): summary
 - **type:** `feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `build`, `ci`, `chore`
 - **scope:** `model`, `ingest`, `press`, `engine`, `wasm`, `reader`, `ui`, `package`,
   `site`, `deps`, `repo`
-- **summary:** imperative, lower case, no full stop, the whole title at most 72 characters
+- **summary:** what is so once it is merged, or what it does, in plain words: lower case, no full
+  stop, the whole title at most 72 characters
+- **a change that breaks a site's page** has a `!` before the colon: `feat(package)!: …`
 
 Examples: `fix(press): break web addresses after slashes`,
 `refactor(reader): move bookmarks into their own module`.
@@ -72,6 +74,9 @@ cargo test                 # the crates alone
 The commit hook runs what the staged files touch: some seconds, half a minute with a change to
 the reader, and a few minutes the first time, while Rust compiles.
 
+`scripts/setup.sh` installs Chromium and Firefox; WebKit is
+`npx --prefix app playwright install webkit`.
+
 The browser tests need the engine as `scripts/setup.sh` builds it, with a fault to be had on
 demand: `TYPESET_TEST_HOOKS=1 scripts/build-wasm.sh`. Without `TYPESET_TEST_HOOKS` it is the
 engine that ships, the one to measure.
@@ -88,7 +93,7 @@ What the checks enforce: formatting, layers that import one way (dependency-crui
 at most 800 lines, functions of at most 30 branches (TypeScript, by ESLint) and 100 lines (Rust),
 no promise left unhandled (ESLint), every module opening with what it is, no copied or
 unused code, no type error, no clippy warning; and, in CI, the package's download size
-(here: `npm --prefix app run build && node scripts/sizes.mjs`). A failing
+(here: `scripts/build-wasm.sh && npm --prefix app run build && node scripts/sizes.mjs`). A failing
 check is fixed, not skipped: never commit with `--no-verify`.
 
 The press's layout is recorded for four books at two settings (`crates/engine/tests/baselines/`):
@@ -142,8 +147,8 @@ pictures to look at. None runs in CI; each opens with what it measures and how i
 After `scripts/setup.sh` (Playwright is `app/`'s own), most need only
 the dev server, `npm --prefix app run dev`, in another terminal; each stops at once and
 says what it needs if something is missing. Books come from `bench/fixtures` unless a
-script is given one of your own. Setup installs Chromium and Firefox; WebKit, for a
-`webkit` argument and `phone-shots.mjs`, is `npx --prefix app playwright install webkit`.
+script is given one of your own. A `webkit` argument and `phone-shots.mjs` need WebKit (Checks,
+above).
 
 | Script | Measures | Needs |
 | --- | --- | --- |

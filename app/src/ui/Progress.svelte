@@ -6,8 +6,8 @@
    *  turns bring neither. Dragged (or its arrow keys), the line moves through the book, the
    *  pages and the chapter following; let go, and the reader travels there. Only a drag
    *  moves it, from wherever it is pressed and by as far as the hand goes: a press that
-   *  does not move goes nowhere (a range input moves to the point pressed, and one stray
-   *  tap was a jump far into the book), as a slider on Apple's devices. While the text
+   *  does not move goes nowhere (a range input goes to the point pressed: one stray tap would
+   *  be a jump far into the book), as a slider on Apple's devices. While the text
    *  is set again (`ui.settling`) the numbers stay as they were, with the page held over it,
    *  until the whole book's are known (a first pass only estimates the chapters before).
    *  A book in its box on another site's page has quiet arrows about the middle of its foot, so

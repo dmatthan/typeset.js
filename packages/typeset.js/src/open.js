@@ -1,9 +1,7 @@
 // A book opened over the page: open(), and <typeset-open>, whose press opens one.
-import { BOOK, passOn, SET } from './book.js';
+import { BOOK, passOn, SET, TypesetBook } from './book.js';
 import { COVER, epubCover, isEpub, letGo, pictureOf } from './covers.js';
-import { Base, tell } from './page.js';
-
-/** @import { TypesetBook } from './book.js' */
+import { Base, define, tell } from './page.js';
 
 /** A book opened over the whole window, from `attrs` as <typeset-book> takes them (named as
  *  written or in camelCase: `endHref`; `src`, a file too, which `name` names): a book expanded at
@@ -14,6 +12,8 @@ import { Base, tell } from './page.js';
  *  @param {() => void} [onclose]
  *  @returns {{ book: TypesetBook, close: () => void }} */
 export function open({ name, ...attrs } = {}, onclose) {
+  // (in a script's first lines, before the elements are defined)
+  define('typeset-book', TypesetBook);
   const book = /** @type {TypesetBook} */ (document.createElement('typeset-book'));
   for (const [k, v] of Object.entries(attrs))
     if (k === 'src' && v && typeof v === 'object') book.load(/** @type {Blob} */ (v), /** @type {string} */ (name));
@@ -130,5 +130,8 @@ export class TypesetOpen extends Base {
       tell(this, 'close');
     });
     tell(this, 'open', { book: this.opened.book });
+  }
+  close() {
+    this.opened?.close();
   }
 }

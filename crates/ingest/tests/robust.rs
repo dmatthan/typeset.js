@@ -46,8 +46,8 @@ fn a_table_cell_with_line_breaks_keeps_its_links_and_styles_in_place() {
 
 #[test]
 fn a_story_printed_whole_under_the_books_title_is_the_book() {
-    // (Gutenberg's "The Yellow Wallpaper": one section, headed with the title; it was taken
-    // for a title page and left out, and the book had "no readable text")
+    // (Gutenberg's "The Yellow Wallpaper": one section, headed with the title. Taken for a title
+    // page it would be left out, and the book would have "no readable text")
     let story = "<hr/>".to_string() + &"<p>It is very seldom that mere ordinary people like John and myself secure ancestral halls for the summer.</p>".repeat(60);
     let b =
         typeset_ingest::any(&epub_titled("The Yellow Wallpaper", "The Yellow Wallpaper", &story), "t.epub").unwrap();
