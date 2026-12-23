@@ -1,7 +1,8 @@
 # Contributing
 
 Bug reports, proposals and pull requests are welcome. Every change, including the
-maintainer's, goes through an issue and a pull request.
+maintainer's, goes through an issue and a pull request. The [code of conduct](CODE_OF_CONDUCT.md)
+is four lines long.
 
 ## Setup
 
