@@ -96,8 +96,13 @@ test('the line through the book runs from the right: its keys, its drag', async 
   await line.focus();
   await line.press('ArrowLeft');
   await expect.poll(() => cur(p)).toBe(1);
+  await line.press('ArrowLeft');
+  await expect.poll(() => cur(p)).toBe(2);
+  await line.press('ArrowRight');
   await line.press('ArrowRight');
   await expect.poll(() => cur(p)).toBe(0);
+  await line.press('ArrowRight'); // (nothing before the first)
+  await expect.poll(() => line.inputValue()).toBe('0');
   await p.mouse.move(400, 5); // (the bar, and the line with it)
   const b = (await line.boundingBox())!;
   await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
