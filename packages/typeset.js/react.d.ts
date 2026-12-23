@@ -19,7 +19,7 @@ declare module 'react' {
     interface IntrinsicElements {
       'typeset-book': BookTag<TypesetBook, BookAttributes & { back?: string | boolean }>;
       'typeset-open': BookTag<TypesetOpen, BookAttributes & { cover?: string }>;
-      'typeset-library': BookTag<TypesetLibrary, BookAttributes>;
+      'typeset-library': BookTag<TypesetLibrary, Omit<BookAttributes, 'chapters' | 'end-href' | 'end-label'>>;
     }
   }
 }

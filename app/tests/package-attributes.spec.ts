@@ -159,5 +159,12 @@ test('<typeset-open>, open() and <typeset-library> set their books the same', as
   const shelved = (await set(p)).fs;
   await show(p, 'start="3" size="2"');
   expect(shelved).toBe((await set(p)).fs);
+  // (its paper too)
+  const paper = () => p.locator('typeset-book').evaluate(b => b.style.getPropertyValue('--paper'));
+  await show(p, 'paper="#f3ece0"');
+  const own = await paper();
+  await hostPage(p, '<typeset-library src="/shelf.json" paper="#f3ece0"></typeset-library>');
+  await p.getByRole('button', { name: 'Meditations' }).click();
+  await expect.poll(paper, { timeout: 20_000 }).toBe(own);
   expect(shelved).toBeLessThan(big);
 });
