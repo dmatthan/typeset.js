@@ -529,9 +529,10 @@ test('a draft carried over takes the writer’s link with it, on each of their d
   const ctx = await browser.newContext();
   const w = await ctx.newPage();
   await passkeys(ctx, w, true);
+  // (the vault as the service has kept it: a write only asked for is lost if the page goes)
   let puts = 0;
-  w.on('request', q => {
-    if (q.method() === 'PUT' && q.url().endsWith('/api/vault')) puts++;
+  w.on('response', r => {
+    if (r.request().method() === 'PUT' && r.url().endsWith('/api/vault') && r.ok()) puts++;
   });
   await w.goto(invite('Iris').replace(/^https?:\/\/[^/]+/, ''));
   await w.getByLabel('Your name, as your readers will know you').fill('Iris');
@@ -577,8 +578,8 @@ test('a draft carried over takes the writer’s link with it, on each of their d
   await w.getByRole('button', { name: 'Share as a link…' }).click();
   await w.getByRole('button', { name: 'Send this draft to your readers' }).click();
   await expect(w.locator('.toast')).toContainText('Draft 2 sent');
-  await w.reload();
   await expect.poll(() => puts).toBe(3);
+  await w.reload();
   // another device, which has the link with the earlier draft still: the draft sent wins
   await w.evaluate(
     ([one, two]) => {
