@@ -2,6 +2,7 @@
   /** Find in book: a field over the top band, the count, previous and next, and while
    *  typing the results beneath, grouped by chapter. Enter steps through the hits;
    *  arrows walk the list; Esc ends the search and clears its marks. */
+  import Icon from './Icon.svelte';
   import { onMount, tick } from 'svelte';
   import type { Reader } from '../reader/reader.svelte';
   import { ui } from '../state.svelte';
@@ -73,9 +74,7 @@
 
 <div class="find" role="search">
   <div class="field lift r12">
-    <svg class="mag" viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" />
-    </svg>
+    <span class="mag"><Icon sign="find" size={18} /></span>
     <input
       bind:this={input}
       value={f.query}
@@ -100,7 +99,7 @@
       disabled={!f.hits.length}
       aria-label="Previous match (Shift+Enter)"
     >
-      <svg viewBox="0 0 24 24"><path d="m7 14 5-5 5 5" /></svg>
+      <Icon sign="up" />
     </button>
     <button
       onclick={() => {
@@ -110,10 +109,10 @@
       disabled={!f.hits.length}
       aria-label="Next match (Enter)"
     >
-      <svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5" /></svg>
+      <Icon sign="down" />
     </button>
     <button onclick={close} aria-label="End the search (Esc)">
-      <svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17" /></svg>
+      <Icon sign="close" />
     </button>
   </div>
   {#if focused && listing && rows.length}
@@ -167,8 +166,7 @@
     color: var(--ink);
   }
   .mag {
-    width: 18px;
-    height: 18px;
+    display: grid;
     color: var(--ink-3);
     flex: none;
   }
@@ -177,15 +175,6 @@
     .mag {
       display: none;
     }
-  }
-  svg {
-    width: 20px;
-    height: 20px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: var(--stroke);
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   input {
     flex: 1;

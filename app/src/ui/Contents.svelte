@@ -1,6 +1,7 @@
 <script lang="ts">
   /** The book's contents, bookmarks and the reader's highlights, in a panel beside the text
    *  (reader/contents.svelte.ts has what they hold). A press outside puts it away. */
+  import Icon from './Icon.svelte';
   import { features } from '../core/embed';
   import { when } from '../core/say';
   import { shell } from '../core/shell';
@@ -74,7 +75,7 @@
         {#if reader.book?.author}<p>{reader.book.author}</p>{/if}
       </div>
       <button class="close" onclick={() => contents.close()} aria-label="Close" title="Close (Esc)">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+        <Icon sign="close" size={16} />
       </button>
     </header>
 
@@ -124,7 +125,7 @@
               aria-label="Remove bookmark"
               title="Remove bookmark"
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+              <Icon sign="close" size={14} />
             </button>
           </div>
         {/each}
@@ -244,14 +245,6 @@
     place-items: center;
     color: var(--ink-3);
     cursor: pointer;
-  }
-  .close svg {
-    width: 16px;
-    height: 16px;
-    stroke: currentColor;
-    stroke-width: var(--stroke);
-    stroke-linecap: round;
-    fill: none;
   }
   .tabs {
     margin: 0 20px 10px;
@@ -470,14 +463,6 @@
     place-items: center;
     color: var(--ink-3);
     cursor: pointer;
-  }
-  .bmk .rm svg {
-    width: 14px;
-    height: 14px;
-    stroke: currentColor;
-    stroke-width: var(--stroke);
-    stroke-linecap: round;
-    fill: none;
   }
   :global(html:not(.touchui)) .bmk .go:hover,
   :global(html:not(.touchui)) .bmk .rm:hover {
