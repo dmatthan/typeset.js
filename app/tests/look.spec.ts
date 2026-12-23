@@ -6,7 +6,7 @@ import { expect, laidOut, openSample, test, toChapterOne } from './fixtures';
 test("the stock palette (what a theme file, a new theme or a page's paper takes from the default) and the highlights are the app's own", async ({
   page: p,
 }) => {
-  await p.goto('/');
+  await openSample(p);
   const diff = await p.evaluate(async () => {
     // (the module as the dev server serves it to the page)
     const at = '/src/reader/themes.svelte.ts';

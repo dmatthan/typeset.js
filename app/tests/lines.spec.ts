@@ -1,11 +1,11 @@
 /** The text as set: every line in its box, chapters' heads, margins, leading, right to left. */
 import { type Page } from '@playwright/test';
-import { cur, expect, laidOut, openSample, settled, test, toChapterOne } from './fixtures';
+import { cur, expect, fillWindow, laidOut, openFile, openSample, settled, test, toChapterOne } from './fixtures';
 
 test("however small the box (a sidebar on someone's blog), the text keeps margins and ends inside it", async ({
   page: p,
 }) => {
-  await p.goto('/');
+  await openSample(p);
   const bad = await p.evaluate(async () => {
     const at = '/src/reader/geometry.ts';
     const { metrics } = await import(/* @vite-ignore */ at);
@@ -29,19 +29,13 @@ test("however small the box (a sidebar on someone's blog), the text keeps margin
 });
 
 test('a paragraph written right to left is set from the right edge', async ({ page: p }) => {
-  await p.goto('/');
   const he = 'בראשית ברא אלהים את השמים ואת הארץ. והארץ היתה תהו ובהו וחשך על פני תהום ורוח אלהים מרחפת על פני המים. ';
   const txt =
     'Title: Bereshit\nAuthor: Nobody\n\nCHAPTER I\n\n' +
     Array(12).fill(he.repeat(4)).join('\n\n') +
     '\n\n' +
     'A paragraph in English among them, set as before. '.repeat(6);
-  await p.setInputFiles('input[type=file]', { name: 'bereshit.txt', mimeType: 'text/plain', buffer: Buffer.from(txt) });
-  await p.locator('.book', { hasText: 'Bereshit' }).click();
-  await p.waitForFunction(() => {
-    const r = (window as any).__typeset.reader;
-    return r.strip && r.strip.layouts.size === r.book.sections.length;
-  });
+  await openFile(p, { name: 'bereshit.txt', buffer: Buffer.from(txt) });
   const r = await p.evaluate(() => {
     const rd = (window as any).__typeset.reader;
     const out = { rtl: 0, ltr: 0, over: 0, misplaced: [] as string[] };
@@ -266,6 +260,7 @@ test("margins: a page's a tenth of its width, each of the reader's steps (−10 
   page: p,
 }) => {
   await openSample(p);
+  await fillWindow(p);
   const at = async (m: number) => {
     await p.evaluate(async m => {
       const v = (window as any).__typeset;
@@ -309,10 +304,7 @@ test("Book sets a book in its own leading, as Apple's Original does; the other t
   page: p,
 }) => {
   test.setTimeout(120000);
-  await p.goto('/');
-  await p.waitForSelector('.book[data-id]');
-  await p.setInputFiles('input[type=file]', '../bench/fixtures/original.epub');
-  await p.locator('.book[data-id]', { hasText: 'The Gate' }).click({ timeout: 60000 });
+  await openFile(p, '../bench/fixtures/original.epub');
   await laidOut(p);
   // (the line's height as the geometry sets it, against the text's size)
   const at = (ls: number) =>
@@ -339,8 +331,7 @@ test("Book sets a book in its own leading, as Apple's Original does; the other t
   await use('v.resetOptions(b)');
   await at(1.5);
   // a book that sets no leading of its own: Book's
-  await p.goto('/');
-  await p.locator('.book[data-id]', { hasText: 'Thursday' }).click();
+  await openSample(p);
   await laidOut(p);
   await at(1.3);
 });
@@ -349,14 +340,7 @@ test("a book's own head is set where the book sets it: a small press's at the co
   page: p,
 }) => {
   test.setTimeout(120000);
-  await p.goto('/');
-  await p.waitForSelector('.book[data-id]');
-  await p.setInputFiles('input[type=file]', '../bench/fixtures/original.epub');
-  await p.locator('.book[data-id]', { hasText: 'The Gate' }).click({ timeout: 60000 });
-  await p.waitForFunction(() => {
-    const r = (window as any).__typeset.reader;
-    return r.book?.title === 'The Gate' && r.strip && r.strip.layouts.size === r.book.sections.length;
-  });
+  await openFile(p, '../bench/fixtures/original.epub');
   await laidOut(p);
   // (the first column with a head of the book's own, and where its line sits in the column)
   const at = async () => {
@@ -398,12 +382,7 @@ test("a book's own head is set where the book sets it: a small press's at the co
       return [credit?.classList.contains('j'), ls.some(l => l.classList.contains('j'))];
     }, k0),
   ).toEqual([false, true]);
-  await p.goto('/');
-  await p.locator('.book[data-id]', { hasText: 'Thursday' }).click();
-  await p.waitForFunction(() => {
-    const r = (window as any).__typeset.reader;
-    return /Thursday/.test(r.book?.title ?? '') && r.strip && r.strip.layouts.size === r.book.sections.length;
-  });
+  await openSample(p);
   await laidOut(p);
   await toChapterOne(p);
   const k = await cur(p);

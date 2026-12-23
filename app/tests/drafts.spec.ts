@@ -1,5 +1,6 @@
 /** A book that comes again: read by a newer importer, sent as a link, as a new draft. */
-import { expect, openSample, savedName, test, toChapterOne } from './fixtures';
+import { expect, savedName, test, toChapterOne } from './fixtures';
+import { openSample } from './app';
 import { readFileSync } from 'node:fs';
 
 test('a book read by an earlier importer is read again from its kept file; place, marks and notes stay', async ({

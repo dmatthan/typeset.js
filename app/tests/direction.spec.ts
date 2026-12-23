@@ -5,8 +5,7 @@ import type { Page } from '@playwright/test';
 import { hebrew } from './epub';
 import { cur, expect, openFile, place, settled, test, turn } from './fixtures';
 
-const open = (p: Page) =>
-  openFile(p, { name: 'he.epub', mimeType: 'application/epub+zip', buffer: hebrew() }, 'בראשית');
+const open = (p: Page) => openFile(p, { name: 'he.epub', buffer: hebrew() });
 
 // (one page at a time, but where a test says otherwise)
 test.use({ viewport: { width: 900, height: 800 } });
@@ -82,7 +81,8 @@ test('the wheel across, a press at a side, and a drag go the way the pages lie',
   await p.mouse.click(st.x + st.width - 20, y);
   await at(2);
   // the track follows the hand: pulled to the right, the page on the left comes
-  await p.mouse.move(st.x + 20, y);
+  // (from beside the arrow, which is a button)
+  await p.mouse.move(st.x + 80, y);
   await p.mouse.down();
   await p.mouse.move(st.x + 200, y, { steps: 6 });
   await p.mouse.move(st.x + 420, y, { steps: 6 });

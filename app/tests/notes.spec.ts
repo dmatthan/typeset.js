@@ -1,6 +1,6 @@
 /** One's own notes on the page: a dot beside the line, and found again when the text has
  *  moved. */
-import { cur, expect, openSample, settled, test, toChapterOne } from './fixtures';
+import { comeBack, cur, expect, openSample, savedName, settled, test, toChapterOne } from './fixtures';
 
 test('a note is a dot in the gutter beside its line: a press opens it, to read, change or take away', async ({
   page: p,
@@ -88,14 +88,9 @@ test('notes find their words again when the text has moved; notes whose words ar
       e: 10,
       note: 'lost',
     });
-    r.close();
     (window as any).__typeset.kv.set('ann.' + b.id, list);
   }, before);
-  await p.locator('.book[data-id]').first().click();
-  await p.waitForFunction(() => {
-    const r = (window as any).__typeset.reader;
-    return r.strip && r.strip.layouts.size === r.book.sections.length;
-  });
+  await comeBack(p);
   const after = await p.evaluate(() =>
     (window as any).__typeset.reader.ownNotes.list.map((a: any) => ({
       id: a.id,
@@ -116,4 +111,44 @@ test('notes find their words again when the text has moved; notes whose words ar
   const nb = await p.evaluate(() => (window as any).__typeset.reader.marking.notebook().map((e: any) => e.id));
   expect(nb).not.toContain('gone');
   await expect(p.locator('mark.hl[data-a="gone"]')).toHaveCount(0);
+});
+
+test("one's highlights are taken away as Markdown to read, and as Web Annotations for other tools", async ({
+  page: p,
+}) => {
+  await openSample(p);
+  // one over two paragraphs, with a note
+  const words: string[] = await p.evaluate(() => {
+    const r = (window as any).__typeset.reader,
+      bs = r.book.sections[3].blocks;
+    const i = bs.findIndex((b: any, i: number) => b.t.length > 80 && bs[i + 1]?.t.length > 80);
+    const ranges = [
+      { key: bs[i].key, s: 40, e: bs[i].t.length },
+      { key: bs[i + 1].key, s: 0, e: 30 },
+    ];
+    return r.ownNotes.add(ranges, 2, 'Both of them.').ranges.map((x: any) => x.quote);
+  });
+  await p.keyboard.press('m');
+  await p.getByRole('tab', { name: 'Highlights' }).click();
+  const saved = async (button: string) => {
+    const [dl] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: button }).click()]);
+    const text = await (await dl.createReadStream()).toArray().then(c => Buffer.concat(c).toString());
+    return { name: savedName(dl), text };
+  };
+  const md = await saved('Export…');
+  expect(md.name).toBe('The Man Who Was Thursday — notes.md');
+  expect(md.text).toContain('# The Man Who Was Thursday');
+  // both paragraphs quoted, a quoted blank line between, and the note under them
+  const lines = md.text.split('\n');
+  const [one, two] = words.map(w => lines.findIndex(l => l.startsWith('> ') && w.startsWith(l.slice(2, 22))));
+  expect(one).toBeGreaterThan(0);
+  expect(two).toBeGreaterThan(one);
+  expect(lines.slice(one + 1, two)).toContain('>');
+  expect(lines.indexOf('Both of them.')).toBeGreaterThan(two);
+  // a target for each paragraph, found by its words
+  const anno = JSON.parse((await saved('As annotations…')).text);
+  expect(anno.first.items).toHaveLength(1);
+  const [{ target, body }] = anno.first.items;
+  expect(target.map((t: any) => t.selector[0].exact)).toEqual(words);
+  expect(JSON.stringify(body)).toContain('Both of them.');
 });

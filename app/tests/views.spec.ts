@@ -1,5 +1,6 @@
 import { devices, type Page } from '@playwright/test';
-import { test, expect, openFile, firstCol } from './fixtures';
+import * as app from './app';
+import { expect, firstCol, openFile, openSample, test } from './fixtures';
 import { layout, access, still } from './audit';
 
 // Every view, at every size it may be met at: a wide screen to a small phone held either
@@ -76,30 +77,8 @@ for (const { size, use, axe, books } of SIZES)
         await expect(p.locator(gone)).toHaveCount(0);
       };
 
-      // the library, a book's dialog, every book's notebook, a search
-      await p.goto('/');
-      await p.evaluate(() => localStorage.clear());
-      await p.goto('/');
-      await p.locator('.book[data-id]').first().waitFor();
-      await check('library', ['.shelf']);
-      await p.locator('.more').first().click();
-      await expect(p.locator('.dialog')).toBeVisible();
-      await check('book-dialog', ['.dialog']);
-      await esc('.dialog');
-      await p.keyboard.press('n');
-      await check('library-notebook', ['.shelf']);
-      await p.keyboard.press('n');
-      await p.getByRole('searchbox', { name: 'Search the library' }).fill('Syme');
-      await expect(p.locator('.shelf')).toContainText(/Syme/);
-      await check('library-search', ['.shelf']);
-      await p.getByRole('searchbox', { name: 'Search the library' }).fill('');
-
       // the book: at rest, then the bar
-      await p.locator('.book[data-id]').first().click();
-      await p.waitForFunction(() => {
-        const r = (window as any).__typeset.reader;
-        return r?.reading && r.strip && r.strip.layouts.size === r.book.sections.length;
-      });
+      await openSample(p);
       // a full page of text (past the title and the chapter's opening), whatever the size
       await p.evaluate(() => {
         const r = (window as any).__typeset.reader;
@@ -177,29 +156,6 @@ for (const { size, use, axe, books } of SIZES)
         r.marking.refreshSection(sec);
       });
 
-      // another reader's note, by its dot
-      await p.evaluate(async () => {
-        const r = (window as any).__typeset.reader,
-          a = r.ownNotes.list.at(-1).ranges[0],
-          t = r.book.sections[r.strip.itemAt(r.cur).sec].blocks.find((b: any) => b.key === a.key).t as string;
-        const at = { key: a.key, s: a.s, e: a.e, quote: t.slice(a.s, a.e), prefix: '', suffix: '' };
-        await r.receiveNotes(
-          JSON.stringify({
-            format: 'typeset-notes/1',
-            book: { id: r.book.id, title: r.book.title, author: '' },
-            from: { id: 'anna', name: 'Anna' },
-            sent: Date.now(),
-            notes: [{ id: 'a', kind: 'highlight', ...at, note: 'Is this needed?', created: 1, updated: Date.now() }],
-          }),
-        );
-      });
-      const dot = p.locator('.col .nd.fd').first();
-      if (touch) await dot.tap();
-      else await dot.click();
-      await expect(p.getByRole('dialog', { name: 'Note from Anna' })).toBeVisible();
-      await check('note-from-reader', ['.dialog']);
-      await esc('.dialog');
-
       // the contents and the highlights
       await p.keyboard.press('m');
       await expect(p.locator('.contents')).toBeVisible();
@@ -226,7 +182,7 @@ for (const { size, use, axe, books } of SIZES)
         (window as any).__typeset.ui.dialog = null;
       });
 
-      // help, find, sending one's notes
+      // help, find
       await p.keyboard.press('?');
       await expect(p.locator('.dialog')).toBeVisible();
       await check('help', ['.dialog']);
@@ -247,12 +203,30 @@ for (const { size, use, axe, books } of SIZES)
       await check('find', ['.find']);
       await p.keyboard.press('Escape');
       await p.keyboard.press('Escape');
-      await p.evaluate(() => {
-        (window as any).__typeset.ui.dialog = 'send';
-      });
-      await expect(p.locator('.dialog')).toBeVisible();
-      await check('send', ['.dialog']);
+      expect(found).toEqual([]);
+    });
 
+    test(`the library's views hold their shape (${size})`, async ({ page: p, browserName }) => {
+      test.skip(browserName !== 'chromium', 'the layout is checked in one engine');
+      const found: string[] = [];
+      const check = async (where: string, roots: string[]) => {
+        await still(p);
+        for (const f of await layout(p, roots, touch)) found.push(`${where}: ${f}`);
+        if (axe) for (const f of await access(p)) found.push(`${where}: axe ${f}`);
+        if (SHOTS) await p.screenshot({ path: `${SHOTS}/${size}-${where}.png` });
+      };
+      await app.library(p);
+      await check('library', ['.shelf']);
+      await p.locator('.more').first().click();
+      await expect(p.locator('.dialog')).toBeVisible();
+      await check('book-dialog', ['.dialog']);
+      await p.keyboard.press('Escape');
+      await p.keyboard.press('n');
+      await check('library-notebook', ['.shelf']);
+      await p.keyboard.press('n');
+      await p.getByRole('searchbox', { name: 'Search the library' }).fill('Syme');
+      await expect(p.locator('.shelf')).toContainText(/Syme/);
+      await check('library-search', ['.shelf']);
       expect(found).toEqual([]);
     });
 
@@ -266,7 +240,7 @@ for (const { size, use, axe, books } of SIZES)
         if (SHOTS) await p.screenshot({ path: `${SHOTS}/${size}-${where}.png` });
       };
       // a note at its marker: the book's longest, so that it scrolls
-      await openFile(p, '../bench/fixtures/artofwar.epub', 'Art of War');
+      await openFile(p, '../bench/fixtures/artofwar.epub');
       const i = await p.evaluate(() => {
         const ns = (window as any).__typeset.reader.book.notes as { t: string }[];
         return ns.reduce((m, n, j) => (n.t.length > ns[m].t.length ? j : m), 0);
@@ -280,7 +254,7 @@ for (const { size, use, axe, books } of SIZES)
       await check('footnote', ['.bn']);
       await p.keyboard.press('Escape');
       // a picture, large
-      await openFile(p, '../bench/fixtures/beagle.epub', 'Beagle');
+      await openFile(p, '../bench/fixtures/beagle.epub');
       const f = await firstCol(p, 'figure.img');
       await still(p);
       const img = p.locator(`.col[data-col="${f}"] figure.img img`).first();

@@ -1,6 +1,7 @@
 /** The library: its shelves, collections, search, notebook and covers; books added, saved,
  *  backed up and removed. */
-import { SAMPLE, cur, expect, openSample, savedName, settled, test, toChapterOne } from './fixtures';
+import { SAMPLE, cur, expect, savedName, settled, test, toChapterOne } from './fixtures';
+import { openSample } from './app';
 import { epubOf } from './epub';
 import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';

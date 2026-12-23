@@ -1,5 +1,6 @@
 import { devices, type Page } from '@playwright/test';
-import { test, expect, openFile, firstCol, settled } from './fixtures';
+import * as app from './app';
+import { expect, fillWindow, firstCol, openFile, openSample, settled, test } from './fixtures';
 
 // A phone: one column as a spread, and the touch conventions (the outer fifth of the page
 // turns it, the middle shows the bar); key hints hidden.
@@ -10,14 +11,8 @@ test.use(phone);
 const cur = (p: Page) => p.evaluate(() => (window as any).__typeset.reader.cur as number);
 
 async function open(p: Page) {
-  await p.goto('/');
-  await p.evaluate(() => localStorage.clear());
-  await p.goto('/');
-  await p.locator('.book[data-id]').first().tap();
-  await p.waitForFunction(() => {
-    const r = (window as any).__typeset.reader;
-    return r.strip && r.strip.layouts.size === r.book.sections.length;
-  });
+  await openSample(p);
+  await fillWindow(p);
   await p.evaluate(() => (window as any).__typeset.reader.jump(10));
   await settled(p);
 }
@@ -274,7 +269,7 @@ test('a phone: a finger held on the text and lifted is not a tap (the system sel
 });
 test("a phone: a picture tapped opens large and stays (the tap's own click does not close it)", async ({ page: p }) => {
   test.setTimeout(120000);
-  await openFile(p, '../bench/fixtures/beagle.epub', 'Beagle');
+  await openFile(p, '../bench/fixtures/beagle.epub');
   const k = await firstCol(p, 'figure.img');
   await settled(p);
   // the click a touch screen sends after the tap, waited for
@@ -294,16 +289,9 @@ test("a phone: a picture tapped opens large and stays (the tap's own click does 
 test("a phone: a link tapped asks first and the question stays (the tap's own click does not close it)", async ({
   page: p,
 }) => {
-  await p.goto('/');
-  await p.locator('.book[data-id]').first().waitFor();
   const md =
     '---\ntitle: Linked\n---\n\n# One\n\nThe rest of the story is in [the archive](https://example.org/archive), which goes on for some time.\n';
-  await p.setInputFiles('input[type=file]', { name: 'linked.md', mimeType: 'text/markdown', buffer: Buffer.from(md) });
-  await p.locator('.book[data-id]', { hasText: 'Linked' }).tap();
-  await p.waitForFunction(() => {
-    const r = (window as any).__typeset.reader;
-    return r.reading && r.strip && r.strip.layouts.size === r.book.sections.length;
-  });
+  await openFile(p, { name: 'linked.md', buffer: Buffer.from(md) });
   await p.evaluate(() => {
     const r = (window as any).__typeset.reader;
     r.jump(r.strip.secStart[0]);
@@ -397,7 +385,7 @@ test('a phone: taps at the edges turn, the middle shows the bar, a swipe turns; 
 test('a phone: back closes the contents, then the book; the bar comes back from its band; nothing pans', async ({
   page: p,
 }) => {
-  await open(p);
+  await app.openSample(p);
   // (hints, where there are any, are off under automation: on, as a reader has them; none
   // comes as the book is reopened below)
   await p.evaluate(() => (window as any).__typeset.setHints?.(true));
@@ -469,15 +457,8 @@ test('a phone: settings are a dialog from the bottom edge; help shows gestures; 
 test('a phone: the colour around the page follows it; nothing scrolls the frame; the menu keeps clear of the screen edges', async ({
   page: p,
 }) => {
-  await p.goto('/');
-  await p.evaluate(() => localStorage.clear());
-  await p.goto('/');
-  await p.locator('.book[data-id]').first().waitFor();
   const edge = () => p.evaluate(() => document.querySelector('meta[name="theme-color"]')?.getAttribute('content'));
-  const library = await edge();
-  expect(library).toMatch(/^#[0-9a-f]{6}$/);
-  await p.locator('.book[data-id]').first().tap();
-  await p.waitForFunction(() => (window as any).__typeset.reader.reading);
+  await openSample(p);
   // the book's paper, as the reader paints it
   const paper = await p.evaluate(() => {
     const c = document.createElement('canvas').getContext('2d')!;
@@ -486,7 +467,6 @@ test('a phone: the colour around the page follows it; nothing scrolls the frame;
     return '#' + [...c.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('');
   });
   await expect.poll(edge).toBe(paper);
-  expect(paper).not.toBe(library);
   // Safari's (WebKit's) own: a box it can find at the top, else an installed app's top is
   // blurred, the bar with it (its height is the status bar's band, none here)
   if (p.context().browser()?.browserType().name() === 'webkit') {

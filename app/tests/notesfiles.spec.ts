@@ -1,6 +1,7 @@
 /** Notes as files: Markdown and W3C Web Annotations, out and back; damaged or hostile ones
  *  refused. */
-import { expect, openSample, settled, test } from './fixtures';
+import { expect, settled, test, toChapterOne } from './fixtures';
+import { openSample } from './app';
 
 test('notes exported as Markdown read cleanly and go back on the book exactly; a reader’s become feedback', async ({
   page: p,
@@ -377,4 +378,24 @@ test('notes from Thorium (a Readium annotation set) go on the book they name, op
   await p.locator('.book[data-id]').first().click();
   await p.waitForFunction(() => (window as any).__typeset.reader.reading);
   expect((await placed())[1]).toEqual(['Ben', [...at[0], 'Worth a look.'], [...at[1], '']]);
+});
+
+test("bookmarks go with one's notes, and come back with them; another reader's are never shown", async ({
+  page: p,
+}) => {
+  await openSample(p);
+  await toChapterOne(p);
+  await p.keyboard.press('b');
+  const ribbon = p.locator('.ribbon');
+  await expect(ribbon).toHaveCount(1);
+  const file = await p.evaluate(() => JSON.stringify((window as any).__typeset.reader.myNotes()));
+  expect(JSON.parse(file).notes.filter((n: any) => n.kind === 'bookmark')).toHaveLength(1);
+  await p.keyboard.press('b');
+  await expect(ribbon).toHaveCount(0);
+  await p.evaluate(t => (window as any).__typeset.reader.receiveNotes([t]), file);
+  await expect(ribbon).toHaveCount(1);
+  const theirs = JSON.parse(file);
+  theirs.from = { id: 'someone-else', name: 'Ada' };
+  await p.evaluate(t => (window as any).__typeset.reader.receiveNotes([t]), JSON.stringify(theirs));
+  expect(await p.evaluate(() => (window as any).__typeset.reader.readersNotes.gathered().length)).toBe(0);
 });

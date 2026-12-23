@@ -1,18 +1,15 @@
 /** Finding the way: the controls and the foot, the contents, bookmarks, the way back, find,
  *  Help, the keyboard. */
-import { cur, expect, openSample, place, runhead, settled, test, toChapterOne } from './fixtures';
+import { comeBack, cur, expect, fillWindow, openSample, place, runhead, settled, test, toChapterOne } from './fixtures';
 
-test('library, open: reading begins at once, and again where it was left', async ({ page: p }) => {
+test('a book opened: reading begins at once, and again where it was left', async ({ page: p }) => {
   await openSample(p);
   await expect(p.locator('.col')).not.toHaveCount(0);
   await expect(p.locator('.dialog')).toHaveCount(0);
   expect(await runhead(p)).toContain('Thursday');
   await toChapterOne(p);
   const k = await cur(p);
-  await p.keyboard.press('q');
-  await expect(p.locator('.shelf')).toBeVisible();
-  await p.locator('.book[data-id]').first().click();
-  await p.waitForFunction(() => (window as any).__typeset.reader.reading);
+  await comeBack(p);
   await expect(p.locator('.dialog')).toHaveCount(0);
   expect(await cur(p)).toBe(k);
   expect(await runhead(p)).toMatch(/^I · /);
@@ -46,10 +43,11 @@ test('a chapter chosen in the contents: they go away and the reader travels ther
   await expect(p.locator('.contents')).toHaveCount(0);
 });
 
-test('the controls: Back, the title in the middle, a bookmark; the rest in one menu at the foot, by key too', async ({
+test('the controls: Close, the title in the middle, a bookmark; the rest in one menu at the foot, by key too', async ({
   page: p,
 }) => {
   await openSample(p);
+  await fillWindow(p);
   await toChapterOne(p);
   // (read on from where the contents took it: the way back there is gone)
   await p.keyboard.press('ArrowRight');
@@ -117,9 +115,7 @@ test('the controls: Back, the title in the middle, a bookmark; the rest in one m
   await expect(menu).toHaveCount(0);
 });
 
-test("bookmarks: B or the bar marks the page, a ribbon shows it, the contents list them; they go with one's notes, not to a writer", async ({
-  page: p,
-}) => {
+test('bookmarks: B or the bar marks the page, a ribbon shows it, the contents list them', async ({ page: p }) => {
   await openSample(p);
   await toChapterOne(p);
   const bm = p.locator('.bar').getByRole('button', { name: 'Bookmark this page' });
@@ -175,19 +171,6 @@ test("bookmarks: B or the bar marks the page, a ribbon shows it, the contents li
   await expect(items).toHaveCount(0);
   await expect(p.locator('.bms')).toContainText('No bookmarks');
   await p.keyboard.press('Escape');
-  // with one's notes: out in the file, and back from it
-  await p.keyboard.press('b');
-  const file = await p.evaluate(() => JSON.stringify((window as any).__typeset.reader.myNotes()));
-  expect(JSON.parse(file).notes.filter((n: any) => n.kind === 'bookmark')).toHaveLength(1);
-  await p.keyboard.press('b');
-  await expect(ribbon).toHaveCount(0);
-  await p.evaluate(t => (window as any).__typeset.reader.receiveNotes([t]), file);
-  await expect(ribbon).toHaveCount(1);
-  // another reader's file: their bookmarks are theirs, never shown to the writer
-  const theirs = JSON.parse(file);
-  theirs.from = { id: 'someone-else', name: 'Ada' };
-  await p.evaluate(t => (window as any).__typeset.reader.receiveNotes([t]), JSON.stringify(theirs));
-  expect(await p.evaluate(() => (window as any).__typeset.reader.readersNotes.gathered().length)).toBe(0);
 });
 
 test('the page number alone while reading; with the bar, a hairline and N of Total, all in the margin below the text', async ({

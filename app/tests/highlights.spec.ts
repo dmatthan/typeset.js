@@ -1,21 +1,11 @@
 import { type Page } from '@playwright/test';
-import { test, expect, settled } from './fixtures';
+import * as app from './app';
+import { comeBack, expect, openSample, settled, test } from './fixtures';
 
 // A highlight is one thing however many paragraphs it runs over: one note, one colour, one
 // reaction, made and changed and removed as one; and so it travels, in the notes file
 // (its first paragraph at the top, as a reader before this knew a note, and every
 // paragraph in `anchors`).
-
-async function openSample(p: Page) {
-  await p.goto('/');
-  await p.evaluate(() => localStorage.clear());
-  await p.goto('/');
-  await p.locator('.book[data-id]').first().click();
-  await p.waitForFunction(() => {
-    const r = (window as any).__typeset.reader;
-    return r.strip && r.strip.layouts.size === r.book.sections.length;
-  });
-}
 
 /** Two paragraphs one after the other in the sample's fourth section, long enough to hold
  *  a passage across them; and a notes file from another reader with one note over both. */
@@ -61,7 +51,7 @@ const twoParagraphs = (p: Page, damaged = false) =>
 test("another reader's note over two paragraphs: underlined in both, counted once, one passage", async ({
   page: p,
 }) => {
-  await openSample(p);
+  await app.openSample(p);
   const { keys, blocks, file } = await twoParagraphs(p);
   expect(await p.evaluate(t => (window as any).__typeset.reader.receiveNotes(t), file)).toMatch(/Ann: 1 placed/);
   const fb = await p.evaluate(keys => {
@@ -92,7 +82,7 @@ test("another reader's note over two paragraphs: underlined in both, counted onc
 test("a note's paragraphs that are not as they should be are left out: the note stays, on its first", async ({
   page: p,
 }) => {
-  await openSample(p);
+  await app.openSample(p);
   const { keys, file } = await twoParagraphs(p, true);
   expect(await p.evaluate(t => (window as any).__typeset.reader.receiveNotes(t), file)).toMatch(/Ann: 1 placed/);
   const segs = await p.evaluate(
@@ -244,9 +234,7 @@ test('on another draft each paragraph of a highlight is found again: one gone le
   const reopen = async (gone: number[]) => {
     await p.evaluate(
       ({ id, gone }) => {
-        const t = (window as any).__typeset,
-          r = t.reader;
-        r.close();
+        const t = (window as any).__typeset;
         const list = t.kv.get('ann.' + id, []);
         for (const k of gone)
           Object.assign(list[0].ranges[k], {
@@ -259,11 +247,7 @@ test('on another draft each paragraph of a highlight is found again: one gone le
       },
       { id: made.id, gone },
     );
-    await p.locator('.book[data-id]').first().click();
-    await p.waitForFunction(() => {
-      const r = (window as any).__typeset.reader;
-      return r.strip && r.strip.layouts.size === r.book.sections.length;
-    });
+    await comeBack(p);
     return p.evaluate(() =>
       (window as any).__typeset.reader.ownNotes.list.map((a: any) => ({
         lost: !!a.lost,
@@ -283,7 +267,7 @@ test('on another draft each paragraph of a highlight is found again: one gone le
 test('a highlight over two paragraphs goes out whole and comes back as one: as Markdown, as Web Annotations', async ({
   page: p,
 }) => {
-  await openSample(p);
+  await app.openSample(p);
   const made = await p.evaluate(() => {
     const t = (window as any).__typeset,
       r = t.reader,
@@ -342,7 +326,7 @@ test('a highlight over two paragraphs goes out whole and comes back as one: as M
 });
 
 test("another tool's annotation with two targets is one note, over both", async ({ page: p }) => {
-  await openSample(p);
+  await app.openSample(p);
   const { keys } = await twoParagraphs(p);
   const words = await p.evaluate(keys => {
     const r = (window as any).__typeset.reader;
