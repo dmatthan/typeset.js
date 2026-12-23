@@ -15,7 +15,7 @@ export function toWebAnno(f: NotesFile): object {
     '@context': 'http://www.w3.org/ns/anno.jsonld',
     type: 'AnnotationCollection',
     label: f.book.title,
-    creator: { type: 'Person', name: f.from.name || undefined, id: `urn:typeset:reader:${f.from.id}` },
+    creator: { type: 'Person', id: `urn:typeset:reader:${f.from.id}` },
     generated: new Date(f.sent).toISOString(),
     total: f.notes.length,
     first: {

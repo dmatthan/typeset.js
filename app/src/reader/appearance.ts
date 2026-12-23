@@ -1,5 +1,5 @@
 /** The look the text is set and painted in: the theme resolved for the appearance (light
- *  or dark), its faces made ready, this webview's way of measuring
+ *  or dark), its faces made ready, this browser's way of measuring
  *  calibrated, the parameters the press sets lines with, and the page painted with all of
  *  it. The reader's (`reader.appearance`). */
 import { edges } from '../core/edges';
@@ -16,7 +16,7 @@ export class Appearance {
   /** The current theme, resolved for the current appearance (the page's only once its
    *  text is set: `Reader.commit`). */
   look: Resolved = resolve(themeById(settings.theme), false);
-  /** How this webview positions glyphs (calibrate.ts): advances rounded (to whole px, or
+  /** How this browser positions glyphs (calibrate.ts): advances rounded (to whole px, or
    *  to 1/60 px: `appUnits`), kerning across word spaces, inline elements shaped apart;
    *  and how far the best model still missed. */
   round = false;
@@ -107,7 +107,7 @@ export class Appearance {
     this.fontsFor = '';
   }
 
-  /** What the press sets lines with: `look` at `M`, as this webview measures. */
+  /** What the press sets lines with: `look` at `M`, as this browser measures. */
   params(M: Metrics, L = this.look): LayoutParams {
     const o = L.options;
     // (justified as the theme or the reader says, at any measure: a phone's too, as Apple
@@ -134,7 +134,7 @@ export class Appearance {
     };
   }
 
-  /** Measures how this webview sets `look` at `M`, and keeps it for the layouts that follow. */
+  /** Measures how this browser sets `look` at `M`, and keeps it for the layouts that follow. */
   async calibrate(look: Resolved, M: Metrics) {
     const cal = await this.calibrateFor(look, M);
     this.round = cal.round;
@@ -180,7 +180,7 @@ export class Appearance {
     }
   }
 
-  /** Measures this webview's glyph positioning once, before any book is opened. */
+  /** Measures this browser's glyph positioning once, before any book is opened. */
   async prewarm() {
     this.paint(this.wanted());
     const look = await this.ensureFonts(this.look);

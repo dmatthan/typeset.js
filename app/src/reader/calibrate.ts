@@ -1,8 +1,8 @@
-/** How this webview sets type (glyph advances rounded or not, kerning across word spaces),
+/** How this browser sets type (glyph advances rounded or not, kerning across word spaces),
  *  measured against the press, so that the press measures as the page draws. */
 import type { Core, LayoutParams } from '../core/types';
 
-// Does this webview position glyphs on whole pixels? The press can model either; we ask
+// Does this browser position glyphs on whole pixels? The press can model either; we ask
 // it for both widths of a few probe strings and compare with what the DOM draws.
 
 /** Probe widths come back from the engine as [exact, whole px, 1/60 px] per string. */
@@ -38,7 +38,7 @@ export async function calibrate(core: Core, host: HTMLElement, p: LayoutParams):
   });
   const hit = cache.get(key);
   if (hit) return hit;
-  // models of the webview's text: glyph advances rounded or not, and kerning around word
+  // models of the browser's text: glyph advances rounded or not, and kerning around word
   // spaces not at all, on their left, or on both sides; whichever matches what it draws wins
   const modes = [0, 1, 2] as const;
   const ws = await Promise.all(modes.map(spaceKern => core.probe({ ...p, spaceKern }, PROBES)));

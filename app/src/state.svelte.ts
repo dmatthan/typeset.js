@@ -1,5 +1,5 @@
-/** The reader's shared state: what is on the screen (the view, the dialog, the contents,
- *  the chip and cards over the page), and the toast. The reader and the interface's parts
+/** The reader's shared state: what is on the screen (the dialog, the contents, the
+ *  selection's menu, a note or a picture over the page), and the toast. The reader and the interface's parts
  *  read and set it. */
 import type { Sel } from './reader/selection';
 

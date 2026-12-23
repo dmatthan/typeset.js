@@ -1,6 +1,6 @@
 /** The page's guarantee that no line crosses its margin.
  *
- *  The press breaks lines from a model of how the webview draws text, and the model is
+ *  The press breaks lines from a model of how the browser draws text, and the model is
  *  very good (see calibrate.ts), but no model covers every font, renderer and version a
  *  reader may bring. So each column is checked as it is built (ahead of any motion, one
  *  column per frame) and a line that came out wider than its box is brought back inside

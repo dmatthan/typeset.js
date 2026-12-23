@@ -415,7 +415,7 @@ export function loadFamily(core: Core, name: string): Promise<FamilyLoad | null>
   return p;
 }
 
-/** Waits until the webview has every face a layout may draw with, so nothing is drawn in
+/** Waits until the browser has every face a layout may draw with, so nothing is drawn in
  *  a system font while a face is still on its way (WebKit measured an italic ʽ at 6.67 px
  *  for Inter's 5.16 that way). The theme's face, upright and italic, body and bold; with a
  *  book, its extension faces for its characters beyond the core (`ext`), the fallback
@@ -617,7 +617,7 @@ export function aiBrief(): string {
 }
 
 Rules:
-- The family must be one the reader has. Shipped with the app: ${fonts}.
+- The family must be one the reader has. Shipped with the reader: ${fonts}.
 - Ink on paper needs a contrast ratio of at least 7:1 and should stay under about 15:1; pure black on pure white is harsh for long reading.
 - Paper should be quiet: low saturation. The accent marks headings, highlights and controls and needs at least 3:1 on the paper.
 - The dark palette is the same theme by night, not an inversion: a dim, slightly warm or cool paper with soft, light ink.

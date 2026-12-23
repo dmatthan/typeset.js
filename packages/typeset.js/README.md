@@ -74,33 +74,26 @@ import { serveFrom } from 'typeset.js';
 serveFrom(import.meta.env.BASE_URL + 'typeset/');
 ```
 
-**Next.js.** Use the element in a client component, and listen through a ref: React does not
-attach `on…` handlers to an element the server rendered. With a `basePath`, call
+**React and Next.js.** Import `typeset.js/react`: the same package, with the elements known to
+TypeScript's JSX. In Next.js, use them in a client component, and listen through a ref: React
+does not attach `on…` handlers to an element the server rendered. With a `basePath`, call
 `serveFrom('/base/typeset/')` beside the import, and give `src` the base too.
 
 ```tsx
 'use client';
 import { useEffect, useRef } from 'react';
-import 'typeset.js';
-import type { TypesetBook } from 'typeset.js';
-
-declare module 'react' {
-  namespace JSX {
-    interface IntrinsicElements {
-      'typeset-book': React.HTMLAttributes<TypesetBook> & { ref?: React.Ref<TypesetBook>; [attribute: string]: unknown };
-    }
-  }
-}
+import type { TypesetBook, TypesetBookEvents } from 'typeset.js/react';
+import 'typeset.js/react';
 
 export default function Book() {
   const book = useRef<TypesetBook>(null);
   useEffect(() => {
     const el = book.current;
-    const moved = (e: Event) => console.log((e as CustomEvent<{ at: number }>).detail.at);
+    const moved = (e: TypesetBookEvents['typeset-progress']) => console.log(e.detail.at);
     el?.addEventListener('typeset-progress', moved);
     return () => el?.removeEventListener('typeset-progress', moved);
   }, []);
-  return <typeset-book ref={book} src="/books/book.epub" remember="" />;
+  return <typeset-book ref={book} src="/books/book.epub" remember />;
 }
 ```
 
@@ -149,6 +142,9 @@ typeset-book { width: 100%; height: 80vh; }      /* as wide as its column */
 typeset-book { width: 320px; height: 480px; }    /* a sidebar */
 typeset-book { margin-inline: 0; }               /* at the column's start, not its middle */
 ```
+
+(A stylesheet that clears every element's margin, as many resets do, clears this one too:
+`typeset-book { margin-inline: auto; }` puts it back in the middle.)
 
 It has rounded corners and a 1 px border in the page's text colour: `border-radius` and
 `box-shadow` change them.
@@ -287,7 +283,7 @@ What has no counterpart:
   page: its scripts never run, and its styles are read for what they mean (emphasis,
   alignment, breaks), not applied.
 - **Scrolled flow.** There are only pages. A book in fixed layout is read with its pictures and
-  words following one another ([#162](https://github.com/dmatthan/typeset.js/issues/162)).
+  words following one another.
 - **An `ArrayBuffer`, an unpacked book, or request headers.** A book is one file at an address
   the reader's browser can fetch; on another site, one that allows it (CORS).
 

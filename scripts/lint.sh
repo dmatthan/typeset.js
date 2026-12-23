@@ -2,9 +2,8 @@
 # The fast gate: what keeps the code from drifting. Each check is quiet when it passes and
 # prints its whole report when it fails. Run by the pre-commit hook (scripts/hooks/pre-commit)
 # and by scripts/check.sh; scripts/setup.sh installs the hook and what the gate needs.
-#   scripts/lint.sh          everything (clippy over the whole workspace)
-#   scripts/lint.sh --staged only what the staged files touch (the hook: clippy over the
-#                            default members, which need no system libraries)
+#   scripts/lint.sh          everything
+#   scripts/lint.sh --staged only what the staged files touch (the hook)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mode="${1:-}"
@@ -45,6 +44,7 @@ if touched '^(packages|app|site)/'; then
   # no promise left unhandled, no function past 30 branches (app/eslint.config.js)
   step "the reader and what ships: defects (ESLint)";          quiet npm --prefix app run -s lint
   step "typeset.js: its types, as a site uses them";    quiet npx --prefix app tsc --noEmit --strict --skipLibCheck --target es2022 --lib es2022,dom --module esnext --moduleResolution bundler packages/typeset.js/types.check.ts
+  step "typeset.js: its types in React";                quiet npx --prefix app tsc -p app/tsconfig.react.json
   # the package's elements and the site's scripts (scripts/shipped.mjs)
   step "what ships as written: types";                  quiet npx --prefix app tsc -p app/tsconfig.published.json
 fi
@@ -52,6 +52,5 @@ if touched '(\.rs|Cargo\.toml|Cargo\.lock)$'; then
   step "rust: formatted";                               quiet cargo fmt --all -- --check
   cargo machete --version >/dev/null 2>&1 || { echo "cargo-machete is missing: run scripts/setup.sh" >&2; exit 1; }
   step "rust: no unused dependency (cargo-machete)";    quiet cargo machete
-  if [[ "$mode" == --staged ]]; then members=(); else members=(--workspace); fi
-  step "rust: clippy, warnings as errors";              quiet cargo clippy -q "${members[@]}" --all-targets -- -D warnings
+  step "rust: clippy, warnings as errors";              quiet cargo clippy -q --workspace --all-targets -- -D warnings
 fi
