@@ -1,16 +1,16 @@
-// The numbers that matter, on the production build (what a reader gets), in one run: first
-// visit: bytes over the network and time to the library; opening the sample: time from the
-// click to text on the page; a held arrow: frame times; a step of text size; memory at the
-// library and while reading (all the browser's processes, proportional share).
+// The numbers that matter, on the package's reader as it is built, in one run: a first visit
+// (bytes over the network, time to the sample's text on the page) and the next one; a held
+// arrow: frame times; a step of text size; memory while reading (all the browser's processes,
+// proportional share).
 //
 //   npm --prefix app run build
-//   (cd app && npx vite preview --port 4173)     # in another terminal: app/dist on :4173
+//   (cd app && npx vite preview --port 4173)     # in another terminal: the build on :4173
 //   node bench/budgets.mjs [chromium|webkit]
 //
 // Linux only (memory is read from /proc). URL=… measures a build served elsewhere (DIST=dir:
-// the folder in app/ it was built to, for the files' sizes); PHONE=1 a phone's screen and
+// the folder it was built to, for the files' sizes); PHONE=1 a phone's screen and
 // touch, CPU=4 a slowed processor; FILES=1 lists what the first visit fetched.
-import { chromium, webkit, devices, server, linux } from './needs.mjs';
+import { chromium, webkit, devices, server, linux, SAMPLE } from './needs.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { brotliCompressSync, constants } from 'node:zlib';
 linux();
@@ -18,7 +18,7 @@ const eng = process.argv[2] === 'webkit' ? webkit : chromium;
 const URL0 = process.env.URL || 'http://localhost:4173/';
 await server(
   URL0,
-  process.env.URL ? 'serve the build there' : 'build the app and serve it: (cd app && npx vite preview --port 4173)',
+  process.env.URL ? 'serve the build there' : 'build the reader and serve it: (cd app && npx vite preview --port 4173)',
 );
 function pss() {
   const kids = new Map();
@@ -49,10 +49,9 @@ const ctx = await b.newContext(process.env.PHONE ? phone : { viewport: { width: 
 const p = await ctx.newPage();
 if (process.env.CPU && eng === chromium)
   await (await ctx.newCDPSession(p)).send('Emulation.setCPUThrottlingRate', { rate: +process.env.CPU });
-// each file the network carried (not the HTTP cache, not the service worker's cache:
-// the context's requests, so the service worker's pre-cache counts), its size, and its
+// each file the network carried (not the HTTP cache), its size, and its
 // size as a host would send it (brotli; an EPUB gains little), from the build's copy
-const DIST = new URL('../app/' + (process.env.DIST || 'dist') + '/', import.meta.url);
+const DIST = new URL((process.env.DIST || 'packages/typeset.js/reader') + '/', new URL('..', import.meta.url));
 let bytes = 0,
   br = 0;
 const files = [];
@@ -62,11 +61,11 @@ ctx.on('requestfinished', async q => {
   try {
     const r = await q.response();
     const wire = (await q.sizes()).responseBodySize;
-    if (!r || r.status() !== 200 || r.fromServiceWorker() || wire <= 0) return;
+    if (!r || r.status() !== 200 || wire <= 0) return;
     const path = new URL(q.url()).pathname;
     let body;
     try {
-      body = readFileSync(new URL('.' + (path.endsWith('/') ? path + 'index.html' : path), DIST));
+      body = readFileSync(new URL('.' + path, DIST));
     } catch {
       body = await r.body();
     }
@@ -78,22 +77,19 @@ ctx.on('requestfinished', async q => {
 });
 const base = pss();
 const t0 = Date.now();
-await p.goto(URL0);
-await p.locator('.book[data-id]').first().waitFor();
+const text = p.locator('.col .ln').first();
+await p.route('**/books/sample.epub', r => r.fulfill({ path: SAMPLE, headers: { etag: 'sample' } }));
+await p.goto(`${URL0}embed.html#src=${encodeURIComponent('/books/sample.epub')}&rem=1`);
+await text.waitFor();
+const firstMs = Date.now() - t0;
 await p.waitForTimeout(2000);
-const firstVisit = { ms: Date.now() - t0 - 2000, kB: Math.round(bytes / 1024), brotliKB: Math.round(br / 1024) };
+const firstVisit = { ms: firstMs, kB: Math.round(bytes / 1024), brotliKB: Math.round(br / 1024) };
 counting = false;
 if (process.env.FILES) for (const f of files.sort((a, z) => z[2] - a[2])) console.log(f.join('\t'));
 const t1 = Date.now();
 await p.reload();
-await p.locator('.book[data-id]').first().waitFor();
-const again = Date.now() - t1;
-await p.waitForTimeout(1500);
-const libMB = pss() - base;
-const t2 = Date.now();
-await p.locator('.book[data-id]').first().click();
-await p.locator('.col .ln').first().waitFor();
-const openMs = Date.now() - t2;
+await text.waitFor();
+const againMs = Date.now() - t1;
 await p.waitForTimeout(2500);
 // a held arrow: the frames it takes
 const frames = await p.evaluate(
@@ -155,8 +151,7 @@ console.log(
   JSON.stringify({
     engine: eng.name(),
     firstVisit,
-    libraryAgainMs: again,
-    openToTextMs: openMs,
+    againMs,
     textSizeMs: sizeMs,
     frames: {
       n: frames.length,
@@ -164,7 +159,7 @@ console.log(
       p95Ms: +sorted[Math.floor(sorted.length * 0.95)].toFixed(1),
       over20: frames.filter(x => x > 20).length,
     },
-    memoryMB: { library: libMB, reading: readMB },
+    memoryMB: readMB,
   }),
 );
 await b.close();

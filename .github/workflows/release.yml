@@ -30,7 +30,7 @@ jobs:
         with: { wasm-opt: "true" }
       - run: scripts/build-wasm.sh
       - run: npm --prefix app ci
-      - run: (cd app && TYPESET_PACKAGE=1 npx vite build --logLevel warn) && node scripts/sizes.mjs
+      - run: (cd app && npx vite build --logLevel warn) && node scripts/sizes.mjs
       - run: |
           mkdir -p zip/typeset && cp -r packages/typeset.js/reader/* zip/typeset/
           (cd zip && zip -qr ../typeset.js.zip typeset)

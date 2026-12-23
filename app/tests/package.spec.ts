@@ -30,7 +30,7 @@ test('the page hears the reader open and moves it: to a chapter, to a place, int
   });
   await p.evaluate(() => (document.getElementById('b') as any).goTo({ at: 1 }));
   await expect.poll(() => heardOf(p, 'progress').then(a => a.at(-1)?.at), { timeout: 10000 }).toBe(1);
-  // a theme the page made, as Volumen exports one: checked as any theme file is
+  // a theme the page made, as the reader exports one: checked as any theme file is
   await p.evaluate(() =>
     (document.getElementById('b') as any).setTheme({
       format: 'typeset-theme/1',

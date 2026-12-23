@@ -1,6 +1,6 @@
-/** Volumen inside another site's page: `<folder>/embed.html#src=<address of a book>&…`
+/** The reader inside another site's page: `<folder>/embed.html#src=<address of a book>&…`
  *  (volumen.page/embed, or the package's own), in a frame that typeset.js makes. One book,
- *  read in place: no library, no sharing, nothing added to the host page's history. The
+ *  read in place: nothing added to the host page's history. The
  *  book comes from its own site, which must let other sites read it (CORS:
  *  `Access-Control-Allow-Origin`), and is imported again only when it changes. What the
  *  reader keeps (place, highlights) is in this frame's storage, which browsers keep apart

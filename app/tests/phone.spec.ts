@@ -1,5 +1,4 @@
 import { devices, type Page } from '@playwright/test';
-import * as app from './app';
 import { expect, fillWindow, firstCol, openFile, openSample, settled, test } from './fixtures';
 
 // A phone: one column as a spread, and the touch conventions (the outer fifth of the page
@@ -382,13 +381,11 @@ test('a phone: taps at the edges turn, the middle shows the bar, a swipe turns; 
   await expect(p.locator('kbd').first()).toBeHidden();
 });
 
-test('a phone: back closes the contents, then the book; the bar comes back from its band; nothing pans', async ({
+test('a phone: the bar comes back from its band, the contents take the whole width, nothing pans', async ({
   page: p,
 }) => {
-  await app.openSample(p);
-  // (hints, where there are any, are off under automation: on, as a reader has them; none
-  // comes as the book is reopened below)
-  await p.evaluate(() => (window as any).__typeset.setHints?.(true));
+  await openSample(p);
+  await fillWindow(p);
   // the page cannot be moved sideways
   expect(
     await p.evaluate(() => {
@@ -401,24 +398,11 @@ test('a phone: back closes the contents, then the book; the bar comes back from 
   const bar = (await p.locator('.bar').boundingBox())!;
   await p.touchscreen.tap(bar.x + bar.width / 2, bar.y + bar.height / 2);
   await expect(p.locator('.bar')).not.toHaveClass(/away/);
-  // the contents (the whole width), from the menu at the foot, then back
+  // the contents, from the menu at the foot
   await p.getByRole('button', { name: 'More' }).tap();
   await p.getByRole('menuitem', { name: 'Contents' }).tap();
   await expect(p.locator('.contents')).toBeVisible();
   expect((await p.locator('.contents').boundingBox())!.width).toBeCloseTo(p.viewportSize()!.width, 0);
-  await p.goBack();
-  await expect(p.locator('.contents')).toHaveCount(0);
-  await expect(p.locator('.reader')).toBeVisible();
-  // back again: the library
-  await p.goBack();
-  await expect(p.locator('.shelf')).toBeVisible();
-  await expect(p.locator('.reader')).toBeHidden();
-  // reopened: no hint, no key shown (a hint came 0.9 s in: nothing is waited for but time)
-  await p.locator('.book[data-id]').first().tap();
-  await expect(p.locator('.reader')).toBeVisible();
-  await p.waitForTimeout(2500);
-  await expect(p.locator('.toast.show')).toHaveCount(0);
-  await expect(p.locator('kbd').first()).toBeHidden();
 });
 
 test('a phone: settings are a dialog from the bottom edge; help shows gestures; a tap beside the dialog only closes it', async ({

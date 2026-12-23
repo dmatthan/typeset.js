@@ -28,7 +28,7 @@ jobs:
       - run: npm install -g npm@12.2.3
       - run: scripts/build-wasm.sh
       - run: npm --prefix app ci
-      - run: (cd app && TYPESET_PACKAGE=1 npx vite build --logLevel warn) && node scripts/sizes.mjs
+      - run: (cd app && npx vite build --logLevel warn) && node scripts/sizes.mjs
       - run: npx --prefix app playwright install --with-deps chromium
       - run: (cd app && npx playwright test --project=package)
       - run: npm stage publish --access public

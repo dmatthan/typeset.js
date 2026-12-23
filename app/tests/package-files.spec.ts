@@ -12,7 +12,7 @@ import { ready } from './page';
 // (the pages as they come: an embed's storage is what the test of it checks; base.ts)
 test.use({ motion: null });
 
-test('the package holds the reader and nothing else: no build inputs, nothing only the app shows', () => {
+test('the package holds the reader and nothing else: no build inputs', () => {
   const root = join(process.cwd(), '../packages/typeset.js/reader');
   const files = (function walk(d: string): string[] {
     return readdirSync(join(root, d), { withFileTypes: true }).flatMap(e =>
@@ -50,7 +50,7 @@ test("the reader's policy is the site's /embed's: one page, its own, the header 
   // the page's source, which the site's /embed is built from as well (service.spec.ts)
   expect(built).toBe(policy(readFileSync(join(process.cwd(), 'embed.html'), 'utf8')));
   // and the site's header for /embed says what a page cannot, and nothing else
-  const headers = readFileSync(join(process.cwd(), '../assets/_headers'), 'utf8');
+  const headers = readFileSync(join(process.cwd(), '../site/public/_headers'), 'utf8');
   const embed = /^\/embed\n((?:[ \t]+.*\n)*)/m.exec(headers)?.[1] ?? '';
   expect([...embed.matchAll(/^[ \t]+Content-Security-Policy: (.+)$/gm)].map(m => m[1])).toEqual(['frame-ancestors *']);
 });

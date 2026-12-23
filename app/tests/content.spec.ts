@@ -1,6 +1,5 @@
 /** What a book holds beside its text: notes, pictures, rich blocks, links; Word and plain
  *  text; the page as a screen reader hears it. */
-import * as app from './app';
 import { comeBack, cur, expect, firstCol, openFile, openSample, settled, test, toChapterOne, turn } from './fixtures';
 
 test('plain-text import', async ({ page: p }) => {
@@ -315,45 +314,4 @@ test('rich blocks are measured where nothing runs or fetches, never in the page'
   // only its frame touched the page, and it is gone
   expect(r.added).toEqual(['IFRAME']);
   expect(r.left).toBe(0);
-});
-
-test('the pictures of a book are given back when it closes, and are there when it opens again', async ({ page: p }) => {
-  await p.addInitScript(() => {
-    const held = ((window as any).held = new Set<string>());
-    const make = URL.createObjectURL.bind(URL),
-      give = URL.revokeObjectURL.bind(URL);
-    URL.createObjectURL = o => {
-      const u = make(o);
-      if ((o as Blob).type?.startsWith('image/')) held.add(u);
-      return u;
-    };
-    URL.revokeObjectURL = u => {
-      held.delete(u);
-      give(u);
-    };
-  });
-  const shown = async () => {
-    await firstCol(p, 'img[data-i]');
-    await expect
-      .poll(() =>
-        p.evaluate(() =>
-          [...document.querySelectorAll<HTMLImageElement>('.col img[data-i]')].some(i => i.naturalWidth > 0),
-        ),
-      )
-      .toBe(true);
-    return p.evaluate(() => (window as any).held.size as number);
-  };
-  await app.openFile(p, '../bench/fixtures/beagle.epub', 'Beagle');
-  const n = await shown();
-  expect(n).toBeGreaterThan(0);
-  await p.keyboard.press('q');
-  await p.locator('.book[data-id]', { hasText: 'Beagle' }).first().waitFor();
-  // (the covers on the shelf are the library's)
-  await expect
-    .poll(() =>
-      p.evaluate(() => (window as any).held.size - document.querySelectorAll('.book img[src^="blob:"]').length),
-    )
-    .toBeLessThanOrEqual(0);
-  await app.openFile(p, '', 'Beagle');
-  await shown();
 });

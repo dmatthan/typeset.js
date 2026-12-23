@@ -1,5 +1,4 @@
 import { devices, type Page } from '@playwright/test';
-import * as app from './app';
 import { expect, firstCol, openFile, openSample, test } from './fixtures';
 import { layout, access, still } from './audit';
 
@@ -203,30 +202,6 @@ for (const { size, use, axe, books } of SIZES)
       await check('find', ['.find']);
       await p.keyboard.press('Escape');
       await p.keyboard.press('Escape');
-      expect(found).toEqual([]);
-    });
-
-    test(`the library's views hold their shape (${size})`, async ({ page: p, browserName }) => {
-      test.skip(browserName !== 'chromium', 'the layout is checked in one engine');
-      const found: string[] = [];
-      const check = async (where: string, roots: string[]) => {
-        await still(p);
-        for (const f of await layout(p, roots, touch)) found.push(`${where}: ${f}`);
-        if (axe) for (const f of await access(p)) found.push(`${where}: axe ${f}`);
-        if (SHOTS) await p.screenshot({ path: `${SHOTS}/${size}-${where}.png` });
-      };
-      await app.library(p);
-      await check('library', ['.shelf']);
-      await p.locator('.more').first().click();
-      await expect(p.locator('.dialog')).toBeVisible();
-      await check('book-dialog', ['.dialog']);
-      await p.keyboard.press('Escape');
-      await p.keyboard.press('n');
-      await check('library-notebook', ['.shelf']);
-      await p.keyboard.press('n');
-      await p.getByRole('searchbox', { name: 'Search the library' }).fill('Syme');
-      await expect(p.locator('.shelf')).toContainText(/Syme/);
-      await check('library-search', ['.shelf']);
       expect(found).toEqual([]);
     });
 

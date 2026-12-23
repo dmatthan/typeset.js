@@ -1,6 +1,5 @@
 import { type Locator, type Page } from '@playwright/test';
-import * as app from './app';
-import { expect, openSample, test } from './fixtures';
+import { expect, fillWindow, openSample, test } from './fixtures';
 
 // The focus ring: drawn while the keyboard moves focus (Tab, or an arrow key that moved
 // it), never for a click, a tap or focus put somewhere by script; one ring everywhere, set
@@ -19,59 +18,47 @@ const ring = (p: Page) =>
     return null;
   });
 
-/** What has focus: a book of the library, another button, or neither (a field, the page). */
-const stop = (p: Page) =>
-  p.evaluate(() => {
-    const e = document.activeElement;
-    return e?.matches('.book') ? 'book' : e?.tagName === 'BUTTON' ? 'button' : 'other';
-  });
-
 const accent = (p: Page, at: Locator) => at.evaluate(e => getComputedStyle(e).getPropertyValue('--accent').trim());
 
 test('the ring follows the keyboard: none when a dialog opened by the mouse gives focus back, one at Tab, none again after a click', async ({
   page: p,
 }) => {
-  await app.library(p);
-  const keys = p.getByRole('button', { name: 'Keys' });
-  // the mouse opens a dialog; Escape closes it and puts focus back where it came from
+  await openSample(p);
+  const more = p.getByRole('button', { name: 'More' });
+  const keys = p.getByRole('menuitem', { name: 'Keys and gestures' });
+  // the mouse opens the menu, then a dialog; Escape closes it, and focus is not left ringed
+  await more.click();
   await keys.click();
   await expect(p.getByRole('dialog')).toBeVisible();
   await p.keyboard.press('Escape');
-  await expect(keys).toBeFocused();
+  await expect(p.getByRole('dialog')).toHaveCount(0);
   expect(await ring(p)).toBeNull();
   // Tab: the keyboard moves focus, and it shows
+  await more.focus();
+  await p.keyboard.press('Shift+Tab');
   await p.keyboard.press('Tab');
-  await expect(keys).not.toBeFocused();
+  await expect(more).toBeFocused();
   expect(await ring(p)).toEqual(expect.objectContaining({ width: '2px', offset: '2px' }));
   // the mouse again: the same dialog, the same way back, no ring
+  await more.click();
   await keys.click();
   await expect(p.getByRole('dialog')).toBeVisible();
   await p.keyboard.press('Escape');
-  await expect(keys).toBeFocused();
+  await expect(p.getByRole('dialog')).toHaveCount(0);
   expect(await ring(p)).toBeNull();
 });
 
-test('the ring is one ring: a book in the library by Tab has what a button has', async ({ page: p }) => {
-  await app.library(p);
-  await p.getByRole('button', { name: 'Keys' }).focus();
-  const seen: { at: string; r: Awaited<ReturnType<typeof ring>> }[] = [];
-  for (let i = 0; i < 12; i++) {
+test('the ring is one ring: every button reached by Tab has the same', async ({ page: p }) => {
+  await openSample(p);
+  await fillWindow(p);
+  const seen: Awaited<ReturnType<typeof ring>>[] = [];
+  for (let i = 0; i < 8; i++) {
     await p.keyboard.press('Tab');
-    const at = await stop(p);
-    // (a text field answers with its border; past the last stop, the page itself)
-    if (at !== 'other') seen.push({ at, r: await ring(p) });
+    // (the place in the book shows its handle instead: below)
+    if (await p.evaluate(() => document.activeElement?.tagName === 'BUTTON')) seen.push(await ring(p));
   }
-  // every button has a ring, and all are the same
-  expect(seen.filter(s => !s.r)).toEqual([]);
-  expect(new Set(seen.map(s => `${s.r!.width} ${s.r!.offset}`))).toEqual(new Set(['2px 2px']));
-  expect(seen.some(s => s.at === 'book')).toBe(true);
-});
-
-test('a book closed with Q: the cover it came from has focus and no ring (no key moved focus)', async ({ page: p }) => {
-  await app.openSample(p);
-  await p.keyboard.press('q');
-  await expect(p.locator('.book[data-id]').first()).toBeFocused();
-  expect(await ring(p)).toBeNull();
+  expect(seen.length).toBeGreaterThan(2);
+  expect(new Set(seen.map(r => r && `${r.width} ${r.offset}`))).toEqual(new Set(['2px 2px']));
 });
 
 test('inside a scrolling list the ring is drawn within the row, where the list cannot cut it', async ({ page: p }) => {

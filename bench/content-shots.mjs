@@ -5,33 +5,14 @@
 //   node bench/content-shots.mjs outdir
 //
 // Needs the dev server (npm --prefix app run dev).
-import { chromium, DEV, server, book, outdir } from './needs.mjs';
+import { chromium, read, server, book, outdir } from './needs.mjs';
 const out = outdir(process.argv[2], 'node bench/content-shots.mjs outdir');
 await server();
 const b = await chromium.launch();
 const p = await b.newPage({ viewport: { width: 1440, height: 860 } });
 p.on('pageerror', e => console.log('pageerror', e.message));
-await p.goto(DEV);
-await p.evaluate(() => localStorage.clear());
-await p.goto(DEV);
-async function open(file, title) {
-  await p.waitForSelector('.book[data-id]');
-  await p.setInputFiles('input[type=file]', file);
-  const entry = p.locator('.book[data-id]', { hasText: title }).first();
-  await entry.waitFor({ timeout: 90000 });
-  await entry.click();
-  await p.waitForFunction(() => window.__typeset?.reader?.reading);
-  await p.waitForFunction(
-    () => {
-      const r = window.__typeset.reader;
-      return r.strip && r.strip.layouts.size === r.book.sections.length;
-    },
-    null,
-    { timeout: 60000 },
-  );
-}
 // the Beagle: a column with an image, then the lightbox
-await open(book(null, 'beagle.epub'), 'Beagle');
+await read(p, book(null, 'beagle.epub'));
 const k = await p.evaluate(() => {
   const r = window.__typeset.reader,
     s = r.strip;
@@ -48,12 +29,8 @@ const fig = p.locator(`.col[data-col="${k}"] figure.img`).first();
 await fig.click();
 await p.waitForTimeout(600);
 await p.screenshot({ path: `${out}/image-lightbox.png` });
-await p.keyboard.press('Escape');
-await p.waitForTimeout(400);
-await p.click('.bar .ibtn >> nth=0').catch(() => {});
-await p.evaluate(() => window.__typeset.reader.close());
 // Art of War: a note card
-await open(book(null, 'artofwar.epub'), 'Art of War');
+await read(p, book(null, 'artofwar.epub'));
 const kn = await p.evaluate(() => {
   const r = window.__typeset.reader,
     s = r.strip;

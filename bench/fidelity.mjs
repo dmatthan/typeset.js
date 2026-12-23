@@ -7,7 +7,7 @@
 //
 // Needs the dev server (npm --prefix app run dev). Defaults: bench/fixtures/middlemarch.epub,
 // every theme, a display scale of 1, Chromium.
-import { chromium, firefox, DEV, server, book } from './needs.mjs';
+import { chromium, firefox, read, server, book } from './needs.mjs';
 const file = book(process.argv[2], 'middlemarch.epub');
 const themes = (process.argv[3] || 'book,slate,linen,clear,warm,open').split(',');
 // display scale (devicePixelRatio): node bench/fidelity.mjs book themes 1.5
@@ -17,22 +17,7 @@ const engine = process.argv[5] === 'firefox' ? firefox : chromium;
 await server();
 const b = await engine.launch();
 const p = await b.newPage({ viewport: { width: 1280, height: 820 }, deviceScaleFactor: dpr });
-await p.goto(DEV);
-await p.waitForSelector('.book[data-id]');
-await p.setInputFiles('input[type=file]', file);
-await p.waitForFunction(n => document.querySelectorAll('.book[data-id]').length >= n, 2, { timeout: 60000 });
-await p.click('.book[data-id]:not(:last-of-type)');
-const id = await p.evaluate(() => document.querySelector('.book[data-id]').dataset.id);
-await p.waitForFunction(() => window.__typeset?.reader?.reading);
-await p.waitForTimeout(300);
-await p.waitForFunction(
-  () => {
-    const r = window.__typeset.reader;
-    return r.strip && r.strip.layouts.size === r.book.sections.length;
-  },
-  null,
-  { timeout: 120000 },
-);
+await read(p, file);
 for (const theme of themes) {
   const res = await p.evaluate(async theme => {
     const v = window.__typeset,

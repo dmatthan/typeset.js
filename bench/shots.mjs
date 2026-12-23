@@ -4,20 +4,12 @@
 //   node bench/shots.mjs outdir [panel,find]
 //
 // Needs the dev server (npm --prefix app run dev).
-import { chromium, DEV, server, outdir } from './needs.mjs';
+import { chromium, read, server, outdir } from './needs.mjs';
 const out = outdir(process.argv[2], 'node bench/shots.mjs outdir [panel,find]');
 await server();
 const b = await chromium.launch();
 const p = await b.newPage({ viewport: { width: 1440, height: 860 } });
-await p.goto(DEV);
-await p.evaluate(() => localStorage.clear());
-await p.goto(DEV);
-await p.click('.book[data-id]');
-await p.waitForFunction(() => window.__typeset?.reader?.reading);
-await p.waitForFunction(() => {
-  const r = window.__typeset.reader;
-  return r.strip && r.strip.layouts.size === r.book.sections.length;
-});
+await read(p);
 await p.evaluate(() => {
   const r = window.__typeset.reader;
   let k = Math.floor(r.strip.N * 0.31);
@@ -43,7 +35,7 @@ for (const mode of ['light', 'dark']) {
     await p.keyboard.press('Escape');
   }
   if (shots.includes('find')) {
-    await p.keyboard.press('Control+f');
+    await p.keyboard.press('/');
     await p.keyboard.type('the universe');
     await p.waitForTimeout(500);
     await p.keyboard.press('Enter');

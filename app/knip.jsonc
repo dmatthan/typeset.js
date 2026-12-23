@@ -1,17 +1,12 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
-    // (index.html, the app's page, it finds itself)
-    "embed.html",
-    "sw.js",
-    "site/site.js",
     "tests/**/*.ts",
     // checks the type checker alone reads (a type held to another side's record)
     "src/**/*.check.ts"
   ],
   "project": [
-    "src/**/*.{ts,svelte}",
-    "site/**/*.js"
+    "src/**/*.{ts,svelte}"
   ],
   // used, but not from anything knip reads in this folder
   "ignoreDependencies": [

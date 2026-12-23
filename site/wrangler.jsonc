@@ -1,0 +1,6 @@
+// The site, as static files alone (Cloudflare Workers' static assets): scripts/deploy.sh
+{
+  "name": "typeset",
+  "compatibility_date": "2026-10-01",
+  "assets": { "directory": "dist" }
+}

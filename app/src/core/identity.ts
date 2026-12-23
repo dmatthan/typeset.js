@@ -23,6 +23,3 @@ export function me(): Me {
   }
   return m;
 }
-export function setName(name: string) {
-  kv.set('me', { ...me(), name: name.trim().replace(/\s+/g, ' ').slice(0, 60) });
-}

@@ -20,12 +20,6 @@ updates:
     ignore: [{ dependency-name: typescript, versions: [">=7"] }]
     commit-message: { prefix: "build(deps)" }
     labels: [kind/deps]
-  - package-ecosystem: npm
-    directory: /service
-    schedule: { interval: weekly }
-    groups: { service: { update-types: [minor, patch] } }
-    commit-message: { prefix: "build(deps)" }
-    labels: [kind/deps, area/service]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }

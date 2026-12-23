@@ -17,9 +17,7 @@ npm install typeset.js && npx typeset.js public/typeset
 The package's [README](packages/typeset.js) is the reference: the elements, their
 attributes, events and methods, and serving it from your own site.
 
-This repository is also [Volumen](https://volumen.page), the reading app built on it: a
-library in the browser, and manuscripts shared with readers whose highlights and notes go
-back to the writer.
+[volumen.page](https://volumen.page) shows it at work.
 
 ## Layout
 
@@ -30,11 +28,11 @@ back to the writer.
 | `crates/press` | Typesetting: shaping (HarfRust), paragraph breaking, hyphenation, columns |
 | `crates/engine` | One API over the above: layout cache, find, library search, note anchoring |
 | `crates/wasm` | The engine for the web (wasm-bindgen) |
-| `app` | The reader (Svelte), and Volumen around it; the engine runs in a worker. `app/site` is volumen.page |
-| `service` | Volumen's sharing: a Cloudflare Worker with D1, holding ciphertext only |
-| `assets` | Fonts, hyphenation patterns, the sample book, icons |
+| `app` | The reader (Svelte); the engine runs in a worker |
+| `assets` | What the reader loads beside its code: fonts, hyphenation patterns, shadows |
 | `packages/typeset.js` | The npm package: the elements (`src/typeset.js`), their types, and `npx typeset.js`, which puts the reader in a site |
 | `examples` | A chapter on a blog, a library from a list |
+| `site` | volumen.page: static pages with the reader on them |
 | `scripts` | Build, deploy, and the checks every change passes |
 | `bench` | Measurements (speed, memory, fidelity: [CONTRIBUTING](CONTRIBUTING.md#measurements) lists them) and the test books |
 
@@ -47,15 +45,12 @@ Rust as `rust-toolchain.toml` pins it (rustup installs it on first use), Node as
 ```sh
 scripts/build-wasm.sh                 # engine → app/src/core/pkg (TYPESET_TEST_HOOKS=1: for the browser tests)
 npm --prefix app install
-npm --prefix app run dev              # http://localhost:5193
+npm --prefix app run dev              # http://localhost:5193/embed.html#src=/@fs/<a book's full path>
+npm --prefix app run build            # the package's reader → packages/typeset.js/reader
+scripts/site.sh                       # volumen.page → site/dist
 cargo test                            # crates
 cargo run -p typeset-ingest --example dump -- book.epub   # what a file imports as
 ```
-
-`TYPESET_PACKAGE=1` builds the package's reader (`packages/typeset.js/reader`).
-
-`TYPESET_WEB=1 npm --prefix app run build` builds the site as deployed: the reader at
-`/read`, the page at `/`. Without it the reader is at `/`.
 
 ## Releases
 
@@ -73,25 +68,15 @@ npm stage list typeset.js && npm stage approve <id>   # the staged package made 
 
 The tag builds the zip, attached to a release with notes from the commits
 (`.github/workflows/release.yml`), and builds, tests and stages the package on npm
-(`.github/workflows/npm.yml`, npm's trusted publisher: no token is kept). Both first check that the tag names the version and that CI passed on its commit
+(`.github/workflows/npm.yml`, npm's trusted publisher: no token is kept). Both first check
+that the tag names the version and that CI passed on its commit
 (`.github/actions/release-gate`).
 
-## Sharing service
+## The site
 
-A book is encrypted in the browser (AES-256-GCM); its key is in the link's fragment and
-never reaches the service. Readers need no account. Writers are invited and sign in with
-passkeys.
-
-```sh
-(cd service && npm install && cp .dev.vars.example .dev.vars)
-(cd service && npx wrangler dev --port 8788 --local-upstream localhost:8788 --upstream-protocol http)
-scripts/deploy.sh                     # to your own Cloudflare account, after `npx wrangler login`
-scripts/service.sh invite "Name"      # an invitation link for a writer
-```
-
-A deployment's own values (a custom domain, the database's id, the Turnstile site key) are
-kept in `service/deploy.env`, never committed; `scripts/deploy.sh` explains them and writes
-the rest itself.
+`scripts/deploy.sh [domain]` builds volumen.page and puts it on Cloudflare as static files.
+`site/dist` can be served by any other host the same way; `site/public/_headers` and
+`_redirects` say what headers and redirects it expects.
 
 ## Examples
 

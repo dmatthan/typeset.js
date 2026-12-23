@@ -1,4 +1,4 @@
-// The app's modules at a glance: each file and what it is, in its own words (the first
+// The reader's modules at a glance: each file and what it is, in its own words (the first
 // sentence of its first comment), layer by layer, and then what ships as written. With --check, fails if a file does not
 // say what it is: the map is the code's own, so it cannot go stale.
 //
@@ -13,11 +13,6 @@ const LAYERS = [
   ['reader', 'reading: a book laid out, moved, marked'],
   ['ui', 'the components: they show and ask'],
   ['.', 'the start'],
-  // the app (Volumen), which the package's reader never loads: the same layers again
-  ['volumen/core', "the app's platform: the sharing service, sealed links, backups"],
-  ['volumen/reader', "the app's books: drafts, books read again, feedback out"],
-  ['volumen/ui', "the app's components: the library and its dialogs"],
-  ['volumen', "the app's state"],
 ];
 
 /** What a file says it is: the comment it opens with (a component's, its script's first

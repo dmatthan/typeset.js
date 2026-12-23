@@ -14,7 +14,7 @@ fn blocks(b: &typeset_model::Book) -> Vec<Vec<(Kind, String)>> {
 
 #[test]
 fn a_sample_of_two_chapters_reads_back_as_those_chapters() {
-    let src = file("assets/sample.epub");
+    let src = file("site/public/sample.epub");
     let whole = typeset_ingest::any(&src, "meditations.epub").unwrap();
     let out = typeset_ingest::write::sample(&src, "meditations.epub", 2, 3).unwrap();
     let back = typeset_ingest::epub(&out).unwrap();

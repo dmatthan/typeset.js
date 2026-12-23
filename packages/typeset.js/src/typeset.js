@@ -1,4 +1,4 @@
-// Volumen on any page: <typeset-book>, <typeset-open> and <typeset-library>.
+// A book on any page: <typeset-book>, <typeset-open> and <typeset-library>.
 //
 //   <script type="module" src="/typeset/typeset.js"></script>
 //   <typeset-book src="/books/sample.epub"></typeset-book>
@@ -32,7 +32,7 @@
 // window; Full screen past it is the browser's, × Close puts it back in one press).
 // Methods, once ready: next() and prev() turn the pages; goTo({ chapter }) or goTo({ at })
 // (0 to 1, as "typeset-progress" says it); setTheme(name, or a
-// theme as Volumen exports one: { format: "typeset-theme/1", … }).
+// theme as the reader exports one: { format: "typeset-theme/1", … }).
 //
 // <typeset-open src="/books/sample.epub">…</typeset-open>: what it holds (the page's own
 //   button, a picture, any element) opens the book over the whole window; holding
@@ -301,7 +301,7 @@ class TypesetBook extends Base {
     this.send({ type: 'goto', ...where });
   }
 
-  /** A theme by name, or one made with Volumen (its exported JSON, as an object).
+  /** A theme by name, or one made in the reader (its exported JSON, as an object).
    *  @param {string | { format: 'typeset-theme/1', [k: string]: unknown }} theme */
   setTheme(theme) {
     this.send({ type: 'theme', theme });

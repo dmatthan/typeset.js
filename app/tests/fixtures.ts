@@ -1,15 +1,17 @@
-import { type Download, type Page } from '@playwright/test';
+import { type BrowserContext, type Download, type Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { test as base, expect } from './base';
 
-/** The tests read a book whose text they know (The Man Who Was Thursday, the sample
- *  before Meditations): served in place of the sample in every page they open. */
+/** The tests read a book whose text they know (The Man Who Was Thursday), served as
+ *  /sample.epub in every page they open (a context of a test's own asks for it: `withSample`). */
 export const SAMPLE = new URL('../../bench/fixtures/thursday.epub', import.meta.url).pathname;
+export const withSample = (c: BrowserContext) =>
+  c.route('**/sample.epub', r => r.fulfill({ path: SAMPLE, headers: { etag: 'thursday' } }));
 export const test = base.extend({
   context: async ({ context }, use) => {
-    await context.route('**/sample.epub', r => r.fulfill({ path: SAMPLE, headers: { etag: 'thursday' } }));
+    await withSample(context);
     await use(context);
   },
 });

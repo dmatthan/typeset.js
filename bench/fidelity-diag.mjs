@@ -5,15 +5,11 @@
 //   node bench/fidelity-diag.mjs
 //
 // Needs the dev server (npm --prefix app run dev).
-import { chromium, DEV, server } from './needs.mjs';
+import { chromium, read, server } from './needs.mjs';
 await server();
 const b = await chromium.launch();
 const p = await b.newPage({ viewport: { width: 1280, height: 820 } });
-await p.goto(DEV);
-await p.waitForSelector('.book[data-id]');
-await p.click('.book[data-id]');
-await p.waitForFunction(() => window.__typeset?.reader?.reading);
-await p.waitForTimeout(300);
+await read(p);
 const res = await p.evaluate(async () => {
   const r = window.__typeset.reader;
   const out = [];

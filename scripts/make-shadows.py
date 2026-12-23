@@ -13,7 +13,6 @@ with a larger one, so each radius in use has its own image.
 
     shadow-16.png   panels and sheets (16 px corners)       border-image: … 192 / 64px, inset -48px
     shadow-12.png   cards, toasts, chips (12 px corners)    the same
-    shadow-cover.png  book covers (4 px spine, 8 px fore-edge corners)   … 96 / 32px, inset -24px
 """
 import os
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
@@ -79,4 +78,3 @@ def shadow(name, radii, margin, inner, layers):
 LAYERS = [(1, 1.0, 0.10), (12, 14, 0.20)]
 shadow('shadow-16.png', (16, 16, 16, 16), 48, 16, LAYERS)
 shadow('shadow-12.png', (12, 12, 12, 12), 48, 16, LAYERS)
-shadow('shadow-cover.png', (4, 8, 8, 4), 24, 8, [(1, 0.8, 0.12), (5, 6, 0.18)])

@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Volumen</title>
+<meta name="description" content="typeset.js, a free, open-source reader for EPUB, Word and Markdown to put on your own website.">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f9f7f2">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1c1a17">
+<link rel="icon" href="/icon.png">
+<link rel="preload" href="/fonts/Literata.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="/site.css">
+<script src="/site.js"></script>
+<script type="module" src="/typeset.js"></script>
+</head>
+<body>
+<header class="wrap top">
+  <div class="brand">
+    <a class="mark" href="/"><b>Volumen</b> <i lang="la-fonipa">[vo<span class="st">ˈ</span>lu.men]</i></a>
+    <span class="home">home of typeset.js</span>
+  </div>
+  <nav aria-label="Site">
+    <a href="#embed">Embed</a>
+    <a href="https://www.npmjs.com/package/typeset.js">Docs</a>
+    <a href="https://github.com/dmatthan/typeset.js">GitHub</a>
+    <a href="/privacy">Privacy</a>
+  </nav>
+</header>
+
+<main>
+  <section class="wrap hero">
+    <div class="say">
+      <h1>Web e-reader that you can deploy anywhere</h1>
+      <p class="lede">typeset.js reads EPUB, Word and Markdown in the browser: a typesetting engine in Rust, compiled to WebAssembly, and three HTML elements. Install it from npm, serve it as static files from any host, and put a book on a page with one tag. Open source, MIT licensed.</p>
+      <pre class="code cmd"><code>npm install typeset.js</code></pre>
+      <div class="acts">
+        <typeset-open src="/sample.epub"><button class="btn main" type="button">Preview</button></typeset-open>
+        <a class="btn" href="#embed">Embed a book</a>
+      </div>
+    </div>
+    <figure class="demo">
+      <typeset-book src="/sample.epub" title="Meditations" paper="page"></typeset-book>
+      <figcaption>
+        <p>The reader itself, embedded on this page with:</p>
+        <pre class="code"><code>&lt;typeset-book src="/sample.epub"
+  paper="page"&gt;&lt;/typeset-book&gt;</code></pre>
+      </figcaption>
+    </figure>
+  </section>
+
+  <section id="embed" class="part" aria-labelledby="embed-h">
+    <div class="wrap">
+      <h2 id="embed-h" class="label">Put a book on your site</h2>
+      <p class="intro">The reader is a folder of static files that you host beside your books, on any host: GitHub Pages, Netlify, Cloudflare or your own server. No account, no tracking, nothing loaded from elsewhere.</p>
+      <ol class="three steps">
+        <li>
+          <h3><span class="num" aria-hidden="true">1</span>Add the reader</h3>
+          <p>In a project with npm:</p>
+          <div class="then">
+            <pre class="code"><code>npm install typeset.js
+npx typeset.js public/typeset</code></pre>
+            <p>No npm? Download <a href="https://github.com/dmatthan/typeset.js/releases/latest/download/typeset.js.zip">typeset.js.zip</a>, unzip it, and upload the <code>typeset</code> folder to your site.</p>
+          </div>
+        </li>
+        <li>
+          <h3><span class="num" aria-hidden="true">2</span>Put a book on a page</h3>
+          <p>Upload your book, then add this:</p>
+          <div class="then">
+            <pre class="code"><code>&lt;script type="module"
+  src="/typeset/typeset.js"&gt;
+&lt;/script&gt;
+
+&lt;typeset-book
+  src="/books/my-book.epub"&gt;
+&lt;/typeset-book&gt;</code></pre>
+            <p>It fills the width of its column; give it a height in CSS to change its size.</p>
+          </div>
+        </li>
+        <li>
+          <h3><span class="num" aria-hidden="true">3</span>Choose what it shows</h3>
+          <p>Attributes set the rest:</p>
+          <div class="then">
+            <dl class="opts">
+              <dt><code>chapters="1-3"</code></dt><dd>only these chapters</dd>
+              <dt><code>theme="linen"</code></dt><dd>one of six themes</dd>
+              <dt><code>paper="page"</code></dt><dd>your page’s own colour</dd>
+              <dt><code>end-href="/shop"</code></dt><dd>a link at the end, named by <code>end-label</code></dd>
+              <dt><code>off="highlights"</code></dt><dd>features to leave out</dd>
+            </dl>
+            <p>Everything else, with events and methods for scripts, is in the <a href="https://www.npmjs.com/package/typeset.js">reference</a>.</p>
+          </div>
+        </li>
+      </ol>
+      <div class="ways">
+        <div class="way cover">
+          <div class="opener">
+            <typeset-open src="/sample.epub" title="Meditations"></typeset-open>
+            <typeset-open src="/sample.epub"><button class="btn" type="button">Read it</button></typeset-open>
+          </div>
+          <h3>A cover that opens the book</h3>
+          <p>Shows the book’s own cover; a press opens the reader over the whole window, and × or the browser’s Back returns to the page.</p>
+          <pre class="code"><code>&lt;typeset-open
+  src="/books/my-book.epub"&gt;
+&lt;/typeset-open&gt;</code></pre>
+        </div>
+        <div class="way">
+          <h3>A shelf of books</h3>
+          <p>A list of your books, as JSON, becomes a shelf of covers, each opened in place.</p>
+          <pre class="code"><code>&lt;typeset-library
+  src="/books.json"&gt;
+&lt;/typeset-library&gt;</code></pre>
+        </div>
+      </div>
+      <dl class="facts">
+        <div><dt>Engine</dt><dd>Rust, compiled to WebAssembly: under 1 MB compressed, in a worker.</dd></div>
+        <div><dt>Typesetting</dt><dd>Paragraphs broken whole and hyphenated; words shaped by HarfRust.</dd></div>
+        <div><dt>Formats</dt><dd>EPUB 2 and 3 with their own styles, Word (.docx), Markdown.</dd></div>
+        <div><dt>Licence</dt><dd>MIT. The source is on <a href="https://github.com/dmatthan/typeset.js">GitHub</a>.</dd></div>
+      </dl>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <span class="name">Volumen</span>
+    <a href="/privacy">Privacy</a>
+    <a href="https://github.com/dmatthan/typeset.js">Source</a>
+    <span>The sample book is Meditations by Marcus Aurelius, translated by George Long, from <a href="https://standardebooks.org/ebooks/marcus-aurelius/meditations/george-long">Standard Ebooks</a>.</span>
+  </div>
+</footer>
+</body>
+</html>

@@ -33,24 +33,20 @@ if touched '\.(ts|js|mjs|svelte|css)$'; then
 fi
 if touched '^app/'; then
   needs app/src/core/pkg/typeset_wasm.js "the engine for the browser: run scripts/build-wasm.sh"
-  step "app: types";                                    quiet npm --prefix app run -s check
-  step "app: unit tests";                               quiet npm --prefix app run -s test:unit
-  step "app: nothing unused (knip)";                    quiet npx --prefix app knip --no-progress --directory app
+  step "reader: types";                                    quiet npm --prefix app run -s check
+  step "reader: unit tests";                               quiet npm --prefix app run -s test:unit
+  step "reader: nothing unused (knip)";                    quiet npx --prefix app knip --no-progress --directory app
   # the layers import one way (app/.dependency-cruiser.mjs; `npm --prefix app run graph` draws them)
-  step "app: layers (dependency-cruiser)";              quiet npm --prefix app run -s layers
+  step "reader: layers (dependency-cruiser)";              quiet npm --prefix app run -s layers
   # every module says what it is, first thing (scripts/map.mjs prints them all: the map)
-  step "app: every module says what it is";             quiet node scripts/map.mjs --check
+  step "reader: every module says what it is";             quiet node scripts/map.mjs --check
 fi
-if touched '^(packages|app)/'; then
+if touched '^(packages|app|site)/'; then
   # no promise left unhandled, no function past 30 branches (app/eslint.config.js)
-  step "app and what ships: defects (ESLint)";          quiet npm --prefix app run -s lint
+  step "the reader and what ships: defects (ESLint)";          quiet npm --prefix app run -s lint
   step "typeset.js: its types, as a site uses them";    quiet npx --prefix app tsc --noEmit --strict --skipLibCheck --target es2022 --lib es2022,dom --module esnext --moduleResolution bundler packages/typeset.js/types.check.ts
-  # the package's elements, the service worker and the site's script (scripts/shipped.mjs)
+  # the package's elements and the site's scripts (scripts/shipped.mjs)
   step "what ships as written: types";                  quiet npx --prefix app tsc -p app/tsconfig.published.json
-fi
-if touched '^service/'; then
-  step "service: types";                                quiet npm --prefix service run -s check
-  step "service: unit tests";                           quiet npm --prefix service run -s test
 fi
 if touched '(\.rs|Cargo\.toml|Cargo\.lock)$'; then
   step "rust: formatted";                               quiet cargo fmt --all -- --check

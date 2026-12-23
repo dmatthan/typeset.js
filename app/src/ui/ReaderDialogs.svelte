@@ -1,6 +1,6 @@
 <script lang="ts">
   /** The reader's own dialogs, each by its id (`ui.dialog`), where the page offers what they
-   *  are for. A shell adds its own beside them (the app's: AppDialogs.svelte). */
+   *  are for. */
   import { features } from '../core/embed';
   import type { Reader } from '../reader/reader.svelte';
   import { ui } from '../state.svelte';

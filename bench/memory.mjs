@@ -1,5 +1,5 @@
 // Memory over a reading session, in Chromium or WebKit: the sample book opened and read on,
-// then a big book imported and read on. At each step: the browser's processes (proportional
+// then a big book opened and read on. At each step: the browser's processes (proportional
 // set size, so shared pages count once), the page's JavaScript heap, the engine's
 // WebAssembly memory, DOM nodes.
 //
@@ -7,7 +7,7 @@
 //
 // Linux only (memory is read from /proc). Needs the dev server (npm --prefix app run dev),
 // or another build at URL=…; the big book by default bench/fixtures/middlemarch.epub.
-import { chromium, webkit, DEV, server, book, linux } from './needs.mjs';
+import { chromium, webkit, DEV, read, server, book, linux } from './needs.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 linux();
@@ -74,20 +74,6 @@ async function at(step) {
     nodes,
   });
 }
-// (a production build has no test hooks: there, text on the page and a moment for the rest)
-const ready = () =>
-  p
-    .waitForFunction(
-      () => {
-        const r = window.__typeset?.reader;
-        return r
-          ? r.reading && r.strip && r.strip.layouts.size === r.book.sections.length
-          : !!document.querySelector('.col .ln') && !document.querySelector('.reader[hidden]');
-      },
-      null,
-      { timeout: 60000 },
-    )
-    .then(() => p.waitForTimeout(1500));
 await p.goto('about:blank');
 await p.waitForTimeout(1500);
 pss();
@@ -100,13 +86,7 @@ rows.push({
       .map(([k, v]) => [k.slice(0, 14), +v.toFixed(0)]),
   ),
 });
-await p.goto(URL0);
-await p.evaluate(() => localStorage.clear());
-await p.goto(URL0);
-await p.locator('.book[data-id]').first().waitFor();
-await at('library');
-await p.locator('.book[data-id]').first().click();
-await ready();
+await read(p, undefined, URL0);
 await at('open the sample');
 for (let i = 0; i < 60; i++) {
   await p.keyboard.press('ArrowRight');
@@ -118,22 +98,12 @@ await p.waitForTimeout(600);
 await at('contents');
 await p.keyboard.press('Escape');
 await p.waitForTimeout(600);
-await p.keyboard.press('q');
-await p.locator('.shelf').waitFor();
-await at('closed');
-const sample = await p.locator('.book[data-id]').first().getAttribute('data-id');
-await p.setInputFiles('input[type=file]', big);
-await p.waitForFunction(() => document.querySelectorAll('.book[data-id]').length >= 2, null, { timeout: 120000 });
-await at('imported ' + path.basename(big));
-await p.locator(`.book[data-id]:not([data-id="${sample}"])`).first().click();
-await ready();
-await at('open it');
+await read(p, big, URL0);
+await at('open ' + path.basename(big));
 for (let i = 0; i < 60; i++) {
   await p.keyboard.press('ArrowRight');
   await p.waitForTimeout(60);
 }
 await at('60 columns on');
-await p.keyboard.press('q');
-await at('closed');
 console.table(rows);
 await b.close();

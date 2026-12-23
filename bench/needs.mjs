@@ -36,6 +36,32 @@ export function book(given, fixture) {
   return file;
 }
 
+/** The site's sample book. */
+export const SAMPLE = fileURLToPath(new URL('../site/public/sample.epub', import.meta.url));
+
+/** Opens a book on the reader's own page (at `base`: the dev server, or a build served), as a
+ *  page that remembers it does, and waits for all of it to be set. (A production build has no
+ *  test hooks: there, for text on the page and a moment more.) */
+export async function read(p, file = SAMPLE, base = DEV) {
+  const src = '/books/' + encodeURIComponent(path.basename(file));
+  await p.route('**' + src, r => r.fulfill({ path: file, headers: { etag: src } }));
+  // (from an empty page: another book's address differs in its fragment only)
+  if (p.url() !== 'about:blank') await p.goto('about:blank');
+  await p.goto(`${base}embed.html#src=${encodeURIComponent(src)}&rem=1`);
+  await p.locator('.col .ln').first().waitFor({ timeout: 120000 });
+  if (await p.evaluate(() => !!window.__typeset)) await laidOut(p);
+  else await p.waitForTimeout(1500);
+}
+const laidOut = p =>
+  p.waitForFunction(
+    () => {
+      const r = window.__typeset.reader;
+      return r.reading && r.strip && r.strip.layouts.size === r.book.sections.length;
+    },
+    null,
+    { timeout: 120000 },
+  );
+
 /** Stops unless an output folder is given (`usage` says how the script is run). */
 export function outdir(given, usage) {
   if (!given) need(`where to put the pictures: ${usage}`);
