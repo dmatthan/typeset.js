@@ -2,12 +2,12 @@
  *  core/embed.ts), for an interface of its own: the reader's own finding and highlights, shown
  *  the page's way; and what the reader selects, told to it. */
 import { tellPage } from '../core/embed';
-import type { BookData } from '../core/types';
+import type { BookData, NoteAnchor } from '../core/types';
 import { quoteOf, type Annotation } from './annotations';
 import type { Reader } from './reader.svelte';
 import { spans, unselect, type Sel } from './selection';
 import type { Anchor } from './strip';
-import { cfisOf, NOWHERE, partOf } from './told';
+import { cfisOf, NOWHERE, partOf, type Where } from './told';
 
 /** The highlights' colours by name, in the theme's order (themes.svelte.ts `HIGHLIGHTS`). */
 const COLOURS = ['yellow', 'green', 'blue', 'pink'];
@@ -18,17 +18,35 @@ const RESTS = 300;
 /** How many matches the page is given: a common word has thousands, and no list shows them. */
 const MOST = 1000;
 
+/** A highlight, as the page is told of it and may give it back. */
+interface Shown extends Where {
+  highlight: string;
+  text: string;
+  before: string;
+  after: string;
+  note: string;
+  color: string;
+  cfi: string | null;
+}
+
 export class Asked {
   private last: Promise<unknown> = Promise.resolve();
   /** What is selected, as the page last heard of it. */
   private chosen: Sel | null = null;
 
   constructor(private r: Reader) {
+    r.onPress = id => void this.pressed(id);
     let t = 0;
     document.addEventListener('selectionchange', () => {
       clearTimeout(t);
       t = window.setTimeout(() => this.choose(this.r.input.selection()), RESTS);
     });
+  }
+
+  /** A highlight pressed. */
+  private async pressed(id: string) {
+    const it = await this.one(id);
+    if (it) tellPage('press', { ...it });
   }
 
   private choose(sel: Sel | null) {
@@ -61,6 +79,7 @@ export class Asked {
       if (what === 'find') return this.find(String(q.query ?? ''));
       if (what === 'highlights') return this.highlights();
       if (what === 'highlight') return this.highlight(q.color, q.note);
+      if (what === 'set') return this.set(Array.isArray(q.highlights) ? q.highlights : []);
       if (what === 'change') return this.change(String(q.highlight), q.color, q.note);
       if (what === 'remove') return this.r.marking.unhighlight(String(q.highlight));
       throw new Error(`The reader cannot be asked for “${what}”: is typeset.js as new as it is?`);
@@ -84,11 +103,13 @@ export class Asked {
     };
   }
 
-  /** The reader's highlights in the book, in its order. */
+  /** The reader's highlights in the book, in its order; then those whose words it no longer has,
+   *  which are nowhere in it: a page that keeps the list must not lose them. */
   highlights() {
-    return this.shown((this.r.ownNotes?.ordered() ?? []).filter(a => !a.lost));
+    const all = this.r.ownNotes?.ordered() ?? [];
+    return this.shown([...all.filter(a => !a.lost), ...all.filter(a => a.lost)]);
   }
-  private async shown(all: Annotation[]) {
+  private async shown(all: Annotation[]): Promise<Shown[]> {
     const { book, core } = this.r;
     const cfis = await cfisOf(
       core,
@@ -104,10 +125,12 @@ export class Asked {
     return all.map((a, i) => ({
       highlight: a.id,
       text: quoteOf(a),
+      before: a.ranges[0].prefix,
+      after: a.ranges[a.ranges.length - 1].suffix,
       note: a.note,
       color: COLOURS[a.color - 1] ?? COLOURS[0],
-      ...partOf(book!, this.r.ownNotes!.sections(a)[0]),
-      cfi: cfis[i],
+      ...(a.lost ? NOWHERE : partOf(book!, this.r.ownNotes!.sections(a)[0])),
+      cfi: a.lost ? null : cfis[i],
     }));
   }
   private async one(id: string) {
@@ -133,6 +156,53 @@ export class Asked {
     if (typeof note === 'string') this.r.marking.setNote(id, note);
     return this.one(id);
   }
+  /** These highlights and no others, as the page kept them, each found again if it can be. */
+  private async set(given: Partial<Shown>[]) {
+    const own = this.r.ownNotes!;
+    const now = Date.now();
+    const all: Annotation[] = [];
+    for (const [i, g] of given.entries()) {
+      const id = g.highlight ? String(g.highlight) : `${now.toString(36)}-${i}`;
+      const kept = own.list.find(a => a.id === id);
+      all.push({
+        id,
+        ranges: await this.ranges(g),
+        color: numbered(g.color) ?? 1,
+        note: String(g.note ?? ''),
+        created: kept?.created ?? now + i,
+        updated: kept?.updated ?? now,
+      });
+    }
+    await own.set(this.r.core, all);
+    this.r.marking.refreshAll();
+    return this.highlights();
+  }
+  /** What a highlight the page gives covers: where its CFI leads, if its words are there (or it
+   *  says none); otherwise its words, to be looked for from there. */
+  private async ranges(g: Partial<Shown>): Promise<NoteAnchor[]> {
+    const book = this.r.book!;
+    const [from, to] = (g.cfi && (await this.r.core.findCfi(book.id, g.cfi).catch(() => null))) || [];
+    const text = g.text?.trim();
+    const { keyIndex } = this.r.strip!;
+    const start = from && keyIndex.get(from.key),
+      end = to && keyIndex.get(to.key);
+    if (start && end) {
+      const there = [...spans(book, { a: [...start, from.off], z: [...end, to.off] })]
+        .filter(x => x.to > x.from)
+        .map(({ s, b, from, to }) => this.r.ownNotes!.range(book.sections[s].blocks[b].key, from, to));
+      if (there.length && (!text || text === quoteOf({ ranges: there }))) return there;
+    }
+    const words = (text ?? '').split('\n\n').filter(Boolean);
+    return words.map((quote, i) => ({
+      key: from?.key ?? '',
+      s: 0,
+      e: 0,
+      quote: quote.replace(/ \/ /g, '\n'),
+      prefix: i === 0 ? (g.before ?? '') : '',
+      suffix: i === words.length - 1 ? (g.after ?? '') : '',
+    }));
+  }
+
   /** To a highlight, if it is not in view. */
   goTo(id: string) {
     const at = this.r.ownNotes?.list.find(a => a.id === id && !a.lost)?.ranges[0];

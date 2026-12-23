@@ -71,6 +71,8 @@ export class Reader {
   appearance = new Appearance(this);
   /** Highlights, notes, marks and the notebook they make (marking.ts). */
   marking = new Marking(this);
+  /** Hears of a highlight pressed: the page's side (asked.ts). */
+  onPress: ((id: string) => void) | null = null;
   /** Marking from the keyboard (V). */
   cursor = new Cursor(this);
   finder = new Finder(this);
