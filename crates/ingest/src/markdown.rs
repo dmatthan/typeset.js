@@ -6,8 +6,9 @@
 use crate::Error;
 use crate::builder::TextBuilder;
 use crate::doc::{Doc, Para, assemble};
+use crate::lists::{BULLET, DEEPEST};
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
-use typeset_model::{Meta, TableShape, style};
+use typeset_model::{Item, Meta, TableShape, style};
 
 pub fn parse(bytes: &[u8], name: &str) -> Result<crate::Book, Error> {
     let src = crate::text::decode(bytes).ok_or(Error::Unreadable("it is not text"))?.replace("\r\n", "\n");
@@ -43,7 +44,11 @@ struct Reader {
     /// The style of the text now: italic, bold, as the emphasis around it says.
     st: u8,
     quote: usize,
+    /// The lists it is in: the number of each one's next item, if it counts.
+    lists: Vec<Option<u64>>,
+    /// The items it is in, and what marks the last begun, until its first text takes it.
     item: usize,
+    marker: Option<String>,
     in_note: Option<usize>,
     heading: Option<u8>,
     code: Option<String>,
@@ -184,8 +189,16 @@ impl Reader {
             }
             Tag::Paragraph => self.cur = Some(TextBuilder::new()),
             Tag::BlockQuote(_) => self.quote += 1,
+            Tag::List(from) => self.lists.push(from),
             Tag::Item => {
                 self.item += 1;
+                self.marker = Some(match self.lists.last_mut() {
+                    Some(Some(n)) => {
+                        *n += 1;
+                        format!("{}.", *n - 1)
+                    }
+                    _ => BULLET.into(),
+                });
                 self.cur = Some(TextBuilder::new());
             }
             Tag::HtmlBlock => self.html = Some(String::new()),
@@ -246,6 +259,7 @@ impl Reader {
                 }
             }
             TagEnd::BlockQuote(_) => self.quote = self.quote.saturating_sub(1),
+            TagEnd::List(_) => _ = self.lists.pop(),
             TagEnd::Item => {
                 self.close();
                 self.item = self.item.saturating_sub(1);
@@ -296,7 +310,8 @@ impl Reader {
         } else if self.quote > 0 {
             self.paras.push(Para::Quote(b));
         } else if self.item > 0 {
-            self.paras.push(Para::Item(b));
+            let depth = self.lists.len().saturating_sub(1).min(DEEPEST as usize) as u8;
+            self.paras.push(Para::Item(b, Item { depth, marker: self.marker.take().unwrap_or_default() }));
         } else {
             self.paras.push(Para::P(b));
         }

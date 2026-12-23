@@ -6,7 +6,9 @@ mod doc;
 mod docx;
 mod epub;
 mod heads;
+mod lists;
 mod markdown;
+mod numbering;
 mod text;
 pub mod write;
 

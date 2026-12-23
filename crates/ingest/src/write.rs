@@ -4,6 +4,7 @@
 //! only those online (typeset.js); and it reads back as the same book.
 
 use crate::esc;
+use crate::lists::{BULLET, counted};
 use std::io::Write;
 use typeset_model::{Block, Book, Kind, Section, SectionKind, Target, style};
 
@@ -189,7 +190,7 @@ fn names(sec: &Section, si: usize) -> (String, String) {
 }
 
 /// A section as an XHTML document: its heading (a chapter's), its blocks, list items in
-/// one list, and the notes it refers to at its end. The images it shows are added to
+/// their lists, and the notes it refers to at its end. The images it shows are added to
 /// `images_used`.
 fn chapter(book: &Book, sec: &Section, heading: &str, toc: &str, lang: &str, images_used: &mut Vec<u32>) -> String {
     let mut body = String::new();
@@ -197,28 +198,81 @@ fn chapter(book: &Book, sec: &Section, heading: &str, toc: &str, lang: &str, ima
     if !heading.is_empty() && sec.kind == SectionKind::Chapter {
         body.push_str(&format!("<h1>{heading}{}</h1>\n", markers(book, sec, &mut notes)));
     }
-    let mut in_list = false;
+    let mut lists = Lists::default();
     for b in &sec.blocks {
-        if in_list && b.kind != Kind::Li {
-            body.push_str("</ul>\n");
-            in_list = false;
+        let html = block_html(book, b, &mut notes, images_used);
+        if b.kind == Kind::Li {
+            lists.item(&mut body, b, &html);
+        } else {
+            lists.close(&mut body, 0);
+            body.push_str(&html);
         }
-        if b.kind == Kind::Li && !in_list {
-            body.push_str("<ul>");
-            in_list = true;
-        }
-        body.push_str(&block_html(book, b, &mut notes, images_used));
         body.push('\n');
     }
-    if in_list {
-        body.push_str("</ul>\n");
-    }
+    lists.close(&mut body, 0);
     body.push_str(&notes_html(book, &notes));
     let epub_type = if sec.kind == SectionKind::Chapter { "chapter" } else { "frontmatter" };
     format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\" xml:lang=\"{lang}\" lang=\"{lang}\">\n<head><title>{}</title><link rel=\"stylesheet\" href=\"style.css\"/></head>\n<body><section epub:type=\"{epub_type}\">\n{body}</section></body>\n</html>\n",
         esc(toc)
     )
+}
+
+/// The lists open where a chapter is being written, each with an item open: what is deeper
+/// goes in the item it is under.
+#[derive(Default)]
+struct Lists {
+    /// The tag each began with, and the one that ends it.
+    open: Vec<(String, &'static str)>,
+}
+
+impl Lists {
+    /// Ends the lists deeper than `depth`.
+    fn close(&mut self, body: &mut String, depth: usize) {
+        for (_, end) in self.open.drain(depth.min(self.open.len())..).rev() {
+            body.push_str("</li>");
+            body.push_str(end);
+        }
+    }
+
+    fn item(&mut self, body: &mut String, b: &Block, html: &str) {
+        const BARE: &str = "<ul style=\"list-style: none\">";
+        let (depth, marker) = b.listed();
+        let depth = usize::from(depth);
+        self.close(body, depth + 1);
+        // (a further paragraph of the item before)
+        if marker.is_empty() && self.open.len() > depth {
+            return body.push_str(html);
+        }
+        let counted = counted(marker);
+        let (begin, end) = match counted {
+            Some((kind, _)) => (format!("<ol type=\"{kind}\">"), "</ol>"),
+            None if marker == BULLET => ("<ul>".to_string(), "</ul>"),
+            None => (BARE.to_string(), "</ul>"),
+        };
+        if self.open.last().is_some_and(|l| self.open.len() > depth && l.0 != begin) {
+            self.close(body, depth);
+        }
+        if self.open.len() > depth {
+            body.push_str("</li>");
+        }
+        while self.open.len() < depth {
+            body.push_str(&format!("{BARE}<li>"));
+            self.open.push((BARE.into(), "</ul>"));
+        }
+        if self.open.len() == depth {
+            body.push_str(&begin);
+            self.open.push((begin, end));
+        }
+        match counted {
+            Some((_, n)) => body.push_str(&format!("<li value=\"{n}\">{html}")),
+            // (a mark HTML has no list for is written with the text)
+            None if marker != BULLET && !marker.is_empty() => {
+                body.push_str(&format!("<li>{}", html.replacen("<p>", &format!("<p>{} ", esc(marker)), 1)));
+            }
+            None => body.push_str(&format!("<li>{html}")),
+        }
+    }
 }
 
 /// The markers of the notes on a chapter's heading as its book wrote it (its label and
@@ -236,13 +290,12 @@ fn markers(book: &Book, sec: &Section, notes: &mut Vec<u32>) -> String {
         .collect()
 }
 
-/// A block as XHTML (a list item as its `<li>`: the list around it is the chapter's).
+/// A block as XHTML (a list item as its text: `Lists` puts it in its list).
 fn block_html(book: &Book, b: &Block, notes: &mut Vec<u32>, images_used: &mut Vec<u32>) -> String {
     match b.kind {
-        Kind::P => format!("<p>{}</p>", inline(b, notes)),
+        Kind::P | Kind::Li => format!("<p>{}</p>", inline(b, notes)),
         Kind::H => format!("<h2>{}</h2>", inline(b, notes)),
         Kind::Q => format!("<blockquote><p>{}</p></blockquote>", inline(b, notes)),
-        Kind::Li => format!("<li>{}</li>", inline(b, notes)),
         Kind::Verse => format!("<p class=\"verse\">{}</p>", inline(b, notes)),
         Kind::Attrib => format!("<p class=\"attrib\">{}</p>", inline(b, notes)),
         Kind::Sign => format!("<p class=\"sign\">{}</p>", inline(b, notes)),

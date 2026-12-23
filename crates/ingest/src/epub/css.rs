@@ -12,6 +12,7 @@
 //! element's own `style`. `@media` rules for print or for Kindle are left out; rules on
 //! pseudo-elements (`::before`, `:first-letter`) cannot change text and are skipped.
 
+use crate::lists::{Marks, Numerals};
 use ego_tree::NodeId;
 use scraper::{ElementRef, Html, Selector};
 use std::collections::HashMap;
@@ -43,6 +44,8 @@ pub(crate) struct Props {
     pub border: Option<bool>,
     pub width: Option<f32>,
     pub centred: Option<bool>,
+    /// What marks a list's items.
+    pub marks: Option<Marks>,
 }
 
 impl Props {
@@ -66,6 +69,7 @@ impl Props {
         self.border = o.border.or(self.border);
         self.width = o.width.or(self.width);
         self.centred = o.centred.or(self.centred);
+        self.marks = o.marks.or(self.marks);
     }
 }
 
@@ -194,6 +198,7 @@ pub(crate) fn declarations(src: &str) -> Props {
                     _ => None,
                 }
             }
+            "list-style-type" | "list-style" => p.marks = v.split_whitespace().find_map(marks),
             "vertical-align" => {
                 p.va = match v {
                     "super" | "text-top" => Some(1),
@@ -485,4 +490,19 @@ pub(crate) fn raw_rules(src: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
     each_rule(&strip_comments(src), &mut |prelude, inside| out.push((prelude.to_string(), inside.trim().to_string())));
     out
+}
+
+/// A `list-style-type` a list is marked by here; none for a word that is no type (`inside`), or
+/// a type of numerals the reader does not write.
+fn marks(v: &str) -> Option<Marks> {
+    Some(match v {
+        "none" => Marks::None,
+        "disc" | "circle" | "square" => Marks::Bullet,
+        "decimal" | "decimal-leading-zero" => Marks::Number(Numerals::Decimal),
+        "lower-alpha" | "lower-latin" => Marks::Number(Numerals::Letters),
+        "upper-alpha" | "upper-latin" => Marks::Number(Numerals::Capitals),
+        "lower-roman" => Marks::Number(Numerals::SmallRoman),
+        "upper-roman" => Marks::Number(Numerals::Roman),
+        _ => return None,
+    })
 }

@@ -11,19 +11,24 @@
 use crate::Error;
 use crate::builder::TextBuilder;
 use crate::doc::{Doc, Para, assemble};
+use crate::lists::BULLET;
+use crate::numbering::Numbering;
 use quick_xml::XmlVersion;
 use quick_xml::events::{BytesRef, BytesStart, Event};
 use quick_xml::reader::Reader;
 use std::collections::HashMap;
 use std::io::Read;
-use typeset_model::{Meta, style};
+use typeset_model::{Item, Meta, style};
 
 #[derive(Default, Clone)]
 struct Style {
     name: String,
     based_on: Option<String>,
     outline: Option<u8>,
-    list: bool,
+    /// The list its paragraphs are items of (its number in word/numbering.xml, "0" for none),
+    /// and at which level.
+    list: Option<String>,
+    level: Option<usize>,
     /// Run properties: italic, bold, small capitals, vertical alignment (1 sup, 2 sub).
     i: Option<bool>,
     b: Option<bool>,
@@ -72,11 +77,11 @@ impl RunProps {
 }
 
 /// A name without its namespace prefix (`w:p` is `p`).
-fn local(name: &str) -> &str {
+pub(crate) fn local(name: &str) -> &str {
     name.rsplit(':').next().unwrap_or(name)
 }
 
-fn attr(e: &BytesStart, key: &str) -> Option<String> {
+pub(crate) fn attr(e: &BytesStart, key: &str) -> Option<String> {
     e.attributes()
         .flatten()
         .find(|a| local(a.key.as_ref()) == key)
@@ -138,7 +143,8 @@ fn styles(xml: &str) -> (HashMap<String, Style>, String) {
                                 "name" => s.name = attr(&e, "val").unwrap_or_default().to_lowercase(),
                                 "basedOn" => s.based_on = attr(&e, "val"),
                                 "outlineLvl" => s.outline = attr(&e, "val").and_then(|v| v.parse().ok()),
-                                "numPr" => s.list = true,
+                                "numId" => s.list = attr(&e, "val"),
+                                "ilvl" => s.level = attr(&e, "val").and_then(|v| v.parse().ok()),
                                 "i" => s.i = Some(toggle(&e)),
                                 "b" => s.b = Some(toggle(&e)),
                                 "smallCaps" => s.sc = Some(toggle(&e)),
@@ -181,7 +187,8 @@ fn resolved(styles: &HashMap<String, Style>, id: &str) -> Style {
     let mut out = Style { name: chain.first().map(|s| s.name.clone()).unwrap_or_default(), ..Style::default() };
     for s in chain.iter().rev() {
         out.outline = s.outline.or(out.outline);
-        out.list |= s.list;
+        out.list = s.list.clone().or(out.list);
+        out.level = s.level.or(out.level);
         out.i = s.i.or(out.i);
         out.b = s.b.or(out.b);
         out.sc = s.sc.or(out.sc);
@@ -196,8 +203,8 @@ fn props(s: &Style) -> RunProps {
     RunProps { i: s.i, b: s.b, sc: s.sc, va: s.va, hidden: s.hidden }
 }
 
-/// What a paragraph's style makes it: (heading level, quotation, list).
-fn kind_of(s: &Style, direct_outline: Option<u8>) -> (Option<u8>, bool, bool) {
+/// What a paragraph's style makes it: (heading level, quotation).
+fn kind_of(s: &Style, direct_outline: Option<u8>) -> (Option<u8>, bool) {
     let n = s.name.as_str();
     let level = if n == "title" {
         Some(0)
@@ -207,7 +214,7 @@ fn kind_of(s: &Style, direct_outline: Option<u8>) -> (Option<u8>, bool, bool) {
         direct_outline.or(s.outline).filter(|&o| o < 9).map(|o| o + 1)
     };
     // "Quote", "Intense Quote" (Word), "Block Quotation" (LibreOffice), "Block Text"
-    (level, n.contains("quot") || n == "block text", s.list || n.starts_with("list"))
+    (level, n.contains("quot") || n == "block text")
 }
 
 /// What reading a part's paragraphs keeps: the paragraphs so far (each with the note it is
@@ -237,8 +244,9 @@ struct Open {
     b: TextBuilder,
     pstyle: Option<String>,
     outline: Option<u8>,
-    /// Its own word on being a list's item, over its style's.
-    list: Option<bool>,
+    /// The list it is an item of, and at which level, over its style's.
+    list: Option<String>,
+    level: Option<usize>,
     rstyle: Option<String>,
     direct: RunProps,
 }
@@ -249,6 +257,7 @@ struct Walk<'s> {
     styles: &'s HashMap<String, Style>,
     /// footnote and endnote ids to note indices, in order of first reference
     refs: &'s mut Vec<(bool, String)>,
+    lists: &'s mut Numbering,
 }
 
 impl Walk<'_> {
@@ -259,6 +268,19 @@ impl Walk<'_> {
                 self.refs.push((endnote, id));
                 self.refs.len() - 1
             }
+        }
+    }
+
+    /// Its place in a list, if it is an item of one: by its own word, else its style's (number
+    /// 0: of none). A style for lists with no number to it is for what goes on under an item.
+    fn item(&mut self, style: &Style, list: Option<String>, level: Option<usize>) -> Option<Item> {
+        let level = level.or(style.level).unwrap_or(0);
+        match list.as_ref().or(style.list.as_ref()).map(String::as_str) {
+            Some("0") => None,
+            Some(id) => Some(self.lists.item(id, level)),
+            None if !style.name.starts_with("list") => None,
+            None if style.name.starts_with("list bullet") => Some(Item { depth: 0, marker: BULLET.into() }),
+            None => Some(Item { depth: 0, marker: String::new() }),
         }
     }
 
@@ -303,14 +325,13 @@ impl Walk<'_> {
             "p" if !empty => st.outer.extend(st.p.replace(Open::default())),
             "pPr" if !empty => st.in_ppr = true,
             "rPr" if !empty && !st.in_ppr => st.in_rpr = true,
-            "pStyle" | "outlineLvl" | "numPr" | "numId" if st.in_ppr => {
+            "pStyle" | "outlineLvl" | "ilvl" | "numId" if st.in_ppr => {
                 let Some(p) = st.p.as_mut() else { return };
                 match n.as_str() {
                     "pStyle" => p.pstyle = attr(e, "val"),
                     "outlineLvl" => p.outline = attr(e, "val").and_then(|v| v.parse().ok()),
-                    // (number 0: taken out of its list)
-                    "numId" => p.list = Some(attr(e, "val").as_deref() != Some("0")),
-                    _ => p.list = Some(true),
+                    "numId" => p.list = attr(e, "val"),
+                    _ => p.level = attr(e, "val").and_then(|v| v.parse().ok()),
                 }
             }
             "r" if !empty => {
@@ -373,18 +394,21 @@ impl Walk<'_> {
             "rPr" => st.in_rpr = false,
             "del" | "moveFrom" => st.deleted = st.deleted.saturating_sub(1),
             "p" => {
-                if let Some(Open { b: tb, pstyle, outline, list, .. }) = st.p.take() {
+                if let Some(Open { b: tb, pstyle, outline, list, level: at, .. }) = st.p.take() {
                     st.p = st.outer.pop();
                     if notes_part && st.skip_note {
                         return;
                     }
                     let style = pstyle.as_deref().map(|s| resolved(self.styles, s)).unwrap_or_default();
-                    let (level, quote, item) = kind_of(&style, outline);
+                    let (level, quote) = kind_of(&style, outline);
+                    let item = self.item(&style, list, at);
                     let para = match level {
                         Some(l) if !tb.is_empty() && !notes_part => Para::Heading(l, tb),
                         _ if quote => Para::Quote(tb),
-                        _ if list.unwrap_or(item) => Para::Item(tb),
-                        _ => Para::P(tb),
+                        _ => match item {
+                            Some(item) => Para::Item(tb, item),
+                            None => Para::P(tb),
+                        },
                     };
                     // (a box's own are kept until the paragraph it is in has ended)
                     if st.p.is_some() {
@@ -422,7 +446,8 @@ pub fn parse(bytes: &[u8], name: &str) -> Result<crate::Book, Error> {
     let body = read(&mut z, "word/document.xml").ok_or(Error::Unreadable(none))?;
     let (styles, lang) = read(&mut z, "word/styles.xml").map(|x| styles(&x)).unwrap_or_default();
     let mut refs: Vec<(bool, String)> = Vec::new();
-    let paras = Walk { styles: &styles, refs: &mut refs }
+    let mut lists = read(&mut z, "word/numbering.xml").map(|x| Numbering::read(&x)).unwrap_or_default();
+    let paras = Walk { styles: &styles, refs: &mut refs, lists: &mut lists }
         .paragraphs(&body, false)
         .into_iter()
         .map(|(_, p)| p)
@@ -433,12 +458,12 @@ pub fn parse(bytes: &[u8], name: &str) -> Result<crate::Book, Error> {
     for (endnote, part) in [(false, "word/footnotes.xml"), (true, "word/endnotes.xml")] {
         let Some(xml) = read(&mut z, part) else { continue };
         let mut sink = Vec::new();
-        let ps = Walk { styles: &styles, refs: &mut sink }.paragraphs(&xml, true);
+        let ps = Walk { styles: &styles, refs: &mut sink, lists: &mut lists }.paragraphs(&xml, true);
         for (id, p) in ps {
             let Some(id) = id else { continue };
             let Some(i) = refs.iter().position(|(e, x)| *e == endnote && *x == id) else { continue };
             let tb = match p {
-                Para::P(b) | Para::Quote(b) | Para::Item(b) | Para::Heading(_, b) => b,
+                Para::P(b) | Para::Quote(b) | Para::Item(b, _) | Para::Heading(_, b) => b,
                 _ => continue,
             };
             let nb = &mut notes[i].1;

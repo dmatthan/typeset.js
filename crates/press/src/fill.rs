@@ -38,7 +38,7 @@ pub mod flag {
     pub const BREAK: u16 = 128;
     /// First line of its block.
     pub const FIRST: u16 = 256;
-    /// Draw a bullet in the hang of this line.
+    /// The first line of a list's item: its mark hangs before it.
     pub const BULLET: u16 = 512;
     /// An image: `x`, `avail` and `natural` are its left, width and height in px, and
     /// `spaces` the rows it spans; the rows after it are `IMAGE_ROW` lines.
@@ -94,6 +94,8 @@ pub(crate) struct Para {
 }
 
 const EM_INDENT: f32 = 1.3;
+/// Between a list item's mark and its text. Must match the CSS (`.bul`).
+const MARK_GAP: f32 = 0.45;
 const EM_QUOTE: f32 = 1.4;
 const EM_VERSE: f32 = 1.2;
 const EM_VERSE_HANG: f32 = 1.3;
@@ -235,6 +237,42 @@ fn set_verse(m: &mut Measurer, b: &Block, bi: u32, p: &Params) -> Para {
     Para { lines, space_before: 1, space_after: 1, keep_with_next: false, whole: false }
 }
 
+/// How far each list item is set in, px (0 for what is none): a step for each list it is in,
+/// wide enough for the widest mark of that list, which hangs in it. All of them at most half
+/// the measure.
+fn list_indents(m: &mut Measurer, blocks: &[Block], p: &Params) -> Vec<f32> {
+    let em = p.typo.size;
+    let mut out = vec![0.0; blocks.len()];
+    // stretches of blocks in one list, and how deep it is: each adds its step, and what is
+    // deeper in it is a stretch of its own
+    let depth = |b: &Block| (b.kind == Kind::Li).then(|| b.listed().0);
+    let mut lists: Vec<(std::ops::Range<usize>, u8)> = vec![(0..blocks.len(), 0)];
+    while let Some((range, at)) = lists.pop() {
+        let mut i = range.start;
+        while i < range.end {
+            let inside = |j: usize| depth(&blocks[j]).is_some_and(|d| d >= at);
+            if !inside(i) {
+                i += 1;
+                continue;
+            }
+            let end = (i..range.end).find(|&j| !inside(j)).unwrap_or(range.end);
+            let its_own = (i..end).filter(|&j| depth(&blocks[j]) == Some(at));
+            let widest = its_own.map(|j| m.width(blocks[j].listed().1, 0)).fold(0.0, f32::max);
+            for x in &mut out[i..end] {
+                *x += (widest + MARK_GAP * em).max(EM_INDENT * em);
+            }
+            if (i..end).any(|j| depth(&blocks[j]) > Some(at)) {
+                lists.push((i..end, at + 1));
+            }
+            i = end;
+        }
+    }
+    for x in &mut out {
+        *x = x.min(p.measure / 2.0);
+    }
+    out
+}
+
 /// Sets one section's paragraphs into lines (no columns yet).
 fn set_paras(
     m: &mut Measurer,
@@ -248,7 +286,9 @@ fn set_paras(
     let mut out: Vec<Para> = Vec::with_capacity(sec.blocks.len());
     // (the house's indent: none after a head, a break or anything but a paragraph, or at the start)
     let mut no_indent = true;
+    let indents = list_indents(m, &sec.blocks, p);
     for (bi, b) in sec.blocks.iter().enumerate() {
+        let hung = indents[bi];
         let bi = bi as u32;
         // a block of text broken over the measure, at `x` (first line, the rest)
         let text = |m: &mut Measurer, add: u8, x: (f32, f32), sh: (bool, bool), lang: Option<&Patterns>, flags: u16| {
@@ -298,16 +338,13 @@ fn set_paras(
             Kind::P | Kind::Q | Kind::Li => {
                 // (a paragraph its book sets ragged apart from a justified text stays so)
                 let justify = p.justify && !b.set.is_some_and(|s| s.ragged);
-                let mut above = 0;
+                // (its space above in whole rows: half a row or more is one)
+                let above = b.set.map_or(0, |s| (s.above * em / p.lh).round() as u32);
                 let (x1, x2, f) = match (b.kind, b.set) {
                     (Kind::Q, _) => (EM_QUOTE * em, EM_QUOTE * em, flag::QUOTE),
-                    (Kind::Li, _) => (EM_INDENT * em, EM_INDENT * em, flag::BULLET),
-                    // a paragraph as its book sets it: its indent, and its space above in
-                    // whole rows (half a row or more is one)
-                    (_, Some(s)) => {
-                        above = (s.above * em / p.lh).round() as u32;
-                        (s.indent * em, 0.0, 0)
-                    }
+                    (Kind::Li, _) => (hung, hung, flag::BULLET),
+                    // a paragraph as its book sets it
+                    (_, Some(s)) => (s.indent * em, 0.0, 0),
                     // the house's: indented unless it follows a head, a break or the start
                     _ => (if no_indent { 0.0 } else { EM_INDENT * em }, 0.0, 0),
                 };

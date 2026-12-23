@@ -30,7 +30,7 @@ export function spokenPage(strip: Strip, cols: number[]): string {
     t += said(b.t.slice(at, open.e));
     if (b.k === BlockKind.H) html += `<h3>${t}</h3>`;
     else if (b.k === BlockKind.Pre) html += `<pre>${t}</pre>`;
-    else if (b.k === BlockKind.Li) html += `<p>• ${t}</p>`;
+    else if (b.k === BlockKind.Li) html += `<p>${b.m && !open.s ? `${esc(b.m)} ` : ''}${t}</p>`;
     else html += `<p>${t}</p>`;
     open = null;
   };

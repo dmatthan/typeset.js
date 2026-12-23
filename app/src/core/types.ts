@@ -73,6 +73,8 @@ export interface BlockData {
   img?: number;
   /** A table's shape: columns, header rows, each cell's column span. */
   tb?: { cols: number; header_rows: number; spans: number[] };
+  /** What marks a list item ("3.", "•"); empty for a further paragraph of one. */
+  m?: string;
 }
 export interface NoteData {
   label: string;
