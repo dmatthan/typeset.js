@@ -11,7 +11,5 @@ app/src/core/pkg/
 test-results/
 __pycache__/
 
-# the maintainer's own notes (a git repository of its own, linked in below)
+# your own notes and files, never committed
 .private/
-/CLAUDE.md
-/docs

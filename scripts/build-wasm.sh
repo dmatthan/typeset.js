@@ -4,9 +4,6 @@
 # build the tests run on; never one that ships.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-features=()
-[[ "${TYPESET_TEST_HOOKS:-}" == 1 ]] && features=(--features test-hooks)
-cargo build --profile wasm --target wasm32-unknown-unknown -p typeset-wasm "${features[@]}"
 BINDGEN="$(command -v wasm-bindgen || echo "${CARGO_HOME:-$HOME/.cargo}/bin/wasm-bindgen")"
 # (the CLI must be the crate's version exactly; Cargo.lock has it)
 want="$(scripts/bindgen-version.sh)"
@@ -15,6 +12,9 @@ if [[ "$have" != "$want" ]]; then
   echo "wasm-bindgen $want is needed (Cargo.lock); found ${have:-none}. Install it: cargo install wasm-bindgen-cli --version $want --locked" >&2
   exit 1
 fi
+features=()
+[[ "${TYPESET_TEST_HOOKS:-}" == 1 ]] && features=(--features test-hooks)
+cargo build --profile wasm --target wasm32-unknown-unknown -p typeset-wasm "${features[@]}"
 "$BINDGEN" --target web --out-dir app/src/core/pkg "${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/wasm/typeset_wasm.wasm"
 # (the features Rust's wasm32 target enables, `rustc --print cfg --target
 # wasm32-unknown-unknown`: an older wasm-opt allows only those it is told of)

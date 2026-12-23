@@ -19,7 +19,7 @@ test('each way a title can be wrong is named', () => {
     'Fix the press': /type\(scope\): summary/,
     'feature(press): add a thing': /type "feature"/,
     'fix(printer): add a thing': /scope "printer"/,
-    'fix: add a thing': /type\(scope\): summary/,
+    'fix: add a thing': /type\(scope\): summary .*scopes: .*press/,
     'fix(press): Add a thing': /lower case/,
     'fix(press): add a thing.': /full stop/,
     [`fix(press): ${'a'.repeat(70)}`]: /72/,

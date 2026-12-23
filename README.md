@@ -38,13 +38,14 @@ attributes, events and methods, and serving it from your own site.
 
 ## Build
 
-Rust as `rust-toolchain.toml` pins it (rustup installs it on first use), Node as
+To work on it, `scripts/setup.sh` does all this at once ([CONTRIBUTING.md](CONTRIBUTING.md)). By
+hand: Rust as `rust-toolchain.toml` pins it (rustup installs it on first use), Node as
 `.node-version` says (mise reads it), and `wasm-bindgen-cli` at the version in `Cargo.lock`
 (`scripts/build-wasm.sh` names it, and the install command, if another is installed).
 Binaryen's `wasm-opt` makes the engine its released size; without it the build works, larger.
 
 ```sh
-scripts/build-wasm.sh                 # engine → app/src/core/pkg (TYPESET_TEST_HOOKS=1: for the browser tests)
+scripts/build-wasm.sh                 # engine → app/src/core/pkg, as released
 npm --prefix app install
 npm --prefix app run dev              # http://localhost:5193/embed.html#src=/@fs/<full path of a book in this folder>
 npm --prefix app run build            # the package's reader → packages/typeset.js/reader

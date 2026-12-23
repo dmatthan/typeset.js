@@ -12,6 +12,10 @@ if (arg === '-h' || arg === '--help') {
   console.log('npx typeset.js [folder]   the reader, put in a folder of your site (public/typeset when none is named)');
   process.exit(0);
 }
+if (!existsSync(from)) {
+  console.error('This copy of the package has no reader in it. In a clone, build it first: npm --prefix app run build');
+  process.exit(1);
+}
 const to = resolve(arg ?? 'public/typeset');
 const isReader = d => existsSync(resolve(d, 'embed.html')) && existsSync(resolve(d, 'typeset.js'));
 
