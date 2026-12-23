@@ -184,6 +184,11 @@ Once ready: `book.next()` and `book.prev()` turn the pages; `book.goTo({ chapter
 `book.goTo({ at: 0.5 })` (a place as `typeset-progress` gives it); and `book.setTheme(theme)`, a theme's name or a theme as the reader exports one
 (`{ "format": "typeset-theme/1", … }`).
 
+`await book.find('virtue')` finds words as the reader's own Find does, marks them in the book,
+and gives `{ total, results }`: of the first 1000, each its number `result`
+(`book.goTo({ result: 1 })`), the words `match` with some `before` and `after`, and its
+`section`, `chapter` and `title`. `book.find('')` puts the marks away.
+
 In its box, a finger or a mouse wheel moving up or down over the book scrolls the page
 around it, as over anything else there; the book turns by its arrows, a tap at its edges, a
 swipe or a trackpad sideways, and the keys. Filling the window or the screen, it turns by

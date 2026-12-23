@@ -7,7 +7,7 @@
   import { carryOwn, carryPlace } from '../reader/carry';
   import { settings } from '../reader/settings.svelte';
   import { onPaper, themeById, themes, parseTheme } from '../reader/themes.svelte';
-  import { contentsOf } from '../reader/told';
+  import { contentsOf, findings } from '../reader/told';
   import { ui } from '../state.svelte';
   import type { Anchor } from '../reader/strip';
   import { reading } from './reading.svelte';
@@ -122,6 +122,14 @@
   }
   placed();
   document.addEventListener('fullscreenchange', placed);
+  // (one search after another, each answered with its own: the finder keeps only the last)
+  let finding = Promise.resolve();
+  async function find(id: number, query: string) {
+    const { finder, book } = reader;
+    finder.query = query;
+    await finder.run();
+    if (book) tellPage('answer', { id, value: findings(book, finder) });
+  }
   onCommand(c => void command(c));
   async function command(c: Command) {
     if (c.type === 'place') {
@@ -140,6 +148,15 @@
     // (a theme is a face and its spacing as much as colours: the text is set again for it)
     if (c.type === 'theme') {
       if (useTheme(c.theme)) await reader.settingsChanged('layout');
+      return;
+    }
+    // (found without the reader's own find bar: the page shows the results its own way)
+    if (c.type === 'find') {
+      finding = finding.then(() => find(c.id, c.query));
+      return;
+    }
+    if (c.result !== undefined) {
+      if (c.result >= 1 && c.result <= reader.finder.hits.length) reader.finder.go(c.result - 1);
       return;
     }
     // a chapter or an entry of the contents (counted from 1, as the page counts them), or a

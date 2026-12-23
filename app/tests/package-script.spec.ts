@@ -49,3 +49,48 @@ test('the contents, and where the reader is, in the same words', async ({ page: 
   await p.locator('typeset-book').evaluate(b => ((b as HTMLElement).style.width = '340px'));
   await expect.poll(() => where(p).then(w => w.pages)).not.toBe(end.pages);
 });
+
+test('find: what is found, marked in the book and gone to; asked again, the last answer stands', async ({
+  page: p,
+}) => {
+  await show(p);
+  const f = p.frameLocator('typeset-book iframe');
+  const found: any = await call(p, 'find', 'Rusticus');
+  expect(found.total).toBeGreaterThan(1);
+  expect(found.results).toHaveLength(found.total);
+  expect(found.results.map((r: any) => r.result)).toEqual(found.results.map((_: unknown, i: number) => i + 1));
+  const [{ contents }] = await heardOf(p, 'ready');
+  for (const r of found.results) {
+    expect(r.match).toMatch(/rusticus/i);
+    expect(contents).toContainEqual({ section: r.section, chapter: r.chapter, title: r.title });
+  }
+  // gone to: its part of the book, its words marked there
+  const last = found.results.at(-1);
+  await call(p, 'goTo', { result: last.result });
+  await expect.poll(() => where(p)).toMatchObject({ section: last.section });
+  await expect(f.locator('.col mark.h6').filter({ hasText: /rusticus/i })).toBeInViewport();
+  await expect(f.getByRole('searchbox')).toHaveCount(0);
+  const there = await where(p);
+  await call(p, 'goTo', { result: found.total + 1 });
+  // two at once: each its own
+  const two: any = await p.evaluate(() => {
+    const b = document.querySelector('typeset-book') as any;
+    return Promise.all([b.find('virtue'), b.find('Rusticus')]);
+  });
+  expect(two[1].total).toBe(found.total);
+  expect(two[0].results.every((r: any) => /virtue/i.test(r.match))).toBe(true);
+  // nothing asked, nothing marked
+  expect(await call(p, 'find', '')).toEqual({ total: 0, results: [] });
+  expect(await where(p)).toEqual(there);
+  // the book opened again: what was asked of the one before is answered, one way or the other
+  const gone = await p.evaluate(() => {
+    const b = document.querySelector('typeset-book') as any;
+    const asked = b.find('virtue').then(
+      () => 'answered',
+      (e: Error) => e.message,
+    );
+    b.setAttribute('theme', 'linen');
+    return asked;
+  });
+  expect(gone).toMatch(/opened again/);
+});

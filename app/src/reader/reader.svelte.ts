@@ -99,7 +99,7 @@ export class Reader {
   private trip: { from: Anchor; to: Anchor } | null = null;
   /** Highlights and find hits for a block, as the renderer draws them (hits first). */
   private highlightsOf = (key: string) => {
-    const f = this.finder.open ? this.finder.of(key) : undefined,
+    const f = this.finder.of(key),
       a = this.ownNotes?.of(key);
     return f && a ? [...f, ...a] : f || a;
   };

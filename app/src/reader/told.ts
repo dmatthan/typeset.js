@@ -3,6 +3,7 @@
  *  sections from 0 and keys. */
 import type { BookData } from '../core/types';
 import { chapTitle } from './render';
+import type { Finder } from './find.svelte';
 import type { Strip } from './strip';
 
 /** An entry of the contents, counted from 1, and its chapter's number if it is a chapter. */
@@ -40,5 +41,16 @@ export function whereabouts(strip: Strip, cols: number[]) {
     section: part?.section ?? null,
     chapter: part?.chapter ?? null,
     title: part?.title ?? null,
+  };
+}
+
+/** How many matches the page is given: a common word has thousands, and no list shows them. */
+const MOST = 1000;
+/** What was found, for a list of the page's own: how many matches there are, and the first of
+ *  them, each by its number (from 1), its words and where it is. */
+export function findings(book: BookData, finder: Finder) {
+  return {
+    total: finder.total,
+    results: finder.hits.slice(0, MOST).map((h, i) => ({ result: i + 1, ...partOf(book, h.sec), ...finder.around(h) })),
   };
 }

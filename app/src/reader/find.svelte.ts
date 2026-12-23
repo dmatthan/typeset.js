@@ -13,7 +13,8 @@ export interface Hit {
   near: boolean;
 }
 
-/** Find in book. The engine does the matching; this keeps the query, the hits and which
+/** Find in book, from the reader's own bar (`open`) or the page around it (ui/Embed.svelte).
+ *  The engine does the matching; this keeps the query, the hits and which
  *  one is current, marks them on the page and travels between them. */
 export class Finder {
   open = $state(false);
@@ -34,6 +35,9 @@ export class Finder {
   }
   hide() {
     this.open = false;
+    // (a search on its way marks nothing now)
+    clearTimeout(this.t);
+    this.seq++;
     this.query = '';
     this.hits = [];
     this.total = 0;
@@ -141,6 +145,18 @@ export class Finder {
     this.go(this.cur - 1);
   }
 
+  /** A hit's words, and some of those either side. */
+  around(h: Hit) {
+    const t = this.reader.book!.sections[h.sec].blocks[h.block].t;
+    const a = Math.max(0, h.s - 48),
+      z = Math.min(t.length, h.e + 90);
+    return {
+      before: (a > 0 ? '…' : '') + t.slice(a, h.s).replace(/^\S*\s/, a > 0 ? '' : '$&'),
+      match: t.slice(h.s, h.e),
+      after: t.slice(h.e, z) + (z < t.length ? '…' : ''),
+    };
+  }
+
   /** The hits as the result list shows them: grouped by chapter, one row per block
    *  (a block's hits share its row). */
   rows(limit = 400) {
@@ -163,19 +179,7 @@ export class Finder {
         continue;
       }
       last = id;
-      const t = book.sections[h.sec].blocks[h.block].t;
-      const a = Math.max(0, h.s - 48),
-        z = Math.min(t.length, h.e + 90);
-      const before = (a > 0 ? '…' : '') + t.slice(a, h.s).replace(/^\S*\s/, a > 0 ? '' : '$&');
-      out.push({
-        sec: h.sec,
-        chapter: chapName(book, h.sec),
-        i,
-        before,
-        match: t.slice(h.s, h.e),
-        after: t.slice(h.e, z) + (z < t.length ? '…' : ''),
-        count: 1,
-      });
+      out.push({ sec: h.sec, chapter: chapName(book, h.sec), i, ...this.around(h), count: 1 });
     }
     return out;
   }
