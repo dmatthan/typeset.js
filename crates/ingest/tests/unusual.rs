@@ -106,6 +106,40 @@ fn a_book_whose_pages_were_laid_out_by_its_maker_keeps_every_page_and_says_what_
 }
 
 #[test]
+fn a_package_file_may_write_its_elements_with_a_prefix() {
+    let ch: Vec<String> =
+        (1..=3).map(|i| format!("<h1>Part {i}</h1>{}", "<p>Some words of it.</p>".repeat(20))).collect();
+    let ncx = |p: &str| {
+        let points: String = (0..3).map(|i| format!(r#"<{p}navPoint id="n{i}"><{p}navLabel><{p}text>Named {i}</{p}text></{p}navLabel><{p}content src="c{i}.xhtml"/></{p}navPoint>"#)).collect();
+        format!(r#"<{p}ncx><{p}navMap>{points}</{p}navMap></{p}ncx>"#)
+    };
+    let read = |meta: &str, prefix: &str| {
+        let toc = ncx(if prefix.is_empty() { "" } else { "ncx:" });
+        let plain = epub_turning(r#"toc="ncx""#, meta, "fr", &ch, &[("OEBPS/toc.ncx", toc.as_bytes())]);
+        let epub = common::edited(&plain, "OEBPS/content.opf", |s| {
+            let mut s = s.replace(
+                "</manifest>",
+                r#"<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/></manifest>"#,
+            );
+            for name in ["package", "metadata", "manifest", "spine", "item ", "itemref", "meta "] {
+                s = s
+                    .replace(&format!("<{name}"), &format!("<{prefix}{name}"))
+                    .replace(&format!("</{}>", name.trim()), &format!("</{prefix}{}>", name.trim()));
+            }
+            s.replace("dc:", if prefix.is_empty() { "dc:" } else { "d:" })
+        });
+        // (its id is its file's own)
+        typeset_model::Book { id: String::new(), ..typeset_ingest::epub(&epub).unwrap() }
+    };
+    for meta in ["", r#"<meta property="rendition:layout">pre-paginated</meta>"#] {
+        let (plain, prefixed) = (read(meta, ""), read(meta, "opf:"));
+        assert_eq!((&*plain.meta.title, &*plain.meta.lang), ("Book", "fr"));
+        assert_eq!(plain.sections[0].title, "Named 0");
+        assert_eq!(plain, prefixed, "{meta}");
+    }
+}
+
+#[test]
 fn the_pages_turn_the_way_the_spine_says_but_for_a_book_set_down_the_page_and_across_here() {
     let book = |spine: &str, lang: &str, text: &str| {
         let ch: Vec<String> = (1..=2).map(|i| format!("<h1>{i}</h1>{}", text.repeat(12))).collect();

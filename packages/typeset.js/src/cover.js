@@ -84,8 +84,9 @@ export async function epubCover(src) {
   const opfPath = (await xml('META-INF/container.xml'))?.querySelector('rootfile')?.getAttribute('full-path');
   const opf = opfPath && (await xml(opfPath));
   if (!opf) return null;
-  const items = [...opf.getElementsByTagName('item')];
-  const named = [...opf.getElementsByTagName('meta')]
+  // (by their names alone: a package file may write them with a prefix, `opf:item`)
+  const items = [...opf.getElementsByTagNameNS('*', 'item')];
+  const named = [...opf.getElementsByTagNameNS('*', 'meta')]
     .find(m => m.getAttribute('name') === 'cover')
     ?.getAttribute('content');
   const item =

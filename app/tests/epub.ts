@@ -29,11 +29,10 @@ export const arabic = () => {
   );
 };
 
-/** An EPUB of these pages (each its body), its metadata and what its spine says as given: a
- *  zip, its files stored. */
+/** An EPUB of these pages (each its body), its metadata and what its spine says as given. */
 export function epubOf(title: string, meta: string, pages: string[], spine = ''): Buffer {
   const each = (f: (i: number) => string) => pages.map((_, i) => f(i)).join('');
-  const files: [string, string][] = [
+  return zipOf([
     ['mimetype', 'application/epub+zip'],
     ['META-INF/container.xml', '<container><rootfiles><rootfile full-path="b.opf"/></rootfiles></container>'],
     [
@@ -43,7 +42,11 @@ export function epubOf(title: string, meta: string, pages: string[], spine = '')
        <spine ${spine}>${each(i => `<itemref idref="p${i}"/>`)}</spine></package>`,
     ],
     ...pages.map((b, i): [string, string] => [`p${i}.xhtml`, `<html><body>${b}</body></html>`]),
-  ];
+  ]);
+}
+
+/** A zip of these files, stored. */
+export function zipOf(files: [string, string][]): Buffer {
   const parts: Buffer[] = [],
     list: Buffer[] = [];
   let at = 0;
