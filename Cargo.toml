@@ -21,8 +21,8 @@ strip = true
 [profile.wasm]
 inherits = "release"
 panic = "abort"
-# (every reader downloads the importers and a book is imported once: small, a tenth slower)
-[profile.wasm.package.typeset-ingest]
+# (every reader downloads the engine, and starts it afresh for each book: most of it runs once,
+# in code the browser compiled in haste, where small is as fast as fast, or faster)
 opt-level = "s"
 
 # Line numbers are enough for a backtrace; full debug info made target/ tens of gigabytes.

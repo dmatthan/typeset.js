@@ -18,8 +18,10 @@ fi
 "$BINDGEN" --target web --out-dir app/src/core/pkg "${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/wasm/typeset_wasm.wasm"
 # (the features Rust's wasm32 target enables, `rustc --print cfg --target
 # wasm32-unknown-unknown`: an older wasm-opt allows only those it is told of)
+# (-ocimfs: a function called from one place is folded into it only when small. Folded without
+# limit they made functions of 180 KB, which Chrome compiles whole for the little that runs)
 if command -v wasm-opt >/dev/null; then
-  wasm-opt -O3 --enable-bulk-memory --enable-multivalue --enable-mutable-globals --enable-nontrapping-float-to-int \
+  wasm-opt -O3 -ocimfs 200 --reorder-functions --enable-bulk-memory --enable-multivalue --enable-mutable-globals --enable-nontrapping-float-to-int \
     --enable-reference-types --enable-sign-ext -o app/src/core/pkg/typeset_wasm_bg.wasm app/src/core/pkg/typeset_wasm_bg.wasm
 fi
 ls -la app/src/core/pkg/typeset_wasm_bg.wasm
