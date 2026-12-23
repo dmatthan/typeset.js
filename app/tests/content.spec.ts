@@ -112,6 +112,22 @@ test('a Word manuscript opens as a book: its title, chapters and footnotes', asy
   await expect(p.locator('.col .ln a.nr').first()).toBeVisible();
 });
 
+test("a Word file's table, picture and links are set, and a link within it is followed", async ({ page: p }) => {
+  await openFile(p, '../bench/fixtures/word.docx');
+  await p.evaluate(() => (window as any).__typeset.reader.jump((window as any).__typeset.reader.strip.secStart[0]));
+  await expect(p.locator('.col .ln', { hasText: 'at high water' }).first()).toBeVisible();
+  const img = p.locator('figure.img img[alt="The harbour at dusk"]').first();
+  await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBe(960);
+  await expect(p.getByRole('img', { name: 'Picture: The harbour at dusk' }).first()).toBeAttached();
+  await expect(p.locator('.col .ln a.ur').first()).toHaveAttribute(
+    'data-u',
+    'https://example.org/survey?year=1901&sheet=2',
+  );
+  const before = await cur(p);
+  await p.locator('.col .ln a.xr').first().click();
+  await expect.poll(() => cur(p)).toBeGreaterThan(before);
+});
+
 test('a note marker opens its note; G goes to where it is printed', async ({ page: p }) => {
   test.setTimeout(120000);
   await openFile(p, '../bench/fixtures/artofwar.epub');

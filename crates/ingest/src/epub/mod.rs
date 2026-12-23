@@ -5,7 +5,7 @@
 
 use crate::builder::TextBuilder;
 use crate::heads;
-use crate::{Error, finish_book};
+use crate::{Error, finish_book, resolve};
 use ego_tree::{NodeId, NodeRef};
 use scraper::{ElementRef, Html, Node};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -117,23 +117,6 @@ fn expand_self_closing(src: &str) -> std::borrow::Cow<'_, str> {
     }
     out.push_str(&src[last..]);
     out.into()
-}
-
-/// Resolves `rel` against the directory of `base` (both zip paths).
-fn resolve(base: &str, rel: &str) -> String {
-    let rel = percent_decode(rel);
-    let mut parts: Vec<&str> = base.split('/').collect();
-    parts.pop();
-    for seg in rel.split('/') {
-        match seg {
-            "" | "." => {}
-            ".." => {
-                parts.pop();
-            }
-            s => parts.push(s),
-        }
-    }
-    parts.join("/")
 }
 
 /// The most levels a page is read as having: what goes deeper is put side by side at this

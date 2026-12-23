@@ -1,7 +1,7 @@
 //! A Word file's lists (word/numbering.xml): how each marks its items, and where each has
 //! counted to.
 
-use crate::docx::{attr, local};
+use super::styles::{attr, local};
 use crate::lists::{BULLET, DEEPEST, Marks, Numerals};
 use quick_xml::events::Event;
 use quick_xml::reader::Reader;

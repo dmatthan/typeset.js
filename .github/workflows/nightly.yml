@@ -36,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
-      - run: cargo run -q -p typeset-ingest --example fuzz -- 3000 bench/fixtures/*.epub bench/fixtures/manuscript.docx bench/fixtures/manuscript.md
+      - run: cargo run -q -p typeset-ingest --example fuzz -- 3000 bench/fixtures/*.epub bench/fixtures/*.docx bench/fixtures/manuscript.md
 
   reproduce:
     runs-on: ubuntu-24.04
