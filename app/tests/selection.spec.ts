@@ -8,7 +8,7 @@ test('a highlight over lines set close (the tightest spacing) is a band to each 
   await p.evaluate(() => {
     const v = (window as any).__typeset;
     v.setOption(v.themeById('book'), 'lineSpacing', 1);
-    v.reader.settingsChanged('layout');
+    v.reader.settingsChanged();
   });
   await p.waitForFunction(() => {
     const M = (window as any).__typeset.reader.M;

@@ -90,7 +90,7 @@ async function fitAll(p: Page) {
   return p.evaluate(async () => {
     const v = (window as any).__typeset,
       rd = v.reader;
-    await rd.settingsChanged('layout');
+    await rd.settingsChanged();
     while (rd.strip.layouts.size !== rd.book.sections.length) await new Promise(r => setTimeout(r, 30));
     await new Promise(r => setTimeout(r, 60));
     v.resetFitStats();
@@ -244,7 +244,7 @@ test("each theme its own size, a step of the reader's carried to every theme, an
     await p.evaluate(async t => {
       const v = (window as any).__typeset;
       v.settings.theme = t;
-      await v.reader.settingsChanged('layout');
+      await v.reader.settingsChanged();
     }, theme);
     await expect
       .poll(() =>
@@ -275,7 +275,7 @@ test("each theme its own size, a step of the reader's carried to every theme, an
   await p.evaluate(async () => {
     const v = (window as any).__typeset;
     v.setOption(v.themeById('book'), 'face', 'Charis');
-    await v.reader.settingsChanged('layout');
+    await v.reader.settingsChanged();
   });
   await expect.poll(() => p.evaluate(() => (window as any).__typeset.reader.appearance.look.chain[0])).toBe('Charis');
   expect(await p.evaluate(() => (window as any).__typeset.reader.M.fs)).toBe(17);
@@ -333,7 +333,7 @@ test("margins: a page's a tenth of its width, each of the reader's steps (−10 
     await p.evaluate(async m => {
       const v = (window as any).__typeset;
       v.setOption(v.themeById(v.settings.theme), 'margins', m);
-      await v.reader.settingsChanged('layout');
+      await v.reader.settingsChanged();
     }, m);
     // (the page as the geometry has it: a layout for the window's new size may land after)
     await expect
@@ -386,7 +386,7 @@ test("Book sets a book in its own leading, as Apple's Original does; the other t
       const v = (window as any).__typeset,
         b = v.themeById('book');
       new Function('v', 'b', fn)(v, b);
-      v.reader.settingsChanged('layout');
+      v.reader.settingsChanged();
     }, fn);
   await at(1.5);
   await use("v.settings.theme = 'linen'");
@@ -501,7 +501,7 @@ test('hyphenation whose patterns failed to come is tried again: the next layout 
   await p.evaluate(() => {
     const w = window as any;
     w.__typeset.settings.step = 6;
-    return w.__typeset.reader.settingsChanged('layout');
+    return w.__typeset.reader.settingsChanged();
   });
   await expect
     .poll(() => p.evaluate(() => document.querySelectorAll('.col .ln.hy').length), { timeout: 15000 })

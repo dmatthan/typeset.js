@@ -1,6 +1,5 @@
 /** Themes: the bundled ones and the reader's own, resolved for an appearance into type and
  *  palette, and saved, exported and read back. */
-import { embedOpts } from '../core/embed';
 import { kv } from '../core/kv';
 import { BUNDLED, BUNDLED_SMCP } from '../core/fonts';
 import { contrast, fitContrast, fromOklch, hexToRgb, luminance, mix, toOklch } from './color';
@@ -139,7 +138,7 @@ export const STOCK = {
   dark: { paper: fromOklch(0.205, 0.006, 80), ink: fromOklch(0.88, 0.012, 84), accent: fromOklch(0.76, 0.1, 262) },
 };
 
-/** A book on another site's page, on that page's own paper (ui/Embed.svelte): the palette
+/** A book on another site's page, on that page's own paper (hosted.ts): the palette
  *  of the theme the page chose, read light or dark as the paper is, the paper exactly the
  *  page's, the theme's ink and accent kept where they read on it (`onto`). */
 export function onPaper(t: Theme, paper: string): { palette: Palette; dark: boolean } | null {
@@ -252,11 +251,13 @@ function highlights(p: Palette, dark: boolean): string[] {
 export const themes = $state({
   user: kv.get<Theme[]>('themes', []),
   opts: kv.get<Record<string, Partial<Options>>>('themeOpts', {}),
-  /** What a page around an embedded reader chose, for the visit, never kept (ui/Embed.svelte):
-   *  its paper over one theme (by night or by day, as the paper reads), and a theme it made,
-   *  standing in the default's place. Layers on the themes, not themes of their own. */
+  /** What a page around an embedded reader chose, for the visit, never kept (hosted.ts): its
+   *  paper over one theme (by night or by day, as the paper reads), a theme it made, standing in
+   *  the default's place, and its options, whatever the theme. Layers on the themes, not themes
+   *  of their own. */
   paper: null as { of: string; dark: boolean; palette: Palette } | null,
   mine: null as Theme | null,
+  asked: {} as Partial<Options>,
   /** The open book's own leading, where it sets one (reader.svelte.ts): Book's, as Apple
    *  Books' Original keeps a book's. A layer for the book, never kept. */
   leading: null as number | null,
@@ -280,8 +281,7 @@ export const designOf = (t: Theme): Options => ({
     : {}),
   hyphenate: t.options.hyphenate ?? true,
   face: t.type.family,
-  // (what the page around the book asked for, whatever the theme)
-  ...embedOpts.options,
+  ...themes.asked,
 });
 export function optionsOf(t: Theme): Options {
   return { ...designOf(t), ...themes.opts[t.id] };

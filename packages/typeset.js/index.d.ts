@@ -15,10 +15,11 @@ export interface BookOptions {
   /** Where it opens: "text" (its first chapter, past the title page), a chapter's number, from
    *  1, or an EPUB CFI. A place kept (`remember`) comes first. */
   start?: 'text' | number | `epubcfi(${string})`;
+  /** This and the seven below are where the reader starts from: they may change them, and their
+   *  change stays (on later visits, with `remember`). As attributes of an element, all eight can
+   *  be changed while the book is open. */
   theme?: Exclude<Theme, object>;
-  /** The type, in steps from the theme's own size: -6 to 6. This and the five below are where
-   *  the reader starts from: they may change them, and their change stays (on later visits, with
-   *  `remember`). */
+  /** The type, in steps from the theme's own size: -6 to 6. */
   size?: number;
   /** -10 to 10, wider as it grows. */
   margins?: number;

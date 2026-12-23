@@ -62,7 +62,7 @@ test('the page changed while a book opens: it opens at its place, as the page wa
   const size = await p.evaluate(() => {
     const { settings, reader } = (window as any).__typeset;
     settings.step += 3;
-    void reader.settingsChanged('layout');
+    void reader.settingsChanged();
     return reader.appearance.params(reader.measure()).size;
   });
   go();
@@ -86,7 +86,7 @@ test('a typeface that did not come is said, and comes the next time it is chosen
     p.evaluate(theme => {
       const v = (window as any).__typeset;
       v.settings.theme = theme;
-      return v.reader.settingsChanged('layout');
+      return v.reader.settingsChanged();
     }, theme);
   const face = () => p.evaluate(() => getComputedStyle(document.querySelector('.col .ln')!).fontFamily);
   const before = await face();
@@ -137,7 +137,7 @@ test('Linen, whose face has a file for each weight, fetches those it sets and no
       const v = (window as any).__typeset;
       v.settings.theme = 'linen';
       v.setOption(v.themeById('linen'), 'boldText', bold);
-      return v.reader.settingsChanged('layout');
+      return v.reader.settingsChanged();
     }, bold);
   // (this book has no character beyond a face's core, and nothing in it is bold and italic)
   const of = (...names: string[]) => names.map(n => `Charis-${n}.ttf`);

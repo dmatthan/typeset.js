@@ -50,7 +50,7 @@ test('a phone: justified as the theme or the reader says, at any size, however f
       const v = (window as any).__typeset;
       new Function('v', 'b', fn)(v, v.themeById('book'));
       const fs = v.reader.M.fs;
-      v.reader.settingsChanged('layout');
+      v.reader.settingsChanged();
       return fs;
     }, fn);
     return fs;

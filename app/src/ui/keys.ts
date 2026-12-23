@@ -60,7 +60,7 @@ const NAMES = ['one column', 'two columns', 'three columns'];
 async function cycleLayout(reader: Reader) {
   settings.layout = ORDER[(ORDER.indexOf(settings.layout) + 1) % ORDER.length];
   save();
-  await reader.settingsChanged('layout');
+  await reader.settingsChanged();
   const name = NAMES[ui.cols - 1];
   toast(
     settings.layout === 'auto'

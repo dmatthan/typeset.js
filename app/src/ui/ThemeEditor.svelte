@@ -81,7 +81,7 @@
     resetOptions(t);
     settings.theme = t.id;
     save();
-    void reader.settingsChanged('layout');
+    void reader.settingsChanged();
     toast(`${t.name} saved`);
     ui.dialog = 'settings';
   }

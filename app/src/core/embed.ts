@@ -19,6 +19,7 @@
  *    page → frame   goto { chapter } | goto { section } | goto { at } | goto { result }
  *                   goto { highlight } | goto { cfi }   turn { by: 1 or -1 }   ask { id, what, … } (reader/asked.ts)   theme { theme: id or typeset-theme/1 }
  *                   place { place } (where the book is now: box or window)
+ *                   set { as } (how the book is set, changed: as in the address, `embedOptions`)
  *  The page names its origin in the address (`host`); without it the frame says nothing
  *  and takes no commands. */
 import { stale, type BookData, type Core } from './types';
@@ -96,6 +97,9 @@ export interface EmbedOptions {
   place: 'box' | 'window';
 }
 
+/** What the page's author has been told: once each, however often the page says it. */
+const said = new Set<string>();
+
 export function embedOptions(hash: string): EmbedOptions {
   const q = new URLSearchParams(hash.replace(/^#/, ''));
   // a value as the page wrote it, read; one that means nothing is left out, and its author told
@@ -103,7 +107,9 @@ export function embedOptions(hash: string): EmbedOptions {
     const v = q.get(name)?.trim();
     if (!v) return undefined;
     const got = as(v);
-    if (got === undefined) console.warn(`typeset.js: ${name}="${v}" is left out: it takes ${expected}.`);
+    const why = `typeset.js: ${name}="${v}" is left out: it takes ${expected}.`;
+    if (got === undefined && !said.has(why)) console.warn(why);
+    if (got === undefined) said.add(why);
     return got;
   };
   const number = (name: string, min: number, max: number, whole = true) =>
@@ -128,7 +134,7 @@ export function embedOptions(hash: string): EmbedOptions {
   };
   const ch = /^(\d+)(?:-(\d+))?$/.exec(q.get('ch') ?? '');
   const chapters: [number, number] | undefined = ch ? [+ch[1], +(ch[2] ?? ch[1])] : undefined;
-  const ui = q.get('ui') === 'minimal' || q.get('ui') === 'none' ? (q.get('ui') as Chrome) : 'full';
+  const ui = oneOf<Chrome>('ui', 'full', 'minimal', 'none') ?? 'full';
   const off = new Set((q.get('off') ?? '').split(/[\s,]+/));
   const shown = (f: keyof Features) => (ui === 'full' || f === 'links') && !(OFF.includes(f) && off.has(f));
   const host = url(q.get('host'));
@@ -208,6 +214,7 @@ export type Command =
   | { type: 'ask'; id: number; what: string; detail: Record<string, unknown> }
   | { type: 'turn'; by: 1 | -1 }
   | { type: 'theme'; theme: unknown }
+  | { type: 'set'; as: string }
   | { type: 'place'; place: 'box' | 'window' };
 
 /** Listens for the page's commands: from the frame's own parent and its named origin only,
@@ -243,6 +250,7 @@ export function onCommand(run: (c: Command) => void) {
       run({ type: 'ask', id: d.id, what: d.what, detail: d });
     else if (d.type === 'turn' && (d.by === 1 || d.by === -1)) run({ type: 'turn', by: d.by });
     else if (d.type === 'theme') run({ type: 'theme', theme: d.theme });
+    else if (d.type === 'set' && typeof d.as === 'string') run({ type: 'set', as: d.as });
     else if (d.type === 'place' && (d.place === 'box' || d.place === 'window')) run({ type: 'place', place: d.place });
   });
 }

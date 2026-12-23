@@ -2,7 +2,7 @@
  *  reader starts from and may change. */
 import type { Page } from '@playwright/test';
 import { expect, test } from './base';
-import { hostPage, ready } from './page';
+import { heardOf, hostPage, ready } from './page';
 
 test.use({ motion: null });
 
@@ -114,13 +114,118 @@ test("the reader's own change stays over the page's, and a theme's change keeps 
   expect(back.colW / back.fs).toBeLessThanOrEqual(asked.colW / asked.fs + 1);
 });
 
+test('how the book is set, changed by the page: applied where the book is, all at once, in the same frame', async ({
+  page: p,
+}) => {
+  await show(p, 'start="text"');
+  await p.evaluate(() => (document.querySelector('typeset-book') as any).goTo({ at: 0.5 }));
+  await expect.poll(() => at(p)).toMatch(/Page \d{2,}/);
+  const plain = await set(p);
+  const chapter = (await at(p))!.split(', ')[1];
+  // (every way the page looks, from one to the next; and that the frame is the one there was)
+  await frame(p)
+    .locator('.reader')
+    .evaluate(el => {
+      const w = window as any;
+      w.looks = [];
+      const look = () => {
+        const v = (k: string) => getComputedStyle(el).getPropertyValue(k).trim();
+        const now = [v('--paper'), v('--fs'), v('--lh')].join(' ');
+        if (w.looks.at(-1) !== now) w.looks.push(now);
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+  const looks = () => p.frames()[1].evaluate(() => (window as any).looks as string[]);
+  await p.evaluate(() => {
+    const b = document.querySelector('typeset-book')!;
+    b.setAttribute('appearance', 'dark');
+    b.setAttribute('theme', 'linen');
+    b.setAttribute('size', '2');
+    b.setAttribute('line-spacing', '1.8');
+  });
+  await expect.poll(async () => (await set(p)).fs).toBeGreaterThan(plain.fs);
+  const dark = await set(p);
+  expect(dark.lh).toBe(Math.round(dark.fs * 1.8));
+  expect(dark.paper).not.toBe(plain.paper);
+  expect(await looks(), 'one look, then the other').toHaveLength(2);
+  expect((await at(p))!.split(', ')[1]).toBe(chapter);
+  // the colours alone: nothing set again; a paper, and the attributes taken away
+  await p.evaluate(() => document.querySelector('typeset-book')!.setAttribute('appearance', 'light'));
+  await expect.poll(async () => (await set(p)).paper).not.toBe(dark.paper);
+  expect((await set(p)).fs).toBe(dark.fs);
+  await p.evaluate(() => document.querySelector('typeset-book')!.setAttribute('paper', '#102030'));
+  await expect.poll(async () => (await set(p)).paper.trim()).toBe('#102030');
+  await p.evaluate(() => {
+    const b = document.querySelector('typeset-book')!;
+    for (const k of ['appearance', 'theme', 'size', 'line-spacing', 'paper']) b.removeAttribute(k);
+  });
+  await expect.poll(() => set(p)).toEqual(plain);
+  expect((await at(p))!.split(', ')[1]).toBe(chapter);
+  expect(await heardOf(p, 'ready')).toHaveLength(1);
+  // another part of the book is the book opened again
+  await p.evaluate(() => document.querySelector('typeset-book')!.setAttribute('chapters', '2'));
+  await expect.poll(() => heardOf(p, 'ready')).toHaveLength(2);
+});
+
+test('what the reader changed stays theirs as the page changes it; a command after a change follows it', async ({
+  page: p,
+}) => {
+  await show(p, 'start="text" size="1"');
+  await frame(p).locator('.stage').focus();
+  await p.keyboard.press('s');
+  await frame(p).getByRole('button', { name: 'Larger type' }).click();
+  await frame(p).locator('.th', { hasText: 'Linen' }).click();
+  await p.keyboard.press('Escape');
+  const asked = await set(p);
+  await p.evaluate(() => {
+    const b = document.querySelector('typeset-book') as any;
+    b.setAttribute('size', '-3');
+    b.setAttribute('margins', '9');
+  });
+  await expect.poll(async () => (await set(p)).colW).toBeLessThan(asked.colW);
+  expect((await set(p)).fs).toBe(asked.fs);
+  // (a theme set by the method is shown over theirs, and another attribute leaves it)
+  await p.evaluate(() => (document.querySelector('typeset-book') as any).setTheme('slate'));
+  await expect.poll(async () => (await set(p)).paper).not.toBe(asked.paper);
+  const slate = await set(p);
+  await p.evaluate(() => {
+    const b = document.querySelector('typeset-book') as any;
+    b.setAttribute('margins', '0');
+    b.goTo({ chapter: 4 });
+  });
+  await expect.poll(async () => (await set(p)).colW).toBeGreaterThan(slate.colW);
+  expect((await set(p)).paper).toBe(slate.paper);
+  await expect.poll(() => at(p)).toMatch(/IV/);
+});
+
+test('a book opened from a shelf or over the page is set again with the element it came from', async ({ page: p }) => {
+  await p.route('**/shelf.json', r => r.fulfill({ json: [{ title: 'Meditations', src: BOOK }] }));
+  await hostPage(p, '<typeset-library src="/shelf.json" appearance="light"></typeset-library>');
+  await p.getByRole('button', { name: 'Meditations' }).click();
+  await ready(p);
+  const light = await set(p);
+  await p.evaluate(() => document.querySelector('typeset-library')!.setAttribute('appearance', 'dark'));
+  await expect.poll(async () => (await set(p)).paper).not.toBe(light.paper);
+  const dark = await set(p);
+  await hostPage(p, `<typeset-open src="${BOOK}" appearance="light"><button id="go">Read</button></typeset-open>`);
+  await p.locator('#go').click();
+  await ready(p);
+  await p.evaluate(() => document.querySelector('typeset-open')!.setAttribute('appearance', 'dark'));
+  await expect.poll(async () => (await set(p)).paper).toBe(dark.paper);
+  expect(await heardOf(p, 'ready')).toHaveLength(1);
+});
+
 test('a value an attribute does not take is left out, and the console says what it takes', async ({ page: p }) => {
   const said: string[] = [];
   p.on('console', m => m.type() === 'warning' && said.push(m.text()));
   await show(p, 'start="text"');
   const plain = await set(p);
   expect(said).toEqual([]);
-  await show(p, 'start="text" size="huge" margins="40" line-spacing="0" columns="1.5" align="left" appearance="night"');
+  await show(
+    p,
+    'start="text" size="huge" margins="40" line-spacing="0" columns="1.5" align="left" appearance="night" theme="sepia" ui="tiny"',
+  );
   expect(await set(p)).toEqual(plain);
   for (const k of [
     'size="huge"',
@@ -129,6 +234,8 @@ test('a value an attribute does not take is left out, and the console says what 
     'columns="1.5"',
     'align="left"',
     'appearance="night"',
+    'theme="sepia"',
+    'ui="tiny"',
   ])
     expect(
       said.filter(s => s.includes(k) && s.includes('it takes')),

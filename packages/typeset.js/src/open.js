@@ -1,5 +1,5 @@
 // A book opened over the page: open(), and <typeset-open>, whose press opens one.
-import { BOOK } from './book.js';
+import { BOOK, passOn, SET } from './book.js';
 import { COVER, epubCover, isEpub, letGo, pictureOf } from './covers.js';
 import { Base, tell } from './page.js';
 
@@ -34,6 +34,8 @@ export function open(attrs = {}, onclose) {
 }
 
 export class TypesetOpen extends Base {
+  static observedAttributes = SET;
+
   constructor() {
     super();
     /** the book while it is open, and how to close it
@@ -100,6 +102,13 @@ export class TypesetOpen extends Base {
       this.setAttribute('role', 'button');
       if (!this.hasAttribute('aria-label')) this.setAttribute('aria-label', title ? `Read ${title}` : 'Read the book');
     }
+  }
+
+  /** @param {string} name
+   *  @param {string | null} _was
+   *  @param {string | null} value */
+  attributeChangedCallback(name, _was, value) {
+    passOn(this.book, name, value);
   }
 
   disconnectedCallback() {
