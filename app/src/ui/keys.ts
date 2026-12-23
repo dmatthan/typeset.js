@@ -93,7 +93,7 @@ const KEYS: Partial<Record<string, { need?: keyof Features; run: (k: Keyed) => v
 export function readerKey(e: KeyboardEvent, k: Keyed): boolean {
   if (e.metaKey || e.altKey) return false;
   if (e.ctrlKey) {
-    const find = (e.key === 'f' || e.key === 'F') && ui.open;
+    const find = (e.key === 'f' || e.key === 'F') && ui.open && features.find;
     if (find) openFind(k);
     return find;
   }

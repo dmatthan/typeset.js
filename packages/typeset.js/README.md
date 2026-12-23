@@ -169,7 +169,7 @@ It has rounded corners and a 1 px border in the page's text colour: `border-radi
 | `align` | `justify` or `start` |
 | `appearance` | `light` or `dark`; without it, the system's |
 | `back` | a way back, shown as Back: an address (opened in the page's window), or with no value the page's own history. Without it, none (the page is the way back) |
-| `end-href`, `end-label` | a way on, on a card at the end |
+| `end-href`, `end-label` | a way on, on a card at the end: its address, and its words (`Continue reading` by default; 60 characters at most) |
 | `remember` | keep the reader's place, highlights, bookmarks and settings in the browser, also when the book's file changes (off by default) |
 | `ui` | the reader's own interface: `full` (the default: Back where asked for, a bookmark, Expand, and a menu with the contents, find, and type and theme; arrows at the foot), `minimal` (the title and page number only) or `none`. Keys follow what is shown: with `minimal` or `none` the book turns pages and follows links, nothing more |
 | `off` | features to turn off, any of `contents settings find highlights links arrows` (`highlights` includes bookmarks; `arrows` are the ones at the foot, in the book's box); their buttons, keys and Help entries are removed. The methods below work all the same |
@@ -181,11 +181,12 @@ text; over the window on a computer, three steps larger. `size` counts from eith
 How the book is set (`theme` to `appearance`) is where a reader starts from: they may change it
 in the reader, and their change stays while the page is open, and for later visits with
 `remember`. A value an attribute does not take is left out, and the browser's console says what it
-takes.
+does take.
 
 These same attributes can be changed at any time, by a page's own light and dark switch, say: the
-book is set again where it is, its reader's place kept. The others, `src` too, open the book again,
-and `typeset-ready` comes again; without `remember`, the place and highlights go with the old one.
+book is set again where it is, its reader's place kept. The others, `src` too (but not `title`),
+open the book again, and `typeset-ready` comes again; without `remember`, the place and highlights
+go with the old one.
 
 A book far down a page is fetched only as it is scrolled near, and `typeset-ready` comes then
 (as an `<iframe loading="lazy">` does, by the browser's own distance).
@@ -213,7 +214,7 @@ and is kept as any book is ([below](#what-stays-in-the-browser)). With
 input.onchange = () => book.load(input.files[0]);
 ```
 
-Once ready: `book.next()` and `book.prev()` turn the pages; `book.goTo({ chapter: 3 })`,
+Once ready (before `typeset-ready` they throw): `book.next()` and `book.prev()` turn the pages; `book.goTo({ chapter: 3 })`,
 `book.goTo({ section: 1 })` (an entry of the contents; one from `typeset-ready` can be given
 as it is, as can a match or a highlight, below),
 `book.goTo({ cfi })` or `book.goTo({ at: 0.5 })` (a place as `typeset-progress` gives it); and `book.setTheme(theme)`, a theme's name or a theme as the reader exports one, shown whatever the reader chose
@@ -256,7 +257,8 @@ the wheel and by swipes up and down too. (For a book that is the whole page, lin
 `<typeset-open>`, below.)
 
 **Expand**, at the bottom left, fills the page's window with the book; the page behind it
-keeps its scroll position.
+keeps its scroll position. A page's own button does the same with `book.expand()`, and
+`book.collapse()` puts the book back in its box.
 From there the same control is **Full screen**, the browser's, where the frame allows it
 (not on an iPhone). **×** at the top left returns the book to its box from either; Escape
 goes back one step, and the browser's Back returns to the page.
@@ -268,7 +270,7 @@ Its content (a button, an image, any element) opens the book over the whole wind
 shows the book's cover: an EPUB's own, read from the file, or `cover="/cover.jpg"`; `title`
 labels it; `typeset-open::part(cover)` sizes it. It takes `<typeset-book>`'s attributes except
 `back`: × or the browser's Back closes the book and restores the page. (With `ui="minimal"` or
-`none` there is no ×: Escape, the browser's Back, or a button of your own with `close()`.) It sends `typeset-open` and `typeset-close`; the
+`none` there is no ×: Escape, the browser's Back, or the element's `close()` from your own code.) It sends `typeset-open` and `typeset-close`; the
 reader's events come from the `<typeset-book>` it opens (`element.book`), which is set again when
 these attributes change, as is `<typeset-library>`'s.
 
@@ -282,7 +284,7 @@ const reading = open({ src: '/books/book.epub', chapters: '3' }, () => console.l
 
 ### `<typeset-library>`
 
-A shelf from a JSON list, `[{ "title", "author", "src", "cover" }]`; each book opens in
+A shelf from a JSON list, `[{ "title", "author", "src", "cover" }]` (or one under `books`); each book opens in
 place. Without `cover`, an EPUB's own cover is read from the file with range requests. Its `remember`, `start`,
 `ui`, `off`, and `theme` to `appearance` go to each book it opens. What that book
 tells is heard on the library, and `library.book` is the `<typeset-book>`, while one is open.

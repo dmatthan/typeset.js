@@ -51,7 +51,7 @@ export function passOn(book, name, value) {
 let asks = 0;
 
 export class TypesetBook extends Base {
-  static observedAttributes = [...BOOK, 'back'];
+  static observedAttributes = [...BOOK, 'back', 'title'];
 
   constructor() {
     super();
@@ -349,7 +349,8 @@ export class TypesetBook extends Base {
     const p = new URLSearchParams();
     for (const k of SET) {
       const v = this.getAttribute(k);
-      const as = k !== 'paper' || !v ? v : v === 'page' ? behind(this) : painted(v);
+      // (a paper that is no colour goes as it is written, for the reader to say so)
+      const as = k !== 'paper' || !v ? v : v === 'page' ? behind(this) : (painted(v) ?? v);
       if (as) p.set(k, as);
     }
     return p.toString();

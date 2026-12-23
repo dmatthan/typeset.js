@@ -38,8 +38,8 @@ fn epub_turning(spine: &str, meta: &str, lang: &str, chapters: &[String], extra:
 
 #[test]
 fn a_chinese_chapter_of_a_few_paragraphs_is_a_chapter() {
-    // (counted by spaces, each paragraph was one word, and a chapter of fewer than
-    // fifteen paragraphs was taken for a title page)
+    // (counted by spaces, each paragraph would be one word, and a chapter of fewer than
+    // fifteen paragraphs taken for a title page)
     let p = "<p>子曰：「學而時習之，不亦說乎？有朋自遠方來，不亦樂乎？人不知而不慍，不亦君子乎？」</p>";
     let ch: Vec<String> = (1..=3).map(|i| format!("<h1>學而第{i}</h1>{}", p.repeat(3))).collect();
     let b = typeset_ingest::epub(&epub("zh-Hant", &ch, &[])).unwrap();

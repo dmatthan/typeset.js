@@ -12,15 +12,14 @@
 import { TypesetBook } from './book.js';
 import { TypesetLibrary } from './library.js';
 import { TypesetOpen } from './open.js';
-import { inBrowser } from './page.js';
+import { define } from './page.js';
 
 export { open } from './open.js';
 export { serveFrom } from './page.js';
 
 // (once the script importing this has run: a serveFrom of its comes before any frame)
 queueMicrotask(() => {
-  if (!inBrowser) return;
-  if (!customElements.get('typeset-book')) customElements.define('typeset-book', TypesetBook);
-  if (!customElements.get('typeset-open')) customElements.define('typeset-open', TypesetOpen);
-  if (!customElements.get('typeset-library')) customElements.define('typeset-library', TypesetLibrary);
+  define('typeset-book', TypesetBook);
+  define('typeset-open', TypesetOpen);
+  define('typeset-library', TypesetLibrary);
 });

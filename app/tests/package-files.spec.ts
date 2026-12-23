@@ -180,14 +180,21 @@ test("a reader's folder that is not served is said so, on the page and in the co
   await expect.poll(heard).toEqual([['ready', expect.anything()]]);
 });
 
-test('an attribute is an attribute to a framework too: none is a property of the element, which React would set instead', async ({
+test('an attribute is an attribute to a framework too: set as a property, as React would where there is one, it is the same', async ({
   page: p,
 }) => {
   await p.goto('/');
   await p.waitForFunction(() => customElements.get('typeset-book'));
   const both = await p.evaluate(() => {
     const names = (customElements.get('typeset-book') as any).observedAttributes as string[];
-    const of = (tag: string) => names.filter(n => n in document.createElement(tag));
+    // (`title` is every element's own, and sets the attribute)
+    const of = (tag: string) =>
+      names.filter(n => {
+        const el = document.createElement(tag) as any;
+        if (!(n in el)) return false;
+        el[n] = 'x';
+        return el.getAttribute(n) !== 'x';
+      });
     return [names.length > 5, of('typeset-book'), of('typeset-open'), of('typeset-library')];
   });
   expect(both).toEqual([true, [], [], []]);
