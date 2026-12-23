@@ -8,7 +8,7 @@ mod epub;
 mod heads;
 mod lists;
 mod markdown;
-mod numbering;
+mod pictures;
 mod text;
 pub mod write;
 
@@ -37,7 +37,8 @@ pub use typeset_model::Book;
 /// which way the pages turn (`Book::rtl`);
 /// Word's text boxes, hidden text and numbered characters, Markdown's tables, HTML and
 /// nested lists, headings with nothing under them as parts. 9: where the text stands in an
-/// EPUB's files (`Book::sources`); text struck through, and code in a sentence.
+/// EPUB's files (`Book::sources`); text struck through, and code in a sentence; Word's
+/// tables, pictures and links, its printed list of contents left out.
 pub const VERSION: u32 = 9;
 use std::io::Read;
 use typeset_model::{Block, Kind, Meta, Section, SectionKind};
@@ -216,6 +217,23 @@ pub fn fnv64(bytes: &[u8]) -> u64 {
         h = h.wrapping_mul(0x100000001b3);
     }
     h
+}
+
+/// Resolves `rel` against the directory of `base` (both zip paths).
+pub(crate) fn resolve(base: &str, rel: &str) -> String {
+    let rel = typeset_model::percent_decode(rel);
+    let mut parts: Vec<&str> = base.split('/').collect();
+    parts.pop();
+    for seg in rel.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            s => parts.push(s),
+        }
+    }
+    parts.join("/")
 }
 
 pub(crate) fn finish_book(source: &[u8], meta: Meta, sections: Vec<Section>) -> Book {

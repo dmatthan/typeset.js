@@ -60,7 +60,7 @@ fn a_list_is_the_same_from_each_kind_of_file() {
         <w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl>
         <w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="o"/></w:lvl></w:abstractNum>
         <w:num w:numId="4"><w:abstractNumId w:val="0"/></w:num></w:numbering>"#;
-    let docx = common::docx_with(&body.concat(), "T", "A", &[("word/numbering.xml", numbering)]);
+    let docx = common::docx_with(&body.concat(), "T", "A", &[("word/numbering.xml", numbering.as_bytes())]);
     assert_eq!(items(&typeset_ingest::any(&docx, "a.docx").unwrap()), LIST);
 }
 

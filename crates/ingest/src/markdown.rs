@@ -29,7 +29,7 @@ pub fn parse(bytes: &[u8], name: &str) -> Result<crate::Book, Error> {
         let n = notes.len() + 1;
         notes.push((n.to_string(), TextBuilder::new()));
     }
-    assemble(bytes, name, Doc { meta, paras, notes })
+    assemble(bytes, name, Doc { meta, paras, notes, images: Vec::new() })
 }
 
 /// The document as its events come: the blocks so far, the notes by number, and what is

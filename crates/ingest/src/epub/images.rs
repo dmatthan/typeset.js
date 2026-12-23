@@ -1,5 +1,6 @@
 //! The images an EPUB's text met: read, measured, and those too small to show left out.
 use super::*;
+use crate::pictures;
 
 /// Reads and measures the images the walk met. Ones that cannot be shown, or are mere
 /// icons (Gutenberg's "enlarge" buttons, ornaments under 24 px), lose their blocks.
@@ -25,31 +26,20 @@ pub(super) fn load_images(
                 return None;
             }
             let bytes = z.bytes(path)?;
-            if bytes.len() > 20_000_000 {
+            if bytes.len() > pictures::LIMIT {
                 return None;
             }
             if let Some(xhtml) = drawing(&bytes) {
                 return Some(rich_image(alt, xhtml));
             }
-            let mime = match imagesize::image_type(&bytes).ok()? {
-                imagesize::ImageType::Png => "image/png",
-                imagesize::ImageType::Jpeg => "image/jpeg",
-                imagesize::ImageType::Gif => "image/gif",
-                imagesize::ImageType::Webp => "image/webp",
-                _ => return None,
-            };
-            let d = imagesize::blob_size(&bytes).ok()?;
-            let (w, h) = ((d.width as f32 / density).round() as u32, (d.height as f32 / density).round() as u32);
-            if w < 24 || h < 24 {
-                return None;
-            }
+            let (mime, w, h) = pictures::measured(&bytes)?;
             // Gutenberg names images by number and repeats it as their description
             let alt = if alt.chars().all(|c| c.is_ascii_digit() || c.is_whitespace() || c == '_') {
                 String::new()
             } else {
                 alt.clone()
             };
-            Some(typeset_model::Image { mime: mime.into(), w, h, alt, bytes })
+            pictures::shown(mime, w / density, h / density, alt, bytes)
         })();
         remap.push(img.map(|i| {
             out.push(i);

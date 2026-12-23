@@ -2,17 +2,8 @@
 //! drawings and formulas, whatever a figure is made of, and the style, links and breaks of
 //! text that stands beside blocks.
 mod common;
-use common::epub_with;
+use common::{epub_with, png};
 use typeset_model::{Block, Book, RICH, style};
-
-/// A PNG's head (all an importer reads of one): `w` by `h`.
-fn png(w: u32, h: u32) -> Vec<u8> {
-    let mut b = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
-    b.extend(w.to_be_bytes());
-    b.extend(h.to_be_bytes());
-    b.extend([8, 6, 0, 0, 0, 0, 0, 0, 0]);
-    b
-}
 
 const LINE_ART: &str = r#"<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80" onload="alert(1)"><style>.l { stroke: red }</style><script>alert(2)</script><path class="l" d="M0 0h9"/></svg>"#;
 
