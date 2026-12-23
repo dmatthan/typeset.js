@@ -12,7 +12,7 @@ pub(super) fn filled(named: &Source, doc: &Html, src: &str, origins: &[(u64, Vec
         wanted: origins.iter().flat_map(|(_, o)| o).map(|o| (o.node, None)).collect(),
         // (the parser gives a table's rows a `tbody` where the book has none, which it cannot
         // tell apart: a document that writes none has only the parser's)
-        tbody: src.contains("<tbody"),
+        tbody: src.split('<').any(|tag| tag.starts_with("tbody")),
         elements: Vec::new(),
     };
     count.element(doc.root_element(), 0, 0);
@@ -53,7 +53,7 @@ pub(super) fn filled(named: &Source, doc: &Html, src: &str, origins: &[(u64, Vec
 struct Count {
     /// The nodes blocks came from: the element (its place in `elements`), which of its
     /// texts (0: the element itself), and how much of that text comes before the node.
-    wanted: HashMap<NodeId, Option<(u32, u32, u32)>>,
+    wanted: ById<Option<(u32, u32, u32)>>,
     tbody: bool,
     elements: Vec<Element>,
 }

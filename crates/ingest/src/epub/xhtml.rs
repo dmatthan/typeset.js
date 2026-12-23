@@ -405,7 +405,9 @@ impl Extractor {
                     if heading_level(&name).is_some() {
                         self.check_within(&e);
                     }
-                    self.see_id(&e, notelike(&e));
+                    if e.value().id().is_some() {
+                        self.see_id(&e, notelike(&e));
+                    }
                     self.block(e, &name, ctx);
                 }
                 _ => {}

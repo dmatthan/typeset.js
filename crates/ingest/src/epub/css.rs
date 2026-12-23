@@ -12,8 +12,8 @@
 //! element's own `style`. `@media` rules for print or for Kindle are left out; rules on
 //! pseudo-elements (`::before`, `:first-letter`) cannot change text and are skipped.
 
+use super::state::ById;
 use crate::lists::{Marks, Numerals};
-use ego_tree::NodeId;
 use scraper::{ElementRef, Html, Selector};
 use std::collections::HashMap;
 
@@ -75,12 +75,55 @@ impl Props {
     }
 }
 
-/// A style sheet's rules that matter here: (selector text, what it says).
-pub(crate) type Sheet = Vec<(String, Props)>;
+/// A rule of a style sheet: what it is about, how far that counts against another's, and what it
+/// says.
+pub(crate) struct Rule {
+    about: Selector,
+    weight: (u16, u16, u16),
+    says: Props,
+}
+
+/// A style sheet's rules that matter here, kept by what the last part of a selector asks of an
+/// element, a class or else a name, so that only those are tried on it. The rest, which ask for
+/// neither or are not told apart here, are tried on them all.
+#[derive(Default)]
+pub(crate) struct Sheet {
+    rules: Vec<Rule>,
+    names: HashMap<String, Vec<usize>>,
+    classes: HashMap<String, Vec<usize>>,
+    rest: Vec<usize>,
+}
+
+impl Sheet {
+    fn add(&mut self, selector: &str, says: Props) {
+        let Ok(about) = Selector::parse(selector) else { return };
+        let last = selector.rsplit(|c: char| c.is_ascii_whitespace() || ">+~".contains(c)).next().unwrap_or_default();
+        let name = last.split(['.', '#', ':']).next().unwrap_or_default();
+        let class = last.split_once('.').and_then(|(_, c)| c.split(['.', '#', ':']).next());
+        let of = if selector.contains(['(', '[', '|', '\\', '*']) {
+            &mut self.rest
+        } else if let Some(class) = class {
+            self.classes.entry(class.to_string()).or_default()
+        } else if !name.is_empty() {
+            self.names.entry(name.to_ascii_lowercase()).or_default()
+        } else {
+            &mut self.rest
+        };
+        of.push(self.rules.len());
+        self.rules.push(Rule { about, weight: specificity(selector), says });
+    }
+
+    /// The rules about `e`, but for the rest.
+    fn about<'a>(&'a self, e: &'a ElementRef) -> impl Iterator<Item = usize> + 'a {
+        let name = self.names.get(&e.value().name().to_ascii_lowercase());
+        let classes = e.value().classes().filter_map(|c| self.classes.get(c));
+        name.into_iter().chain(classes).flatten().copied().filter(|&i| self.rules[i].about.matches(e))
+    }
+}
 
 /// Reads a style sheet (a file's, or a `<style>` element's).
 pub(crate) fn parse_sheet(src: &str) -> Sheet {
-    let mut out = Vec::new();
+    let mut out = Sheet::default();
     rules(&strip_comments(src), &mut out);
     out
 }
@@ -165,7 +208,7 @@ fn rules(s: &str, out: &mut Sheet) {
             {
                 continue;
             }
-            out.push((sel.to_string(), props));
+            out.add(sel, props);
         }
     });
 }
@@ -361,35 +404,40 @@ fn specificity(sel: &str) -> (u16, u16, u16) {
 /// The cascade over one document: what applies to each element that any rule touches
 /// (each element's own; inheritance is the reader's: italic flows into children as the
 /// text is gathered).
-pub(crate) fn cascade(doc: &Html, sheets: &[&Sheet]) -> HashMap<NodeId, Props> {
-    let mut hits: HashMap<NodeId, Vec<((u16, u16, u16), usize, Props)>> = HashMap::new();
-    let mut order = 0;
-    for sheet in sheets {
-        for (sel, props) in sheet.iter() {
-            order += 1;
-            let Ok(s) = Selector::parse(sel) else { continue };
-            let spec = specificity(sel);
-            for el in doc.select(&s) {
-                hits.entry(el.id()).or_default().push((spec, order, *props));
+pub(crate) fn cascade(doc: &Html, sheets: &[&Sheet]) -> ById<Props> {
+    // (each rule by its place among all of them)
+    let from: Vec<usize> = sheets
+        .iter()
+        .scan(0, |n, s| {
+            *n += s.rules.len();
+            Some(*n - s.rules.len())
+        })
+        .collect();
+    let mut hits: ById<Vec<(usize, &Rule)>> = ById::default();
+    for (sheet, from) in sheets.iter().zip(&from) {
+        for &i in &sheet.rest {
+            for el in doc.select(&sheet.rules[i].about) {
+                hits.entry(el.id()).or_default().push((from + i, &sheet.rules[i]));
             }
         }
     }
-    let mut out: HashMap<NodeId, Props> = HashMap::new();
-    for (id, mut v) in hits {
-        v.sort_by_key(|(spec, ord, _)| (*spec, *ord));
+    let mut out: ById<Props> = ById::default();
+    for el in doc.root_element().descendent_elements() {
+        let mut hit = hits.remove(&el.id()).unwrap_or_default();
+        for (sheet, from) in sheets.iter().zip(&from) {
+            hit.extend(sheet.about(&el).map(|i| (from + i, &sheet.rules[i])));
+        }
+        hit.sort_by_key(|(at, rule)| (rule.weight, *at));
         let mut p = Props::default();
-        for (_, _, q) in &v {
-            p.over(q);
+        for (_, rule) in &hit {
+            p.over(&rule.says);
         }
-        out.insert(id, p);
-    }
-    // an element's own style attribute comes last
-    for el in doc.root_element().descendants().filter_map(ElementRef::wrap) {
-        if let Some(st) = el.attr("style") {
-            let q = declarations(st);
-            if q.any() {
-                out.entry(el.id()).or_default().over(&q);
-            }
+        // an element's own style attribute comes last
+        if let Some(own) = el.attr("style") {
+            p.over(&declarations(own));
+        }
+        if p.any() {
+            out.insert(el.id(), p);
         }
     }
     out
@@ -414,7 +462,7 @@ mod tests {
              .m { margin: 1em 0 2em }
              .c { color: red }",
         );
-        let get = |sel: &str| s.iter().find(|(x, _)| x == sel).map(|(_, p)| *p);
+        let get = |sel: &str| s.rules.iter().find(|r| Selector::parse(sel).is_ok_and(|x| x == r.about)).map(|r| r.says);
         assert_eq!(get("p.hide").unwrap().hidden, Some(true));
         assert_eq!(get(".x").unwrap().hidden, Some(true));
         assert_eq!(get("span.it").unwrap().italic, Some(true));
@@ -445,15 +493,62 @@ mod tests {
         assert_eq!(c[&ps[1].id()].italic, Some(true));
         assert_eq!(specificity("div#x .a > p:first-child[lang]"), (1, 3, 2));
     }
+
+    #[test]
+    fn a_rule_is_found_whatever_its_selector_asks_for() {
+        let doc = Html::parse_document(
+            r#"<html lang="en"><body><section id="s"><P class="a b">x<em class="A">y</em><i>z</i></P>
+            <p epub:type="note" class="c.d">x</p><svg><linearGradient class="a"/></svg></section></body></html>"#,
+        );
+        let selectors = [
+            "p",
+            "P",
+            ".a",
+            ".A",
+            ".a.b",
+            "p.b",
+            ".b.a",
+            "p.a > em",
+            "p>em",
+            "p em + i",
+            "em~i",
+            "#s",
+            "#s .a",
+            "#s.a",
+            "section#s",
+            ".a:first-child",
+            "p:first-child",
+            ":first-child",
+            "p:not(.a)",
+            "[lang] i",
+            "p[class]",
+            "*",
+            "* i",
+            "*.a",
+            ".c\\.d",
+            "linearGradient",
+            "lineargradient.a",
+            ":root",
+            "html p",
+        ];
+        for sel in selectors {
+            let sheet = parse_sheet(&format!("{sel} {{ font-style: italic }}"));
+            let mut found: Vec<_> = cascade(&doc, &[&sheet]).into_keys().collect();
+            let mut are: Vec<_> = doc.select(&Selector::parse(sel).unwrap()).map(|e| e.id()).collect();
+            found.sort();
+            are.sort();
+            assert_eq!(found, are, "{sel}");
+        }
+    }
 }
 
 thread_local! {
     /// The cascade of the document being read (set per spine document by `epub/`).
-    static NOW: std::cell::RefCell<HashMap<NodeId, Props>> = std::cell::RefCell::new(HashMap::new());
+    static NOW: std::cell::RefCell<ById<Props>> = std::cell::RefCell::default();
 }
 
 /// Makes `c` the cascade of the document being read.
-pub(crate) fn set(c: HashMap<NodeId, Props>) {
+pub(crate) fn set(c: ById<Props>) {
     NOW.with(|n| *n.borrow_mut() = c);
 }
 

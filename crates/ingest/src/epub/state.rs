@@ -6,7 +6,30 @@ use crate::builder::Origin;
 use ego_tree::NodeId;
 use scraper::ElementRef;
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 use typeset_model::Run;
+
+/// What is known of a document's nodes. (Their ids are numbers from 1 on, looked up for every
+/// element several times over: spread by one multiplication, not by the standard hash, which
+/// guards against keys an attacker chooses.)
+pub(crate) type ById<T> = HashMap<NodeId, T, BuildHasherDefault<Spread>>;
+
+#[derive(Default)]
+pub(crate) struct Spread(u64);
+
+impl Hasher for Spread {
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.write_usize(b.into());
+        }
+    }
+    fn write_usize(&mut self, n: usize) {
+        self.0 = (self.0 ^ n as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    }
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
 
 /// The document being read. The next one's takes its place whole, so nothing of a document
 /// is left to the one after it.
