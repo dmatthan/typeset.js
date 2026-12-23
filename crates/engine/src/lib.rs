@@ -5,9 +5,10 @@ pub mod anchor;
 pub mod find;
 
 use rustc_hash::FxHashMap;
+use std::rc::Rc;
 use std::sync::Arc;
 pub use typeset_model::Book;
-pub use typeset_press::Params;
+pub use typeset_press::{Params, Ruler};
 /// What the importer makes of a file, as a number (`typeset_ingest::VERSION`).
 pub const IMPORTER_VERSION: u32 = typeset_ingest::VERSION;
 use typeset_press::hyph::Patterns;
@@ -33,6 +34,8 @@ pub struct Request {
     /// Families in fallback order; unknown ones are skipped, and none at all means
     /// the default.
     pub font: Vec<String>,
+    /// The page's own fallback after them is a sans, not a serif.
+    pub sans: bool,
     pub wght: f32,
     pub bold: f32,
     /// Letter spacing and extra word spacing, px.
@@ -66,6 +69,7 @@ impl Request {
             round: false,
             app_units: false,
             font: vec![],
+            sans: false,
             wght: body(),
             bold: bold(),
             ls: 0.0,
@@ -88,6 +92,7 @@ impl Request {
             bold: self.bold,
             ls: self.ls,
             ws: self.ws,
+            sans: self.sans,
             axes,
             round: self.round,
             app_units: self.app_units,
@@ -136,6 +141,8 @@ pub struct Engine {
     finders: FxHashMap<String, find::Index>,
     /// Hyphenation patterns by language code (`typeset_press::hyph`).
     patterns: FxHashMap<&'static str, Patterns>,
+    /// For text in a face of the device's own.
+    ruler: Option<Rc<dyn Ruler>>,
 }
 
 impl Default for Engine {
@@ -154,7 +161,13 @@ impl Engine {
             cache: FxHashMap::default(),
             finders: FxHashMap::default(),
             patterns: FxHashMap::default(),
+            ruler: None,
         }
+    }
+
+    /// What measures text none of the theme's faces has; given before the first layout.
+    pub fn set_ruler(&mut self, ruler: Rc<dyn Ruler>) {
+        self.ruler = Some(ruler);
     }
 
     /// Adds a language's hyphenation patterns (`assets/hyph/<code>.bin`).
@@ -218,7 +231,7 @@ impl Engine {
         }
         if !self.presses.contains_key(&chain) {
             let fams = chain.iter().filter_map(|f| self.families.get(f).cloned()).collect();
-            let tf = Typeface::new(fams).ok_or("no fonts are loaded")?;
+            let tf = Typeface::new(fams).ok_or("no fonts are loaded")?.with_ruler(self.ruler.clone());
             let mono_ext = format!("{MONO_FAMILY}~ext");
             let mono = self.families.get(MONO_FAMILY).filter(|f| !f.files.is_empty()).and_then(|f| {
                 Typeface::new([Some(f.clone()), self.families.get(&mono_ext).cloned()].into_iter().flatten().collect())

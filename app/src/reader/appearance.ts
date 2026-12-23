@@ -123,6 +123,7 @@ export class Appearance {
       round: this.round,
       appUnits: this.appUnits,
       font: L.chain,
+      sans: L.theme.type.fallback === 'sans',
       wght: L.wght,
       bold: L.bold,
       ls: +((o.charSpacing / 100) * M.fs).toFixed(3),

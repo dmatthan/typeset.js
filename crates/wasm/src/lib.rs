@@ -1,5 +1,6 @@
 //! The engine for the browser, run inside a Web Worker.
 
+use std::rc::Rc;
 use std::sync::Mutex;
 use typeset_engine::{Engine as Inner, Request};
 use wasm_bindgen::prelude::*;
@@ -13,6 +14,18 @@ static PANIC: Mutex<String> = Mutex::new(String::new());
 extern "C" {
     #[wasm_bindgen(js_namespace = console, js_name = error)]
     fn console_error(s: &str);
+
+    /// The page's ruler (app/src/core/ruler.ts): NaN where it cannot measure.
+    pub type Ruler;
+    #[wasm_bindgen(method)]
+    fn width(this: &Ruler, text: &str, px: f32, wght: f32, italic: bool, sans: bool) -> f32;
+}
+
+struct Device(Ruler);
+impl typeset_engine::Ruler for Device {
+    fn width(&self, text: &str, px: f32, wght: f32, italic: bool, sans: bool) -> Option<f32> {
+        Some(self.0.width(text, px, wght, italic, sans)).filter(|w| w.is_finite())
+    }
 }
 
 /// The importer's version (`typeset_ingest::VERSION`).
@@ -48,6 +61,12 @@ impl Engine {
     #[expect(clippy::new_without_default, reason = "JavaScript makes an engine with `new`; a Default would go unused")]
     pub fn new() -> Engine {
         Engine(Inner::new())
+    }
+
+    /// What measures text in the device's own faces; given before the first layout.
+    #[wasm_bindgen(js_name = setRuler)]
+    pub fn set_ruler(&mut self, ruler: Ruler) {
+        self.0.set_ruler(Rc::new(Device(ruler)));
     }
 
     /// Adds one font file to a family.
