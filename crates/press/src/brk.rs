@@ -8,13 +8,14 @@
 //! loosens; pass 3 is a first-fit that never fails (overfull lines are allowed only
 //! when a single word is wider than the measure).
 
+use crate::hang::{Hang, hangs};
 use crate::hyph::Patterns;
 use crate::shape::Measurer;
 use rustc_hash::FxHashMap;
 use typeset_model::style;
 use unicode_linebreak::{BreakOpportunity, linebreaks};
 
-const INF: f32 = 10_000.0;
+pub(crate) const INF: f32 = 10_000.0;
 const FILL: f32 = 1.0e6;
 const LINE_PENALTY: f64 = 10.0;
 /// High on purpose: Literata's word space is narrow (0.2 em), so with TeX's usual 50 the
@@ -27,7 +28,7 @@ const FINAL_HYPHEN_DEMERITS: f64 = 5000.0;
 const FITNESS_DEMERITS: f64 = 100.0;
 
 #[derive(Clone, Copy, Debug)]
-enum K {
+pub(crate) enum K {
     Box,
     Glue {
         y: f32,
@@ -44,11 +45,11 @@ enum K {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Item {
-    k: K,
-    w: f32,
+    pub(crate) k: K,
+    pub(crate) w: f32,
     /// Byte range of the text this item covers.
-    s: u32,
-    e: u32,
+    pub(crate) s: u32,
+    pub(crate) e: u32,
 }
 
 impl Item {
@@ -65,6 +66,8 @@ pub struct Shape {
     pub rest: f32,
     pub justify: bool,
     pub hyphenate: bool,
+    /// Its lines' punctuation stands partly in the margins (hang.rs).
+    pub hang: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -80,6 +83,7 @@ pub struct Line {
     pub spaces: u16,
     /// Stretch it on render (all but the last line of a justified paragraph).
     pub justify: bool,
+    pub hang: Hang,
 }
 
 /// Style lookup over a paragraph's spans.
@@ -103,7 +107,7 @@ impl Spans<'_> {
         w
     }
 
-    fn style_at(&self, i: usize) -> u8 {
+    pub(crate) fn style_at(&self, i: usize) -> u8 {
         self.spans.iter().find(|&&(s, e, _)| s <= i && i < e).map(|x| x.2).unwrap_or(0)
     }
 
@@ -517,15 +521,33 @@ fn line_start(its: &[Item], at: usize) -> usize {
     i
 }
 
+/// How loose a line of this adjustment ratio is (`Node::fit`).
+fn fitness(ratio: f64) -> u8 {
+    match ratio {
+        r if r < -0.5 => 0,
+        r if r <= 0.5 => 1,
+        r if r <= 1.0 => 2,
+        _ => 3,
+    }
+}
+
 /// The least-demerits breaks of `its` (item indices), or None when no way of breaking it
 /// keeps every line's badness within `tolerance`.
-fn knuth_plass(its: &[Item], sh: &Shape, tolerance: f64) -> Option<Vec<usize>> {
+fn knuth_plass(its: &[Item], hangs: &[Hang], sh: &Shape, tolerance: f64) -> Option<Vec<usize>> {
     let sums = sums(its);
+    let hung = |i: usize| hangs.get(i.min(its.len())).copied().unwrap_or_default();
     let width = |line: u32| if line == 0 { sh.first } else { sh.rest };
     // every break found (the paragraph's start first), and those a line may still start
     // after (`active`), each with the first item of the line after it (`starts`)
-    let mut nodes: Vec<Node> =
-        vec![Node { at: usize::MAX, line: 0, fit: 1, total: 0.0, prev: u32::MAX, hyph: false, post: 0.0 }];
+    let mut nodes: Vec<Node> = vec![Node {
+        at: usize::MAX,
+        line: 0,
+        fit: 1,
+        total: 0.0,
+        prev: u32::MAX,
+        hyph: false,
+        post: -hung(usize::MAX).1,
+    }];
     let mut active: Vec<u32> = vec![0];
     let mut starts: Vec<usize> = vec![line_start(its, usize::MAX)];
     for b in 0..its.len() {
@@ -536,6 +558,7 @@ fn knuth_plass(its: &[Item], sh: &Shape, tolerance: f64) -> Option<Vec<usize>> {
             K::Glue { .. } if b > 0 && its[b - 1].is_box() => (0.0, 0.0, false, 0.0),
             _ => continue,
         };
+        let (pen_width, post) = (pen_width - hung(b).0, post - hung(b).1);
         let forced = penalty <= -INF;
         // the cheapest way to end a line here, for each fitness class: (total, from node)
         let mut best: [Option<(f64, u32)>; 4] = [None; 4];
@@ -591,15 +614,7 @@ fn knuth_plass(its: &[Item], sh: &Shape, tolerance: f64) -> Option<Vec<usize>> {
             if forced && node.hyph {
                 demerits += FINAL_HYPHEN_DEMERITS;
             }
-            let fit = if ratio < -0.5 {
-                0
-            } else if ratio <= 0.5 {
-                1
-            } else if ratio <= 1.0 {
-                2
-            } else {
-                3
-            };
+            let fit = fitness(ratio);
             if (fit as i32 - node.fit as i32).abs() > 1 {
                 demerits += FITNESS_DEMERITS;
             }
@@ -638,14 +653,15 @@ fn knuth_plass(its: &[Item], sh: &Shape, tolerance: f64) -> Option<Vec<usize>> {
 }
 
 /// Greedy first fit: always succeeds.
-fn first_fit(its: &[Item], sh: &Shape) -> Vec<usize> {
+fn first_fit(its: &[Item], hangs: &[Hang], sh: &Shape) -> Vec<usize> {
     let sums = sums(its);
+    let hung = |i: usize| hangs.get(i.min(its.len())).copied().unwrap_or_default();
     let mut out = Vec::new();
     let mut st = line_start(its, usize::MAX);
     let mut line = 0u32;
     let mut last_ok: Option<usize> = None;
-    let mut post = 0.0f32;
-    let post_of = |i: usize| if let K::Pen { post, .. } = its[i].k { post } else { 0.0 };
+    let mut post = -hung(usize::MAX).1;
+    let post_of = |i: usize| if let K::Pen { post, .. } = its[i].k { post - hung(i).1 } else { -hung(i).1 };
     let mut b = 0;
     while b < its.len() {
         let (pw, forced, legal) = match its[b].k {
@@ -655,7 +671,7 @@ fn first_fit(its: &[Item], sh: &Shape) -> Vec<usize> {
         };
         if legal {
             let l = if line == 0 { sh.first } else { sh.rest };
-            let w = sums.w[b] - sums.w[st] + pw + post;
+            let w = sums.w[b] - sums.w[st] + pw - hung(b).0 + post;
             let z = sums.z[b] - sums.z[st];
             if w - z > l && last_ok.is_some() {
                 let k = last_ok.take().unwrap();
@@ -668,7 +684,7 @@ fn first_fit(its: &[Item], sh: &Shape) -> Vec<usize> {
             }
             if forced {
                 out.push(b);
-                post = 0.0;
+                post = post_of(b);
                 st = line_start(its, b);
                 line += 1;
                 last_ok = None;
@@ -684,7 +700,7 @@ fn first_fit(its: &[Item], sh: &Shape) -> Vec<usize> {
 /// How wide `text` is unbroken, its widest line where it has breaks of its own: the very sum
 /// `break_lines` holds against a measure, so in one this wide it breaks nowhere else.
 pub fn unbroken(m: &mut Measurer, text: &str, spans: &[(usize, usize, u8)]) -> f32 {
-    let sh = Shape { first: f32::INFINITY, rest: f32::INFINITY, justify: false, hyphenate: false };
+    let sh = Shape { first: f32::INFINITY, rest: f32::INFINITY, justify: false, hyphenate: false, hang: false };
     let its = items(m, text, &opportunities(text), &Spans { spans }, &sh, None, None);
     let sums = sums(&its);
     let (mut widest, mut start) = (0f32, line_start(&its, usize::MAX));
@@ -712,18 +728,16 @@ pub fn break_lines(
     let breaks = opportunities(text);
     let its = items(m, text, &breaks, &sp, sh, None, lang);
     let tol1 = if sh.justify { 400.0 } else { 1000.0 };
-    let (its, brks) = match knuth_plass(&its, sh, tol1) {
-        Some(b) => (its, b),
+    let hung = hangs(m, &its, text, &sp, sh);
+    let (its, hung, brks) = match knuth_plass(&its, &hung, sh, tol1) {
+        Some(b) => (its, hung, b),
         None => {
             let hy = if sh.hyphenate { lang } else { None };
             let its2 = if hy.is_some() { items(m, text, &breaks, &sp, sh, hy, lang) } else { its };
-            match knuth_plass(&its2, sh, if sh.justify { 2000.0 } else { 5000.0 }) {
-                Some(b) => (its2, b),
-                None => {
-                    let b = first_fit(&its2, sh);
-                    (its2, b)
-                }
-            }
+            let hung = hangs(m, &its2, text, &sp, sh);
+            let brks = knuth_plass(&its2, &hung, sh, if sh.justify { 2000.0 } else { 5000.0 })
+                .unwrap_or_else(|| first_fit(&its2, &hung, sh));
+            (its2, hung, brks)
         }
     };
     let mut lines = Vec::with_capacity(brks.len());
@@ -773,18 +787,20 @@ pub fn break_lines(
             s = its.get(st).map(|i| i.s).unwrap_or(0);
             e = s;
         }
-        lines.push(Line { s, e, hyph, natural, spaces, justify: sh.justify && !forced && li + 1 < brks.len() });
+        let at = |i: usize| hung.get(i.min(its.len())).copied().unwrap_or_default();
+        let justify = sh.justify && !forced && li + 1 < brks.len();
+        lines.push(Line { s, e, hyph, natural, spaces, justify, hang: (at(prev).1, at(b).0) });
         prev = b;
     }
     lines
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::shape::{Measurer, Typeface, Typo};
 
-    fn faces() -> Typeface {
+    pub(crate) fn faces() -> Typeface {
         let d = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/fonts/");
         Typeface::single(vec![
             std::fs::read(format!("{d}Literata.ttf")).unwrap(),
@@ -805,7 +821,7 @@ mod tests {
         let words = |m: &mut Measurer, st: u8| text.split(' ').map(|w| m.width(w, st)).sum::<f32>();
         for st in [0, typeset_model::style::ITALIC] {
             for justify in [true, false] {
-                let sh = Shape { first: 900.0, rest: 900.0, justify, hyphenate: false };
+                let sh = Shape { first: 900.0, rest: 900.0, justify, hyphenate: false, hang: false };
                 let lines = break_lines(&mut m, text, &[(0, text.len(), st)], &sh, None);
                 assert_eq!(lines.len(), 1);
                 assert_eq!(lines[0].natural, words(&mut m, st) + 5.0 * m.width(" ", st), "style {st}");
@@ -819,7 +835,7 @@ mod tests {
     #[test]
     fn a_word_of_any_length_is_broken_in_time_that_grows_with_it() {
         let f = faces();
-        let sh = Shape { first: 320.0, rest: 320.0, justify: true, hyphenate: false };
+        let sh = Shape { first: 320.0, rest: 320.0, justify: true, hyphenate: false, hang: false };
         let mut work = Vec::new();
         for n in [2_000, 4_000] {
             let text: String = "QmFzZTY0IFRva2VuVAWo".chars().cycle().take(n).collect();
@@ -850,7 +866,7 @@ mod tests {
         let mut met = Measurer::new(&f, Typo::plain(19.0, false), "en");
         let mut hyphened = 0;
         for rest in [230.0, 60.0, 120.0, 230.0] {
-            let sh = Shape { first: rest - 20.0, rest, justify: true, hyphenate: true };
+            let sh = Shape { first: rest - 20.0, rest, justify: true, hyphenate: true, hang: false };
             for (text, spans) in spans.iter().map(|s| (plain, s.clone())).chain([(soft, vec![(0, soft.len(), 0)])]) {
                 let mut new = Measurer::new(&f, Typo::plain(19.0, false), "en");
                 let lines = break_lines(&mut met, text, &spans, &sh, Some(&en));
@@ -867,7 +883,7 @@ mod tests {
         let mut m = Measurer::new(&f, Typo::plain(19.0, false), "en");
         let text = "The suburb of Saffron Park lay on the sunset side of London, as red and ragged as a cloud of sunset. It was built of a bright brick throughout; its sky-line was fantastic, and even its ground plan was wild. It had been the outburst of a speculative builder, faintly tinged with art, who called its architecture sometimes Elizabethan and sometimes Queen Anne, apparently under the impression that the two sovereigns were identical.";
         let spans = [(0, text.len(), 0u8)];
-        let sh = Shape { first: 560.0 - 25.0, rest: 560.0, justify: true, hyphenate: true };
+        let sh = Shape { first: 560.0 - 25.0, rest: 560.0, justify: true, hyphenate: true, hang: false };
         let lines = break_lines(&mut m, text, &spans, &sh, Some(&crate::hyph::english()));
         assert!(lines.len() >= 5, "{}", lines.len());
         for (i, l) in lines.iter().enumerate() {
@@ -895,7 +911,7 @@ mod tests {
         let mut m = Measurer::new(&f, Typo::plain(16.0, false), "en");
         let text = "Translated by Levvy, at https://apurpleblob.wordpress.com/2016/09/14/nirvana-in-fire-chapter-one-modified-version/ with thanks.";
         let spans = [(0, text.len(), 0u8)];
-        let sh = Shape { first: 260.0, rest: 260.0, justify: true, hyphenate: false };
+        let sh = Shape { first: 260.0, rest: 260.0, justify: true, hyphenate: false, hang: false };
         let lines = break_lines(&mut m, text, &spans, &sh, None);
         for l in &lines {
             assert!(l.natural <= 260.01, "overfull: {:?}", &text[l.s as usize..l.e as usize]);
@@ -948,7 +964,7 @@ mod tests {
         let t = "Temperature";
         // hyphenation off for the paragraph: the word still takes its hyphens, not a cut
         // between any two letters
-        let sh = Shape { first: 60.0, rest: 60.0, justify: false, hyphenate: false };
+        let sh = Shape { first: 60.0, rest: 60.0, justify: false, hyphenate: false, hang: false };
         let lines = break_lines(&mut m, t, &[(0, t.len(), 0)], &sh, Some(&crate::hyph::english()));
         assert!(lines.len() >= 2);
         assert!(
@@ -965,7 +981,7 @@ mod tests {
         let mut m = Measurer::new(&f, Typo::plain(19.0, false), "en");
         let text = "Before ——————————————————————————————————————————————————— after.";
         let spans = [(0, text.len(), 0u8)];
-        let sh = Shape { first: 300.0, rest: 300.0, justify: true, hyphenate: true };
+        let sh = Shape { first: 300.0, rest: 300.0, justify: true, hyphenate: true, hang: false };
         let lines = break_lines(&mut m, text, &spans, &sh, Some(&crate::hyph::english()));
         assert!(lines.len() >= 3);
         for l in &lines {
@@ -979,7 +995,7 @@ mod tests {
         let mut m = Measurer::new(&f, Typo::plain(19.0, false), "en");
         let text = "Since I can do no good because a woman,\nReach constantly at something that is near it.";
         let spans = [(0, text.len(), 0u8)];
-        let sh = Shape { first: 500.0, rest: 470.0, justify: false, hyphenate: false };
+        let sh = Shape { first: 500.0, rest: 470.0, justify: false, hyphenate: false, hang: false };
         let lines = break_lines(&mut m, text, &spans, &sh, None);
         assert_eq!(lines.len(), 2);
         assert_eq!(&text[lines[0].s as usize..lines[0].e as usize], "Since I can do no good because a woman,");

@@ -5,6 +5,7 @@
 
 pub mod brk;
 pub mod fill;
+mod hang;
 pub mod hyph;
 mod pre;
 pub mod shape;
