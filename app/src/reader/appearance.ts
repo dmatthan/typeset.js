@@ -101,17 +101,17 @@ export class Appearance {
    *  the page changing; returns the look as it is known with its face (small capitals). */
   async ensureFonts(look: Resolved): Promise<Resolved> {
     const { book, core } = this.r;
-    const key = JSON.stringify([look.chain, look.wght, look.bold, book?.id ?? '', book?.ext ?? '']);
-    if (key === this.fontsFor) return look;
+    const key = () => JSON.stringify([look.chain, look.wght, look.bold, book?.id ?? '', book?.ext ?? '']);
+    if (key() === this.fontsFor) return look;
     // the page's faces first: the engine's copy of them then comes from the browser's
     // cache (asked for at once, each face was downloaded twice)
     await fontsReady(look, this.r.M?.fs ?? 20, '', undefined).catch(() => {});
     await loadFamily(core, look.chain[0]);
-    // the family's small capitals are known only once it is loaded
+    // whether the family is there, and its small capitals, are known only once it is loaded
     look = this.wanted();
     const needs = book ? await core.fontNeeds(book.id, look.chain[0]).catch(() => undefined) : undefined;
     await fontsReady(look, this.r.M?.fs ?? 20, book?.ext ?? '', needs);
-    this.fontsFor = key;
+    this.fontsFor = key();
     return look;
   }
 
