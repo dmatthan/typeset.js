@@ -9,26 +9,35 @@ cd "$(dirname "$0")/.."
 mode="${1:-}"
 step() { printf '== %s\n' "$*"; }
 touched() { [[ "$mode" != --staged ]] || git diff --cached --name-only | grep -qE "$1"; }
-# a check, quiet when it passes; when it fails, what it said, and the gate stops
-quiet() { local out; if ! out=$("$@" 2>&1); then printf '%s\n' "$out"; exit 1; fi; }
+# a check, quiet when it passes; when it fails, what it said, the command that mends it (`mend`,
+# where there is one), and the gate stops
+quiet() { local out; if ! out=$("$@" 2>&1); then printf '%s\n' "$out"; [[ -z "${mend:-}" ]] || echo "To mend it: $mend"; exit 1; fi; }
 needs() { [[ -e "$1" ]] || { echo "$1 is missing: $2" >&2; exit 1; }; }
 
 needs app/node_modules "run scripts/setup.sh"
+
+# the checks read the files as they are on disk, so what is staged must be the same
+if [[ "$mode" == --staged ]]; then
+  both=$(comm -12 <(git diff --cached --name-only | sort) <(git diff --name-only | sort))
+  if [[ -n "$both" ]]; then
+    printf 'Staged, then changed again: stage the rest too (git add), or set it aside.\n%s\n' "$both" >&2; exit 1
+  fi
+fi
 
 step "shape: file sizes, versions, head leading, fonts, patterns"; quiet node scripts/rules.mjs
 if touched '^scripts/'; then
   step "scripts: their own tests";                      quiet node --test 'scripts/*.test.mjs'
 fi
-# a maintainer's private details (names, paths) kept out of the repository: the patterns
-# are their own, one extended regex a line, in .private/guard (never committed)
+# words of your own never to be committed (a name, a path): one extended regex a line, in
+# .private/guard, which git ignores
 if [[ -s .private/guard ]]; then
-  step "nothing private"
+  step "none of your own words (.private/guard)"
   if [[ "$mode" == --staged ]]; then list() { git diff --cached --name-only --diff-filter=ACMR; }; else list() { git ls-files; }; fi
-  if list | grep -v '^\.gitignore$' | xargs -r grep -IliE -f .private/guard --; then echo "private details in the files above" >&2; exit 1; fi
+  if list | grep -v '^\.gitignore$' | xargs -r grep -IliE -f .private/guard --; then echo "words from .private/guard are in the files above" >&2; exit 1; fi
 fi
 step "no copied code (jscpd)";                          quiet npx --prefix app jscpd --config .jscpd.json
 if touched '\.(ts|js|mjs|svelte|css)$'; then
-  step "format: TypeScript, JavaScript, Svelte, CSS";   quiet npm --prefix app run -s format:check
+  step "format: TypeScript, JavaScript, Svelte, CSS";   mend="npm --prefix app run format" quiet npm --prefix app run -s format:check
 fi
 if touched '^app/'; then
   needs app/src/core/pkg/typeset_wasm.js "the engine for the browser: run scripts/build-wasm.sh"
@@ -49,7 +58,7 @@ if touched '^(packages|app|site)/'; then
   step "what ships as written: types";                  quiet npx --prefix app tsc -p app/tsconfig.published.json
 fi
 if touched '(\.rs|Cargo\.toml|Cargo\.lock)$'; then
-  step "rust: formatted";                               quiet cargo fmt --all -- --check
+  step "rust: formatted";                               mend="cargo fmt --all" quiet cargo fmt --all -- --check
   cargo machete --version >/dev/null 2>&1 || { echo "cargo-machete is missing: run scripts/setup.sh" >&2; exit 1; }
   step "rust: no unused dependency (cargo-machete)";    quiet cargo machete
   step "rust: clippy, warnings as errors";              quiet cargo clippy -q --workspace --all-targets -- -D warnings

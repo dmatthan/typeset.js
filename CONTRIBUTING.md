@@ -14,13 +14,14 @@ scripts/setup.sh
 It installs the pinned Rust toolchain and wasm-bindgen CLI, cargo-machete, the npm packages,
 the engine built for the browser, Playwright's browsers and the pre-commit hook, and says
 what else is wanted: Python 3 for the package's browser tests, and binaryen's `wasm-opt` for the
-engine's released size.
+engine's released size. On a Linux without a desktop, Playwright's browsers may want libraries of
+the system's: `npx --prefix app playwright install-deps`.
 
 ## Flow
 
 1. Find or open an issue. Bugs and features use their forms; maintenance work uses the
    task form. Agree on the approach in the issue before a large change.
-2. Branch from `main`: `type/short-name` (`fix/epub-nested-notes`).
+2. Fork the repository and branch from `main`: `type/short-name` (`fix/epub-nested-notes`).
 3. Make the change with its test. A bug fix comes with a test that fails without it.
 4. Run the checks (below) and open a pull request that fills in the template and links
    the issue (`Closes #12`).
@@ -28,8 +29,8 @@ engine's released size.
 
 ## Commits and titles
 
-Pull request titles, and commits on a branch, follow
-[Conventional Commits](https://www.conventionalcommits.org):
+A pull request's title follows [Conventional Commits](https://www.conventionalcommits.org), and CI
+checks it; commits on the branch are squashed into it, and are yours to name:
 
 ```
 type(scope): summary
@@ -39,9 +40,6 @@ type(scope): summary
 - **scope:** `model`, `ingest`, `press`, `engine`, `wasm`, `reader`, `ui`, `package`,
   `site`, `deps`, `repo`
 - **summary:** imperative, lower case, no full stop, the whole title at most 72 characters
-
-A body, where one is needed, says what changed and why, wrapped at 72 characters. No
-trailers.
 
 Examples: `fix(press): break web addresses after slashes`,
 `refactor(reader): move bookmarks into their own module`.
@@ -67,8 +65,16 @@ scripts/lint.sh            # the fast checks, as the commit hook runs them
 scripts/check.sh           # lint, crates, browser tests, the press (CI also runs Firefox and WebKit, and fuzzes the importers)
 npm --prefix app test      # the browser tests alone, in Chromium (run test:firefox, run test:webkit: the others)
 npm --prefix app run test:unit   # the unit tests alone (in the fast checks too)
+(cd app && npx playwright test notes.spec --project=chromium)    # one file of browser tests
 cargo test                 # the crates alone
 ```
+
+The commit hook runs what the staged files touch: some seconds, half a minute with a change to
+the reader, and a few minutes the first time, while Rust compiles.
+
+The browser tests need the engine as `scripts/setup.sh` builds it, with a fault to be had on
+demand: `TYPESET_TEST_HOOKS=1 scripts/build-wasm.sh`. Without `TYPESET_TEST_HOOKS` it is the
+engine that ships, the one to measure.
 
 What a module does without a page (`app/src/core`, `app/src/reader`) is tested in Node, in
 under a second (`app/unit`); what a reader sees and does, in a browser (`app/tests`).
@@ -89,6 +95,28 @@ The press's layout is recorded for four books at two settings (`crates/engine/te
 a change that moves a line fails `cargo test` with the section and the line. When the change
 is meant, `BLESS=1 cargo test -p typeset-engine --test baselines` writes the record again, and
 the diff is reviewed with the code.
+
+## What no check can hold
+
+- **Fix the cause, by a general rule.** A fix for one book, one browser or one character
+  usually means the rule has not been found yet.
+- **The engine and the CSS must agree.** The engine predicts where every word goes, and the browser
+  then draws it. What changes how text is measured (`shape.rs`, `fill.rs` in `crates/press`) needs
+  its match in `reader.css` and `render.ts`, and a run of `bench/fidelity.mjs`.
+- **The margins hold.** `reader/verify.ts` measures each column on the page and corrects a line that
+  would cross its margin. It stays, whatever a benchmark would gain without it.
+- **Text never moves while it is read.** Only turning the page moves it.
+- **What a reader left is kept by its paragraph's key,** never by its number: marks, places, what has
+  been read. Stored names and fields are not renamed, since readers have them.
+- **Every action has a key,** listed in `ui/Help.svelte`. What a page turns off (`off`, `ui`) takes
+  its button, its key and its line in Help together.
+- **A new font** is seen in all three engines and run through `bench/fidelity.mjs`. One without a
+  `prep` table is hinted by FreeType, and its letters will not fit.
+- **What is raised uses `.lift`,** not a large blurred `box-shadow`, which costs each frame.
+- **A new view joins the walk** in `app/tests/views.spec.ts`, which looks for faults common to all.
+- **Two names:** Volumen is the site, volumen.page. Everything else is typeset; and the reader names
+  neither, as it is shown on other people's pages.
+- **A comment says why,** in a short plain sentence, and nothing of how the code came to be.
 
 ## Generated files
 
@@ -129,6 +157,17 @@ script is given one of your own. Setup installs Chromium and Firefox; WebKit, fo
 | `node bench/content-shots.mjs outdir` | pictures: an image, the lightbox, a note | dev server |
 | `node bench/phone-shots.mjs outdir [webkit\|chromium] [device] [light\|dark]` | pictures: every surface on an emulated phone | dev server |
 | `node bench/wasm-import.mjs [rounds] [file...]` | imports with the browser's engine, on damaged copies too | the engine built (`scripts/build-wasm.sh`) |
+
+How a file is read, and how it is set, without a browser:
+
+| Command | Shows |
+| --- | --- |
+| `cargo run -p typeset-ingest --example dump -- file` | the sections and blocks a book is read as |
+| `cargo run -p typeset-ingest --example content -- book.epub` | its notes, links and pictures |
+| `cargo run -p typeset-ingest --example styled -- file` | what its publisher's styles came to |
+| `cargo run --release -p typeset-ingest --example census -- file...` | counts, to compare two versions of the importer |
+| `cargo run -p typeset-ingest --example fuzz -- [rounds] file...` | whether damaged copies crash it |
+| `cargo run --release -p typeset-engine --example setbook -- file` | how long the press takes over a book |
 
 ## Finding your way
 

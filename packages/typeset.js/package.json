@@ -16,5 +16,5 @@
   "files": ["index.js", "index.d.ts", "react.d.ts", "bin", "reader", "LICENSE"],
   "sideEffects": true,
   "engines": { "node": ">=22" },
-  "scripts": { "prepack": "cp ../../LICENSE . && test -f reader/embed.html" }
+  "scripts": { "prepack": "{ test -f reader/embed.html || { echo 'Build the reader first: npm --prefix app run build' >&2; exit 1; }; } && cp ../../LICENSE ." }
 }

@@ -47,7 +47,7 @@ body:
     attributes:
       label: Environment
       description: Version, browser and operating system.
-      placeholder: typeset.js 0.4.0, Safari 26, iOS 26.1
+      placeholder: typeset.js 0.5.0, Safari 26, iOS 26.1
     validations:
       required: true
   - type: textarea
