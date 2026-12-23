@@ -81,7 +81,8 @@ test('the controls: Close, the title in the middle, a bookmark; the rest in one 
     'Type and appearance',
     'Keys and gestures',
   ]);
-  // the keys: the first item has focus; arrows go through them, Escape closes it and back to the button
+  // the keys: the first item has focus; arrows go through them, Escape closes it and back to the
+  // button
   await expect(menu.getByRole('menuitem', { name: 'Contents' })).toBeFocused();
   await p.keyboard.press('ArrowDown');
   await expect(menu.getByRole('menuitem', { name: 'Bookmarks' })).toBeFocused();

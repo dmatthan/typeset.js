@@ -1,4 +1,5 @@
-//! Whole-book layout through the engine: cargo run --release -p typeset-engine --example whole -- book.epub
+//! Whole-book layout through the engine:
+//! cargo run --release -p typeset-engine --example whole -- book.epub
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let font = |n: &str| std::fs::read(format!("{}/../../assets/fonts/{n}", env!("CARGO_MANIFEST_DIR"))).unwrap();

@@ -50,7 +50,8 @@ export function fileAt(name: string, weight: number, italic: boolean): string | 
   const all = bundledFiles(name)?.filter(f => f.italic === italic);
   return all?.sort((a, b) => far(weight, a.weight) - far(weight, b.weight))[0]?.file;
 }
-/** How far a file's weights are from the one wanted, those on the side CSS looks to first nearer. */
+/** How far a file's weights are from the one wanted, those on the side CSS looks to first
+ *  nearer. */
 function far(w: number, [lo, hi]: [number, number]): number {
   if (lo > w) return lo - w + (w > 500 || (w >= 400 && lo <= 500) ? 0 : w < 400 ? 1000 : 2000);
   if (hi < w) return w - hi + (w < 400 ? 0 : 1000);

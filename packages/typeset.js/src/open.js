@@ -6,9 +6,10 @@ import { Base, tell } from './page.js';
 /** @import { TypesetBook } from './book.js' */
 
 /** A book opened over the whole window, from `attrs` as <typeset-book> takes them (named as
- *  written or in camelCase: `endHref`; `src`, a file too, which `name` names): a book expanded at once, its box nowhere, so that
- *  closing it (the reader's × Close, Escape, the browser's Back) takes it away, the page as
- *  it was, the focus where it was. Returns the <typeset-book> and how to close it.
+ *  written or in camelCase: `endHref`; `src`, a file too, which `name` names): a book expanded at
+ *  once, its box nowhere, so that closing it (the reader's × Close, Escape, the browser's Back)
+ *  takes it away, the page as it was, the focus where it was. Returns the <typeset-book> and how to
+ *  close it.
  *  @param {Record<string, unknown>} [attrs]
  *  @param {() => void} [onclose]
  *  @returns {{ book: TypesetBook, close: () => void }} */

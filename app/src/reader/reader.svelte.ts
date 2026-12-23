@@ -1,8 +1,8 @@
 /** The reader: opens a book, lays it out, puts it on the page and moves it through it,
  *  and keeps what is open with it. Its other jobs are its collaborators: the look the text
  *  is set and painted in (appearance.ts), how far it has been read (progress.ts), bookmarks
- *  (bookmarks.svelte.ts), what a press on the text opens (references.ts), highlights (marking.ts), find (find.svelte.ts),
- *  the keyboard's cursor (cursor.ts), pictures (images.ts). */
+ *  (bookmarks.svelte.ts), what a press on the text opens (references.ts), highlights (marking.ts),
+ *  find (find.svelte.ts), the keyboard's cursor (cursor.ts), pictures (images.ts). */
 import type { BookData, Core, LayoutParams, Place } from '../core/types';
 import type { FontFile } from '../core/fonts';
 import { flushKV, kv, readAgain } from '../core/kv';

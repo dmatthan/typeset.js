@@ -113,7 +113,16 @@ pub(crate) fn items(
     // kerning belongs to the space's glue: it vanishes with the glue at a line break, as
     // the space does. (glue item, last character before the space, its style, the space's)
     let mut pending: Option<(usize, char, u8, u8)> = None;
-    for &(idx, op) in breaks {
+    for (i, &(idx, op)) in breaks.iter().enumerate() {
+        // a dash ends a line and never starts one: it stays with the word before it, but
+        // where the two are wider than a line together
+        if let Some(&(next, _)) = breaks.get(i + 1)
+            && text[idx..].starts_with('—')
+            && !text[..idx].ends_with(char::is_whitespace)
+            && spans.width(m, text, prev, prev + text[prev..next].trim_end().len()) <= sh.first.min(sh.rest)
+        {
+            continue;
+        }
         let seg = &text[prev..idx];
         // only ASCII spaces are word spaces; a thin or non-breaking space is part of the word
         let content_len = seg.trim_end_matches([' ', '\t', '\n', '\r', '\u{2028}']).len();
@@ -178,12 +187,19 @@ pub(crate) fn items(
     out
 }
 
-/// Where a line may break: Unicode's rules, and inside a web address (which they leave
-/// whole), after each slash and before each dot, as addresses are broken in print; never
-/// between the two slashes after its scheme.
+/// Where a line may break: Unicode's rules, and where they leave whole what print breaks:
+/// after a dash, a quotation's opening mark next; and inside a web address, after each slash
+/// and before each dot, but never between the two slashes after its scheme.
 pub(crate) fn opportunities(text: &str) -> Vec<(usize, BreakOpportunity)> {
     let mut out: Vec<(usize, BreakOpportunity)> = linebreaks(text).collect();
+    let quoted = |s: &str| {
+        let word = s.trim_start_matches(['“', '‘', '«', '‹', '"', '\'', '’']);
+        word.len() < s.len() && word.starts_with(char::is_alphanumeric)
+    };
+    let dashes = text.match_indices('—').map(|(i, d)| i + d.len());
+    out.extend(dashes.filter(|&i| quoted(&text[i..])).map(|i| (i, BreakOpportunity::Allowed)));
     if !text.contains("://") && !text.contains("www.") {
+        out.sort_by_key(|&(k, _)| k);
         return out;
     }
     let mut at = 0;

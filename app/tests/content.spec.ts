@@ -406,7 +406,7 @@ for (const [lang, dir] of [
       expect(m.text - m.to).toBeGreaterThan(3);
     }
     expect(marks[1].text).toBeCloseTo(marks[0].text, 1);
-    // (a quotation's mark, which hangs in the margin elsewhere, moves neither its item nor its number)
+    // (a quotation's mark, which hangs in the margin elsewhere, moves neither item nor number)
     expect(marks[3].text).toBeCloseTo(marks[0].text, 1);
     expect(marks[2].text).toBeGreaterThan(marks[1].text + 15);
     const heard = await p.locator('.spoken p').allTextContents();

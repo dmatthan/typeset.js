@@ -1,6 +1,6 @@
 // The reader's modules at a glance: each file and what it is, in its own words (the first
-// sentence of its first comment), layer by layer, and then what ships as written. With --check, fails if a file does not
-// say what it is: the map is the code's own, so it cannot go stale.
+// sentence of its first comment), layer by layer, and then what ships as written. With --check,
+// fails if a file does not say what it is: the map is the code's own, so it cannot go stale.
 //
 //   node scripts/map.mjs [--check]
 import { readFileSync, readdirSync } from 'node:fs';

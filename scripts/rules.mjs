@@ -12,6 +12,8 @@
 //     tests and a Svelte file's <style> not counted: a stylesheet is one declaration a
 //     line): a file that long is doing more than one job, and is split by job before it
 //     gets there.
+//   - No line of a comment is longer than 100 characters, which the formatters leave alone (one
+//     that quotes code or data, with braces, may be).
 //
 // Prints each breach and exits 1 if there is any.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -22,6 +24,7 @@ import { join, relative } from 'node:path';
 
 const root = new URL('..', import.meta.url).pathname;
 const MAX_LINES = 800;
+const MAX_COMMENT = 100;
 const bad = [];
 
 function* files(dir, ext) {
@@ -49,6 +52,13 @@ for (const f of sources) {
   const n = end < 0 ? lines.length : end;
   if (n > MAX_LINES) bad.push(`${relative(root, f)}: ${n} lines (at most ${MAX_LINES}: split it by job)`);
 }
+for (const f of [...sources, ...files(src, ['.css']), ...files(join(root, 'scripts'), ['.mjs'])])
+  readFileSync(f, 'utf8')
+    .split('\n')
+    .forEach((l, i) => {
+      if (l.length > MAX_COMMENT && /^\s*(\/\/|\/\*|\*[ /]|<!--)/.test(l) && !l.includes('{'))
+        bad.push(`${relative(root, f)}:${i + 1}: a comment ${l.length} characters wide (at most ${MAX_COMMENT})`);
+    });
 
 // one number in two languages: the importer's version, which the reader compares saved books with
 const version = (f, re) => re.exec(readFileSync(join(root, f), 'utf8'))?.[1];

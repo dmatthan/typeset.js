@@ -562,7 +562,8 @@ mod tests {
         let text = "  Lat.    Summer   Winter\n\n  50 N      15.2     3.1\n".to_string() + &"0123456789 ".repeat(20);
         let (lay, p, _) = preformatted(&text);
         let pre: Vec<&PLine> = lay.lines.iter().filter(|l| l.flags & flag::SIZED != 0).collect();
-        // one size for the whole block: too long a line for any size wraps rather than shrinks past 0.55 em
+        // one size for the whole block: too long a line for any size wraps rather than shrinks past
+        // 0.55 em
         let size = pre[0].spaces as f32 / 16.0;
         assert!(pre.iter().all(|l| l.spaces == pre[0].spaces));
         assert!((19.0 * 0.55..=19.0 * 0.82).contains(&size), "{size}");

@@ -247,7 +247,8 @@
         </button>
       </div>
     {/if}
-    <!-- a marked page's ribbon, at its top corner, while reading (with the bar, its button says it) -->
+    <!-- a marked page's ribbon, at its top corner, while reading (with the bar, its button says
+         it) -->
     {#each marked as x (x)}<span class={['ribbon', { hid: !stepped }]} style:left="{x - 22}px" aria-hidden="true"
       ></span>{/each}
     {#if ui.lightbox && reader.book}<Lightbox {reader} />{/if}

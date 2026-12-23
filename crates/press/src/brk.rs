@@ -522,7 +522,8 @@ pub(crate) mod tests {
                 || ends.iter().skip(1).any(|e| e.starts_with('.')),
             "{ends:?}"
         );
-        // and nowhere else inside a word: every line ends at a space, a slash, a hyphen or before a dot
+        // and nowhere else inside a word: every line ends at a space, a slash, a hyphen or before a
+        // dot
         assert!(
             ends.iter().zip(ends.iter().skip(1)).all(|(a, b)| a.ends_with(['/', '-', ',', ' '])
                 || b.starts_with('.')
@@ -532,6 +533,30 @@ pub(crate) mod tests {
         assert!(!ends.iter().any(|e| e.ends_with("https:/")), "{ends:?}");
         // and filled: no line of the address shorter than half the measure but the last
         assert!(lines[..lines.len() - 1].iter().all(|l| l.natural > 130.0), "{ends:?}");
+    }
+
+    #[test]
+    fn a_dash_stays_with_the_word_before_it_where_the_two_fit_a_line() {
+        let f = faces();
+        let mut m = Measurer::new(&f, Typo::plain(16.0, false), "en");
+        let text = "He paused—then went on—slowly at first—and said it—all of it—“aloud”—to nobody—";
+        let spans = [(0, text.len(), 0u8)];
+        let mut set = |w: f32, justify: bool| -> Vec<&str> {
+            let sh = Shape { first: w, rest: w, justify, hyphenate: false, hang: false, mark: false };
+            let lines = break_lines(&mut m, text, &spans, &sh, None);
+            lines.iter().map(|l| text[l.s as usize..l.e as usize].trim_end()).collect()
+        };
+        let mut ended = 0;
+        for w in 80..400 {
+            let lines = set(w as f32, w % 2 == 0);
+            assert!(!lines.iter().any(|l| l.starts_with('—')), "{w}: {lines:?}");
+            ended += lines[..lines.len() - 1].iter().filter(|l| l.ends_with('—')).count();
+        }
+        assert!(ended > 0);
+        // a quotation's mark goes with its word
+        assert!((80..400).any(|w| set(w as f32, false).iter().any(|l| l.starts_with("“aloud"))));
+        // in a cell too narrow for "paused—", the dash goes over and the word is not cut
+        assert_eq!(set(56.0, false)[1..3], ["paused", "—then"]);
     }
 
     #[test]

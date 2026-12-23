@@ -321,8 +321,8 @@ impl Engine {
         serde_json::to_string(&js).ok()
     }
 
-    /// Finds `query` in a book. Encoded as u32s: `[total, phrase, (sec, block, s, e, near) × hits]`,
-    /// offsets UTF-16 within the block.
+    /// Finds `query` in a book. Encoded as u32s, offsets UTF-16 within the block:
+    /// `[total, phrase, (sec, block, s, e, near) × hits]`.
     pub fn find(&mut self, id: &str, query: &str, limit: usize) -> Option<Vec<u32>> {
         let book = self.books.get(id)?;
         let ix = self.finders.entry(id.to_string()).or_insert_with(|| find::Index::build(book));

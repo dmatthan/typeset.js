@@ -1,5 +1,5 @@
-//! The blocks the walk sets whole rather than as running text: a figure's caption, a table (its rows and cells as one block), preformatted text (its
-//! lines and spaces as written).
+//! The blocks the walk sets whole rather than as running text: a figure's caption, a table (its
+//! rows and cells as one block), preformatted text (its lines and spaces as written).
 use super::*;
 
 impl Extractor {

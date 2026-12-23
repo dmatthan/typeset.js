@@ -33,7 +33,8 @@
   };
 
   /** The book has changed since its reader last had it, or was read again: what they left in
-   *  it goes to it as it is now, and the earlier one goes (unless another address on this site has it). */
+   *  it goes to it as it is now, and the earlier one goes (unless another address on this site has
+   *  it). */
   async function replace(old: BookData, id: string) {
     const was = old.id;
     if (was === id) return carryPlace(core, old);
