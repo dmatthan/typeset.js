@@ -74,28 +74,44 @@ impl TextBuilder {
     /// between two zero-width no-break spaces (Standard Ebooks' "word&#xFEFF; &#xFEFF;…") is
     /// a non-breaking space; other U+FEFF (a deprecated joiner, never drawn) is dropped.
     pub fn push(&mut self, s: &str, style: u8) {
+        if !s.contains('\u{feff}') {
+            return self.collapsed(s, style);
+        }
         for (i, s) in s.split("\u{feff} \u{feff}").enumerate() {
             if i > 0 {
-                self.word("\u{a0}", style);
+                self.words("\u{a0}", style);
                 self.pass(2);
             }
             for (i, s) in s.split('\u{feff}').enumerate() {
                 self.pass(u32::from(i > 0));
-                for (i, word) in s.split([' ', '\t', '\n', '\r', '\x0c']).enumerate() {
-                    self.pass(u32::from(i > 0));
-                    if i > 0 {
-                        self.space = if self.pending_space { self.space & style } else { style };
-                        self.pending_space = true;
-                    }
-                    if !word.is_empty() {
-                        self.word(word, style);
-                    }
-                }
+                self.collapsed(s, style);
             }
         }
     }
 
-    fn word(&mut self, s: &str, style: u8) {
+    /// Appends text with its white space collapsed. Words with one plain space between them are
+    /// as they will be, and go in together.
+    fn collapsed(&mut self, s: &str, style: u8) {
+        let b = s.as_bytes();
+        let white = |i: usize| b.get(i).is_none_or(u8::is_ascii_whitespace);
+        let mut i = 0;
+        while i < b.len() {
+            if white(i) {
+                self.pass(1);
+                self.space = if self.pending_space { self.space & style } else { style };
+                self.pending_space = true;
+                i += 1;
+                continue;
+            }
+            let start = i;
+            while !white(i) || (b.get(i) == Some(&b' ') && !white(i + 1)) {
+                i += 1;
+            }
+            self.words(&s[start..i], style);
+        }
+    }
+
+    fn words(&mut self, s: &str, style: u8) {
         if self.pending_space && !self.text.is_empty() && !self.text.ends_with([self.line(), '\t']) {
             self.raw(" ", self.space_within(style));
             self.next = self.next.map(|(node, off)| (node, off + 1));

@@ -11,20 +11,21 @@ pub(super) fn shape_sections(raw: Vec<RawSection>, meta: &Meta, refs: &Refs, fix
     let mut part = String::new();
     // a book of pictures (a comic, a picture book): most of its sections are
     // a picture with a few words or none, and those are its pages, not title pages
-    let pictured = raw.iter().filter(|rs| few(rs) && rs.blocks.iter().any(|b| b.block.kind == Kind::Image)).count();
-    let pictures = pictured > raw.iter().filter(|rs| !few(rs)).count();
+    let (little, much): (Vec<_>, Vec<_>) = raw.iter().partition(|rs| prose(&rs.blocks, FEW) < FEW);
+    let pictured = little.iter().filter(|rs| rs.blocks.iter().any(|b| b.block.kind == Kind::Image)).count();
+    let pictures = pictured > much.len();
     let names: HashSet<String> = raw.iter().filter_map(|rs| rs.toc_label.as_deref()).map(norm).collect();
     for rs in raw {
         let mut blocks = rs.blocks;
         let (heads_text, head) = take_heads(&mut blocks, rs.matter, refs);
-        let prose_words: usize =
-            blocks.iter().filter(|b| b.block.kind != Kind::H).map(|b| typeset_model::words(&b.block.text)).sum();
+        let words = prose(&blocks, FEW);
         let label_src = rs.toc_label.clone().unwrap_or_else(|| heads_text.first().cloned().unwrap_or_default());
         let lt = norm(&label_src);
         // a section named after the book (or its author) is its title page, unless it is
         // long enough to be the work itself: a story printed whole under its title
-        let whole = prose_words >= 1000;
         let named_book = !lt.is_empty() && (lt == nt || lt == na);
+        let names_it = named_book || names_title(&label_src, meta);
+        let whole = names_it && prose(&blocks, 1000) >= 1000;
         if matches!(lt.as_str(), "contents" | "tableofcontents")
             || ((named_book && !whole || says_contents(&label_src)) && lists_chapters(&blocks, &names, &lt))
         {
@@ -34,10 +35,10 @@ pub(super) fn shape_sections(raw: Vec<RawSection>, meta: &Meta, refs: &Refs, fix
         let unnamed = h.label.is_empty() && h.title.is_empty() && h.num.is_empty();
         let read = out.iter().any(|s| s.kind == SectionKind::Chapter);
         let picture = blocks.iter().any(|b| b.block.kind == Kind::Image);
-        let short = prose_words < 15 && !(fixed || pictures && picture);
+        let short = words < FEW && !(fixed || pictures && picture);
         if short {
             // a part's heading ("Book I. Miss Brooke"): carried on, with a line under it
-            if !h.label.is_empty() && (prose_words == 0 || (h.title.is_empty() && is_part(&h.label))) {
+            if !h.label.is_empty() && (words == 0 || (h.title.is_empty() && is_part(&h.label))) {
                 let mut lines = blocks.iter().map(|b| b.block.text.trim()).filter(|t| !t.is_empty());
                 if let (line, None) = (lines.next(), lines.next()) {
                     let title = if h.title.is_empty() { line.unwrap_or("") } else { &h.title };
@@ -64,7 +65,7 @@ pub(super) fn shape_sections(raw: Vec<RawSection>, meta: &Meta, refs: &Refs, fix
             if cover || (!read && names_book) {
                 continue;
             }
-            if prose_words == 0 && (!picture || (unnamed && !read)) {
+            if words == 0 && (!picture || (unnamed && !read)) {
                 continue;
             }
         }
@@ -79,7 +80,7 @@ pub(super) fn shape_sections(raw: Vec<RawSection>, meta: &Meta, refs: &Refs, fix
         // a section named after the book is its title page; what survives of it (a
         // dedication, an epigraph) is front matter, not a chapter. Once chapters have begun it
         // is one of them: the title poem, or story
-        let title_page = !whole && if named_book { !read } else { names_title(&label_src, meta) };
+        let title_page = names_it && !whole && !(named_book && read);
         let front = title_page
             || rs.matter
             || matches!(lt.as_str(), "dedication" | "epigraph" | "frontispiece")
@@ -123,10 +124,20 @@ fn norm(s: &str) -> String {
     s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase()
 }
 
-/// A section with few words of its own (fewer than 15, its headings aside).
-fn few(rs: &RawSection) -> bool {
-    rs.blocks.iter().filter(|b| b.block.kind != Kind::H).map(|b| typeset_model::words(&b.block.text)).sum::<usize>()
-        < 15
+/// Fewer words than this are not enough to be a chapter.
+const FEW: usize = 15;
+
+/// The words of a section, its headings aside, counted no further than `enough` (and the end of
+/// a block): most have many thousands, and only whether they have a few is asked.
+fn prose(blocks: &[RawBlock], enough: usize) -> usize {
+    let mut n = 0;
+    for b in blocks.iter().filter(|b| b.block.kind != Kind::H) {
+        n += typeset_model::words(&b.block.text);
+        if n >= enough {
+            break;
+        }
+    }
+    n
 }
 
 /// The headings a section opens with, as text, and (a chapter's) as the book wrote them,

@@ -2,7 +2,8 @@
 
 /// UTF-16 length of `s`.
 pub fn u16_len(s: &str) -> u32 {
-    s.chars().map(|c| c.len_utf16() as u32).sum()
+    // (a unit for each character's first byte, and another for one of four bytes)
+    s.bytes().map(|b| u32::from(b & 0xc0 != 0x80) + u32::from(b >= 0xf0)).sum()
 }
 
 /// The byte `units` UTF-16 units into `s`: its end if it is not so long, and before a

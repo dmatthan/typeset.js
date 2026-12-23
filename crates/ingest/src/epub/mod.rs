@@ -60,7 +60,17 @@ impl Zip<'_> {
     /// A file as text: UTF-8, UTF-16 by its mark, or an older book's Latin-1 (`text::decode`).
     fn text(&mut self, path: &str) -> Option<String> {
         let b = self.unpack(path, crate::TEXT_LIMIT)?;
-        Some(crate::text::decode(&b).unwrap_or_else(|| String::from_utf8_lossy(&b).into_owned()))
+        // (nearly every one is UTF-8, and is not copied to be read as it)
+        match String::from_utf8(b) {
+            Ok(s) => Some(match s.strip_prefix('\u{feff}') {
+                Some(rest) => rest.to_string(),
+                None => s,
+            }),
+            Err(e) => {
+                let b = e.into_bytes();
+                Some(crate::text::decode(&b).unwrap_or_else(|| String::from_utf8_lossy(&b).into_owned()))
+            }
+        }
     }
 }
 
@@ -70,15 +80,13 @@ const VOID: &[&str] =
 /// XHTML allows `<a id="x"/>`; an HTML parser reads that as an open tag that swallows
 /// everything after it. Expands self-closing non-void tags to an explicit pair.
 fn expand_self_closing(src: &str) -> std::borrow::Cow<'_, str> {
-    if !src.contains("/>") {
-        return src.into();
-    }
     let b = src.as_bytes();
-    let mut out = String::with_capacity(src.len() + 256);
+    let mut out = String::new();
     let mut last = 0;
     let mut i = 0;
-    while i < b.len() {
-        if b[i] != b'<' || i + 1 >= b.len() || !b[i + 1].is_ascii_alphabetic() {
+    while let Some(tag) = src[i..].find('<') {
+        i += tag;
+        if !b.get(i + 1).is_some_and(u8::is_ascii_alphabetic) {
             i += 1;
             continue;
         }
@@ -115,6 +123,9 @@ fn expand_self_closing(src: &str) -> std::borrow::Cow<'_, str> {
         }
         i = j + 1;
     }
+    if last == 0 {
+        return src.into();
+    }
     out.push_str(&src[last..]);
     out.into()
 }
@@ -148,7 +159,10 @@ fn document(src: &str) -> Html {
 /// Whether an element is called `name`, with a namespace's prefix or without: `<opf:item>` is
 /// an `item`, as XML has it.
 fn named(e: &ElementRef, name: &str) -> bool {
-    e.value().name().rsplit(':').next().is_some_and(|n| n.eq_ignore_ascii_case(name))
+    let (n, name) = (e.value().name().as_bytes(), name.as_bytes());
+    n.len().checked_sub(name.len()).is_some_and(|before| {
+        n[before..].eq_ignore_ascii_case(name) && before.checked_sub(1).is_none_or(|i| n[i] == b':')
+    })
 }
 
 fn elements<'a>(doc: &'a Html, name: &'a str) -> impl Iterator<Item = ElementRef<'a>> + 'a {
@@ -322,7 +336,7 @@ fn extract(z: &mut Zip, spine: &[package::Spot], apart: &[package::Spot], toc: &
         ex.flush_para(Ctx::default());
         ex.sources.push(source::filled(source, &doc, &src, &ex.doc.origins));
     }
-    css::set(HashMap::new());
+    css::set(ById::default());
     ex
 }
 
