@@ -25,7 +25,7 @@ export function toWebAnno(f: NotesFile): object {
         id: `urn:typeset:note:${n.id}`,
         created: iso(n.created),
         modified: iso(n.updated),
-        motivation: n.note ? 'commenting' : n.kind === 'mark' ? 'bookmarking' : 'highlighting',
+        motivation: n.note ? 'commenting' : 'highlighting',
         body: n.note ? { type: 'TextualBody', value: n.note, format: 'text/plain', purpose: 'commenting' } : undefined,
         target: n.anchors ? n.anchors.map(a => target(a, n)) : target(n, n),
       })),

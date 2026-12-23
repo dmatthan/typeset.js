@@ -5,8 +5,9 @@
 use ego_tree::NodeId;
 use typeset_model::{Block, Kind, Run, style, utf16::u16_len};
 
-/// From byte `at` of a text on, it is what `node` holds from `off` (UTF-16 units) on, up to
-/// the next mark (`typeset_model::Mark`, before its document is counted through).
+/// Where a piece of a block's text came from: from byte `at` of the text to the next `Origin`, it
+/// is the text of `node` from `off` (in UTF-16 units). `typeset_model::Mark` is made from it, once
+/// the document's nodes have been counted.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Origin {
     pub at: u32,

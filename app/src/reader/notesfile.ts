@@ -9,13 +9,12 @@ import type { Annotation } from './annotations';
 /** The form's name and version, written into the Markdown. */
 const FORMAT = 'typeset-notes/1';
 
-/** One note: where it is (as `NoteAnchor`), what it is, what it says. A marked paragraph is
- *  anchored to its opening words. A highlight over several paragraphs has them all in
- *  `anchors`, in reading order, and the first at the top as well. */
+/** One note: where it is (as `NoteAnchor`), what it is, what it says. A highlight over several
+ *  paragraphs has them all in `anchors`, in reading order, and the first at the top as well. */
 export interface FileNote extends NoteAnchor {
   anchors?: NoteAnchor[];
   id: string;
-  kind: 'highlight' | 'mark';
+  kind: 'highlight';
   color?: number;
   note?: string;
   created: number;
@@ -56,19 +55,5 @@ export function highlightNote(book: BookData, keyIndex: KeyIndex, a: Annotation)
     note: a.note || undefined,
     created: a.created,
     updated: a.updated,
-  };
-}
-
-/** A marked paragraph. */
-export function markNote(book: BookData, keyIndex: KeyIndex, b: { key: string; t: string }): FileNote {
-  const e = Math.min(b.t.length, 120),
-    now = Date.now();
-  return {
-    id: 'm:' + b.key,
-    kind: 'mark',
-    ...{ key: b.key, s: 0, e, quote: b.t.slice(0, e), prefix: '', suffix: b.t.slice(e, e + 32) },
-    pos: shareOf(book, keyIndex, b.key),
-    created: now,
-    updated: now,
   };
 }

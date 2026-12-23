@@ -4,8 +4,6 @@ import { expect, test } from './base';
 import { still } from './audit';
 import { OTHER, barUp, heardOf, hostPage, near, ready } from './page';
 
-/** A page of this site (or of another, at `origin`, with the package from OTHER) with `body` on
- *  it and the package's element script; what its book says is collected in `heard`. */
 // (the pages as they come: an embed's storage is what the test of it checks; base.ts)
 test.use({ motion: null });
 

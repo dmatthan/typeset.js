@@ -10,7 +10,7 @@ import type { NoteEntry } from './notebook';
 import { passageOf } from './notesfile';
 import { notesMarkdown } from './notesmd';
 import type { Reader } from './reader.svelte';
-import { chapName, chapTitle } from './render';
+import { chapTitle } from './render';
 
 /** A notebook entry with the column it is in now. */
 export type NoteItem = NoteEntry & { col: number };
@@ -152,16 +152,6 @@ export class Contents {
   citeEntry(it: NoteItem): string {
     const book = this.r.book!;
     return `“${passageOf(it.file)}”\n— ${book.author ? book.author + ', ' : ''}${book.title}, ${it.where.replace(/\s+·\s+/g, ': ')}${it.note ? '\n\n' + it.note : ''}`;
-  }
-
-  /** A marked paragraph to paste anywhere, with where it is from. */
-  cite(key: string) {
-    const r = this.r,
-      book = r.book!;
-    const hit = r.strip!.keyIndex.get(key);
-    if (!hit) return '';
-    const blk = book.sections[hit[0]].blocks[hit[1]];
-    return `“${blk.t.replace(/\n/g, ' / ')}”\n— ${book.author ? book.author + ', ' : ''}${book.title}, ${chapName(book, hit[0])}`;
   }
 
   async copy(text: string) {

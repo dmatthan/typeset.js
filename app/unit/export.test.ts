@@ -52,9 +52,9 @@ const own: Annotation[] = [
     lost: true,
   },
 ];
-const entries = notebookOf(book, keyIndexOf(book), own, ['k01', 'gone']);
+const entries = notebookOf(book, keyIndexOf(book), own);
 
-test('highlights and marked paragraphs exported as Markdown', () => {
+test('highlights exported as Markdown', () => {
   expect(notesMarkdown(book, entries)).toMatchInlineSnapshot(`
     "<!-- typeset-notes/1 {"book":{"id":"b1","title":"A Book -\\u002d \\u003cof> Notes","author":"# Ann"},"from":{"id":"r1"},"sent":1700000200000} -->
     # A Book -- <of> Notes
@@ -65,10 +65,6 @@ test('highlights and marked paragraphs exported as Markdown', () => {
 
     > words -- of 
     <!-- at {"id":"plain","kind":"highlight","key":"k00","s":6,"e":18,"prefix":"Plain ","suffix":"\\u003cb>it\\u003c/b>.","pos":0,"color":1,"created":1700000000000,"updated":1700000000000} -->
-
-    > Two lines.
-    > The second.
-    <!-- at {"id":"m:k01","kind":"mark","key":"k01","s":0,"e":22,"prefix":"","suffix":"","pos":0.25,"created":1700000200000,"updated":1700000200000} -->
 
     ## Chapter 2
 
@@ -99,7 +95,7 @@ test('and as Web Annotations', () => {
       "id": "urn:typeset:reader:r1"
      },
      "generated": "2023-11-14T22:16:40.000Z",
-     "total": 3,
+     "total": 2,
      "first": {
       "type": "AnnotationPage",
       "items": [
@@ -126,30 +122,6 @@ test('and as Web Annotations', () => {
            "kind": "highlight",
            "colour": 1,
            "position": 0
-          }
-         ]
-        }
-       },
-       {
-        "type": "Annotation",
-        "id": "urn:typeset:note:m:k01",
-        "created": "2023-11-14T22:16:40.000Z",
-        "modified": "2023-11-14T22:16:40.000Z",
-        "motivation": "bookmarking",
-        "target": {
-         "source": "urn:typeset:book:b1",
-         "selector": [
-          {
-           "type": "TextQuoteSelector",
-           "exact": "Two lines.\\nThe second."
-          },
-          {
-           "type": "urn:typeset:block",
-           "block": "k01",
-           "start": 0,
-           "end": 22,
-           "kind": "mark",
-           "position": 0.25
           }
          ]
         }

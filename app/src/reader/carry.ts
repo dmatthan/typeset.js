@@ -1,5 +1,5 @@
-/** What a reader left in a book, carried to another version of it: the place, marked
- *  paragraphs, highlights and bookmarks, found again by their words. */
+/** What a reader left in a book, carried to another version of it: the place,
+ *  highlights and bookmarks, found again by their words. */
 import { kv } from '../core/kv';
 import type { BookData, Core, NoteAnchor } from '../core/types';
 import type { Annotation } from './annotations';
@@ -31,66 +31,26 @@ function anchorAt(book: BookData, key: string, off: number): NoteAnchor | null {
 
 type Place = { key?: string; off?: number };
 
-/** A place and marked paragraphs in `old` (a book as it was before), found
- *  again by their words in the book now kept as `to`; those not found are left out. */
-export async function placeAgain(
-  core: Core,
-  old: BookData,
-  to: string,
-  pos: Place | null,
-  markedKeys: string[],
-): Promise<{ pos?: { key: string; off: number }; markedKeys: string[] }> {
-  const anchors: NoteAnchor[] = [],
-    what: ('pos' | 'mark')[] = [];
-  if (pos?.key) {
-    const a = anchorAt(old, pos.key, pos.off ?? 0);
-    if (a) {
-      anchors.push(a);
-      what.push('pos');
-    }
-  }
-  for (const k of markedKeys) {
-    const a = anchorAt(old, k, 0);
-    if (a) {
-      anchors.push(a);
-      what.push('mark');
-    }
-  }
-  const out: { pos?: { key: string; off: number }; markedKeys: string[] } = { markedKeys: [] };
-  if (!anchors.length) return out;
-  (await core.place(to, anchors)).forEach((p, i) => {
-    if (!p || p.how === 'lost') return;
-    if (what[i] === 'pos') out.pos = { key: p.key, off: p.s };
-    else out.markedKeys.push(p.key);
-  });
-  return out;
+/** The place kept of `old` (a book as it was before), found again by its words in the book now
+ *  kept as `to`; none if they are not there. */
+async function placeAgain(core: Core, old: BookData, to: string) {
+  const pos = kv.get<Place | null>('pos.' + old.id, null);
+  const at = pos?.key && anchorAt(old, pos.key, pos.off ?? 0);
+  if (!at) return;
+  const [found] = await core.place(to, [at]);
+  if (found && found.how !== 'lost') kv.set('pos.' + to, { key: found.key, off: found.s });
 }
 
-/** The place and marked paragraphs of a book read again (`old`: as it was read before),
- *  found again in it as it is now. Highlights and bookmarks find their words as it opens. */
-export async function carryPlace(core: Core, old: BookData) {
-  const id = old.id;
-  const markedKeys = kv.get<string[]>('marks.' + id, []);
-  const r = await placeAgain(core, old, id, kv.get<Place | null>('pos.' + id, null), markedKeys);
-  if (r.pos) kv.set('pos.' + id, r.pos);
-  if (markedKeys.length) kv.set('marks.' + id, r.markedKeys);
-}
+/** The place in a book read again (`old`: as it was read before), found again in it as it is
+ *  now. Highlights and bookmarks find their words as it opens. */
+export const carryPlace = (core: Core, old: BookData) => placeAgain(core, old, old.id);
 
 /** One's own in `old`, added to what the book now kept as `to` has: its place unless it has
  *  one. Highlights and bookmarks are copied as they are, and find their words as the book
  *  opens. */
 export async function carryOwn(core: Core, old: BookData, to: string) {
   const from = old.id;
-  const marked = kv.get<string[]>('marks.' + to, []);
-  const found = await placeAgain(
-    core,
-    old,
-    to,
-    kv.get('pos.' + to, null) ? null : kv.get<Place | null>('pos.' + from, null),
-    kv.get<string[]>('marks.' + from, []),
-  );
-  if (found.pos) kv.set('pos.' + to, found.pos);
-  kv.set('marks.' + to, [...new Set([...marked, ...found.markedKeys])]);
+  if (!kv.get('pos.' + to, null)) await placeAgain(core, old, to);
   const ann = kv.get<Annotation[]>('ann.' + to, []);
   kv.set('ann.' + to, joined(ann, kv.get<Annotation[]>('ann.' + from, [])));
   saveBookmarks(to, joined(loadBookmarks(to), loadBookmarks(from)));

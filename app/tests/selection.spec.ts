@@ -175,12 +175,12 @@ test('a drag selects; 2 highlights it, whole words; N adds a note; the notebook 
   await p.keyboard.press('m');
   await expect(p.locator('.contents')).toBeVisible();
   await p.getByRole('tab', { name: 'Highlights' }).click();
-  await expect(p.locator('.contents .item.ann')).toHaveCount(1);
+  await expect(p.locator('.contents .item')).toHaveCount(1);
   const filter = p.getByLabel('Filter the highlights');
   await filter.fill('no such words');
-  await expect(p.locator('.contents .item.ann')).toHaveCount(0);
+  await expect(p.locator('.contents .item')).toHaveCount(0);
   await filter.fill('paradox');
-  await expect(p.locator('.contents .item.ann')).toHaveCount(1);
+  await expect(p.locator('.contents .item')).toHaveCount(1);
   await expect(p.locator('.contents .item .note')).toHaveText('Gregory is all paradox.');
 });
 

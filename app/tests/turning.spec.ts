@@ -259,7 +259,7 @@ test('the wheel: every notch counts, partial notches add up, a short push does n
     await p.waitForTimeout(250);
     return cur(p);
   };
-  // wheel events as a webview delivers them, spaced in time
+  // wheel events as a browser delivers them, spaced in time
   const wheel = (deltas: number[], gap: number) =>
     p.evaluate(
       async ([deltas, gap]) => {

@@ -4,6 +4,8 @@
 import { type Page } from '@playwright/test';
 import { expect } from './base';
 
+/** A page of this site (or of another, at `origin`, with the package from OTHER) with `body` on
+ *  it and the package's element script; what its book says is collected in `heard`. */
 export async function hostPage(p: Page, body: string, origin = '') {
   const elements = origin ? `${OTHER}/typeset/typeset.js` : '/typeset/typeset.js';
   const url = origin ? `${origin}/` : '/t/page.html';
@@ -61,7 +63,7 @@ export async function fullButton(p: Page, name: string, touch = false) {
 export const ready = (p: Page) => expect.poll(() => heardOf(p, 'ready'), { timeout: 30000 }).toHaveLength(1);
 
 /** A colour as its three channels, from a hex or what a page computes (rgb()). */
-export const channels = (c: string) =>
+const channels = (c: string) =>
   c.startsWith('#')
     ? c
         .slice(1)

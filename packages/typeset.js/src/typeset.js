@@ -231,16 +231,18 @@ class TypesetBook extends Base {
     this.tint();
   }
 
-  /** While the book fills the window, the page's edges in its paper: its theme-color (what
-   *  most browsers colour their bars from), its background, and for Safari on an iPhone a
-   *  strip at each edge. Safari takes a bar's colour from the fixed box it finds 4 px inside
-   *  the edge, whatever its opacity from a tenth up (WebKit `fixedContainerEdges`), but once
-   *  only from one the window's size, as the frame is; and it looks again as a fixed box
-   *  comes or goes: so each paper has new strips, and none are left once the book is back in
-   *  its box, or their colour would stay. After a phone is turned on its side and back it has
-   *  the page's own colour in the bar, and new strips of the paper it had before leave it
-   *  there (seen on iOS 27): only another colour is taken, so `onTurn` gives it one no eye
-   *  tells apart, then the paper itself.
+  /** While the book fills the window, the page's edges take its paper: the page's theme-color
+   *  (most browsers colour their bars from it), its background, and, for Safari on an iPhone, a
+   *  strip at the top and the foot.
+   *
+   *  Safari colours a bar from the fixed box it finds 4 px inside that edge (WebKit's
+   *  `fixedContainerEdges`), and looks again when a fixed box comes or goes; from one the window's
+   *  size, as the frame is, it takes a colour only once. So each paper has new strips, and they go
+   *  with the book, or their colour would stay.
+   *
+   *  A phone turned on its side and back has the page's own colour in its bar, and strips of the
+   *  same paper as before do not change it (Safari on iOS 27). `onTurn` therefore gives the paper
+   *  in a shade no eye tells apart, then the paper itself.
    *  @param {string} paper */
   tint(paper = this.tone) {
     if (!this.tinted || !paper) return;

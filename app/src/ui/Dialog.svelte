@@ -33,7 +33,7 @@
     first?.focus({ preventScroll: true });
     requestAnimationFrame(() => {
       shown = true;
-      // a dialog opened from another (a book's dialog, then Share) is mounted before the
+      // a dialog opened from another is mounted before the
       // other gives focus back to what opened it: the focus is taken back here
       if (!dialog.contains(document.activeElement)) first?.focus({ preventScroll: true });
     });
@@ -91,10 +91,9 @@
 </div>
 
 <style>
-  /* (one row the height of the window: a dialog's max-height is a share of it; in a row
-     sized by its content the share meant nothing, and a long dialog ran off the screen;
-     one column the width of the window, likewise: content wider than a small phone
-     shrinks or wraps rather than widening the dialog past the screen) */
+  /* one row the height of the window, since a dialog's max-height is a share of its row; and
+     one column the width of the window, so that wide content shrinks or wraps on a small
+     phone and never widens the dialog past the screen */
   .wrap {
     position: absolute;
     inset: var(--vv-top, 0px) 0 var(--kb, 0px) 0;
@@ -138,8 +137,8 @@
     overscroll-behavior: contain;
     padding: 24px 22px calc(22px + var(--edge-bottom));
     display: grid;
-    /* (each row its whole height, in a low window too: one that scrolls of itself, a note's
-       quoted words, was pressed down to nothing before the dialog scrolled) */
+    /* each row its whole height, in a low window too: else a row that scrolls of itself, such
+       as a note's quoted words, is pressed to nothing before the dialog scrolls */
     grid-auto-rows: max-content;
     grid-template-columns: minmax(0, 1fr);
     gap: 20px;
@@ -188,116 +187,6 @@
     font: 500 var(--t-m) / 1.45 var(--f-ui);
     color: var(--ink-2);
   }
-  .dialog :global(.group) {
-    display: grid;
-    gap: 6px;
-    border: 0;
-    margin: 0;
-    padding: 0;
-    min-width: 0;
-  }
-  .dialog :global(.legend) {
-    padding: 0;
-    margin: 0 0 4px;
-    font: 650 var(--t-s) / 1.2 var(--f-ui);
-    color: var(--ink-2);
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 8px;
-  }
-  .dialog :global(.opt) {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 14px;
-    padding: 11px 12px;
-    border-radius: var(--r-m);
-    cursor: pointer;
-  }
-  :global(html:not(.touchui)) .dialog :global(.opt:hover) {
-    background: var(--hover);
-  }
-  .dialog :global(.opt input) {
-    appearance: none;
-    margin: 0;
-    width: 20px;
-    height: 20px;
-    border-radius: 50%;
-    border: 2px solid var(--ink-3);
-    display: grid;
-    place-content: center;
-  }
-  .dialog :global(.opt input::before) {
-    content: '';
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: var(--accent);
-    transform: scale(0);
-    transition: transform var(--quick);
-  }
-  .dialog :global(.opt input:checked) {
-    border-color: var(--accent);
-  }
-  .dialog :global(.opt input:checked::before) {
-    transform: scale(1);
-  }
-  .dialog :global(.o-t) {
-    font: 600 var(--t-m) / 1.3 var(--f-ui);
-  }
-  .dialog :global(.o-m) {
-    font: 500 var(--t-s) / 1.3 var(--f-ui);
-    color: var(--ink-3);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-  .dialog :global(.tog) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 16px;
-    padding: 8px 2px;
-    cursor: pointer;
-  }
-  .dialog :global(.t-t) {
-    font: 600 var(--t-m) / 1.3 var(--f-ui);
-  }
-  .dialog :global(.t-m) {
-    display: block;
-    font: 500 var(--t-s) / 1.4 var(--f-ui);
-    color: var(--ink-3);
-    margin-top: 2px;
-  }
-  .dialog :global(.tog input) {
-    appearance: none;
-    margin: 0;
-    width: 46px;
-    height: 28px;
-    border-radius: 14px;
-    background: var(--rule);
-    position: relative;
-    cursor: pointer;
-    transition: background-color var(--quick);
-  }
-  .dialog :global(.tog input::after) {
-    content: '';
-    position: absolute;
-    top: 3px;
-    left: 3px;
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    background: var(--surface);
-    box-shadow: 0 1px 3px oklch(0 0 0 / 0.25);
-    transition: transform var(--quick);
-  }
-  .dialog :global(.tog input:checked) {
-    background: var(--accent);
-  }
-  .dialog :global(.tog input:checked::after) {
-    transform: translateX(18px);
-  }
   .dialog :global(.acts) {
     display: grid;
     gap: 8px;
@@ -305,53 +194,9 @@
   .dialog :global(.acts.two) {
     grid-template-columns: 1fr 1fr;
   }
-  /* a field with its button beside it */
-  .dialog :global(.new) {
-    display: flex;
-    gap: 8px;
-    margin-top: 8px;
-  }
-  .dialog :global(.new input) {
-    flex: 1;
-    min-width: 0;
-    width: 0;
-  }
-  .dialog :global(.chips) {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .dialog :global(.chip) {
-    appearance: none;
-    cursor: pointer;
-    border: 1.5px solid var(--rule);
-    background: transparent;
-    color: var(--ink-2);
-    border-radius: var(--r-m);
-    min-height: 42px;
-    padding: 0 14px;
-    font: 600 var(--t-m) / 1 var(--f-ui);
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .dialog :global(.chip[aria-pressed='true']) {
-    border-color: var(--accent);
-    color: var(--accent);
-    background: var(--wash);
-  }
   .dialog :global(.hint) {
     font: 500 var(--t-s) / 1.5 var(--f-ui);
     color: var(--ink-3);
     margin: 0;
-  }
-  .dialog :global(.reset) {
-    appearance: none;
-    border: 0;
-    background: none;
-    cursor: pointer;
-    padding: 0;
-    font: 600 var(--t-s) / 1.2 var(--f-ui);
-    color: var(--accent);
   }
 </style>

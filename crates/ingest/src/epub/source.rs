@@ -1,6 +1,6 @@
-//! Where the blocks of a document stand in it, counted as a CFI counts (`Source`): the walk
-//! (xhtml.rs) says which node each piece of text came from; here the document is counted
-//! through once, and what the blocks name is kept.
+//! Where the blocks of a document stand in it, in the steps an EPUB CFI counts by (`Source`).
+//! The walk (xhtml.rs) says which node each piece of text came from. Here the document is
+//! gone through once, counting, and the places of those nodes are kept.
 use super::*;
 use crate::builder::Origin;
 use typeset_model::{Element, Mark, Source};

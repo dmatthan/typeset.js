@@ -35,36 +35,34 @@ test('the same book in two tabs: what is marked in one is not lost by marking in
         const r = (window as any).__typeset.reader;
         const b = r.book.sections[3].blocks.filter((x: any) => x.t.length > 120)[n as number];
         r.ownNotes.add([{ key: b.key, s: 0, e: 40 }], 1, note);
-        r.marking.toggleMark(b.key);
       },
       [n, note],
     );
   const stored = () =>
     a.evaluate(() => {
       const id = (window as any).__typeset.reader.book.id;
-      const of = (k: string) => JSON.parse(localStorage.getItem(`typeset.${k}.${id}`) ?? '[]');
-      return [of('ann').map((x: any) => x.note), of('marks').length];
+      return JSON.parse(localStorage.getItem(`typeset.ann.${id}`) ?? '[]').map((x: any) => x.note);
     });
   await openSample(a);
   await mark(a, 0, 'before');
-  await expect.poll(stored).toEqual([['before'], 1]);
+  await expect.poll(stored).toEqual(['before']);
   const b = await a.context().newPage();
   await openSample(b);
   await mark(a, 1, 'in one');
-  await expect.poll(stored).toEqual([['before', 'in one'], 2]);
+  await expect.poll(stored).toEqual(['before', 'in one']);
   await mark(b, 2, 'in the other');
-  await expect.poll(stored).toEqual([['before', 'in one', 'in the other'], 3]);
+  await expect.poll(stored).toEqual(['before', 'in one', 'in the other']);
   // one taken away in a tab, one written over in the other: each as it was left
   await a.evaluate(() => {
     const t = (window as any).__typeset.reader.ownNotes;
     t.remove(t.list[0].id);
   });
-  await expect.poll(stored).toEqual([['in one', 'in the other'], 3]);
+  await expect.poll(stored).toEqual(['in one', 'in the other']);
   await b.evaluate(() => {
     const t = (window as any).__typeset.reader.ownNotes;
     t.update(t.list[1].id, { note: 'there, again' });
   });
-  await expect.poll(stored).toEqual([['in one', 'there, again'], 3]);
+  await expect.poll(stored).toEqual(['in one', 'there, again']);
   // and the book opened again has all of it
   await comeBack(b);
   expect(await b.evaluate(() => (window as any).__typeset.reader.ownNotes.list.map((x: any) => x.note))).toEqual([

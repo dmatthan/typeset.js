@@ -216,11 +216,12 @@ impl<'a> Anchorer<'a> {
         (ctx >= if long { 1.2 } else { 1.8 }).then(|| Placed { key: a.key.clone(), s: a.s, e: a.e, how: How::Same })
     }
 
-    /// 2. Exactly, in its block or anywhere: only blocks with its rarest word can have it (if
-    ///    it is whole words, and the book has each as one). Found once and long enough to be
-    ///    itself, or where its surroundings agree (its old key is no evidence here: in a later
-    ///    draft it may name another paragraph); or, a whole paragraph, the only one of its
-    ///    words, near its old place.
+    /// 2. Its exact words, in its block or anywhere. Only blocks with its rarest word are looked in,
+    ///    where it is whole words and the book has each of them. A match is taken when:
+    ///    - it is the only one, and long enough to be no accident; or
+    ///    - the words around it agree (its old key is no evidence: in a later draft that may name
+    ///      another paragraph); or
+    ///    - it is a whole paragraph, the only one of its words, near its old place.
     fn moved(&self, note: &Note, ix: &Index) -> Option<Placed> {
         let q = note.q.as_str();
         let qw = note.words();

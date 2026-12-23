@@ -1,7 +1,7 @@
 /** The reader: opens a book, lays it out, puts it on the page and moves it through it,
  *  and keeps what is open with it. Its other jobs are its collaborators: the look the text
  *  is set and painted in (appearance.ts), how far it has been read (progress.ts), bookmarks
- *  (bookmarks.svelte.ts), what a press on the text opens (references.ts), highlights and marks (marking.ts), find (find.svelte.ts),
+ *  (bookmarks.svelte.ts), what a press on the text opens (references.ts), highlights (marking.ts), find (find.svelte.ts),
  *  the keyboard's cursor (cursor.ts), pictures (images.ts). */
 import type { BookData, Core, Place } from '../core/types';
 import { flushKV, kv, readAgain } from '../core/kv';
@@ -46,7 +46,6 @@ export class Reader {
    *  its ribbon, its bookmark button, is worked out from it again when it lands). */
   cur = $state(0);
   /** The paragraphs marked (by key). */
-  markedKeys = new Set<string>();
   /** This reader's highlights and notes on the open book. */
   ownNotes: Annotations | null = null;
   /** Reading has begun: the first page is set and has the keys. */
@@ -200,7 +199,7 @@ export class Reader {
     const strip = this.strip!;
     const it = strip.itemAt(col);
     if (!it) return '';
-    if (it.type === 'sect') return columnHTML(strip, col, this.M, this.markedKeys, this.highlightsOf, this.images.src);
+    if (it.type === 'sect') return columnHTML(strip, col, this.M, this.highlightsOf, this.images.src);
     return leafHTML(strip, it);
   }
 
@@ -244,7 +243,6 @@ export class Reader {
       this.book = book;
       themes.leading = book.leading;
       await this.images.measure(book).catch(() => {});
-      this.markedKeys = new Set(kv.get<string[]>('marks.' + id, []));
       this.bookmarks.load(id);
       this.progress.load(id);
       this.strip = new Strip(book);
@@ -448,7 +446,6 @@ export class Reader {
     const id = this.book.id;
     kv.set('pos.' + id, this.strip.anchorAt(this.cur));
     this.progress.save(id);
-    kv.set('marks.' + id, [...this.markedKeys]);
   }
 
   /** Reading begins: the keys go to the page. */

@@ -38,7 +38,7 @@
   --dialog: oklch(0.985 0.003 250);
   --scrim: oklch(0.2 0.012 70 / 0.32);
   --focus: oklch(0.55 0.16 262);
-  /* what cannot be undone (removing a book, deleting a theme) */
+  /* what cannot be undone (deleting a theme) */
   --danger: oklch(0.53 0.18 28);
   --hl-lift: oklch(1 0 0 / 0.9);
   --hl-edge: oklch(0.5 0.08 80 / 0.4);
@@ -206,15 +206,15 @@ html.touchui,
   visibility: hidden;
 }
 /* Raised things cast their shadow from a pre-blurred image (assets/ui/shadow-*.png, drawn as
-   a 9-slice): WebKitGTK re-blurs a box-shadow every frame anything near it repaints, which
-   held a scrolling dialog at 25 fps. The image's middle is cut out, so it may sit above the
+   a 9-slice). WebKit on Linux blurs a box-shadow again every frame anything near it repaints:
+   a dialog scrolled at 25 fps. The image's middle is cut out, so it may sit above the
    element without darkening it. */
 .lift {
   position: relative;
 }
 /* A raised thing's shadow: a 9-slice image, drawn once (scripts/make-shadows.py). Each
    is made for one corner radius, so its shadow stops at the card's own curve: 16 px (panels,
-   dialogs), 12 px (`.r12`: cards, toasts, chips); covers have their own. At 3x, sharp on a
+   dialogs), 12 px (`.r12`: cards, toasts, chips). At 3x, sharp on a
    phone. */
 .lift::after {
   content: '';
@@ -384,11 +384,10 @@ kbd {
   opacity: 0.7;
 }
 
-/* On a touch screen key hints are noise: hidden, with what names keys (`.keys-only`).
+/* On a touch screen key hints are noise, and hidden.
    The device says, once (`.touchui`, ui/touch.ts), never the window's width: browsers do
    not all report a phone's pointer the same way, and its first touch tells. */
-.touchui kbd,
-.touchui .keys-only {
+.touchui kbd {
   display: none !important;
 }
 /* text fields at 16 px at least: iOS zooms the page into a smaller one when it takes focus */
@@ -443,7 +442,7 @@ kbd {
 }
 
 /* more contrast asked for (macOS, iOS, Windows): the quieter inks nearer the ink (the
-   reader's themes do the same: reader.svelte.ts) */
+   reader's themes do the same: appearance.ts) */
 @media (prefers-contrast: more) {
   :root {
     --ink-2: color-mix(in oklab, var(--ink) 90%, var(--paper));
