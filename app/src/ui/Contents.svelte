@@ -214,7 +214,7 @@
     background: var(--ground);
     border-right: 1px solid var(--rule);
     outline: none;
-    padding-top: env(safe-area-inset-top);
+    padding-top: var(--edge-top);
     font: 400 var(--t-m) / 1.4 var(--f-ui);
     color: var(--ink);
   }

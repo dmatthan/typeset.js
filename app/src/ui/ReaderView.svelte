@@ -266,9 +266,9 @@
   /* (under the contents, the selection's menu and the dialogs) */
   .bar {
     position: absolute;
-    top: calc(env(safe-area-inset-top) + var(--pad, 0px));
-    left: env(safe-area-inset-left);
-    right: env(safe-area-inset-right);
+    top: calc(var(--edge-top) + var(--pad, 0px));
+    left: var(--edge-left);
+    right: var(--edge-right);
     z-index: 26;
     height: 52px;
     will-change: transform;
@@ -351,7 +351,7 @@
   .ribbon {
     position: absolute;
     z-index: 4;
-    top: env(safe-area-inset-top);
+    top: var(--edge-top);
     width: 12px;
     height: 20px;
     background: var(--accent);

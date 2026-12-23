@@ -146,6 +146,10 @@ typeset-book { margin-inline: 0; }               /* at the column's start, not i
 (A stylesheet that clears every element's margin, as many resets do, clears this one too:
 `typeset-book { margin-inline: auto; }` puts it back in the middle.)
 
+On a phone the box keeps its height while the page scrolls, in the apps whose own browsers
+resize the page as their bars slide away, too; a phone turned or a page zoomed is another
+size.
+
 It has rounded corners and a 1 px border in the page's text colour: `border-radius` and
 `box-shadow` change them.
 

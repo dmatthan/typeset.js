@@ -97,11 +97,12 @@ function spread(W: number, fs: number, phone: boolean, q: number, layout: Layout
   return done(1);
 }
 
-/** The device's safe-area insets (a phone's notch and home indicator), in px: read from CSS `env()` through a probe, once a size is known. */
+/** The screen's edges kept clear (a phone's notch and home indicator; none for a book in a box),
+ *  in px: read from CSS (`--edge-…`, tokens.css) through a probe, once a size is known. */
 export function insets(): { t: number; b: number; l: number; r: number } {
   const p = document.createElement('div');
   p.style.cssText =
-    'position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+    'position:fixed;visibility:hidden;padding:var(--edge-top) var(--edge-right) var(--edge-bottom) var(--edge-left)';
   document.body.append(p);
   const cs = getComputedStyle(p);
   const v = {

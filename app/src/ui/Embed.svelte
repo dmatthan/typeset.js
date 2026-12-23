@@ -129,11 +129,11 @@
   function placed() {
     ui.place = document.fullscreenElement ? 'screen' : told;
     const boxed = ui.place === 'box' && parent !== window;
+    document.documentElement.classList.toggle('boxed', boxed);
     if (boxed !== ui.boxed) {
       ui.boxed = boxed;
       reader.placeChanged();
     }
-    document.documentElement.classList.toggle('boxed', ui.boxed);
   }
   placed();
   document.addEventListener('fullscreenchange', placed);

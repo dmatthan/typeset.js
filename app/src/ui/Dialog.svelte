@@ -116,7 +116,7 @@
     position: relative;
     box-sizing: border-box;
     width: min(100%, 500px);
-    max-height: calc(100% - max(24px, env(safe-area-inset-top) + 12px));
+    max-height: calc(100% - max(24px, var(--edge-top) + 12px));
     display: flex;
     flex-direction: column;
     background: var(--dialog);
@@ -136,7 +136,7 @@
     overflow-x: hidden;
     touch-action: pan-y;
     overscroll-behavior: contain;
-    padding: 24px 22px calc(22px + env(safe-area-inset-bottom));
+    padding: 24px 22px calc(22px + var(--edge-bottom));
     display: grid;
     /* (each row its whole height, in a low window too: one that scrolls of itself, a note's
        quoted words, was pressed down to nothing before the dialog scrolled) */
@@ -156,7 +156,7 @@
   }
   @media (max-width: 640px) {
     .scroll {
-      padding: 20px 18px calc(18px + env(safe-area-inset-bottom));
+      padding: 20px 18px calc(18px + var(--edge-bottom));
       gap: 16px;
     }
   }

@@ -175,7 +175,7 @@
     position: absolute;
     left: 0;
     right: 0;
-    bottom: env(safe-area-inset-bottom);
+    bottom: var(--edge-bottom);
     /* (in a box on a page the corners' buttons keep off its edges, `--pad`: level with them) */
     height: max(var(--foot, 52px), min(2 * (var(--pad, 0px) + 26px), var(--foot, 52px) + var(--pad, 0px)));
     z-index: 4;

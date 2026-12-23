@@ -133,7 +133,7 @@ test.describe('a finger', () => {
 test('a book far down a page is fetched as the reader nears it, and opens as any other', async ({ page: p }) => {
   const asked: string[] = [];
   p.on('request', r => {
-    if (/\/typeset\/(?!typeset\.js)|\/books\//.test(r.url())) asked.push(r.url());
+    if (/\/typeset\/(?!(typeset|steady)\.js)|\/books\//.test(r.url())) asked.push(r.url());
   });
   await hostPage(
     p,

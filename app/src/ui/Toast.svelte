@@ -14,7 +14,7 @@
     right: 0;
     margin: 0 auto;
     width: fit-content;
-    bottom: calc(24px + max(env(safe-area-inset-bottom), var(--kb, 0px)));
+    bottom: calc(24px + max(var(--edge-bottom), var(--kb, 0px)));
     z-index: 60;
     transform: translateY(12px);
     opacity: 0;
