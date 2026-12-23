@@ -225,7 +225,7 @@ export class Reader {
   /* ---------- open and layout ---------- */
   /** Opens the page's book where it was left, and reading begins at once. Gives what stopped
    *  it, if anything did (told to the page by what asked: Embed.svelte). */
-  async open(id: string): Promise<Error | undefined> {
+  async open(id: string, start?: (b: BookData) => Anchor | null): Promise<Error | undefined> {
     const gen = ++this.gen;
     performance.mark('open');
     this.opening = true;
@@ -247,7 +247,12 @@ export class Reader {
       Object.assign(ui, { title: book.title, rtl: book.rtl, open: true });
       await new Promise(r => requestAnimationFrame(r));
       const look = this.appearance.wanted();
-      await this.layoutFrom(kv.get<Anchor | null>('pos.' + id, null), gen, look, this.measure(undefined, look));
+      await this.layoutFrom(
+        kv.get<Anchor | null>('pos.' + id, null) ?? start?.(book) ?? null,
+        gen,
+        look,
+        this.measure(undefined, look),
+      );
       this.begin();
     } catch (e) {
       // (the view put away again, for what the page is told: a book half open is not one)

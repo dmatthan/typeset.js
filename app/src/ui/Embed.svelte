@@ -8,6 +8,7 @@
   import { settings } from '../reader/settings.svelte';
   import { onPaper, themeById, themes, parseTheme } from '../reader/themes.svelte';
   import { ui } from '../state.svelte';
+  import type { Anchor } from '../reader/strip';
   import { reading } from './reading.svelte';
   import { readerKey, type Keyed } from './keys';
   import ReaderView from './ReaderView.svelte';
@@ -41,6 +42,9 @@
     for (const k of kv.keys('')) if (k.endsWith('.' + was)) kv.del(k);
   }
 
+  /** The sections that are chapters, as the page counts them. */
+  const chaptersOf = (b: BookData) => b.sections.flatMap((s, i) => (s.k === 1 ? [i] : []));
+
   /** A theme by its name, or one the page made (`typeset-theme/1`, checked as any theme
    *  file is); for this visit only. False if it is neither. */
   function useTheme(t: unknown): boolean {
@@ -54,6 +58,17 @@
     themes.mine = { ...parsed.theme, id: 'page' };
     settings.theme = 'page';
     return true;
+  }
+
+  /** Where the page has a book open that was not read before (`start`): the text's beginning is
+   *  its first chapter's, or in a book without chapters its first page's after the title. */
+  function start(b: BookData): Anchor | null {
+    if (!embedOpts.start) return null;
+    const chapters = chaptersOf(b);
+    const sec = embedOpts.start === 'text' ? (chapters[0] ?? 0) : chapters[embedOpts.start - 1];
+    if (sec !== undefined) return { leaf: 'sect', sec, off: 0 };
+    console.warn(`typeset.js: start="${embedOpts.start}" is left out: the book has ${chapters.length} chapters.`);
+    return null;
   }
 
   let error = $state('');
@@ -77,11 +92,11 @@
         return;
       }
       if (r.old) await replace(r.old, r.id);
-      const failed = await reader.open(r.id);
+      const failed = await reader.open(r.id, start);
       if (failed) throw failed;
       tellPage('ready', {
         title: reader.book?.title ?? '',
-        chapters: reader.book?.sections.filter(s => s.k === 1).length ?? 0,
+        chapters: reader.book ? chaptersOf(reader.book).length : 0,
       });
     })
     .catch(e => {
@@ -126,8 +141,7 @@
       return;
     }
     // a chapter (counted from 1, as the page counts them), or a fraction of the book
-    const chapters = reader.book.sections.flatMap((s, i) => (s.k === 1 ? [i] : []));
-    const sec = c.chapter !== undefined ? chapters[c.chapter - 1] : undefined;
+    const sec = c.chapter !== undefined ? chaptersOf(reader.book)[c.chapter - 1] : undefined;
     if (sec !== undefined) void reader.travelTo(reader.strip.secStart[sec], false);
     // (`at` as the page hears it is the last column's in view: it is that again)
     else if (c.at !== undefined)
