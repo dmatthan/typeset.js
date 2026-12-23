@@ -39,8 +39,6 @@ export interface SecLayout {
   f: Float32Array;
   /** Index of the first line of each column; length cols + 1. */
   colStart: Int32Array;
-  /** Columns are an estimate: the section has not been laid out yet. */
-  est?: boolean;
 }
 
 export function parseLayout(buf: ArrayBuffer): Map<number, SecLayout> {
@@ -98,10 +96,6 @@ export class Strip {
   setEstimate(rows: number, measure: number, fs: number) {
     const charsPerLine = measure / (fs * 0.47);
     this.wordsPerCol = Math.max(40, (rows * charsPerLine) / 5.9);
-  }
-
-  isChapter(sec: number) {
-    return this.book.sections[sec]?.k === 1;
   }
 
   compose() {

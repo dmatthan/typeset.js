@@ -182,22 +182,13 @@ export class ReaderInput {
     ['figure.img', el => this.r.references.openImage(+el.dataset.i!, el)],
     ['.nd', el => this.openNote(el.dataset.a!)],
   ];
-  /** A note, one's own or another reader's, in its dialog. */
+  /** A note, in its dialog. */
   private openNote(id: string) {
     ui.chip = null;
     ui.noteFor = id;
     ui.dialog = 'note';
   }
-  /** Words another reader wrote a note on, pressed: the note (the first, where several are
-   *  on them: each has a dot of its own). */
-  private theirNote(t: EventTarget | null): boolean {
-    const words = (t as Element | null)?.closest?.('.fb[data-f]') as HTMLElement | null;
-    const id = words?.dataset.f!.split(' ').find(id => this.r.readersNotes?.find(id)?.n.note);
-    if (id) this.openNote(id);
-    return !!id;
-  }
-  /** A press in the text opens what it was on: one of `targets`, a highlight its menu, or
-   *  another reader's words their note. */
+  /** A press in the text opens what it was on: one of `targets`, or a highlight its menu. */
   private opens(t: EventTarget | null, x: number, finger: boolean): boolean {
     for (const [sel, run] of this.targets) {
       const el = (t as Element | null)?.closest?.(sel) as HTMLElement | null;
@@ -206,7 +197,7 @@ export class ReaderInput {
         return true;
       }
     }
-    return this.highlightMenu(t, x, finger) || this.theirNote(t);
+    return this.highlightMenu(t, x, finger);
   }
   /** A highlight pressed: its menu, keeping clear of the whole highlight in that column (not
    *  only the line pressed); a finger's goes in a band, as a selection's does. Find's hits

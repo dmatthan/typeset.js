@@ -3,7 +3,7 @@
  *  SVG whose `foreignObject` holds the markup, so the browser lays it out as the
  *  publisher made it, runs nothing in it, and scales it like any image (in the column,
  *  and large in the lightbox). Ink on transparent, in a common serif (a picture cannot
- *  load the app's faces); dark papers invert it (reader.css). */
+ *  load the reader's faces); dark papers invert it (reader.css). */
 
 /** An image's type when it is a rich block. */
 export const RICH = 'application/xhtml+xml';

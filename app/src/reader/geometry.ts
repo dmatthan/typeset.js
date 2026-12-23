@@ -1,6 +1,6 @@
 /** The reading geometry: from a window's size and a theme, the columns, their measure, rows
  *  and margins. */
-import { embedded, embedOpts } from '../core/embed';
+import { embedOpts } from '../core/embed';
 import { settings, sizeOf, type Layout } from './settings.svelte';
 import { ui } from '../state.svelte';
 
@@ -75,7 +75,7 @@ export const PLAIN_LOOK: Look = { size: 13, lineSpacing: 1.2, margins: 0 };
  *  reader or turned them off, nor in a box with no room for even the small. */
 const ROOM = { full: 56, small: 28 };
 export type Arrows = keyof typeof ROOM | null;
-const arrowed = () => embedded && embedOpts.features.arrows && ui.place === 'box';
+const arrowed = () => embedOpts.features.arrows && ui.place === 'box';
 
 /** A spread of exactly the chosen columns filling the window, like an open book, each column
  *  a page. A page's margins are a tenth of its width (a phone's, as Apple Books sets them;
@@ -115,8 +115,7 @@ function spread(W: number, fs: number, phone: boolean, q: number, layout: Layout
   return done(1);
 }
 
-/** The device's safe-area insets (a phone's notch and home indicator, in the installed
- *  app), in px: read from CSS `env()` through a probe, once a size is known. */
+/** The device's safe-area insets (a phone's notch and home indicator), in px: read from CSS `env()` through a probe, once a size is known. */
 export function insets(): { t: number; b: number; l: number; r: number } {
   const p = document.createElement('div');
   p.style.cssText =
@@ -162,8 +161,8 @@ export function metrics(
   // the text sits as far from the top as from the bottom
   const bare = embedOpts.ui === 'none';
   // (a box on a page shows its edges: the controls in its corners keep as far from the side
-  // as from the top or the foot, which the window's own edges, or a phone's, give the app)
-  const pad = embedded && !bare ? 8 : 0;
+  // as from the top or the foot)
+  const pad = bare ? 0 : 8;
   const foot = (bare ? (small ? 26 : 44) : small ? 52 : 60) + pad;
   let topM = ins.t + (bare ? foot : pad + BAR + (small ? 10 : 20)),
     botM = ins.b + foot;

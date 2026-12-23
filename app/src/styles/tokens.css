@@ -21,7 +21,6 @@
   --hover: oklch(0.23 0.008 70 / 0.06);
   --dialog: oklch(0.985 0.003 250);
   --scrim: oklch(0.2 0.012 70 / 0.32);
-  --shadow: 0 1px 2px oklch(0.2 0.02 262 / 0.1), 0 12px 40px oklch(0.2 0.02 262 / 0.18);
   --focus: oklch(0.55 0.16 262);
   /* what cannot be undone (removing a book, deleting a theme) */
   --danger: oklch(0.53 0.18 28);
@@ -37,14 +36,6 @@
   --hs2: oklch(0.7 0.14 150);
   --hs3: oklch(0.66 0.13 245);
   --hs4: oklch(0.68 0.15 355);
-  /* other readers' notes, one colour each (feedback.ts): distinct from the highlight
-     colours, legible as a 2 px underline */
-  --r1: oklch(0.58 0.17 28);
-  --r2: oklch(0.56 0.12 195);
-  --r3: oklch(0.52 0.16 300);
-  --r4: oklch(0.64 0.15 62);
-  --r5: oklch(0.55 0.14 145);
-  --r6: oklch(0.52 0.15 260);
 
   --f-ui: -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, 'Inter', sans-serif;
   --f-book: 'Literata', Georgia, serif;
@@ -53,9 +44,7 @@
   --t-xs: 13px;
   --t-s: 13px;
   --t-m: 15px;
-  --t-l: 17px;
   --t-xl: 20px;
-  --t-xxl: 28px;
   --r-xs: 4px;
   --r-s: 8px;
   --r-m: 12px;
@@ -76,7 +65,6 @@ svg :is(path, line, polyline, polygon, circle, rect, ellipse) {
 @media (max-width: 640px) {
   :root {
     --t-xl: 19px;
-    --t-xxl: 24px;
   }
 }
 @media (prefers-color-scheme: dark) {
@@ -96,7 +84,6 @@ svg :is(path, line, polyline, polygon, circle, rect, ellipse) {
     --hover: oklch(0.88 0.012 84 / 0.08);
     --dialog: oklch(0.23 0.006 70);
     --scrim: oklch(0.06 0.01 70 / 0.55);
-    --shadow: 0 1px 2px oklch(0 0 0 / 0.4), 0 16px 50px oklch(0 0 0 / 0.5);
     --focus: oklch(0.78 0.12 262);
     --danger: oklch(0.74 0.14 28);
     --hl-lift: oklch(1 0 0 / 0.16);
@@ -111,12 +98,6 @@ svg :is(path, line, polyline, polygon, circle, rect, ellipse) {
     --hs2: oklch(0.72 0.12 150);
     --hs3: oklch(0.7 0.11 245);
     --hs4: oklch(0.72 0.13 355);
-    --r1: oklch(0.72 0.15 28);
-    --r2: oklch(0.74 0.11 195);
-    --r3: oklch(0.72 0.13 300);
-    --r4: oklch(0.78 0.13 62);
-    --r5: oklch(0.74 0.13 145);
-    --r6: oklch(0.72 0.13 260);
     color-scheme: dark;
   }
 }
@@ -136,7 +117,6 @@ svg :is(path, line, polyline, polygon, circle, rect, ellipse) {
   --hover: oklch(0.88 0.012 84 / 0.08);
   --dialog: oklch(0.23 0.006 70);
   --scrim: oklch(0.06 0.01 70 / 0.55);
-  --shadow: 0 1px 2px oklch(0 0 0 / 0.4), 0 16px 50px oklch(0 0 0 / 0.5);
   --focus: oklch(0.78 0.12 262);
   --danger: oklch(0.74 0.14 28);
   --hl-lift: oklch(1 0 0 / 0.16);
@@ -149,12 +129,6 @@ svg :is(path, line, polyline, polygon, circle, rect, ellipse) {
   --hs2: oklch(0.72 0.12 150);
   --hs3: oklch(0.7 0.11 245);
   --hs4: oklch(0.72 0.13 355);
-  --r1: oklch(0.72 0.15 28);
-  --r2: oklch(0.74 0.11 195);
-  --r3: oklch(0.72 0.13 300);
-  --r4: oklch(0.78 0.13 62);
-  --r5: oklch(0.74 0.13 145);
-  --r6: oklch(0.72 0.13 260);
   color-scheme: dark;
 }
 
@@ -164,7 +138,7 @@ body,
   height: 100%;
   margin: 0;
 }
-/* The app is the window: nothing pans or bounces behind it (the app's frame clips what
+/* The reader is the frame's whole page: nothing pans or bounces behind it (it clips what
    reaches past it, so the page has nothing to slide to). Its parts scroll on their own.
    Not `position: fixed`: a fixed body is a layer of its own the size of the window, above
    the page's own (20 MB at a MacBook's 2×, measured in Chromium). */
@@ -185,7 +159,7 @@ body,
 .edge-strip {
   background-color: var(--ground);
 }
-/* (it fades only where it is seen, around a phone's page: elsewhere the app covers it;
+/* (it fades only where it is seen, around a phone's page: elsewhere the reader covers it;
    the colour and the fade's length are set on the elements: core/edges.ts) */
 html.touchui,
 .touchui body,
@@ -196,10 +170,8 @@ html.touchui,
 /* (Safari only, core/edges.ts: read for its bars' colour.) The top one is seen, filling the
    band under the status bar where the page runs under it (a Safari tab): Safari finds it by
    a hit test 4 px below the top edge, which passes over hidden boxes, and then fills the
-   band with its colour instead of blurring what is there. (The installed app's blur is
-   another matter: it sits below the status bar, index.html.) Above the page and its bar,
-   below dialogs and the lightbox. The bottom one stays hidden: things scroll there in the
-   library. */
+   band with its colour instead of blurring what is there. Above the page and its bar,
+   below dialogs and the lightbox. The bottom one stays hidden: things scroll there. */
 .edge-strip {
   position: fixed;
   left: 0;
@@ -253,8 +225,8 @@ button {
   font: inherit;
   color: inherit;
 }
-/* The focus ring, one for the whole app, drawn while the keyboard moves focus (the page is
-   `keyed`: ui/ring.ts), never for a tap, a click or where the app puts focus itself; the
+/* The focus ring, one throughout, drawn while the keyboard moves focus (the page is
+   `keyed`: ui/ring.ts), never for a tap, a click or where the reader puts focus itself; the
    browser's own rule rings all three. Not on a text field, which answers with its border
    (below), nor on what focus is parked on rather than moved to: a dialog, a menu, the
    contents panel, the page of the book. In a scrolling list (`--ring-offset: -2px`) it is
@@ -290,24 +262,7 @@ textarea:focus {
   }
 }
 
-/* a dialog's form to the sharing service (InviteDialog, SendDialog): the name it asks for, the
-   human check (Turnstile), and why the service said no */
-.svc-name {
-  display: grid;
-  gap: 6px;
-  font: 600 var(--t-s) / 1.3 var(--f-ui);
-  color: var(--ink-2);
-}
-.svc-check:empty {
-  display: none;
-}
-.svc-why {
-  margin: 0;
-  font: 600 var(--t-m) / 1.45 var(--f-ui);
-  color: var(--ink);
-}
-/* a search's hit in its own words, two lines at most, the match marked (FindBar,
-   LibraryResults: each its own size) */
+/* a search's hit in its own words, two lines at most, the match marked (FindBar) */
 .snip {
   font-family: var(--f-book);
   font-weight: 400;
@@ -420,20 +375,11 @@ kbd {
 .touchui .keys-only {
   display: none !important;
 }
-/* what is said only to a touch screen (the keys' counterpart) */
-html:not(.touchui) .touch-only {
-  display: none !important;
-}
 /* text fields at 16 px at least: iOS zooms the page into a smaller one when it takes focus */
 .touchui input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']),
 .touchui textarea,
 .touchui select {
   font-size: max(16px, 1em) !important;
-}
-/* what shows on hover shows anyway */
-.touchui .hover-reveal {
-  opacity: 1 !important;
-  display: grid !important;
 }
 /* a finger's target: 44 px at least either way (Apple's guidance), however small the control
    is drawn on a desktop, a link drawn as a button too; a link in a sentence stays a word
@@ -455,7 +401,7 @@ html:not(.touchui) .touch-only {
   min-width: 44px !important;
 }
 
-/* the app could not start (start.ts) */
+/* the reader could not start (embed.ts) */
 .failed {
   margin: 0;
   padding: 40px 24px;

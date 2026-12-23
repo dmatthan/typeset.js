@@ -69,7 +69,7 @@ export const PALETTE = [
   '--hl4',
 ];
 
-/** A theme's colours as those tokens (none: the app's own, `tokens.css`): what lies on the
+/** A theme's colours as those tokens (none: the reader's own, `tokens.css`): what lies on the
  *  page (a menu, a card, a panel, a dialog) on the theme's paper, a step lighter, and the
  *  quieter inks reading on all of it (more contrast asked for: nearer the ink). */
 export function paletteVars(pal: Palette | null, dark: boolean, more: boolean): Vars | null {

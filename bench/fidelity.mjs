@@ -67,5 +67,4 @@ for (const theme of themes) {
   }, theme);
   console.log(JSON.stringify(res));
 }
-await p.evaluate(id => window.__typeset.reader.core.remove(id), id);
 await b.close();

@@ -1,7 +1,7 @@
 /** Places in a book's text (core/book.ts), and small pieces of English (core/say.ts). */
 import { expect, test } from 'vitest';
 import { nearest, readingOrder, shareAt } from '../src/core/book';
-import { count, when } from '../src/core/say';
+import { when } from '../src/core/say';
 import type { BookData } from '../src/core/types';
 
 const book = (...blocks: number[]) =>
@@ -43,5 +43,4 @@ test('a day as a note says it: by the calendar, not by hours', () => {
   expect(when(at(2026, 0, 1, 0), now)).toBe('Yesterday');
   expect(when(at(2025, 11, 31, 23), now)).toContain('2025');
   expect(when(at(2026, 5, 1, 12), at(2026, 7, 1, 12))).not.toContain('2026');
-  expect([count(1, 'note', 'notes'), count(0, 'note', 'notes')]).toEqual(['1 note', '0 notes']);
 });

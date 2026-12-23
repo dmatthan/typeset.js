@@ -1,6 +1,6 @@
-/** The open book's pictures as the page shows them: an image's URL (the desktop knows it
- *  at once; the web build reads IndexedDB, and the picture is set on the page when it
- *  arrives), and a rich block's picture, made from its XHTML (rich.ts). */
+/** The open book's pictures as the page shows them: an image's URL (read from IndexedDB, and
+ *  set on the page when it arrives), and a rich block's picture, made from its XHTML
+ *  (rich.ts). */
 import type { BookData, Core } from '../core/types';
 import { RICH, measureRich, richURL } from './rich';
 
@@ -8,21 +8,11 @@ export class BookImages {
   /** Rich blocks' XHTML, by image index. */
   private rich = new Map<number, string>();
   private urls = new Map<number, string>();
-  /** The blobs' among them, given back with their book. */
-  private blobs = new Set<string>();
 
   constructor(
     private core: Core,
     private book: () => BookData | null,
   ) {}
-
-  /** The book closed, or another opened: what was made for it is given back. */
-  reset() {
-    this.rich.clear();
-    this.urls.clear();
-    for (const u of this.blobs) URL.revokeObjectURL(u);
-    this.blobs.clear();
-  }
 
   private async richOf(book: BookData, i: number): Promise<string> {
     let t = this.rich.get(i);
@@ -56,21 +46,12 @@ export class BookImages {
     const hit = this.urls.get(i);
     if (hit !== undefined) return hit;
     const im = book.images[i];
-    const u: string | Promise<string> =
+    const u =
       im?.[3] === RICH
         ? this.richOf(book, i).then(t => richURL(t, im[0] || 600, im[1] || 400))
         : this.core.imageURL(book.id, i);
-    if (typeof u === 'string') {
-      this.urls.set(i, u);
-      return u;
-    }
     this.urls.set(i, '');
     void u.then(url => {
-      if (this.book() !== book) {
-        URL.revokeObjectURL(url);
-        return;
-      }
-      this.blobs.add(url);
       this.urls.set(i, url);
       for (const img of document.querySelectorAll<HTMLImageElement>(`.col img[data-i="${i}"]`)) img.src = url;
     });

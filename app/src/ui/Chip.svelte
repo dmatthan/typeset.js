@@ -39,8 +39,7 @@
   import { chapName } from '../reader/render';
   import { insets } from '../reader/geometry';
   import { unselect } from '../reader/selection';
-  import { REACTIONS, REACTION_LABEL, quoteOf, type Reaction } from '../reader/annotations';
-  import { kv } from '../core/kv';
+  import { quoteOf } from '../reader/annotations';
 
   let { reader }: { reader: Reader } = $props();
   /** The menu put away, and the selection it was for (the selection changing puts only the
@@ -87,27 +86,11 @@
     if (ui.chip?.ann) reader.marking.unhighlight(ui.chip.ann);
     done();
   }
-  // a manuscript sent by link: the reader's quick reactions for its writer (looked up
-  // each time the chip opens: the link's record is not reactive)
-  const asked = $derived(!!ui.chip && !!reader.book && !!kv.get('joined.' + reader.book.id, null));
-  function react(r: Reaction) {
-    const chip = ui.chip;
-    if (!chip) return;
-    const id = reader.marking.react(chip, r);
-    done();
-    const a = id ? reader.ownNotes?.list.find(x => x.id === id) : null;
-    if (a) toast(a.react ? `${REACTION_LABEL[r]}: noted for the writer.` : 'Reaction taken off.', 2400);
-  }
-
   /** Keys while the chip is up. */
   export function key(e: KeyboardEvent): boolean {
     const k = e.key;
     if (k >= '1' && k <= '4') {
       color(+k);
-      return true;
-    }
-    if (asked && k >= '5' && k <= '8') {
-      react(REACTIONS[+k - 5]);
       return true;
     }
     if (k === 'n' || k === 'N') {
@@ -190,16 +173,6 @@
         </svg>
       </button>
     {/if}
-    {#if asked}
-      <div class="reacts" role="group" aria-label="Tell the writer">
-        <span class="rl" aria-hidden="true">For the writer</span>
-        {#each REACTIONS as r}
-          <button class="act word" aria-pressed={ann?.react === r} onclick={() => react(r)} title={REACTION_LABEL[r]}>
-            {r[0].toUpperCase() + r.slice(1)}
-          </button>
-        {/each}
-      </div>
-    {/if}
   </div>
 {/if}
 
@@ -220,25 +193,6 @@
     border: 1px solid var(--rule);
     animation: pop 0.14s cubic-bezier(0.2, 0.8, 0.2, 1);
     flex-wrap: wrap;
-  }
-  /* the reactions for a manuscript's writer: a row of their own */
-  .reacts {
-    flex-basis: 100%;
-    display: flex;
-    justify-content: space-between;
-    gap: 2px;
-    border-top: 1px solid var(--rule);
-    padding: 2px 0;
-  }
-  .reacts .act[aria-pressed='true'] {
-    background: var(--hover);
-  }
-  .rl {
-    align-self: center;
-    padding: 0 8px;
-    font: 500 13px/1 var(--f-ui);
-    color: var(--ink-3);
-    white-space: nowrap;
   }
   @keyframes pop {
     from {
@@ -300,9 +254,6 @@
     justify-content: center;
     white-space: nowrap;
     color: var(--ink-2);
-  }
-  .act.word {
-    padding: 0 10px;
   }
   .act svg {
     width: 20px;

@@ -21,7 +21,7 @@ async function leftThenSlow(p: Page) {
   // the book is open but not a line of it set
   await p.waitForFunction(() => {
     const { reader, ui } = (window as any).__typeset ?? {};
-    return ui?.view === 'reader' && reader.strip && !reader.strip.layouts.size;
+    return ui?.open && reader.strip && !reader.strip.layouts.size;
   });
   await expect(p.locator('.busy')).toBeVisible();
   const pos = await kept(p);

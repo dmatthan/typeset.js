@@ -9,8 +9,8 @@ export type DialogId = null | 'settings' | 'theme' | 'help' | 'note' | 'link';
 
 /** Reactive state the chrome reads. */
 export const ui = $state({
-  /** A book is showing ('reader'), or not yet or no longer (the app's library). */
-  view: 'library' as 'library' | 'reader',
+  /** The book is showing (not yet, while it is fetched and read). */
+  open: false,
   title: '',
   /** The open book's pages turn from right to left (`BookData.rtl`). */
   rtl: false,
@@ -56,14 +56,13 @@ export const ui = $state({
    *  `finger`: a finger's (a selection, beside which the system shows a menu of its own, or
    *  a highlight tapped), which goes in a band of the reader's own (Chip.svelte). */
   chip: null as null | { x: number; y: number; b?: number; finger?: boolean; sel: Sel | null; ann: string | null },
-  /** The note open in the note dialog: one's own annotation's id, or another reader's note
-   *  (feedback.ts `find`), to read. */
-  noteFor: '' as string,
+  /** The highlight whose note is open in the note dialog, by its id. */
+  noteFor: '',
   /** A book note shown beside its marker: its index, and where (stage px). */
   bookNote: null as null | { i: number; x: number; y: number; below: boolean },
   /** An image shown large: its index and where it sits on the page (viewport px). */
   lightbox: null as null | { i: number; rect: { x: number; y: number; w: number; h: number } },
-  /** Bumps when annotations change (notebook, gauge). */
+  /** Bumps when annotations change (what lists them follows). */
   annVersion: 0,
 });
 

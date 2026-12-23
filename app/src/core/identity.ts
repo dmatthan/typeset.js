@@ -1,10 +1,10 @@
-/** Who this reader is: an id of their own (so their notes replace, not duplicate, their
- *  earlier ones at the writer's) and the name they give. Kept apart from settings, which
- *  reset. */
+/** Who this reader is, as what they export says (notesfile.ts): an id of their own, the same
+ *  in every file, so that two of theirs can be told from two readers'. Kept apart from
+ *  settings, which reset. */
 import { kv } from './kv';
 
 /** A random id; `crypto.randomUUID` exists only on secure pages (https, localhost), not on
- *  a phone trying the app over the local network. */
+ *  a phone trying a page over the local network. */
 function newId(): string {
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
   const b = crypto.getRandomValues(new Uint8Array(16));

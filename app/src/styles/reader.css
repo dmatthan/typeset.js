@@ -399,24 +399,6 @@ html:not(.touchui) :is(.ln, .hline) a.xr:hover {
   inset: -9px;
   z-index: -1;
 }
-/* another reader's note: their colour, and a ring so it reads apart from one's own */
-.nd.fd {
-  background: var(--dc);
-  box-shadow: 0 0 0 1.5px var(--paper);
-}
-/* another reader's underline (render.ts fbOpen) needs room under the baseline */
-.ln .fb {
-  padding-bottom: 1px;
-}
-/* a paragraph another reader marked: a bar in their colour, outside one's own mark's */
-.fmb {
-  position: absolute;
-  height: var(--lh);
-  width: 3px;
-  border-radius: 2px;
-  background: var(--fmc);
-  transform: scaleY(0.75);
-}
 /* the book's text is selected as anywhere: the browser's selection, and on a phone the
    system's handles and menu (Copy, Look Up); beside the text nothing selects (input.ts) */
 .track {

@@ -1,15 +1,12 @@
 <script lang="ts">
   /** The reader's view: the page, its controls (the bar, the foot, the menu), and the
    *  panels and dialogs it opens. */
-  import { droppedFiles } from './files';
-  import { embedded, embedOpts, features, wayBack } from '../core/embed';
+  import { embedOpts, features, wayBack } from '../core/embed';
   import { bigger, biggerName, closeOut } from './keys';
-  import { isNotesMarkdown } from '../reader/notesmd';
-  import { ANNOTATIONS, isWebAnno } from '../reader/webanno';
   import { onMount, untrack } from 'svelte';
   import { slot } from '../reader/geometry';
   import type { Reader } from '../reader/reader.svelte';
-  import { ui, toast } from '../state.svelte';
+  import { ui } from '../state.svelte';
   import type { Contents as ContentsCtl } from '../reader/contents.svelte';
   import Contents from './Contents.svelte';
   import Progress from './Progress.svelte';
@@ -34,7 +31,7 @@
   // a book on another site's page: its way back (if any), and full screen at the foot's
   // start (the browser's, or where a frame has none, as on an iPhone, the page's window
   // filled with the book)
-  const back = embedded ? wayBack() : null;
+  const back = wayBack();
   // the corner's step up (Expand, Full screen, Leave full screen), named; none where none
   const step = $derived.by(() => {
     ui.place;
@@ -124,30 +121,13 @@
     {hidden}
     aria-label="Reader"
     ondragover={e => {
+      // (the book takes no files: refused, so the browser opens none in its place either)
       if (!e.dataTransfer?.types.includes('Files')) return;
       e.preventDefault();
-      // (a book on another site's page takes no files: notes files are the app's; refused,
-      // so the browser does not open the file in the book's place either)
-      if (embedded) e.dataTransfer.dropEffect = 'none';
+      e.dataTransfer.dropEffect = 'none';
     }}
-    ondrop={async e => {
-      // notes on this book dropped onto it in the app (files, or a folder of them): notes
-      // files, notebooks exported as Markdown, Web Annotations
-      if (!e.dataTransfer?.items.length) return;
-      e.preventDefault();
-      if (embedded) return;
-      const texts: string[] = [];
-      for (const f of await droppedFiles(e.dataTransfer)) {
-        if (!(/\.(vnotes|md|markdown)$/i.test(f.name) || ANNOTATIONS.test(f.name)) || f.size > 8e6) continue;
-        const text = await f.text();
-        if (/\.vnotes$/i.test(f.name) || isNotesMarkdown(text) || isWebAnno(text)) texts.push(text);
-      }
-      if (texts.length) {
-        const m = await reader
-          .receiveNotes(texts)
-          .catch(e => `These notes could not be taken: ${(e as Error).message}`);
-        toast(m, Math.max(5200, m.length * 60));
-      }
+    ondrop={e => {
+      if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
     }}
   >
     <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -169,15 +149,10 @@
       >
         <!-- (the sides keep their width, empty or not: the title stays in the middle) -->
         <div class="side">
-          <!-- a book above where it came from (the app's library; a page it is bigger than its
-           place on): × Close, back there in one press, the same everywhere -->
-          {#if !embedded || (ui.place !== 'box' && embedOpts.ui === 'full')}
-            <button
-              class="ibtn"
-              onclick={() => (embedded ? closeOut() : reader.close())}
-              aria-label="Close"
-              title="Close ({embedded ? 'Esc' : 'Q'})"
-            >
+          <!-- a book bigger than its place on the page: × Close, back there in one press, the
+           same everywhere -->
+          {#if ui.place !== 'box' && embedOpts.ui === 'full'}
+            <button class="ibtn" onclick={closeOut} aria-label="Close" title="Close (Esc)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg>
             </button>
           {:else if back && embedOpts.ui === 'full'}

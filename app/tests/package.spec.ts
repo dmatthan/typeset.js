@@ -151,15 +151,12 @@ test("on an author's page: the page's own paper, Back only when asked for, full 
   await expect(f.locator('a[href*="volumen.page"]')).toHaveCount(0);
   await expect(f.getByRole('link', { name: 'Back' })).toHaveCount(0);
   await expect(f.getByRole('button', { name: 'Back' })).toHaveCount(0);
-  // nor the app's sharing: a highlight's exports, but no "Send my notes" (it would open nothing)
+  // a highlight's exports
   await p.locator('typeset-book').click({ position: { x: 300, y: 300 } });
   for (const k of ['ArrowRight', 'ArrowRight', 'v', 'h', 'Escape']) await p.keyboard.press(k);
   await p.keyboard.press('m');
   await f.getByRole('tab', { name: 'Highlights' }).click();
   await expect(f.getByRole('button', { name: 'Copy as Markdown' })).toBeVisible();
-  await expect(f.getByRole('button', { name: /Send my notes/ })).toHaveCount(0);
-  // nor other readers' notes, and so no export of them: the one Export… is the reader's own
-  await expect(f.getByRole('button', { name: /^Readers/ })).toHaveCount(0);
   await expect(f.getByRole('button', { name: 'Export…' })).toHaveCount(1);
   await p.keyboard.press('Escape');
   // the paper the book sits on is the page's own, behind the element (read light on it)
@@ -198,59 +195,19 @@ test("on an author's page: the page's own paper, Back only when asked for, full 
   await expect(p).toHaveURL(/:8791\/$/);
 });
 
-test("another reader's notes dropped on a book on an author's page are not taken: readers' notes are the app's", async ({
-  page: p,
-}) => {
+test('a file dropped on the book is refused, and the browser opens none in its place', async ({ page: p }) => {
   await hostPage(p, '<typeset-book src="/books/meditations.epub" style="height: 600px"></typeset-book>');
   await ready(p);
-  const f = p.frameLocator('typeset-book iframe');
-  await expect(f.locator('.col .ln').first()).toBeVisible();
-  // a notes file from another reader of this book, on words on the page, as the app sends one
-  const title = (await heardOf(p, 'ready'))[0].title;
-  const quote = await f.locator('.col .ln').evaluateAll(ls =>
-    ls
-      .map(l => l.textContent!.trim())
-      .find(t => t.length > 40)!
-      .slice(0, 40),
-  );
-  const file = JSON.stringify({
-    format: 'typeset-notes/1',
-    book: { id: 'theirs', title, author: '' },
-    from: { id: 'anna', name: 'Anna' },
-    sent: Date.now(),
-    notes: [
-      {
-        id: 'a',
-        kind: 'highlight',
-        key: 'k',
-        s: 0,
-        e: quote.length,
-        quote,
-        note: 'Is this needed?',
-        created: 1,
-        updated: 1,
-      },
-    ],
-  });
-  // dropped on the text, as a file from the desktop
-  await f.getByRole('region', { name: /^Book text/ }).evaluate((el, file) => {
+  const book = p.frameLocator('typeset-book iframe').getByRole('region', { name: /^Book text/ });
+  const taken = await book.evaluate(el => {
     const dt = new DataTransfer();
-    dt.items.add(new File([file], 'Meditations — notes from Anna.vnotes', { type: 'application/json' }));
-    for (const type of ['dragover', 'drop'])
-      el.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
-  }, file);
-  // (a file not taken leaves nothing to wait for: one taken is said in a moment)
-  await p.waitForTimeout(1500);
-  await expect(f.locator('.toast.show')).toHaveCount(0);
-  await expect(f.locator('.col .fb')).toHaveCount(0);
-  // nor anything of readers' notes in the contents: no count by a chapter, no Readers' side
-  await p.locator('typeset-book').click({ position: { x: 300, y: 300 } });
-  await p.keyboard.press('m');
-  await expect(f.locator('.contents')).toBeVisible();
-  await expect(f.locator('.contents .fb')).toHaveCount(0);
-  await f.getByRole('tab', { name: 'Highlights' }).click();
-  await expect(f.getByText('No highlights yet.')).toBeVisible();
-  await expect(f.getByRole('button', { name: /^Readers’/ })).toHaveCount(0);
+    dt.items.add(new File(['# Notes'], 'notes.md', { type: 'text/markdown' }));
+    // (an event whose default is prevented is not the browser's to act on)
+    return ['dragover', 'drop'].map(
+      type => !el.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true })),
+    );
+  });
+  expect(taken).toEqual([true, true]);
 });
 
 test('what a page does not show, its reader does not open: no key reaches what `ui` hid or `off` turned off', async ({
@@ -654,7 +611,7 @@ test('a link that opens a book is not followed too, but in a tab of its own when
   await expect(book).toHaveCount(0);
 });
 
-/** The books kept in this site's storage: their titles. */
+/** The books kept in this site's storage: their ids. */
 const kept = (p: Page) =>
   p.evaluate(async () => {
     const req = indexedDB.open('typeset');
@@ -662,7 +619,7 @@ const kept = (p: Page) =>
     const got = d.transaction(['meta', 'books']).objectStore('meta').get('library');
     await new Promise(r => (got.onsuccess = r));
     d.close();
-    return (got.result ?? []).map((e: any) => e.title as string).sort();
+    return (got.result ?? []).map((e: any) => e.id as string);
   });
 
 test('a book its author changed: a reader who is remembered keeps their place, highlights and bookmarks', async ({
@@ -761,13 +718,16 @@ test('a book on a page that does not remember its reader is not kept for good', 
     await ready(p);
   };
   await open('tables');
+  const [tables] = await kept(p);
   // two days later
   await p.addInitScript(() => {
     const now = Date.now;
     Date.now = () => now() + 2 * 86_400_000;
   });
   await open('meditations', 'remember');
-  await expect.poll(() => kept(p)).toEqual(['Meditations']);
+  await expect.poll(() => kept(p)).not.toContain(tables);
+  const [meditations, ...others] = await kept(p);
+  expect(others).toEqual([]);
   await p.addInitScript(() => {
     const now = Date.now;
     Date.now = () => now() + 2 * 86_400_000;
@@ -775,5 +735,5 @@ test('a book on a page that does not remember its reader is not kept for good', 
   // (a remembered one is, though it is read again on a page that does not)
   await open('meditations');
   await open('tables');
-  await expect.poll(() => kept(p)).toEqual(['Meditations', 'Tables and Figures']);
+  await expect.poll(() => kept(p)).toEqual([meditations, tables]);
 });

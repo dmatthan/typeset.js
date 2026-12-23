@@ -1,9 +1,4 @@
-/** Small pieces of the interface's English. */
-
-/** A count with its noun: "1 note", "3 notes". */
-export const count = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
-
-/** When, as a note's card says it: "Today", "Yesterday", else the day ("12 Nov", and the
+/** When, as a bookmark says it: "Today", "Yesterday", else the day ("12 Nov", and the
  *  year when it is not this one's), in the reader's own calendar. */
 export function when(at: number, now = Date.now()): string {
   const day = (t: number) => {

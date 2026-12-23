@@ -1,14 +1,13 @@
 /** The book's contents, bookmarks and the reader's highlights, beside the text: the
  *  chapters by the page each starts on, where the reader is and what is read, the pages
- *  marked to come back to, and the notebook (one's own
- *  highlights and notes, and other readers'). Long trips start here or on the progress
- *  line, and the reader animates them across the distance (`Reader.travelTo`). */
+ *  marked to come back to, and the notebook (their highlights and notes). Long trips start
+ *  here or on the progress line, and the reader animates them across the distance (`Reader.travelTo`). */
 import { copyText } from '../core/clipboard';
 import { BlockKind } from '../core/types';
 import { ui, toast } from '../state.svelte';
 import { openingOf } from './bookmarks.svelte';
-import { passageOf } from './feedback';
-import { markdownOf, type NoteEntry } from './notebook';
+import type { NoteEntry } from './notebook';
+import { passageOf } from './notesfile';
 import { notesMarkdown } from './notesmd';
 import type { Reader } from './reader.svelte';
 import { chapName, chapTitle } from './render';
@@ -21,7 +20,6 @@ export interface Chapter {
   page: number;
   read: boolean;
   current: boolean;
-  feedback: number;
 }
 /** A bookmark as the contents list it: the page it marks now, its chapter, its words. */
 export interface BookmarkItem {
@@ -119,8 +117,6 @@ export class Contents {
       strip = r.strip!,
       book = r.book!;
     const here = strip.itemAt(r.cur)?.sec;
-    // where readers' notes are (a writer's book with feedback): a count by the chapter
-    const fbIn = r.readersNotes?.size ? r.readersNotes.perSection() : null;
     cs.chapters = book.sections.map((s, sec) => {
       let n = 0,
         seen = 0;
@@ -135,7 +131,6 @@ export class Contents {
         page: strip.secStart[sec] + 1,
         read: n > 0 && seen / n > 0.95,
         current: here === sec,
-        feedback: fbIn?.get(sec) ?? 0,
       };
     });
   }
@@ -148,17 +143,15 @@ export class Contents {
     cs.notes = r.marking.notebook().map(e => ({ ...e, col: strip.resolve(e.at) }));
   }
 
-  /** The notebook as Markdown, grouped by chapter, that can be put back on the book. */
+  /** The notebook as Markdown, grouped by chapter. */
   markdown(items: NoteItem[]): string {
-    const book = this.r.book!;
-    return notesMarkdown([markdownOf({ id: book.id, title: book.title, author: book.author }, items)]);
+    return notesMarkdown(this.r.book!, items);
   }
 
   /** One highlight to paste anywhere: its words, where they are from, the note. */
   citeEntry(it: NoteItem): string {
     const book = this.r.book!;
-    const words = it.file ? passageOf(it.file) : it.quote.replace(/ \/ /g, '\n');
-    return `“${words}”\n— ${book.author ? book.author + ', ' : ''}${book.title}, ${it.where.replace(/\s+·\s+/g, ': ')}${it.note ? '\n\n' + it.note : ''}`;
+    return `“${passageOf(it.file)}”\n— ${book.author ? book.author + ', ' : ''}${book.title}, ${it.where.replace(/\s+·\s+/g, ': ')}${it.note ? '\n\n' + it.note : ''}`;
   }
 
   /** A marked paragraph to paste anywhere, with where it is from. */
