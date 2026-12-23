@@ -12,7 +12,22 @@ export interface BookOptions {
   src: string;
   /** Only these chapters: "3", "1-3". */
   chapters?: string | number;
+  /** Where it opens: "text" (its first chapter, past the title page) or a chapter's number, from
+   *  1. A place kept (`remember`) comes first. */
+  start?: 'text' | number;
   theme?: Exclude<Theme, object>;
+  /** The type, in steps from the theme's own size: -6 to 6. This and the five below are where
+   *  the reader starts from: they may change them, and their change stays. */
+  size?: number;
+  /** -10 to 10, wider as it grows. */
+  margins?: number;
+  /** 1 to 2, of the type's size. */
+  lineSpacing?: number;
+  /** As many as fit, without it. */
+  columns?: 1 | 2 | 3;
+  align?: 'justify' | 'start';
+  /** The system's, without it. */
+  appearance?: 'light' | 'dark';
   /** A colour, or "page" (whatever is behind the element). */
   paper?: string;
   endHref?: string;

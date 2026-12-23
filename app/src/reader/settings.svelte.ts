@@ -1,5 +1,6 @@
 /** The reader's settings (size, columns, theme, appearance, motion), kept as what differs
  *  from the defaults. */
+import { embedOpts } from '../core/embed';
 import { kv } from '../core/kv';
 
 export type Appearance = 'auto' | 'light' | 'dark';
@@ -28,8 +29,15 @@ export function sizeOf(themeSize: number, step = settings.step): number {
   return SIZES[Math.max(0, Math.min(SIZES.length - 1, (i < 0 ? SIZES.length - 1 : i) + larger + step))];
 }
 /** (less motion unless asked for: a key or a tap turns the page at once, as a book's page
- *  is simply there; a hand's drag still carries, and "Less motion" off follows the system) */
-export const DEFAULTS: Settings = { step: 0, layout: 'auto', theme: 'book', appearance: 'auto', motion: 'reduce' };
+ *  is simply there; a hand's drag still carries, and "Less motion" off follows the system;
+ *  what the page around the book asked for in place of ours) */
+export const DEFAULTS: Settings = {
+  step: embedOpts.size ?? 0,
+  layout: embedOpts.columns ?? 'auto',
+  theme: 'book',
+  appearance: embedOpts.appearance ?? 'auto',
+  motion: 'reduce',
+};
 
 /** Settings are stored as the changes from DEFAULTS, so "reset" is deleting them; a
  *  setting that no longer exists is left behind as they load. */

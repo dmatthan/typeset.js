@@ -1,5 +1,6 @@
 /** Themes: the bundled ones and the reader's own, resolved for an appearance into type and
  *  palette, and saved, exported and read back. */
+import { embedOpts } from '../core/embed';
 import { kv } from '../core/kv';
 import type { Core, FamilyLoad } from '../core/types';
 import { BUNDLED, BUNDLED_SMCP, bundledFiles } from '../core/fonts';
@@ -283,6 +284,8 @@ export const designOf = (t: Theme): Options => ({
     : {}),
   hyphenate: t.options.hyphenate ?? true,
   face: t.type.family,
+  // (what the page around the book asked for, whatever the theme)
+  ...embedOpts.options,
 });
 export function optionsOf(t: Theme): Options {
   return { ...designOf(t), ...themes.opts[t.id] };

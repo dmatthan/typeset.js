@@ -2,7 +2,14 @@
 import { open, serveFrom, type TypesetBook } from './index.js';
 
 serveFrom('/static/reader/');
-const { book, close } = open({ src: '/books/a.epub', chapters: '1-3', endHref: '/shop', remember: true });
+const { book, close } = open({
+  src: '/books/a.epub',
+  chapters: '1-3',
+  endHref: '/shop',
+  remember: true,
+  start: 'text',
+  size: 1,
+});
 book.addEventListener('typeset-progress', e => console.log(e.detail.at.toFixed(2)));
 book.addEventListener('typeset-ready', e => {
   if (e.detail.chapters > 3) book.goTo({ chapter: 3 });
@@ -14,3 +21,5 @@ document.querySelector('typeset-open')?.open();
 close();
 // @ts-expect-error: a book needs its address
 open({ chapters: '2' });
+// @ts-expect-error: four columns are none it sets
+open({ src: '/books/a.epub', columns: 4 });

@@ -12,7 +12,14 @@
 // <typeset-book> attributes:
 //   src        the book: EPUB, Word (.docx) or Markdown, by its address
 //   chapters   only these, as "3" or "1-3" (the book's chapters, counted from 1)
+//   start      where it opens: "text" (its first chapter, past the title page) or a chapter's
+//              number; a place kept (remember) comes first
 //   theme      book (the default), slate, linen, clear, warm or open
+//   size       the type, in steps from the theme's own size: -6 to 6
+//   margins    -10 to 10, wider as it grows; line-spacing 1 to 2; columns 1, 2 or 3 (as many
+//              as fit, without it); align "justify" or "start"; appearance "light" or "dark"
+//              (the system's, without it). Each is where the reader starts from: they may
+//              change it, and their change stays
 //   paper      the paper the book is set on: a colour, or "page" (whatever is behind the
 //              element); the theme's ink is kept where it reads on it, and a dark paper
 //              reads dark. Without it, the theme's own paper
@@ -50,7 +57,8 @@
 //   [{ "title", "author", "src", "cover" }], each opened in place. A book with no cover
 //   named shows its EPUB's own, read from the file as its tile comes into view (a few
 //   small range requests; a host that does not take them sends the file whole, read
-//   only up to 4 MB). Its theme, remember, ui and off are each book's.
+//   only up to 4 MB). Its remember, ui, off and all that says how a book is set are each
+//   book's.
 
 // (imported on a server too, where a framework renders the page first: nothing is shown or
 // defined there, and the browser's own import does both)
@@ -106,19 +114,14 @@ function leave() {
   history.back();
 }
 
+/** How a book is set and what its reader offers: attributes of all three elements, given to
+ *  the reader as they are written (it says in the console what it cannot read). */
+const SETTING = ['start', 'theme', 'size', 'margins', 'line-spacing', 'columns', 'align', 'appearance', 'ui', 'off'];
+/** What one book is opened with, in a box or over the window. */
+const BOOK = ['src', 'chapters', 'paper', 'end-href', 'end-label', 'remember', ...SETTING];
+
 class TypesetBook extends Base {
-  static observedAttributes = [
-    'src',
-    'chapters',
-    'theme',
-    'paper',
-    'back',
-    'end-href',
-    'end-label',
-    'remember',
-    'ui',
-    'off',
-  ];
+  static observedAttributes = [...BOOK, 'back'];
 
   constructor() {
     super();
@@ -355,11 +358,9 @@ class TypesetBook extends Base {
     p.set('src', new URL(src, document.baseURI).href);
     for (const [attr, key] of [
       ['chapters', 'ch'],
-      ['theme', 'theme'],
       ['end-href', 'end'],
       ['end-label', 'endl'],
-      ['ui', 'ui'],
-      ['off', 'off'],
+      ...SETTING.map(k => [k, k]),
     ]) {
       const v = this.getAttribute(attr);
       if (v) p.set(key, attr === 'end-href' ? new URL(v, document.baseURI).href : v);
@@ -643,7 +644,7 @@ class TypesetLibrary extends Base {
     const book = document.createElement('typeset-book');
     book.setAttribute('src', new URL(b.src, document.baseURI).href);
     book.setAttribute('title', b.title ?? 'A book');
-    for (const k of ['theme', 'remember', 'ui', 'off'])
+    for (const k of ['remember', ...SETTING])
       if (this.hasAttribute(k)) book.setAttribute(k, this.getAttribute(k) || '');
     r.append(book);
     /** @type {HTMLButtonElement} */ (r.querySelector('.back')).onclick = () => this.shelf();
@@ -750,8 +751,7 @@ class TypesetOpen extends Base {
     if (this.opened || !this.getAttribute('src')) return;
     /** @type {Record<string, string | true>} */
     const attrs = {};
-    for (const k of ['src', 'chapters', 'theme', 'paper', 'end-href', 'end-label', 'remember', 'ui', 'off', 'title'])
-      if (this.hasAttribute(k)) attrs[k] = this.getAttribute(k) || true;
+    for (const k of [...BOOK, 'title']) if (this.hasAttribute(k)) attrs[k] = this.getAttribute(k) || true;
     // (its src is not empty: above)
     attrs.src = new URL(/** @type {string} */ (attrs.src), document.baseURI).href;
     this.opened = open(attrs, () => {

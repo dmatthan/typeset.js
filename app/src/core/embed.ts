@@ -61,13 +61,23 @@ const ALL: Features = {
 };
 
 /** What the page asked for (typeset.js writes these into the address's fragment):
- *  the book (an absolute http(s) address), only some chapters, a theme, the paper (a colour,
+ *  the book (an absolute http(s) address), only some chapters, where it opens, how it is
+ *  set, a theme, the paper (a colour,
  *  the page's own as typeset.js measured it), a way back (an address, or `history`: the page
  *  goes back its own way), a way on at the end, whether to remember the reader's place in
  *  this browser, how much interface, what is turned off, and the page's own origin. */
 export interface EmbedOptions {
   src: string | null;
   chapters?: [number, number];
+  /** Where a book not read before opens: where its text begins, or a chapter (from 1);
+   *  otherwise at its title page. */
+  start?: 'text' | number;
+  /** What the page sets the book in, in place of the reader's defaults and over any theme's
+   *  design: what a reader changes is a change from these, and theirs stays. */
+  size?: number;
+  columns?: 1 | 2 | 3;
+  appearance?: 'light' | 'dark';
+  options: { margins?: number; lineSpacing?: number; justify?: boolean };
   theme?: string;
   paper?: string;
   back?: string | 'history';
@@ -83,6 +93,26 @@ export interface EmbedOptions {
 
 export function embedOptions(hash: string): EmbedOptions {
   const q = new URLSearchParams(hash.replace(/^#/, ''));
+  // a value as the page wrote it, read; one that means nothing is left out, and its author told
+  const read = <T>(name: string, expected: string, as: (v: string) => T | undefined): T | undefined => {
+    const v = q.get(name)?.trim();
+    if (!v) return undefined;
+    const got = as(v);
+    if (got === undefined) console.warn(`typeset.js: ${name}="${v}" is left out: it takes ${expected}.`);
+    return got;
+  };
+  const number = (name: string, min: number, max: number, whole = true) =>
+    read(name, `a ${whole ? 'whole ' : ''}number from ${min} to ${max}`, v =>
+      v !== '' && +v >= min && +v <= max && (!whole || Number.isInteger(+v)) ? +v : undefined,
+    );
+  const oneOf = <T extends string>(name: string, ...all: T[]) =>
+    read(name, all.map(x => `"${x}"`).join(' or '), v => all.find(x => x === v));
+  const align = oneOf('align', 'justify', 'start');
+  const options = {
+    margins: number('margins', -10, 10),
+    lineSpacing: number('line-spacing', 1, 2, false),
+    justify: align && align === 'justify',
+  };
   const url = (v: string | null) => {
     try {
       const u = new URL(v ?? '', location.href);
@@ -100,6 +130,14 @@ export function embedOptions(hash: string): EmbedOptions {
   return {
     src: url(q.get('src')),
     chapters: chapters && chapters[0] >= 1 && chapters[1] >= chapters[0] ? chapters : undefined,
+    start: read('start', '"text" or a chapter\'s number, from 1', v =>
+      v === 'text' ? v : /^[1-9]\d*$/.test(v) ? +v : undefined,
+    ),
+    size: number('size', -6, 6),
+    columns: number('columns', 1, 3) as 1 | 2 | 3 | undefined,
+    appearance: oneOf('appearance', 'light', 'dark'),
+    // (only what the page named: the rest is the theme's)
+    options: Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined)),
     theme: q.get('theme') ?? undefined,
     paper: /^#[0-9a-f]{6}$/i.test(q.get('paper') ?? '') ? q.get('paper')! : undefined,
     back: q.get('back') === 'history' ? 'history' : (url(q.get('back')) ?? undefined),

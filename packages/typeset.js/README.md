@@ -145,13 +145,24 @@ the element (`border-radius`, `box-shadow`) to change them.
 | --- | --- |
 | `src` | the book: EPUB, Word (`.docx`) or Markdown. An EPUB whose spine says `page-progression-direction="rtl"` turns from right to left |
 | `chapters` | only these: `3`, `1-3` |
+| `start` | where the book opens: `text` (its first chapter, past the title page) or a chapter's number, `2`. A place kept with `remember` comes first |
 | `theme` | `book` (the default), `slate`, `linen`, `clear`, `warm` or `open` |
 | `paper` | the paper the book is set on: a colour, or `page` (whatever is behind the element); a dark one reads dark. Without it, the theme's own |
+| `size` | the type, in steps from the theme's own size, as the reader's size buttons go: `-6` to `6` |
+| `margins` | `-10` to `10`, wider as it grows |
+| `line-spacing` | `1` to `2`, of the type's size |
+| `columns` | `1`, `2` or `3`; without it, as many as fit |
+| `align` | `justify` or `start` |
+| `appearance` | `light` or `dark`; without it, the system's |
 | `back` | a way back, shown as Back: an address (opened in the page's window), or with no value the page's own history. Without it, none (the page is the way back) |
 | `end-href`, `end-label` | a way on, on a card at the end |
 | `remember` | keep the reader's place, highlights and bookmarks in the browser, also when the book's file changes (off by default) |
 | `ui` | the reader's own interface: `full` (the default: Back where asked for, a bookmark, Expand, and a menu with the contents, find, and type and theme; arrows beside the page number), `minimal` (the title and page number only) or `none`. Keys follow what is shown: with `minimal` or `none` the book turns pages and follows links, nothing more |
 | `off` | features to turn off, any of `contents settings find highlights links arrows` (`highlights` includes bookmarks; `arrows` are the ones beside the page number, in the book's box); their buttons, keys and Help entries are removed |
+
+How the book is set (`size` to `appearance`) is where a reader starts from: they may change it
+in the reader, and their change stays. A value an attribute does not take is left out, and the
+browser's console says what it takes.
 
 An attribute changed later (`src` too) opens the book again with it, and `typeset-ready` comes
 again.
@@ -200,8 +211,8 @@ const reading = open({ src: '/books/book.epub', chapters: '3' });   // reading.c
 ### `<typeset-library>`
 
 A shelf from a JSON list, `[{ "title", "author", "src", "cover" }]`; each book opens in
-place. Without `cover`, an EPUB's own cover is read from the file with range requests. Its `theme`, `remember`,
-`ui` and `off` go to each book it opens.
+place. Without `cover`, an EPUB's own cover is read from the file with range requests. Its `remember`, `ui`, `off`
+and all that says where a book opens and how it is set go to each book it opens.
 
 ## Coming from epub.js
 
