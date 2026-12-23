@@ -6,6 +6,7 @@ pub mod cfi;
 pub mod find;
 
 use rustc_hash::FxHashMap;
+use std::cell::OnceCell;
 use std::rc::Rc;
 use std::sync::Arc;
 pub use typeset_model::Book;
@@ -136,6 +137,8 @@ pub struct Engine {
     /// One press per typeface (fallback chain).
     presses: FxHashMap<Vec<String>, Press>,
     books: FxHashMap<String, Book>,
+    /// The characters each book is written in, found when first asked for (`letters`).
+    letters: FxHashMap<String, OnceCell<Vec<char>>>,
     /// Each book's layouts, as last asked for.
     cache: FxHashMap<String, Layouts>,
     /// Folded text for find, built on a book's first search.
@@ -159,6 +162,7 @@ impl Engine {
             families: FxHashMap::default(),
             presses: FxHashMap::default(),
             books: FxHashMap::default(),
+            letters: FxHashMap::default(),
             cache: FxHashMap::default(),
             finders: FxHashMap::default(),
             patterns: FxHashMap::default(),
@@ -262,6 +266,7 @@ impl Engine {
         let id = book.id.clone();
         self.cache.remove(&id);
         self.finders.remove(&id);
+        self.letters.insert(id.clone(), OnceCell::new());
         self.books.insert(id.clone(), book);
         id
     }
@@ -307,13 +312,14 @@ impl Engine {
         self.books.remove(id);
         self.cache.remove(id);
         self.finders.remove(id);
+        self.letters.remove(id);
     }
 
     /// The book as the frontend reads it (JSON, UTF-16 offsets).
     pub fn book_json(&self, id: &str) -> Option<String> {
         let b = self.books.get(id)?;
         let mut js = typeset_model::js::to_js(b);
-        js.ext = beyond_core(b);
+        js.ext = self.beyond_core(id).take(4000).collect();
         serde_json::to_string(&js).ok()
     }
 
@@ -326,21 +332,8 @@ impl Engine {
         let b = self.books.get(id)?;
         let fams: Vec<&Arc<Family>> =
             [self.families.get(family), self.families.get(&format!("{family}~ext"))].into_iter().flatten().collect();
-        let mut seen = rustc_hash::FxHashSet::default();
-        let mut fallback = String::new();
-        b.each_text(|t| {
-            for c in t.chars() {
-                if seen.len() < 2000
-                    && !c.is_control()
-                    && !c.is_whitespace()
-                    && !typeset_press::ignorable(c)
-                    && seen.insert(c)
-                    && !fams.iter().any(|f| f.covers(c))
-                {
-                    fallback.push(c);
-                }
-            }
-        });
+        let lacks = |c: &char| !c.is_whitespace() && !fams.iter().any(|f| f.covers(*c));
+        let fallback: String = self.letters(id).iter().filter(|c| lacks(c)).take(2000).collect();
         let pre = b.sections.iter().any(|s| s.blocks.iter().any(|x| x.kind == typeset_model::Kind::Pre));
         let core = fallback.chars().any(in_core);
         serde_json::to_string(&serde_json::json!({ "fallback": fallback, "core": core, "pre": pre })).ok()
@@ -349,7 +342,40 @@ impl Engine {
     /// The book has characters beyond the bundled fonts' core files: their extensions
     /// (`Name~ext`) are wanted for it.
     pub fn ext_wanted(&self, id: &str) -> bool {
-        self.books.get(id).is_some_and(|b| !beyond_core(b).is_empty())
+        self.beyond_core(id).next().is_some()
+    }
+
+    /// A book's characters that no core file has.
+    fn beyond_core(&self, id: &str) -> impl Iterator<Item = char> {
+        self.letters(id).iter().copied().filter(|&c| !in_core(c))
+    }
+
+    /// Every character of a book that is drawn, each once, in the order they come. (One reading
+    /// of its text: which typefaces it needs is asked several times as it opens.)
+    fn letters(&self, id: &str) -> &[char] {
+        let (Some(b), Some(known)) = (self.books.get(id), self.letters.get(id)) else { return &[] };
+        known.get_or_init(|| {
+            // (a bit for each of the first 65,536 characters, which are nearly all there are)
+            let (mut seen, mut rest) = (vec![0u64; 1024], rustc_hash::FxHashSet::default());
+            let mut out = Vec::new();
+            b.each_text(|t| {
+                for c in t.chars() {
+                    let n = c as usize;
+                    let new = match seen.get_mut(n / 64) {
+                        Some(bits) => {
+                            let was = *bits;
+                            *bits |= 1 << (n % 64);
+                            *bits != was
+                        }
+                        None => rest.insert(c),
+                    };
+                    if new && !c.is_control() && !typeset_press::ignorable(c) {
+                        out.push(c);
+                    }
+                }
+            });
+            out
+        })
     }
 
     /// Finds `query` in a book. Encoded as u32s: `[total, phrase, (sec, block, s, e, near) × hits]`,
@@ -442,20 +468,6 @@ fn core_ranges() -> &'static [(u32, u32)] {
 
 fn in_core(c: char) -> bool {
     core_ranges().iter().any(|&(a, z)| (a..=z).contains(&(c as u32)))
-}
-
-/// A book's characters that no core file has (what is never drawn aside), each once, at most 4,000.
-fn beyond_core(b: &Book) -> String {
-    let mut seen = rustc_hash::FxHashSet::default();
-    let mut out = String::new();
-    b.each_text(|t| {
-        for c in t.chars() {
-            if seen.len() < 4000 && !c.is_control() && !typeset_press::ignorable(c) && !in_core(c) && seen.insert(c) {
-                out.push(c);
-            }
-        }
-    });
-    out
 }
 
 #[cfg(test)]
