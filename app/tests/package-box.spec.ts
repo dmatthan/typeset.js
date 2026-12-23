@@ -49,12 +49,12 @@ test("a margin step narrows the text in a box with arrows (the home page's, 493 
       .first()
       .evaluate(el => el.closest('.col')!.getBoundingClientRect().width);
   const w0 = await measure();
-  await f.locator('.stage').click({ position: { x: 5, y: 300 } });
+  await f.locator('.stage').click({ position: { x: 5, y: 120 } });
   await p.keyboard.press('s');
   await f.getByRole('button', { name: /^Style/ }).click();
   const margins = f.getByRole('slider', { name: /Margins/ });
   await margins.focus();
-  // a press, a step: narrower at once (from the arrows' room, the least there is here)
+  // a press, a step: narrower at once (from the arrows' room)
   await p.keyboard.press('ArrowRight');
   await expect.poll(measure).toBeLessThan(w0);
   // the slider's far end: a fifth of the line and more
@@ -68,7 +68,7 @@ test('a box narrower than a phone, on a page read with a mouse and keys: Help dr
   await hostPage(p, `<typeset-book src="/books/meditations.epub" style="height: 650px; width: 493px"></typeset-book>`);
   await ready(p);
   const f = p.frameLocator('typeset-book iframe');
-  await f.locator('.stage').click({ position: { x: 5, y: 300 } });
+  await f.locator('.stage').click({ position: { x: 5, y: 120 } });
   await p.keyboard.press('?');
   await expect(f.getByRole('heading', { name: 'Keyboard shortcuts' })).toBeVisible();
   const hidden = await f
@@ -238,6 +238,68 @@ test('each arrow is drawn in the middle of its button, in a wide box, a narrow o
     await ctx.close();
   }
 });
+
+// (the least step that still leaves an arrow its paper)
+for (const [w, hasTouch, least] of [
+  [361, true, -1],
+  [493, false, -5],
+  [640, false, -5],
+] as const)
+  test(`a box's margins (${w} wide), all the way in and out: the text follows every step, and an arrow has bare paper to itself or is not there`, async ({
+    browser,
+  }, info) => {
+    const ctx = await browser.newContext({ baseURL: info.project.use.baseURL, hasTouch });
+    const p = await ctx.newPage();
+    await hostPage(
+      p,
+      `<typeset-book src="/books/meditations.epub" style="height: 560px; width: ${w}px"></typeset-book>`,
+    );
+    await ready(p);
+    const f = p.frameLocator('typeset-book iframe');
+    const read = () =>
+      f.locator('.reader').evaluate(el => {
+        const box = (e: Element) => e.getBoundingClientRect();
+        const [l, r] = [...el.querySelectorAll('.curtain')].map(box);
+        // (a curtain fades to nothing at the text's side: bare paper is what is left of it)
+        const G = parseFloat(getComputedStyle(el).getPropertyValue('--G')),
+          fade = 10;
+        const arrows = [...el.querySelectorAll('.arrow')].map(b => [box(b), box(b.querySelector('path')!)]);
+        return {
+          text: r.left - l.right - G,
+          own: arrows.length ? Math.min(l.right - arrows[0][0].right, arrows[1][0].left - r.left) : null,
+          ink: arrows.length ? Math.min(l.right - fade - arrows[0][1].right, arrows[1][1].left - r.left - fade) : null,
+        };
+      });
+    const at = async (margins: number) => {
+      await p.evaluate(
+        layout =>
+          (document.querySelector('typeset-book') as any).setTheme({ format: 'typeset-theme/1', name: 'M', layout }),
+        { margins },
+      );
+      // (the text is set again as the theme comes: read once it rests)
+      let was = '';
+      await expect.poll(async () => was === (was = JSON.stringify(await read())), { intervals: [150] }).toBe(true);
+      return read();
+    };
+    let wider = 0;
+    for (const m of [10, 5, 0, -1, -5, -6, -8]) {
+      const { text, own, ink } = await at(m);
+      const said = `${w} wide, margins ${m}: text ${text}, beside an arrow ${own}, beside its ink ${ink}`;
+      expect(text, said).toBeGreaterThan(wider);
+      wider = text;
+      expect(own !== null, said).toBe(m >= least);
+      if (own !== null && ink !== null) {
+        expect(own, said).toBeGreaterThanOrEqual(0);
+        expect(ink, said).toBeGreaterThanOrEqual(-1);
+      }
+    }
+    // pressed, an arrow answers with its ink alone
+    await at(0);
+    const next = f.getByRole('button', { name: 'Next page' });
+    await (hasTouch ? next.tap() : next.hover());
+    await expect(next).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await ctx.close();
+  });
 
 test("the title page's title stands in the middle of its column, on one line where there is room", async ({
   page: p,

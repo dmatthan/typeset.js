@@ -1,7 +1,6 @@
 /** The reader's shared state: what is on the screen (the view, the dialog, the contents,
  *  the chip and cards over the page), and the toast. The reader and the interface's parts
  *  read and set it. */
-import type { Arrows } from './reader/geometry';
 import type { Sel } from './reader/selection';
 
 /** Which dialog is open, or null for none: one at a time. */
@@ -36,8 +35,8 @@ export const ui = $state({
   /** The text being set again (a size, the window): the page's number is not shown until
    *  the whole book's is known (a first pass counts the chapters before by estimate). */
   settling: false,
-  /** Arrows at the text's sides to turn by (geometry.ts says when). */
-  arrows: null as Arrows,
+  /** How wide the arrows at the text's sides are, px; 0, none (geometry.ts says when). */
+  arrows: 0,
   /** Where a book on another site's page is (the page says; core/embed.ts): in its box on
    *  the page, filling the page's window, or past it the screen (the browser's full screen,
    *  the frame's own). */

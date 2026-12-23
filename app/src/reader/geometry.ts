@@ -36,8 +36,8 @@ export interface Metrics {
   /** What the bands above and below the text gain in a box with an edge of its own (a
    *  book on another site's page): the controls in its corners as far from either edge. */
   pad: number;
-  /** Arrows at the sides to turn by (an embed's: `ROOM`). */
-  arrows: Arrows;
+  /** How wide the arrows at the sides are, px; 0, none (an embed's: `ARROWS`). */
+  arrows: number;
   /** The first column in view is the right one, the next to its left (`BookData.rtl`). The
    *  position (motion.ts) counts columns either way: only what puts them on the page
    *  (`across`) and what the hand means by a side (input.ts) differ. */
@@ -53,7 +53,8 @@ interface Across {
   N: number;
   colW: number;
   G: number;
-  arrows: Arrows;
+  /** The paper the margins give each arrow (`ARROWS`), px. */
+  arrows: number;
 }
 
 /** What a theme contributes to the geometry. */
@@ -66,15 +67,17 @@ export interface Look {
 }
 export const PLAIN_LOOK: Look = { size: 13, lineSpacing: 1.2, margins: 0 };
 
-/** Room at either side of the text for the arrows a book on another site's page has
- *  (ReaderView draws them), so that a reader there sees at once that it is a book to turn:
- *  full ones (10 from the edge, 40 across, the rest clear of the text) where the text
- *  beside them keeps the narrowest measure the layout ever takes, else small ones (2 from
- *  the edge, 24 across), about what a narrow box's margins are anyway. None when bigger than
- *  its box (the reader as it is meant to be), nor where the page asked for less of the
- *  reader or turned them off, nor in a box with no room for even the small. */
-const ROOM = { full: 56, small: 28 };
-export type Arrows = keyof typeof ROOM | null;
+/** The arrows a book on another site's page has at its sides, so that a reader there sees at
+ *  once that it is a book to turn. Each has the bare paper between the box's edge and the
+ *  curtain (reader.css), up to 56 px of it, and is drawn in its middle: the text never
+ *  shows there, turning or at rest, and no press meant for the text lands on one. The
+ *  margins are set to give the paper: 56 where the text beside keeps the narrowest measure
+ *  the layout ever takes, else 28, about what a narrow box's margins are anyway. A reader
+ *  who takes the margins in takes the arrows' paper too, and under 24 they are gone (the
+ *  page still turns at its edges, by a swipe and by the keys). None when bigger than its box
+ *  (the reader as it is meant to be), nor where the page asked for less of the reader or
+ *  turned them off, nor in a box with no room for 28. */
+const ARROWS = { full: 56, small: 28, least: 24 };
 const arrowed = () => embedOpts.features.arrows && ui.place === 'box';
 
 /** A spread of exactly the chosen columns filling the window, like an open book, each column
@@ -84,7 +87,7 @@ const arrowed = () => embedOpts.features.arrows && ui.place === 'box';
  *  line's length is the law: 32 em at most (some 65 characters), so a wide window gets
  *  wider margins rather than longer lines, and there a step changes the line by what it
  *  would have changed the margins. With arrows (a box on another site's page), their room is
- *  the default a step goes from, and the least. Nothing beside the spread shows: during a
+ *  the default a step goes from. Nothing beside the spread shows: during a
  *  turn columns pass under the paper at its sides. */
 function spread(W: number, fs: number, phone: boolean, q: number, layout: Layout): Across {
   const G = phone ? 24 : Math.round(Math.min(84, Math.max(40, fs * 2.6, W * 0.035)));
@@ -92,11 +95,11 @@ function spread(W: number, fs: number, phone: boolean, q: number, layout: Layout
     minMeasure = Math.round(fs * 21),
     cap = Math.round(fs * 32);
   // for n columns and the reader's steps: the margin, and the column's width
-  const set = (n: number, arrows: Arrows, steps = q) => {
-    const room = arrows ? ROOM[arrows] + Math.ceil(G / 2) : 0;
+  const set = (n: number, paper: number, steps = q) => {
+    const room = paper && paper + Math.ceil(G / 2);
     const page = Math.round(W / n / 10),
       base = Math.max(page, room);
-    const margin = Math.max(room, Math.round(page * 0.3), Math.round(base * (1 + 0.08 * steps)));
+    const margin = Math.max(Math.round(page * 0.3), Math.round(base * (1 + 0.08 * steps)));
     const width = Math.floor((W - 2 * margin - (n - 1) * G) / n);
     // (the line capped: the step takes from it what it would have given the margins)
     return { margin, width, measure: Math.min(width, cap - 2 * (margin - base)) };
@@ -104,10 +107,10 @@ function spread(W: number, fs: number, phone: boolean, q: number, layout: Layout
   // a column 200 wide at the least, but never wider than the box with 12 to spare each side
   // (a sidebar's box on someone's page)
   const floor = Math.min(200, W - 24);
-  // which arrows, and how many columns, by the design's margins (the reader's steps change
+  // the arrows' paper, and how many columns, by the design's margins (the reader's steps change
   // a page's margins, never these)
-  const beside = (a: Arrows, least: number) => arrowed() && set(1, a, 0).width >= least;
-  const arrows: Arrows = beside('full', minMeasure) ? 'full' : beside('small', floor) ? 'small' : null;
+  const leaves = (paper: number, least: number) => arrowed() && set(1, paper, 0).width >= least;
+  const arrows = leaves(ARROWS.full, minMeasure) ? ARROWS.full : leaves(ARROWS.small, floor) ? ARROWS.small : 0;
   const done = (n: number) => ({ N: n, colW: Math.max(floor, set(n, arrows).measure), G, arrows });
   // auto: two columns when each still gets a comfortable measure, else one
   if (layout === 'auto') return done(set(2, arrows, 0).width >= comfortable ? 2 : 1);
@@ -151,10 +154,12 @@ export function metrics(
   // the columns keep clear of the insets at the sides (a phone held sideways)
   const side = Math.max(ins.l, ins.r);
   const columns = spread(W - 2 * side, fs, phone, look.margins, layout);
-  const { N, colW, G, arrows } = columns;
+  const { N, colW, G } = columns;
   const focusW = N * colW + (N - 1) * G;
   const cx = Math.round(W / 2);
   const x0 = Math.round(cx - focusW / 2);
+  // (the narrower side's, where the text cannot stand in the very middle)
+  const paper = Math.min(x0, W - x0 - focusW) - G / 2;
   // the running head stays at the top, so its band is always reserved: the rest of the bar
   // fades in and out over it without moving the text; the foot holds where the reader is
   // (Progress.svelte) and its line. With no interface at all (a page that shows its own),
@@ -196,7 +201,7 @@ export function metrics(
     headRows: rows < 16 ? 4 : phone ? 6 : 7,
     foot: botM - ins.b,
     pad,
-    arrows,
+    arrows: columns.arrows && paper >= ARROWS.least ? Math.min(ARROWS.full, paper) : 0,
     rtl: ui.rtl,
   };
 }

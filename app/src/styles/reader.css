@@ -97,14 +97,14 @@ html.boxed body {
 /* The curtains: paper either side of the spread, so nothing beside it shows; the columns
    built ahead of a turn pass under them like pages under a frame. Each begins at the
    middle of the gutter (its inner half is the column's, for its marks and note dots) and
-   fades to paper within the outer half, so a neighbour begins under paper: 14 px, or half
-   a narrower gutter less 2 px (a phone's 24: a fade ending where the neighbour's lines end
+   fades to paper within the outer half, so a neighbour begins under paper: 10 px, as
+   the narrowest gutter allows (a phone's 24: a fade ending where the neighbour's lines end
    let one edge pixel of a glyph through, by one level). Not a mask over the track: WebKitGTK re-composited a
    masked track every frame. Static overlays above the track get their own layers,
    so they are painted once and only composited while it moves (without this WebKitGTK
    repainted them every frame) */
 .curtain {
-  --fade: min(14px, var(--G) / 2 - 2px);
+  --fade: 10px;
   position: absolute;
   top: 0;
   bottom: 0;
