@@ -24,6 +24,7 @@ pub(crate) struct Props {
     pub italic: Option<bool>,
     pub bold: Option<bool>,
     pub smcp: Option<bool>,
+    pub struck: Option<bool>,
     /// 1 superscript, -1 subscript, 0 on the baseline.
     pub va: Option<i8>,
     /// A block's alignment: 0 justified, 1 centred, 2 at the end, 3 at the start (left).
@@ -57,6 +58,7 @@ impl Props {
         self.italic = o.italic.or(self.italic);
         self.bold = o.bold.or(self.bold);
         self.smcp = o.smcp.or(self.smcp);
+        self.struck = o.struck.or(self.struck);
         self.va = o.va.or(self.va);
         self.align = o.align.or(self.align);
         self.size = o.size.or(self.size);
@@ -189,6 +191,8 @@ pub(crate) fn declarations(src: &str) -> Props {
             "font-style" => p.italic = Some(v.starts_with("italic") || v.starts_with("oblique")),
             "font-weight" => p.bold = weight(v),
             "font-variant" | "font-variant-caps" => p.smcp = Some(v.contains("small-caps")),
+            // (drawn through all that is inside: nothing there takes it away)
+            "text-decoration" | "text-decoration-line" if v.contains("line-through") => p.struck = Some(true),
             "text-align" => {
                 p.align = match v {
                     "center" | "-webkit-center" => Some(1),
@@ -475,6 +479,7 @@ pub(crate) fn apply(st: u8, p: Props) -> u8 {
     set(p.italic, ITALIC);
     set(p.bold, BOLD);
     set(p.smcp, SMALLCAPS);
+    set(p.struck, STRUCK);
     match p.va {
         Some(1) => st = (st | SUP) & !SUB,
         Some(-1) => st = (st | SUB) & !SUP,

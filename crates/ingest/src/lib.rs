@@ -37,7 +37,7 @@ pub use typeset_model::Book;
 /// which way the pages turn (`Book::rtl`);
 /// Word's text boxes, hidden text and numbered characters, Markdown's tables, HTML and
 /// nested lists, headings with nothing under them as parts. 9: where the text stands in an
-/// EPUB's files (`Book::sources`).
+/// EPUB's files (`Book::sources`); text struck through, and code in a sentence.
 pub const VERSION: u32 = 9;
 use std::io::Read;
 use typeset_model::{Block, Kind, Meta, Section, SectionKind};

@@ -14,13 +14,18 @@ pub(crate) struct Origin {
     pub off: u32,
 }
 
+/// The styles that are seen on a space too.
+const SEEN: u8 = style::STRUCK | style::CODE;
+
 /// Builds block text and runs from styled pieces, merging neighbours with one style
 /// and collapsing whitespace the way HTML does.
 #[derive(Default, Clone)]
 pub(crate) struct TextBuilder {
     text: String,
     runs: Vec<Run>,
+    /// White space met since the last word, and the style it was in.
     pending_space: bool,
+    space: u8,
     /// Links recorded while building: byte range and a payload the importer reads back.
     pub links: Vec<(u32, u32, String)>,
     /// A link being built: where it starts (once its first text arrives) and its payload.
@@ -77,7 +82,10 @@ impl TextBuilder {
                 self.pass(u32::from(i > 0));
                 for (i, word) in s.split([' ', '\t', '\n', '\r', '\x0c']).enumerate() {
                     self.pass(u32::from(i > 0));
-                    self.pending_space |= i > 0;
+                    if i > 0 {
+                        self.space = if self.pending_space { self.space & style } else { style };
+                        self.pending_space = true;
+                    }
                     if !word.is_empty() {
                         self.word(word, style);
                     }
@@ -88,7 +96,7 @@ impl TextBuilder {
 
     fn word(&mut self, s: &str, style: u8) {
         if self.pending_space && !self.text.is_empty() && !self.text.ends_with([self.line(), '\t']) {
-            self.raw(" ", 0);
+            self.raw(" ", self.space_within(style));
             self.next = self.next.map(|(node, off)| (node, off + 1));
         }
         self.pending_space = false;
@@ -100,6 +108,14 @@ impl TextBuilder {
             self.next = self.from;
         }
         self.raw(s, style);
+    }
+
+    /// The style of the space held before a word of `style`: none, but where it is seen (a line
+    /// through the text, code) and the space is inside it, as the words either side are.
+    fn space_within(&self, style: u8) -> u8 {
+        let before = self.runs.last().filter(|r| r.end as usize == self.text.len()).map_or(0, |r| r.style);
+        let all = before & self.space & style;
+        if all & SEEN != 0 { all } else { 0 }
     }
 
     /// So much of what is being pushed is left out of the text.
@@ -220,8 +236,12 @@ impl TextBuilder {
                 r.end = end;
                 return;
             }
-            // a space between two runs of one style joins them
-            if r.style == style && r.end + 1 == start && &self.text[r.end as usize..start as usize] == " " {
+            // a space between two runs of one style joins them, unless it would be seen to
+            if r.style == style
+                && style & SEEN == 0
+                && r.end + 1 == start
+                && &self.text[r.end as usize..start as usize] == " "
+            {
                 r.end = end;
                 return;
             }

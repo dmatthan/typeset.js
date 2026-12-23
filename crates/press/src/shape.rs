@@ -133,6 +133,8 @@ pub trait Ruler {
 #[derive(Clone)]
 pub struct Typeface {
     pub families: Vec<Arc<Family>>,
+    /// The monospaced face's, for code in a sentence; without them it is set as the text is.
+    pub mono: Vec<Arc<Family>>,
     /// For what none of them has; without one it is measured as the first one's missing glyph.
     pub ruler: Option<Rc<dyn Ruler>>,
 }
@@ -147,7 +149,7 @@ impl Typeface {
         if families.is_empty() || families[0].files.is_empty() {
             return None;
         }
-        Some(Typeface { families, ruler: None })
+        Some(Typeface { families, mono: Vec::new(), ruler: None })
     }
 
     pub fn with_ruler(self, ruler: Option<Rc<dyn Ruler>>) -> Typeface {
@@ -218,6 +220,9 @@ pub const BOLD_WGHT: f32 = 650.0;
 pub const BODY_WGHT: f32 = 400.0;
 /// Superscripts and subscripts are set at this fraction of the size. Must match the CSS.
 pub const SCRIPT_SCALE: f32 = 0.7;
+/// Code is set at this fraction of the size (a block of it at the most: pre.rs): the monospaced
+/// face's letters are larger. Must match the CSS.
+pub const CODE_SCALE: f32 = 0.82;
 /// Small capitals for a face without `smcp`: capitals at this fraction of the size,
 /// tracked and a little heavier so their strokes match the lowercase. Must match the CSS.
 pub const SC_SCALE: f32 = 0.78;
@@ -280,6 +285,8 @@ pub struct Measurer {
     kerns: FxHashMap<(char, bool, u8), f32>,
     /// Words as the breaker takes them (`brk::push_word`).
     pub(crate) cut: crate::brk::Cut,
+    /// What measures code (`style::CODE`), once some is met.
+    code: Option<Box<Measurer>>,
     buf: Option<harfrust::Buffer>,
     /// The first family has no small capitals: they are synthesised.
     pub synth_sc: bool,
@@ -358,6 +365,7 @@ impl Measurer {
             cache: Vec::new(),
             kerns: FxHashMap::default(),
             cut: Vec::new(),
+            code: None,
             buf: Some(harfrust::Buffer::new()),
             synth_sc,
             size: typo.size,
@@ -387,6 +395,7 @@ impl Measurer {
             cache: Vec::new(),
             kerns: FxHashMap::default(),
             cut: Vec::new(),
+            code: None,
             buf: Some(harfrust::Buffer::new()),
             synth_sc: self.synth_sc,
             size,
@@ -461,6 +470,10 @@ impl Measurer {
         if text.is_empty() {
             return 0.0;
         }
+        if st & style::CODE != 0 {
+            // (upright, and never in small capitals: `styled` in render.ts)
+            return self.code().width(text, st & (style::BOLD | style::SUP | style::SUB));
+        }
         if let Some(&w) = self.cache.get(st as usize).and_then(|widths| widths.get(text)) {
             return w;
         }
@@ -470,6 +483,15 @@ impl Measurer {
         }
         self.cache[st as usize].insert(text.into(), w);
         w
+    }
+
+    /// The measurer of code: the monospaced face first, then the theme's for what it lacks.
+    fn code(&mut self) -> &mut Measurer {
+        self.code.get_or_insert_with(|| {
+            let families = self.tf.mono.iter().chain(&self.tf.families).cloned().collect();
+            let tf = Typeface { families, mono: Vec::new(), ruler: self.tf.ruler.clone() };
+            Box::new(Measurer::new(&tf, Typo { size: self.typo.size * CODE_SCALE, ..self.typo }, "en"))
+        })
     }
 
     fn measure(&mut self, text: &str, st: u8) -> f32 {
@@ -720,6 +742,24 @@ mod tests {
         assert_eq!(Measurer::new(&tf.clone().with_ruler(Some(ruler)), spaced, "he").width("של", 0), 22.0);
         // one that cannot say: as without any
         assert_eq!(on(Rc::new(Tens(Default::default(), true))).width("שלום", 0), plain.width("שלום", 0));
+    }
+
+    /// Code in a sentence: every character of the monospaced face as wide, at its own size,
+    /// italic or not; what that face lacks in the theme's; struck through, as wide as it was.
+    #[test]
+    fn code_is_measured_in_the_monospaced_face() {
+        let mut tf = Typeface::single(vec![read("Literata.ttf"), read("Literata-Italic.ttf")]).unwrap();
+        let plain = Typo::plain(20.0, false);
+        let as_text = Measurer::new(&tf, plain, "en").width("will", style::CODE);
+        tf.mono = Typeface::single(vec![read("JetBrainsMono.ttf")]).unwrap().families;
+        let mut m = Measurer::new(&tf, plain, "en");
+        let one = 0.6 * 20.0 * CODE_SCALE;
+        let will = m.width("will", style::CODE);
+        assert!((will - 4.0 * one).abs() < 0.01 && as_text < will, "{will}, {as_text} as text, {one} each");
+        let italic = style::CODE | style::ITALIC | style::SMALLCAPS;
+        assert_eq!(m.width("MiWl", italic), m.width("will", style::CODE));
+        assert!((m.width("ab", style::CODE | style::SUP) - 2.0 * one * SCRIPT_SCALE).abs() < 0.01);
+        assert_eq!(m.width("struck", style::STRUCK | style::ITALIC), m.width("struck", style::ITALIC));
     }
 
     #[test]

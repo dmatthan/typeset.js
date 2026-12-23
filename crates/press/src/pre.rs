@@ -4,18 +4,18 @@
 //! characters in.
 
 use crate::fill::{PLine, Para, Params, flag};
-use crate::shape::{Measurer, Mono};
+use crate::shape::{CODE_SCALE, Measurer, Mono};
 use typeset_model::Block;
 use typeset_model::utf16::U16Cursor;
 
 /// A code block's lines, whole (never split across columns), a row above and below.
 pub(crate) fn set_pre(m: &mut Measurer, mono: &mut Mono, b: &Block, bi: u32, p: &Params) -> Para {
     let em = p.typo.size;
-    // the largest size, up to 0.82 of the text's, at which the longest line fits the measure
+    // the largest size, up to CODE_SCALE of the text's, at which the longest line fits the measure
     // (the face's advance is 0.6 em); below 0.55, lines wrap instead
     let longest = b.text.split('\n').map(|l| l.chars().count()).max().unwrap_or(1).max(1) as f32;
     let fit = p.measure / (longest * 0.6) * 0.99;
-    let size = (((em * 0.82).min(fit) * 4.0).floor() / 4.0).max((em * 0.55 * 4.0).ceil() / 4.0);
+    let size = (((em * CODE_SCALE).min(fit) * 4.0).floor() / 4.0).max((em * 0.55 * 4.0).ceil() / 4.0);
     let wide = |t: &str, mono: &mut Mono, m: &mut Measurer| {
         mono.width(size, p.typo.round, p.typo.app_units, t).unwrap_or_else(|| m.width(t, 0) * size / em)
     };

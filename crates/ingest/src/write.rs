@@ -31,11 +31,13 @@ fn inline(b: &Block, notes: &mut Vec<u32>) -> String {
         let st = b.runs.iter().find(|r| (r.start as usize) <= s && (r.end as usize) >= e).map_or(0, |r| r.style);
         let mut piece = esc(&t[s..e]).replace(['\n', '\u{2028}'], "<br/>");
         for (bit, open, close) in [
+            (style::CODE, "<code>", "</code>"),
             (style::SMALLCAPS, "<span class=\"sc\">", "</span>"),
             (style::BOLD, "<b>", "</b>"),
             (style::ITALIC, "<i>", "</i>"),
             (style::SUP, "<sup>", "</sup>"),
             (style::SUB, "<sub>", "</sub>"),
+            (style::STRUCK, "<s>", "</s>"),
         ] {
             if st & bit != 0 {
                 piece = format!("{open}{piece}{close}");

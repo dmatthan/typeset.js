@@ -1,7 +1,19 @@
 /** What a book holds beside its text: notes, pictures, rich blocks, links; Word and plain
  *  text; the page as a screen reader hears it. */
 import { epubOf } from './epub';
-import { comeBack, cur, expect, firstCol, openFile, openSample, settled, test, toChapterOne, turn } from './fixtures';
+import {
+  comeBack,
+  cur,
+  expect,
+  firstCol,
+  laidOutWhole,
+  openFile,
+  openSample,
+  settled,
+  test,
+  toChapterOne,
+  turn,
+} from './fixtures';
 
 test('plain-text import', async ({ page: p }) => {
   const txt =
@@ -15,6 +27,36 @@ test('plain-text import', async ({ page: p }) => {
     return { title: b.title, author: b.author, chapters: b.sections.map((x: any) => x.label) };
   });
   expect(book).toEqual({ title: 'A Small Test', author: 'Nobody', chapters: ['Chapter I', 'Chapter II'] });
+});
+
+test('text struck through, and code in a sentence: seen as such, and every line as wide as it was measured', async ({
+  page: p,
+}) => {
+  const said =
+    'Run `cargo test --workspace` first, and ~~never~~ always read *what `it` says*, ~~all *of* it~~, as **`git push`** is final. ';
+  const text = `# Tools\n\n${Array(8).fill(said.repeat(4)).join('\n\n')}\n`;
+  await openFile(p, { name: 'tools.md', buffer: Buffer.from(text) });
+  await laidOutWhole(p);
+  await turn(p, 'ArrowRight');
+  const r = await p.evaluate(() => {
+    const lines = [...document.querySelectorAll<HTMLElement>('.col .ln:not(.brk)')];
+    const codes = [...document.querySelectorAll<HTMLElement>('.col .ln code')];
+    return {
+      over: lines.filter(ln => Math.abs((window as any).__typeset.residual(ln)) > 0.5).map(ln => ln.textContent),
+      struck: new Set([...document.querySelectorAll('.col .ln s')].map(s => s.textContent)).has('never'),
+      codes: codes.length,
+      look: [
+        ...new Set(
+          codes.map(
+            c => `${getComputedStyle(c).fontFamily.replace(/"/g, '').split(',')[0]} ${getComputedStyle(c).fontStyle}`,
+          ),
+        ),
+      ],
+      loaded: [...document.fonts].some(f => /JetBrains Mono/.test(f.family) && f.status === 'loaded'),
+    };
+  });
+  expect(r.codes).toBeGreaterThan(20);
+  expect(r).toMatchObject({ over: [], struck: true, look: ['JetBrains Mono normal'], loaded: true });
 });
 
 test('a screen reader hears the page in view as a document, not as lines', async ({ page: p }) => {

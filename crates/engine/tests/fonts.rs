@@ -49,6 +49,13 @@ fn what_the_reader_adds_is_counted_and_what_no_one_sees_is_not() {
     assert_eq!(letters(f, MONO), Some("é"));
 }
 
+#[test]
+fn code_in_a_sentence_asks_for_the_monospaced_face_alone() {
+    let of = faces("Run *the `café` tests*.\n");
+    let f = of.last().unwrap();
+    assert_eq!((letters(f, MONO), letters(f, ITALIC), letters(f, 0)), (Some("é"), Some(""), Some("")));
+}
+
 /// The bundled faces the tests' themes are set in, as the page knows their files.
 const FILES: [(&str, &str, bool); 6] = [
     ("Newsreader", "Newsreader", false),

@@ -272,7 +272,7 @@ pub(crate) fn syllable_cuts(text: &str, spans: &Spans, (s, e): (usize, usize), l
         if core.chars().count() < 6
             || !core.chars().all(char::is_alphabetic)
             || core.chars().skip(1).any(char::is_uppercase)
-            || spans.single_style(a, b).is_none()
+            || spans.single_style(a, b).is_none_or(|st| st & style::CODE != 0)
         {
             continue;
         }
@@ -917,6 +917,8 @@ mod tests {
         assert_eq!(plain("en", "(children’s"), "(chil-dren’s");
         assert_eq!(plain("en", "couldn’t"), "couldn’t");
         // a figure or a letter above the line is the note's; a word in two styles is left whole
+        // (code is never hyphenated)
+        assert_eq!(cut("en", "extensive", &[(0, 9, style::CODE)]), "extensive");
         assert_eq!(cut("en", "extensive.12", &[(0, 10, 0), (10, 12, style::SUP)]), "ex-ten-sive.12");
         assert_eq!(cut("en", "extensivea", &[(0, 9, 0), (9, 10, style::SUP)]), "ex-ten-sivea");
         assert_eq!(cut("en", "extensive", &[(0, 2, style::ITALIC), (2, 9, 0)]), "extensive");
