@@ -452,6 +452,16 @@ test.describe('a phone, whose frames have no full screen', () => {
       })
       .toEqual([true, true, true]);
     expect(await strips.evaluate(s => s.some(e => e.isConnected))).toBe(false);
+    // turned on its side and back: new strips each time, once the window has its size (Safari
+    // had put the page's colour in the bar, and looked again only at a new theme's)
+    const upright = p.viewportSize()!;
+    for (const size of [{ width: upright.height, height: upright.width }, upright]) {
+      const old = await book.evaluateHandle(b => [...b.shadowRoot!.querySelectorAll('.edge')]);
+      await p.setViewportSize(size);
+      await expect.poll(() => old.evaluate(s => s.length === 2 && !s.some(e => e.isConnected))).toBe(true);
+      const now = await paper();
+      expect((await bars(p)).map(c => near(c!, now))).toEqual([true, true]);
+    }
     await barUp(p, true);
     await f.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(book).toHaveCount(0);
