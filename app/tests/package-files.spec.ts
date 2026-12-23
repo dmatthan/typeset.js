@@ -22,7 +22,7 @@ test('the package holds the reader and nothing else: no build inputs', () => {
   // what the reader loads, and the faces' and patterns' licences
   const kinds = [
     /^embed\.html$/,
-    /^typeset\.js$/,
+    /^(typeset|cover)\.js$/,
     /^assets\/[\w-]+\.(js|css|wasm)$/,
     /^fonts\/[\w-]+(\.ext)?\.ttf$/,
     /^fonts\/[\w]+-OFL\.txt$/,

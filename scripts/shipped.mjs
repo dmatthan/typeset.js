@@ -3,4 +3,9 @@
 // The size check, the module map and ESLint's config read it from here;
 // app/tsconfig.published.json, .jscpd.json and the reader's `lint` script, which cannot import
 // it, name the same files.
-export const SHIPPED = ['packages/typeset.js/src/typeset.js', 'site/public/site.js', 'site/public/sw.js'];
+export const SHIPPED = [
+  'packages/typeset.js/src/typeset.js',
+  'packages/typeset.js/src/cover.js',
+  'site/public/site.js',
+  'site/public/sw.js',
+];

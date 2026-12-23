@@ -1,17 +1,18 @@
 import { defineConfig, type Plugin } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 /** The elements that put the reader on a page: they ship as they are written. */
-const ELEMENTS = new URL('../packages/typeset.js/src/typeset.js', import.meta.url);
+const ELEMENTS = new URL('../packages/typeset.js/src/', import.meta.url);
 
-/** typeset.js, beside the reader's page. */
+/** typeset.js and what it loads, beside the reader's page. */
 function elements(): Plugin {
   return {
     name: 'elements',
     apply: 'build',
     generateBundle() {
-      this.emitFile({ type: 'asset', fileName: 'typeset.js', source: readFileSync(ELEMENTS) });
+      for (const fileName of readdirSync(ELEMENTS))
+        this.emitFile({ type: 'asset', fileName, source: readFileSync(new URL(fileName, ELEMENTS)) });
     },
   };
 }

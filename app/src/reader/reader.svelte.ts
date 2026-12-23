@@ -10,6 +10,7 @@ import { embedMoved, embedOpts } from '../core/embed';
 import { metrics, insets, type Metrics } from './geometry';
 import { Strip, parseLayout, type Anchor } from './strip';
 import { columnHTML, leafHTML, chapName } from './render';
+import { whereabouts } from './told';
 import { Surface } from './surface';
 import { Motion } from './motion';
 import { settings, reduceMotion } from './settings.svelte';
@@ -519,7 +520,7 @@ export class Reader {
     this.saveT = window.setTimeout(() => kv.set('pos.' + strip.book.id, strip.anchorAt(this.cur)), 400);
     // (by the view's last column: a spread ends with the book's last on its right)
     const last = focus[focus.length - 1] ?? col;
-    embedMoved(strip.frac(last), last >= strip.N - 1);
+    embedMoved(whereabouts(strip, focus.length ? focus : [col]), last >= strip.N - 1);
     // controls in leaves are reachable only while their leaf is in focus, and a screen
     // reader hears a leaf only then; the text in view it hears as a document (spoken.ts)
     for (const [c, el] of this.surface.rendered()) {

@@ -42,9 +42,21 @@ export interface BookOptions {
   title?: string;
 }
 
+/** An entry of the book's contents. */
+export interface Part {
+  /** Its number in the contents, from 1 (`goTo({ section })`). */
+  section: number;
+  /** Its number among the chapters, from 1; null, not a chapter (a preface). */
+  chapter: number | null;
+  title: string;
+}
+
 export interface TypesetBookEvents {
-  'typeset-ready': CustomEvent<{ title: string; chapters: number }>;
-  'typeset-progress': CustomEvent<{ at: number }>;
+  /** `chapters`: how many. */
+  'typeset-ready': CustomEvent<{ title: string; chapters: number; contents: Part[] }>;
+  /** `at`: 0 to 1. `page`: the first in view, from 1, of `pages`, which change with the type
+   *  and the window. The part of the book is null on the title page and past the text. */
+  'typeset-progress': CustomEvent<{ at: number; page: number; pages: number } & { [k in keyof Part]: Part[k] | null }>;
   'typeset-end': CustomEvent<undefined>;
   'typeset-error': CustomEvent<{ message: string }>;
   /** The reader's Back, with `back` and no address: cancel it to go the page's own way. */
@@ -58,8 +70,9 @@ export interface TypesetBook extends HTMLElement {
   /** Once ready: turns to the next page (or the next two, side by side), or back. */
   next(): void;
   prev(): void;
-  /** Once ready: to a chapter (counted from 1) or a place (0 to 1, as `typeset-progress` says it). */
-  goTo(where: { chapter: number } | { at: number }): void;
+  /** Once ready: to a chapter (counted from 1), an entry of the contents, or a place (0 to 1, as
+   *  `typeset-progress` says it). */
+  goTo(where: { chapter: number } | { section: number } | { at: number }): void;
   setTheme(theme: Theme): void;
   addEventListener<K extends keyof TypesetBookEvents>(
     type: K,

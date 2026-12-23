@@ -8,11 +8,12 @@
  *
  *  The page and the frame talk in messages `{ typeset: 1, type, … }` (PROTOCOL), each
  *  side to the other's origin only:
- *    frame → page   ready { title, chapters }   progress { at: 0…1 }   end   error { message }
+ *    frame → page   ready { title, chapters, contents }   progress { at: 0…1, page, pages,
+ *                   section, chapter, title }   end   error { message }
  *                   back (the reader's Back, where the page asked for one with no address)
  *                   expand (the page fills its window with the book)   close (its box again)
  *                   paper { paper } (the reader's, for the page's edges)
- *    page → frame   goto { chapter } | goto { at }   theme { theme: id or typeset-theme/1 }
+ *    page → frame   goto { chapter } | goto { section } | goto { at }   theme { theme: id or typeset-theme/1 }
  *                   place { place } (where the book is now: box or window)
  *  The page names its origin in the address (`host`); without it the frame says nothing
  *  and takes no commands. */
@@ -179,7 +180,7 @@ export function wayBack(): { href: string } | { go: () => void } | null {
 
 /** What the page may ask of the reader. */
 export type Command =
-  | { type: 'goto'; chapter?: number; at?: number }
+  | { type: 'goto'; chapter?: number; section?: number; at?: number }
   | { type: 'turn'; by: 1 | -1 }
   | { type: 'theme'; theme: unknown }
   | { type: 'place'; place: 'box' | 'window' };
@@ -192,26 +193,31 @@ export function onCommand(run: (c: Command) => void) {
     if (e.source !== window.parent || e.origin !== embedOpts.host) return;
     const d = e.data;
     if (!d || typeof d !== 'object' || d.typeset !== PROTOCOL) return;
-    if (d.type === 'goto' && (Number.isInteger(d.chapter) || (typeof d.at === 'number' && d.at >= 0 && d.at <= 1)))
-      run({ type: 'goto', chapter: d.chapter, at: d.at });
+    if (
+      d.type === 'goto' &&
+      (Number.isInteger(d.chapter) ||
+        Number.isInteger(d.section) ||
+        (typeof d.at === 'number' && d.at >= 0 && d.at <= 1))
+    )
+      run({ type: 'goto', chapter: d.chapter, section: d.section, at: d.at });
     else if (d.type === 'turn' && (d.by === 1 || d.by === -1)) run({ type: 'turn', by: d.by });
     else if (d.type === 'theme') run({ type: 'theme', theme: d.theme });
     else if (d.type === 'place' && (d.place === 'box' || d.place === 'window')) run({ type: 'place', place: d.place });
   });
 }
 
-/** Where the reader is, and the end, told to the page a moment after they change: a
- *  fraction of the book. */
-let told = -1,
+/** Where the reader is, and the end, told to the page a moment after they change. */
+let told = '',
   ended = false,
   tellT = 0;
-export function embedMoved(at: number, end: boolean) {
+export function embedMoved(where: { at: number }, end: boolean) {
   clearTimeout(tellT);
   tellT = window.setTimeout(() => {
     // (fine enough to tell one page of the longest book from the next)
-    at = Math.round(at * 1e5) / 1e5;
-    if (at !== told) tellPage('progress', { at });
-    told = at;
+    where.at = Math.round(where.at * 1e5) / 1e5;
+    const now = JSON.stringify(where);
+    if (now !== told) tellPage('progress', { ...where });
+    told = now;
     if (end && !ended) {
       ended = true;
       tellPage('end');

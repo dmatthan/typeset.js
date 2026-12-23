@@ -7,6 +7,7 @@
   import { carryOwn, carryPlace } from '../reader/carry';
   import { settings } from '../reader/settings.svelte';
   import { onPaper, themeById, themes, parseTheme } from '../reader/themes.svelte';
+  import { contentsOf } from '../reader/told';
   import { ui } from '../state.svelte';
   import type { Anchor } from '../reader/strip';
   import { reading } from './reading.svelte';
@@ -97,6 +98,7 @@
       tellPage('ready', {
         title: reader.book?.title ?? '',
         chapters: reader.book ? chaptersOf(reader.book).length : 0,
+        contents: reader.book ? contentsOf(reader.book) : [],
       });
     })
     .catch(e => {
@@ -140,9 +142,10 @@
       if (useTheme(c.theme)) await reader.settingsChanged('layout');
       return;
     }
-    // a chapter (counted from 1, as the page counts them), or a fraction of the book
-    const sec = c.chapter !== undefined ? chaptersOf(reader.book)[c.chapter - 1] : undefined;
-    if (sec !== undefined) void reader.travelTo(reader.strip.secStart[sec], false);
+    // a chapter or an entry of the contents (counted from 1, as the page counts them), or a
+    // fraction of the book
+    const sec = c.chapter !== undefined ? chaptersOf(reader.book)[c.chapter - 1] : c.section! - 1;
+    if (sec in reader.strip.secStart) void reader.travelTo(reader.strip.secStart[sec], false);
     // (`at` as the page hears it is the last column's in view: it is that again)
     else if (c.at !== undefined)
       void reader.travelTo(Math.round(c.at * (reader.strip.N - 1)) - (reader.M.N - 1), false);
