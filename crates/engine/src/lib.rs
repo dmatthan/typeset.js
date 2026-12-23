@@ -5,6 +5,7 @@ pub mod anchor;
 pub mod cfi;
 pub mod faces;
 pub mod find;
+mod letters;
 
 use rustc_hash::FxHashMap;
 use std::rc::Rc;
