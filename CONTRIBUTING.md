@@ -63,7 +63,7 @@ skips; locally, `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
 
 ```sh
 scripts/lint.sh            # the fast checks, as the commit hook runs them
-scripts/check.sh           # lint, crates, browser tests, the press (CI also runs Firefox, and fuzzes the importers)
+scripts/check.sh           # lint, crates, browser tests, the press (CI also runs Firefox and WebKit, and fuzzes the importers)
 npm --prefix app test      # the browser tests alone
 npm --prefix app run test:unit   # the unit tests alone (in the fast checks too)
 cargo test                 # the crates alone
@@ -73,9 +73,9 @@ What a module does without a page (`app/src/core`, `app/src/reader`) is tested i
 under a second (`app/unit`); what a reader sees and does, in a browser (`app/tests`).
 
 CI runs the fast checks, the crates' tests and each browser suite as jobs side by side;
-the pull request's `check` passes when all of them have. Every night CI also runs the reader
-in WebKit and `scripts/check.sh --slow`, gives the importers ten times as many damaged
-files, makes the generated files again (below), and opens an issue when any of it fails.
+the pull request's `check` passes when all of them have. Every night CI also runs
+`scripts/check.sh --slow`, gives the importers ten times as many damaged files, makes the
+generated files again (below), and opens an issue when any of it fails.
 
 What the checks enforce: formatting, layers that import one way (dependency-cruiser), files
 under 800 lines, functions under 30 branches (TypeScript, by ESLint) and 100 lines (Rust),

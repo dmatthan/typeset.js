@@ -48,10 +48,12 @@ export default defineConfig({
       testIgnore: /(site|phone|package[\w-]*)\.spec/,
     },
     // Safari's engine (Playwright's WebKit; on some Linux distributions it needs Ubuntu's
-    // libraries linked into its folder)
+    // libraries linked into its folder). It loses a fresh page's first load now and then: on
+    // CI a test is tried three times
     {
       name: 'webkit',
       use: { browserName: 'webkit' },
+      retries: process.env.CI ? 2 : 0,
       testIgnore: /(site|package[\w-]*)\.spec/,
     },
     { name: 'site', use: { browserName: 'chromium', baseURL: 'http://localhost:4174' }, testMatch: /site\.spec/ },

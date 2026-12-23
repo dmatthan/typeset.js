@@ -1,10 +1,9 @@
-# Every night, what is too slow or too unsteady for each pull request: the reader in Safari's
-# engine (Playwright's WebKit, which loses a fresh page's first load now and then: a test is
-# tried three times), every gate with the CPU slowed 4× (scripts/check.sh --slow), where
-# what depends on timing fails, the importers' fuzzing ten times as long as CI's, and the
-# generated files (fonts, hyphenation patterns, shadows) made again from their pinned sources,
-# which must give the committed bytes. A test that fails here for a known reason is marked
-# `test.fixme` with its issue. A failed night opens an issue, or adds to the open one.
+# Every night, what is too slow for each pull request: every gate with the CPU slowed 4×
+# (scripts/check.sh --slow), where what depends on timing fails, the importers' fuzzing ten
+# times as long as CI's, and the generated files (fonts, hyphenation patterns, shadows) made
+# again from their pinned sources, which must give the committed bytes. A test that fails here
+# for a known reason is marked `test.fixme` with its issue. A failed night opens an issue, or
+# adds to the open one.
 name: Nightly
 
 on:
@@ -16,22 +15,6 @@ permissions:
   contents: read
 
 jobs:
-  webkit:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup
-        with: { wasm-opt: "true" }
-      - run: TYPESET_TEST_HOOKS=1 scripts/build-wasm.sh
-      - run: npm --prefix app ci
-      - uses: ./.github/actions/browsers
-        with: { browser: webkit }
-      - run: (cd app && npx playwright test --project=webkit --retries=2)
-      - if: failure()
-        uses: actions/upload-artifact@v7
-        with: { name: test-results-webkit, path: app/test-results, retention-days: 14 }
-
   slow:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -73,7 +56,7 @@ jobs:
 
   report:
     if: failure()
-    needs: [webkit, slow, fuzz, reproduce]
+    needs: [slow, fuzz, reproduce]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -83,7 +66,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          RESULTS: "webkit: ${{ needs.webkit.result }}, slow: ${{ needs.slow.result }}, fuzz: ${{ needs.fuzz.result }}, reproduce: ${{ needs.reproduce.result }}"
+          RESULTS: "slow: ${{ needs.slow.result }}, fuzz: ${{ needs.fuzz.result }}, reproduce: ${{ needs.reproduce.result }}"
         run: |
           title="repo: the nightly run failed"
           open=$(gh issue list --state open --label kind/ci --search "\"$title\" in:title" --json number -q '.[0].number')
