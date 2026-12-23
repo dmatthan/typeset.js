@@ -71,6 +71,8 @@ export class Reader {
   appearance = new Appearance(this);
   /** Highlights, notes, marks and the notebook they make (marking.ts). */
   marking = new Marking(this);
+  /** Hears of a highlight pressed: the page's side (asked.ts). */
+  onPress: ((id: string) => void) | null = null;
   /** Marking from the keyboard (V). */
   cursor = new Cursor(this);
   finder = new Finder(this);
@@ -138,20 +140,24 @@ export class Reader {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') this.flush();
     });
-    new ResizeObserver(() => {
-      if (!this.book) return;
-      if (this.opening) {
-        this.relayoutDue = true;
-        return;
-      }
-      // (the page as it is, kept in the middle of the window until it rests, then set again)
-      this.recentre();
-      clearTimeout(this.resizeT);
-      this.resizeT = window.setTimeout(() => void this.relayout(), 140);
-    }).observe(stage);
+    new ResizeObserver(() => this.placeChanged()).observe(stage);
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.appearance.themeChanged());
     matchMedia('(prefers-contrast: more)').addEventListener('change', () => this.appearance.themeChanged());
     void this.appearance.prewarm();
+  }
+
+  /** The stage's size changed, or whose place it is (a box on a page, the window: `ui.boxed`),
+   *  and often both: the page as it is, kept in the middle of the window until it rests, then
+   *  set again. */
+  placeChanged() {
+    if (!this.book) return;
+    if (this.opening) {
+      this.relayoutDue = true;
+      return;
+    }
+    this.recentre();
+    clearTimeout(this.resizeT);
+    this.resizeT = window.setTimeout(() => void this.relayout(), 140);
   }
 
   /** Redraws the columns in view (marks, hits) without moving anything. */

@@ -640,12 +640,18 @@ test('a book its author changed: a reader who is remembered keeps their place, h
   await p.evaluate(() => (document.querySelector('typeset-book') as any).goTo({ at: 0.5 }));
   await expect(slider).not.toHaveAttribute('aria-valuetext', /^Page [12] /);
   await f.locator('.reader').press('b');
-  const first = () =>
+  /** The paragraphs that begin on the page in view. */
+  const seen = () =>
     f.locator('.ln').evaluateAll(ls => {
       const seen = ls.filter(l => l.getBoundingClientRect().left > 0 && l.getBoundingClientRect().left < innerWidth);
-      return /Paragraph (\d+)/.exec(seen.map(l => l.textContent).join(' '))?.[1];
+      return [
+        ...seen
+          .map(l => l.textContent)
+          .join(' ')
+          .matchAll(/Paragraph (\d+)/g),
+      ].map(m => Number(m[1]));
     });
-  const was = Number(await first());
+  const was = (await seen())[0];
   expect(was).toBeGreaterThan(10);
   const own = (k: string) =>
     p.evaluate(
@@ -661,7 +667,8 @@ test('a book its author changed: a reader who is remembered keeps their place, h
   await p.goto('about:blank');
   await hostPage(p, body);
   await ready(p);
-  await expect.poll(async () => Math.abs(Number(await first()) - was), { timeout: 10000 }).toBeLessThanOrEqual(2);
+  // (the page begins with the same words, or has them further down)
+  await expect.poll(async () => (await seen()).some(n => Math.abs(n - was) <= 1), { timeout: 10000 }).toBe(true);
   // (one book, one bookmark: what was kept of the earlier text is not kept twice)
   expect(await kept(p)).toHaveLength(1);
   expect((await own('bm.')).flat()).toHaveLength(1);

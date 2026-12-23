@@ -111,6 +111,26 @@ test("nothing of the pages either side shows past the curtains, a box with arrow
   }
 });
 
+test("in its box a book is set at its theme's own size, one page or two; over the window on a computer, larger; and back", async ({
+  page: p,
+}) => {
+  const type = () =>
+    p
+      .frameLocator('typeset-book iframe')
+      .locator('.col .ln.j')
+      .first()
+      .evaluate(l => parseFloat(getComputedStyle(l).fontSize));
+  for (const columns of [2, 1]) {
+    await hostPage(p, `<typeset-book src="/books/meditations.epub" start="2" columns="${columns}"></typeset-book>`);
+    await ready(p);
+    expect(await type(), `${columns} columns`).toBe(13);
+  }
+  await fullButton(p, 'Expand');
+  await expect.poll(type).toBe(16);
+  await fullButton(p, 'Close');
+  await expect.poll(type).toBe(13);
+});
+
 test("a book is a page's shape by itself, two pages' with two columns, smaller where there is less room; the page's own size wins", async ({
   page: p,
 }) => {

@@ -11,7 +11,7 @@
  *    frame → page   ready { title, chapters, contents }   progress { at: 0…1, page, pages,
  *                   section, chapter, title, cfi }   end   error { message }
  *                   select { text, section, chapter, title, cfi } (what the reader selects)
- *                   highlights { highlights } (as they change)
+ *                   highlights { highlights } (as they change)   press { highlight, … } (one of them)
  *                   answer { id, value } or { id, error } (to an ask)
  *                   back (the reader's Back, where the page asked for one with no address)
  *                   expand (the page fills its window with the book)   close (its box again)
@@ -164,7 +164,18 @@ export const features = embedOpts.features;
 /** Tells the page around the frame (only it: its origin, as it named it). */
 export function tellPage(
   type:
-    'ready' | 'progress' | 'answer' | 'select' | 'highlights' | 'end' | 'error' | 'back' | 'expand' | 'close' | 'paper',
+    | 'ready'
+    | 'progress'
+    | 'answer'
+    | 'select'
+    | 'highlights'
+    | 'press'
+    | 'end'
+    | 'error'
+    | 'back'
+    | 'expand'
+    | 'close'
+    | 'paper',
   detail: Record<string, unknown> = {},
 ) {
   if (window.parent === window || !embedOpts.host) return;
