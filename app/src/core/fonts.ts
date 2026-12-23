@@ -12,6 +12,12 @@ const vf = (name: string): BundledFile[] => [
   { file: `${name}.ttf`, italic: false, weight: [100, 1000] },
   { file: `${name}-Italic.ttf`, italic: true, weight: [100, 1000] },
 ];
+/** A variable face in two files, cut at its regular weight: no built-in theme asks for less. */
+const halves = (name: string): BundledFile[] =>
+  ['', '-Italic'].flatMap(i => [
+    { file: `${name}${i}.ttf`, italic: !!i, weight: [400, 1000] as [number, number] },
+    { file: `${name}${i}-Light.ttf`, italic: !!i, weight: [100, 399] as [number, number] },
+  ]);
 const charis: BundledFile[] = (['Regular', 'Medium', 'SemiBold', 'Bold'] as const).flatMap((n, i) => [
   { file: `Charis-${n}.ttf`, italic: false, weight: [400 + 100 * i, 400 + 100 * i] as [number, number] },
   {
@@ -46,9 +52,9 @@ function far(w: number, [lo, hi]: [number, number]): number {
 }
 
 export const BUNDLED: Record<string, BundledFile[]> = {
-  Literata: vf('Literata'),
-  Inter: vf('Inter'),
-  Newsreader: vf('Newsreader'),
+  Literata: halves('Literata'),
+  Inter: halves('Inter'),
+  Newsreader: halves('Newsreader'),
   Charis: charis,
   Fraunces: vf('Fraunces'),
   'Nunito Sans': vf('NunitoSans'),
