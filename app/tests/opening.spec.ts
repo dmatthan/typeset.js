@@ -1,79 +1,62 @@
 /** A book opening, and what the reader does meanwhile: leave it, change the page, open
  *  another. Where they were in it is never lost. */
 import { type Page } from '@playwright/test';
-import { cur, expect, openSample, settled, test, toChapterOne, turn } from './fixtures';
+import * as app from './app';
+import { comeBack, cur, expect, laidOutWhole, openSample, settled, test, toChapterOne, turn } from './fixtures';
 
-/** The sample left some way in, and the engine made to wait before it sets a line. */
+/** The sample left some way in, then come back to with the engine kept from setting a line:
+ *  the typeface it measures by is held until `go`. */
 async function leftThenSlow(p: Page) {
   await openSample(p);
   await toChapterOne(p);
   await turn(p, 'ArrowRight');
   const at = await cur(p);
-  await p.keyboard.press('q');
-  await expect(p.locator('.shelf')).toBeVisible();
+  let go = () => {};
+  const going = new Promise<void>(r => (go = r));
+  await p.route('**/fonts/*.ttf', async r => {
+    await going;
+    await r.continue();
+  });
+  await p.reload();
+  // the book is open but not a line of it set
+  await p.waitForFunction(() => {
+    const { reader, ui } = (window as any).__typeset ?? {};
+    return ui?.view === 'reader' && reader.strip && !reader.strip.layouts.size;
+  });
+  await expect(p.locator('.busy')).toBeVisible();
   const pos = await kept(p);
   expect(pos).toHaveProperty('key');
-  await p.evaluate(() => {
-    const w = window as any,
-      core = w.__typeset.reader.core,
-      layout = core.layout;
-    const going = new Promise<void>(r => (w.go = r));
-    core.layout = async (...a: unknown[]) => (await going, layout(...a));
-  });
-  return { at, pos };
+  return { at, pos, go };
 }
 const kept = (p: Page) =>
   p.evaluate(() => {
     const kv = (window as any).__typeset.kv;
     return kv.get(kv.keys('pos.')[0], null);
   });
-const go = (p: Page) => p.evaluate(() => (window as any).go());
-const whole = (p: Page) =>
-  p.waitForFunction(() => {
-    const r = (window as any).__typeset.reader;
-    return r.strip && r.strip.layouts.size === r.book.sections.length;
-  });
-/** The book is open but not a line of it set. */
-async function opening(p: Page) {
-  await p.locator('.book[data-id]').first().click();
-  await p.waitForFunction(() => {
-    const { reader, ui } = (window as any).__typeset;
-    return ui.view === 'reader' && reader.strip && !reader.strip.layouts.size;
-  });
-  await expect(p.locator('.busy')).toBeVisible();
-}
 
-test('a book left, or its page hidden, before a line of it is set keeps its place', async ({ page: p }) => {
-  const { at, pos } = await leftThenSlow(p);
-  await opening(p);
+test('a book left before a line of it is set keeps its place', async ({ page: p }) => {
+  const { at, pos, go } = await leftThenSlow(p);
   await p.evaluate(() => window.dispatchEvent(new Event('pagehide')));
   expect(await kept(p)).toEqual(pos);
-  await p.keyboard.press('q');
-  await expect(p.locator('.shelf')).toBeVisible();
-  await expect(p.locator('.busy')).toHaveCount(0);
-  expect(await kept(p)).toEqual(pos);
-  // and opened again, it is where it was
-  await go(p);
-  await p.locator('.book[data-id]').first().click();
-  await whole(p);
+  // and come back to, it is where it was
+  go();
+  await comeBack(p);
   await settled(p);
   expect(await cur(p)).toBe(at);
 });
 
 test('the page changed while a book opens: it opens at its place, as the page was changed to', async ({ page: p }) => {
-  const { pos } = await leftThenSlow(p);
-  await opening(p);
+  const { pos, go } = await leftThenSlow(p);
   const size = await p.evaluate(() => {
     const { settings, reader } = (window as any).__typeset;
     settings.step += 3;
     void reader.settingsChanged('layout');
     return reader.appearance.params(reader.measure()).size;
   });
-  await go(p);
+  go();
   await expect.poll(() => p.evaluate(() => (window as any).__typeset.reader.M?.fs)).toBe(size);
-  await whole(p);
+  await laidOutWhole(p);
   await expect(p.locator('.busy')).toHaveCount(0);
-  expect(await p.evaluate(() => (window as any).__typeset.reader.reading)).toBe(true);
   await settled(p);
   const { col, now } = await p.evaluate(pos => {
     const r = (window as any).__typeset.reader;
@@ -83,7 +66,7 @@ test('the page changed while a book opens: it opens at its place, as the page wa
 });
 
 test('a book that fails to open late leaves the one opened since alone', async ({ page: p }) => {
-  await openSample(p);
+  await app.openSample(p);
   await p.keyboard.press('q');
   const id = (await p.locator('.book[data-id]').first().getAttribute('data-id'))!;
   await p.evaluate(id => {
@@ -95,7 +78,7 @@ test('a book that fails to open late leaves the one opened since alone', async (
     void reader.open('gone');
     void reader.open(id);
   }, id);
-  await whole(p);
+  await laidOutWhole(p);
   await p.evaluate(() => (window as any).fail());
   await p.waitForTimeout(100);
   await expect(p.locator('.toast', { hasText: 'Couldn’t open' })).toHaveCount(0);

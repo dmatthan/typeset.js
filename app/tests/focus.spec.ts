@@ -1,5 +1,6 @@
 import { type Locator, type Page } from '@playwright/test';
-import { test, expect } from './fixtures';
+import * as app from './app';
+import { expect, openSample, test } from './fixtures';
 
 // The focus ring: drawn while the keyboard moves focus (Tab, or an arrow key that moved
 // it), never for a click, a tap or focus put somewhere by script; one ring everywhere, set
@@ -25,28 +26,12 @@ const stop = (p: Page) =>
     return e?.matches('.book') ? 'book' : e?.tagName === 'BUTTON' ? 'button' : 'other';
   });
 
-async function library(p: Page) {
-  await p.goto('/');
-  await p.evaluate(() => localStorage.clear());
-  await p.goto('/');
-  await p.locator('.book[data-id]').first().waitFor();
-}
-
-async function book(p: Page) {
-  await library(p);
-  await p.locator('.book[data-id]').first().click();
-  await p.waitForFunction(() => {
-    const r = (window as any).__typeset.reader;
-    return r.strip && r.strip.layouts.size === r.book.sections.length;
-  });
-}
-
 const accent = (p: Page, at: Locator) => at.evaluate(e => getComputedStyle(e).getPropertyValue('--accent').trim());
 
 test('the ring follows the keyboard: none when a dialog opened by the mouse gives focus back, one at Tab, none again after a click', async ({
   page: p,
 }) => {
-  await library(p);
+  await app.library(p);
   const keys = p.getByRole('button', { name: 'Keys' });
   // the mouse opens a dialog; Escape closes it and puts focus back where it came from
   await keys.click();
@@ -67,7 +52,7 @@ test('the ring follows the keyboard: none when a dialog opened by the mouse give
 });
 
 test('the ring is one ring: a book in the library by Tab has what a button has', async ({ page: p }) => {
-  await library(p);
+  await app.library(p);
   await p.getByRole('button', { name: 'Keys' }).focus();
   const seen: { at: string; r: Awaited<ReturnType<typeof ring>> }[] = [];
   for (let i = 0; i < 12; i++) {
@@ -83,14 +68,14 @@ test('the ring is one ring: a book in the library by Tab has what a button has',
 });
 
 test('a book closed with Q: the cover it came from has focus and no ring (no key moved focus)', async ({ page: p }) => {
-  await book(p);
+  await app.openSample(p);
   await p.keyboard.press('q');
   await expect(p.locator('.book[data-id]').first()).toBeFocused();
   expect(await ring(p)).toBeNull();
 });
 
 test('inside a scrolling list the ring is drawn within the row, where the list cannot cut it', async ({ page: p }) => {
-  await book(p);
+  await openSample(p);
   await p.keyboard.press('m');
   const rows = p.locator('.contents .list .row');
   await expect(rows.nth(1)).toBeVisible();
@@ -103,7 +88,7 @@ test('inside a scrolling list the ring is drawn within the row, where the list c
 test('a text field answers focus with its border, by the mouse or the keyboard, never the ring', async ({
   page: p,
 }) => {
-  await book(p);
+  await openSample(p);
   await p.keyboard.press('m');
   await p.getByRole('tab', { name: 'Highlights' }).click();
   const filter = p.getByLabel('Filter the highlights');
@@ -135,7 +120,7 @@ test('a text field answers focus with its border, by the mouse or the keyboard, 
 test('the place in the book, reached by the keyboard, shows its handle, not a box across the page', async ({
   page: p,
 }) => {
-  await book(p);
+  await openSample(p);
   const slider = p.getByRole('slider', { name: 'Place in the book' });
   // the keyboard in use, then focus on the slider (as Tab from the control before it)
   await p.keyboard.press('Tab');

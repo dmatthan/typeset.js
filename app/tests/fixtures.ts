@@ -1,4 +1,7 @@
 import { type Download, type Page } from '@playwright/test';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
 import { test as base, expect } from './base';
 
 /** The tests read a book whose text they know (The Man Who Was Thursday, the sample
@@ -6,7 +9,7 @@ import { test as base, expect } from './base';
 export const SAMPLE = new URL('../../bench/fixtures/thursday.epub', import.meta.url).pathname;
 export const test = base.extend({
   context: async ({ context }, use) => {
-    await context.route('**/sample.epub', r => r.fulfill({ path: SAMPLE, contentType: 'application/epub+zip' }));
+    await context.route('**/sample.epub', r => r.fulfill({ path: SAMPLE, headers: { etag: 'thursday' } }));
     await use(context);
   },
 });
@@ -21,23 +24,33 @@ export const savedName = (dl: Download) => {
   return dl.page().context().browser()?.browserType().name() === 'webkit' ? name.replaceAll('_', ' ') : name;
 };
 
-/** A book from the fixtures opened (added to the library first when it is not there),
- *  laid out whole. */
-export async function openFile(
-  p: Page,
-  file: string | { name: string; mimeType: string; buffer: Buffer },
-  title: string,
-) {
-  await p.goto('/');
-  await p.waitForSelector('.book[data-id]');
-  const book = p.locator('.book[data-id]', { hasText: title }).first();
-  if (!(await book.count())) await p.setInputFiles('input[type=file]', file);
-  await book.waitFor({ timeout: 90000 });
-  await book.click();
-  await p.waitForFunction(() => {
-    const r = (window as any).__typeset.reader;
-    return r.strip && r.strip.layouts.size === r.book.sections.length;
+/** The whole book is set (reading begins before it is; tests want all of it). */
+export const laidOutWhole = (p: Page) =>
+  p.waitForFunction(() => {
+    const r = (window as any).__typeset?.reader;
+    return r?.reading && r.strip && r.strip.layouts.size === r.book.sections.length;
   });
+
+/** The reader's own page on a book, as typeset.js puts it in a frame: `rem=1`, a page that
+ *  asked for the reader's place and notes to be remembered. */
+export const reading = (src: string) => `/embed.html#src=${encodeURIComponent(src)}&rem=1`;
+
+/** The reader at a book's address, afresh: from an empty page, since another address of the
+ *  same page differs in its fragment only, which loads nothing. */
+export async function openAt(p: Page, src: string) {
+  if (p.url() !== 'about:blank') await p.goto('about:blank');
+  await p.goto(reading(src));
+}
+
+/** A book file opened (a path from here, or one made in the test), laid out whole. */
+export async function openFile(p: Page, file: string | { name: string; buffer: Buffer }) {
+  const { name, buffer } = typeof file === 'string' ? { name: basename(file), buffer: readFileSync(file) } : file;
+  const src = `/books/${encodeURIComponent(name)}`;
+  // (its tag, as a site's server gives one: opened again, it is not read again)
+  const etag = createHash('sha1').update(buffer).digest('hex');
+  await p.route('**' + src, r => r.fulfill({ body: buffer, headers: { etag } }));
+  await openAt(p, src);
+  await laidOutWhole(p);
 }
 /** The first column from the fourth on that shows `sel` (a note's marker, a picture). */
 export const firstCol = (p: Page, sel: string) =>
@@ -80,15 +93,27 @@ export const turn = async (p: Page, key: string) => {
 };
 
 export async function openSample(p: Page) {
-  await p.goto('/');
-  await p.evaluate(() => localStorage.clear());
-  await p.goto('/');
-  await p.locator('.book[data-id]').first().click();
-  // reading begins before the whole book is laid out; tests want all of it
-  await p.waitForFunction(() => {
-    const r = (window as any).__typeset.reader;
-    return r.strip && r.strip.layouts.size === r.book.sections.length;
+  await openAt(p, '/sample.epub');
+  await laidOutWhole(p);
+}
+
+/** The reader told that it fills the window, as typeset.js tells it when a reader expands the
+ *  book: × Close, no arrows at the sides; the text set for it. */
+export async function fillWindow(p: Page) {
+  await p.evaluate(() => {
+    const { reader, ui } = (window as any).__typeset;
+    ui.place = 'window';
+    // (on a page its frame grows with it, and the text is set for the new size)
+    return reader.settingsChanged('layout');
   });
+  await laidOut(p);
+  expect(await p.evaluate(() => (window as any).__typeset.reader.M.arrows)).toBeNull();
+}
+
+/** The page loaded again: the same book, as its reader comes back to it. */
+export async function comeBack(p: Page) {
+  await p.reload();
+  await laidOutWhole(p);
 }
 
 /** Moves to the first text column of chapter I through the contents, as a reader would. */

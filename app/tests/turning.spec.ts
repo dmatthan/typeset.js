@@ -5,12 +5,7 @@ test('less motion is the default: a key turns the page at once, and Aa says so',
   // (a context of its own: the tests' pages follow the system's motion, base.ts)
   const ctx = await browser.newContext({ baseURL: info.project.use.baseURL });
   const p = await ctx.newPage();
-  await p.goto('/');
-  await p.locator('.book[data-id]').first().click();
-  await p.waitForFunction(() => {
-    const r = (window as any).__typeset.reader;
-    return r?.reading && r.strip && r.strip.layouts.size === r.book.sections.length;
-  });
+  await openSample(p);
   await p.evaluate(() => (window as any).__typeset.reader.jump(6));
   const k = await p.evaluate(() => (window as any).__typeset.reader.cur);
   const turned = await p.evaluate(

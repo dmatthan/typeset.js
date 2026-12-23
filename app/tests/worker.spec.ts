@@ -1,5 +1,6 @@
 /** The engine in its worker: started when needed, ended when not, started again after a fault. */
-import { cur, expect, openSample, settled, test } from './fixtures';
+import * as app from './app';
+import { cur, expect, laidOutWhole, openSample, settled, test } from './fixtures';
 
 test('a fault in the engine: a plain message, and the engine starts again', async ({ page: p }) => {
   await openSample(p);
@@ -52,7 +53,7 @@ test('an engine out of stack still answers, and starts again', async ({ page: p,
 });
 
 test('the engine starts when needed and ends when no book is open; the library needs it not', async ({ page: p }) => {
-  await openSample(p);
+  await app.openSample(p);
   expect(await p.evaluate(() => (window as any).__typeset.reader.core.running())).toBe(true);
   await p.keyboard.press('q');
   await expect(p.locator('.shelf')).toBeVisible();
@@ -90,9 +91,6 @@ test('the engine starts when needed and ends when no book is open; the library n
   await expect(p.locator('.book[data-id]')).toHaveCount(2);
   // and a book opens as before, the engine started again
   await p.locator('.book[data-id]').first().click();
-  await p.waitForFunction(() => {
-    const r = (window as any).__typeset.reader;
-    return r.reading && r.strip && r.strip.layouts.size === r.book.sections.length;
-  });
+  await laidOutWhole(p);
   await expect(p.locator('.col .ln').first()).toBeVisible();
 });

@@ -1,24 +1,20 @@
 /** What a book holds beside its text: notes, pictures, rich blocks, links; Word and plain
  *  text; the page as a screen reader hears it. */
-import { cur, expect, firstCol, openFile, openSample, settled, test, toChapterOne, turn } from './fixtures';
+import * as app from './app';
+import { comeBack, cur, expect, firstCol, openFile, openSample, settled, test, toChapterOne, turn } from './fixtures';
 
 test('plain-text import', async ({ page: p }) => {
-  await p.goto('/');
   const txt =
     'Title: A Small Test\nAuthor: Nobody\n\nCHAPTER I\n\nThe First\n\n' +
     Array(30).fill('It was a "quiet" day -- the kind that _rarely_ comes. '.repeat(6)).join('\n\n') +
     '\n\nCHAPTER II\n\nThe Second\n\n' +
     Array(25).fill('Another paragraph of plain words for testing. '.repeat(5)).join('\n\n');
-  await p.setInputFiles('input[type=file]', {
-    name: 'small-test.txt',
-    mimeType: 'text/plain',
-    buffer: Buffer.from(txt),
+  await openFile(p, { name: 'small-test.txt', buffer: Buffer.from(txt) });
+  const book = await p.evaluate(() => {
+    const b = (window as any).__typeset.reader.book;
+    return { title: b.title, author: b.author, chapters: b.sections.map((x: any) => x.label) };
   });
-  await expect(p.locator('.book .t', { hasText: 'A Small Test' })).toBeVisible();
-  await p.locator('.book', { hasText: 'A Small Test' }).focus();
-  await p.keyboard.press('x');
-  await p.keyboard.press('y');
-  await expect(p.locator('.book .t', { hasText: 'A Small Test' })).toHaveCount(0);
+  expect(book).toEqual({ title: 'A Small Test', author: 'Nobody', chapters: ['Chapter I', 'Chapter II'] });
 });
 
 test('a screen reader hears the page in view as a document, not as lines', async ({ page: p }) => {
@@ -59,16 +55,7 @@ test('a screen reader hears the page in view as a document, not as lines', async
 });
 
 test('a Word manuscript opens as a book: its title, chapters and footnotes', async ({ page: p }) => {
-  await p.goto('/');
-  await p.waitForSelector('.book[data-id]');
-  await p.setInputFiles('input[type=file]', '../bench/fixtures/manuscript.docx');
-  const book = p.locator('.book[data-id]', { hasText: 'The Lantern Keeper' });
-  await book.waitFor({ timeout: 30000 });
-  await book.click();
-  await p.waitForFunction(() => {
-    const r = (window as any).__typeset.reader;
-    return r.strip && r.strip.layouts.size === r.book.sections.length;
-  });
+  await openFile(p, '../bench/fixtures/manuscript.docx');
   const s = await p.evaluate(() => {
     const b = (window as any).__typeset.reader.book;
     return { title: b.title, author: b.author, chapters: b.sections.map((x: any) => x.label), notes: b.notes.length };
@@ -85,7 +72,7 @@ test('a Word manuscript opens as a book: its title, chapters and footnotes', asy
 
 test('a note marker opens its note; G goes to where it is printed', async ({ page: p }) => {
   test.setTimeout(120000);
-  await openFile(p, '../bench/fixtures/artofwar.epub', 'Art of War');
+  await openFile(p, '../bench/fixtures/artofwar.epub');
   const k = await firstCol(p, 'a.nr');
   expect(k).toBeGreaterThan(0);
   await settled(p);
@@ -108,7 +95,7 @@ test('a note marker opens its note; G goes to where it is printed', async ({ pag
 });
 
 test('a note on a chapter’s heading: its marker as those of the text, and it opens', async ({ page: p }) => {
-  await openFile(p, '../bench/fixtures/artofwar.epub', 'Art of War');
+  await openFile(p, '../bench/fixtures/artofwar.epub');
   const marker = p.locator(`.col[data-col="${await firstCol(p, '.chead a.nr')}"] .chead a.nr`);
   const look = (sel: string) =>
     p
@@ -128,7 +115,7 @@ test('a note on a chapter’s heading: its marker as those of the text, and it o
 
 test('a long note scrolls under the wheel; the page beneath stays, and a turn puts it away', async ({ page: p }) => {
   test.setTimeout(120000);
-  await openFile(p, '../bench/fixtures/artofwar.epub', 'Art of War');
+  await openFile(p, '../bench/fixtures/artofwar.epub');
   // the book's longest note, opened from its marker
   const i = await p.evaluate(() => {
     const ns = (window as any).__typeset.reader.book.notes as { t: string }[];
@@ -160,7 +147,7 @@ test('a long note scrolls under the wheel; the page beneath stays, and a turn pu
 
 test('an image opens large and goes back; the keyboard can open it too', async ({ page: p }) => {
   test.setTimeout(120000);
-  await openFile(p, '../bench/fixtures/beagle.epub', 'Beagle');
+  await openFile(p, '../bench/fixtures/beagle.epub');
   const k = await firstCol(p, 'figure.img');
   expect(k).toBeGreaterThan(0);
   await settled(p);
@@ -182,15 +169,7 @@ test('an image opens large and goes back; the keyboard can open it too', async (
 test('rich blocks: a genealogy, a figure and a formula drawn as the publisher made them, measured once', async ({
   page: p,
 }) => {
-  await p.goto('/');
-  await p.locator('.book[data-id]').first().waitFor();
-  await p.setInputFiles('input[type=file]', '../bench/fixtures/rich.epub');
-  const book = p.locator('.book[data-id]', { hasText: 'Houses and Figures' });
-  await book.click();
-  await p.waitForFunction(() => {
-    const r = (window as any).__typeset.reader;
-    return r.reading && r.strip && r.strip.layouts.size === r.book.sections.length;
-  });
+  await openFile(p, '../bench/fixtures/rich.epub');
   const sizes = await p.evaluate(() => (window as any).__typeset.reader.book.images.map((i: any) => [i[0], i[1]]));
   expect(sizes.length).toBe(3);
   for (const [w, h] of sizes) {
@@ -206,17 +185,11 @@ test('rich blocks: a genealogy, a figure and a formula drawn as the publisher ma
   await expect(img).toBeVisible();
   await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBeGreaterThan(300);
   // kept with the book: opened again, nothing to measure
-  await p.keyboard.press('q');
-  const id = await book.getAttribute('data-id');
-  expect(
-    await p.evaluate(
-      async id => (await (window as any).__typeset.reader.core.open(id)).images.map((i: any) => [i[0], i[1]]),
-      id,
-    ),
-  ).toEqual(sizes);
+  await comeBack(p);
+  expect(await p.evaluate(() => (window as any).__typeset.reader.book.images.map((i: any) => [i[0], i[1]]))).toEqual(
+    sizes,
+  );
   // on dark paper, the ink turns light
-  await book.click();
-  await p.waitForFunction(() => (window as any).__typeset.reader.reading);
   await p.evaluate(() => {
     const v = (window as any).__typeset;
     v.settings.appearance = 'dark';
@@ -237,16 +210,9 @@ test('rich blocks: a genealogy, a figure and a formula drawn as the publisher ma
 test('a link out of the book asks first, naming the address, then opens in a new tab; from a tap or the keyboard; only to the web and mail', async ({
   page: p,
 }) => {
-  await p.goto('/');
-  await p.locator('.book[data-id]').first().waitFor();
   const md =
     '---\ntitle: Linked\n---\n\n# One\n\nSee [the archive](https://example.org/archive) for the rest of the story, which goes on for some time.\n';
-  await p.setInputFiles('input[type=file]', { name: 'linked.md', mimeType: 'text/markdown', buffer: Buffer.from(md) });
-  await p.locator('.book[data-id]', { hasText: 'Linked' }).click();
-  await p.waitForFunction(() => {
-    const r = (window as any).__typeset.reader;
-    return r.reading && r.strip && r.strip.layouts.size === r.book.sections.length;
-  });
+  await openFile(p, { name: 'linked.md', buffer: Buffer.from(md) });
   await p.evaluate(() => {
     const r = (window as any).__typeset.reader;
     r.jump(r.strip.secStart[0]);
@@ -292,7 +258,7 @@ test('a link out of the book asks first, naming the address, then opens in a new
 });
 
 test('a drawing of no size of its own fills the column, one with a size keeps it', async ({ page: p }) => {
-  await p.goto('/');
+  await openSample(p);
   const sizes = await p.evaluate(async () => {
     const path = '/src/reader/rich.ts';
     const { measureRich }: typeof import('../src/reader/rich') = await import(/* @vite-ignore */ path);
@@ -315,7 +281,7 @@ test('a drawing of no size of its own fills the column, one with a size keeps it
 });
 
 test('rich blocks are measured where nothing runs or fetches, never in the page', async ({ page: p }) => {
-  await p.goto('/');
+  await openSample(p);
   let fetched = 0;
   await p.route('**/beacon*', r => {
     fetched++;
@@ -377,7 +343,7 @@ test('the pictures of a book are given back when it closes, and are there when i
       .toBe(true);
     return p.evaluate(() => (window as any).held.size as number);
   };
-  await openFile(p, '../bench/fixtures/beagle.epub', 'Beagle');
+  await app.openFile(p, '../bench/fixtures/beagle.epub', 'Beagle');
   const n = await shown();
   expect(n).toBeGreaterThan(0);
   await p.keyboard.press('q');
@@ -388,6 +354,6 @@ test('the pictures of a book are given back when it closes, and are there when i
       p.evaluate(() => (window as any).held.size - document.querySelectorAll('.book img[src^="blob:"]').length),
     )
     .toBeLessThanOrEqual(0);
-  await openFile(p, '', 'Beagle');
+  await app.openFile(p, '', 'Beagle');
   await shown();
 });

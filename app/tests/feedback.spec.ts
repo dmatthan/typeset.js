@@ -1,6 +1,7 @@
 /** Other readers' notes: sent, taken in, resolved, kept for their book, given out to the
  *  writer's files. */
-import { expect, openSample, savedName, settled, test, toChapterOne } from './fixtures';
+import { expect, savedName, settled, test, toChapterOne } from './fixtures';
+import { openSample } from './app';
 import { inflateRawSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
 

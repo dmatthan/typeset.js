@@ -7,9 +7,7 @@
   import type { Core } from '../../core/types';
   import { ui, toast } from '../../state.svelte';
   import { app } from '../state.svelte';
-  import { settings } from '../../reader/settings.svelte';
-  import { themes, readDesktop, setOption, resetOptions, themeById } from '../../reader/themes.svelte';
-  import { fitStats, resetFitStats, residual } from '../../reader/verify';
+  import { readDesktop } from '../../reader/themes.svelte';
   import { shell, isTauri } from '../../core/shell';
   import { seedSample, type webCore } from '../../core/web';
   import { flushKV, kv } from '../../core/kv';
@@ -44,54 +42,37 @@
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   };
   void shell.watchClose();
-  // tests drive the reader directly in development builds
-  if (import.meta.env.DEV) {
-    (window as any).__typeset = {
-      reader,
-      contents,
-      ui,
-      kv,
-      settings,
-      themes,
-      setOption,
-      resetOptions,
-      themeById,
-      fitStats,
-      resetFitStats,
-      residual,
-    };
-    if (isTauri)
-      void (async () => {
-        const { invoke } = await import('@tauri-apps/api/core');
-        if (!(await invoke<boolean>('selftest_mode'))) return;
-        const t = await import('../selftest');
-        const arg = await invoke<string>('selftest_arg');
-        const log = (s: string) => invoke<void>('dev_log', { msg: s });
-        // TYPESET_SELFTEST=<name>: one of these; anything else, the full test
-        const probes: Record<string, () => Promise<unknown>> = {
-          wheel: () => t.wheelProbe(reader, log),
-          dialog: () => t.dialogProbe(reader, log),
-          content: () => t.contentProbe(reader, log),
-          library: () => t.libraryProbe(reader, log),
-          search: () => t.searchProbe(reader, log),
-          probe: () => t.probeStrings(reader, log),
-          scale: () => t.scaleProbe(reader, log),
-        };
-        // a self-test must always end: on failure it says why, and a watchdog quits a stall
-        const dog = setTimeout(
-          () => void log('{"error":"watchdog: the self-test ran over its time"}').then(() => shell.quit()),
-          arg === 'wheel' ? 90000 : arg === 'scale' ? 480000 : 180000,
-        );
-        try {
-          await (probes[arg] ?? (() => t.selftest(reader, log)))();
-        } catch (e) {
-          await log(JSON.stringify({ error: String((e as Error)?.message || e) }));
-        } finally {
-          clearTimeout(dog);
-          await shell.quit();
-        }
-      })();
-  }
+  if (import.meta.env.DEV && isTauri)
+    void (async () => {
+      const { invoke } = await import('@tauri-apps/api/core');
+      if (!(await invoke<boolean>('selftest_mode'))) return;
+      const t = await import('../selftest');
+      const arg = await invoke<string>('selftest_arg');
+      const log = (s: string) => invoke<void>('dev_log', { msg: s });
+      // TYPESET_SELFTEST=<name>: one of these; anything else, the full test
+      const probes: Record<string, () => Promise<unknown>> = {
+        wheel: () => t.wheelProbe(reader, log),
+        dialog: () => t.dialogProbe(reader, log),
+        content: () => t.contentProbe(reader, log),
+        library: () => t.libraryProbe(reader, log),
+        search: () => t.searchProbe(reader, log),
+        probe: () => t.probeStrings(reader, log),
+        scale: () => t.scaleProbe(reader, log),
+      };
+      // a self-test must always end: on failure it says why, and a watchdog quits a stall
+      const dog = setTimeout(
+        () => void log('{"error":"watchdog: the self-test ran over its time"}').then(() => shell.quit()),
+        arg === 'wheel' ? 90000 : arg === 'scale' ? 480000 : 180000,
+      );
+      try {
+        await (probes[arg] ?? (() => t.selftest(reader, log)))();
+      } catch (e) {
+        await log(JSON.stringify({ error: String((e as Error)?.message || e) }));
+      } finally {
+        clearTimeout(dog);
+        await shell.quit();
+      }
+    })();
   let library: Library | undefined = $state();
   let findBar: any = $state();
   let chip: any = $state();

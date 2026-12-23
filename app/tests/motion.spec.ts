@@ -1,5 +1,5 @@
 import { type Page } from '@playwright/test';
-import { test, expect } from './base';
+import { expect, openSample, test } from './fixtures';
 import { createHash } from 'node:crypto';
 
 // Motion survives a page that gets few frames (Low Power Mode, a hot phone, a busy
@@ -9,13 +9,10 @@ import { createHash } from 'node:crypto';
 test.skip(({ browserName }) => browserName !== 'chromium', "the screencast is Chromium's");
 
 async function openBook(p: Page) {
-  await p.goto('/');
-  await p.evaluate(() => localStorage.clear());
-  await p.goto('/');
-  await p.locator('.book[data-id]').first().click();
+  await openSample(p);
   await p.waitForFunction(() => {
     const r = (window as any).__typeset.reader;
-    return r.strip && r.strip.layouts.size === r.book.sections.length && !r.motion.moving;
+    return !r.motion.moving;
   });
   await builtAhead(p);
 }

@@ -5,13 +5,31 @@ import type { Core } from '../core/types';
 import { untrack } from 'svelte';
 import { Reader } from '../reader/reader.svelte';
 import { Contents } from '../reader/contents.svelte';
+import { kv } from '../core/kv';
 import { settings } from '../reader/settings.svelte';
-import { themes } from '../reader/themes.svelte';
+import { resetOptions, setOption, themeById, themes } from '../reader/themes.svelte';
+import { fitStats, resetFitStats, residual } from '../reader/verify';
 import { ui } from '../state.svelte';
 
 export function reading(core: Core): { reader: Reader; contents: Contents } {
   const reader = new Reader(core);
   const contents = new Contents(reader);
+  // the tests drive the reader directly in development builds
+  if (import.meta.env.DEV)
+    (window as any).__typeset = {
+      reader,
+      contents,
+      ui,
+      kv,
+      settings,
+      themes,
+      setOption,
+      resetOptions,
+      themeById,
+      fitStats,
+      resetFitStats,
+      residual,
+    };
   // the colour around the page: at once between views, faded for the large picture
   let edgeView = '';
   $effect(() => {
