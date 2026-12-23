@@ -102,19 +102,18 @@ impl Table<'_> {
                 longest = longest.max(sp.width(m, text, ls, ls + line.len()));
                 let mut ws = ls;
                 for w in line.split(' ') {
+                    let end = ws + w.len();
                     let cuts = match self.lang {
-                        Some(l) if hyph && sp.single_style(ws, ws + w.len()).is_some() => {
-                            crate::brk::syllable_cuts(w, l)
-                        }
+                        Some(l) if hyph => crate::brk::syllable_cuts(text, &sp, (ws, end), l),
                         _ => Vec::new(),
                     };
-                    let mut a = 0;
-                    for (i, c) in cuts.iter().copied().chain(std::iter::once(w.len())).enumerate() {
+                    let mut a = ws;
+                    for (i, c) in cuts.iter().copied().chain(std::iter::once(end)).enumerate() {
                         let hyphen = if i < cuts.len() { m.hyphen } else { 0.0 };
-                        widest = widest.max(sp.width(m, text, ws + a, ws + c) + hyphen);
+                        widest = widest.max(sp.width(m, text, a, c) + hyphen);
                         a = c;
                     }
-                    ws += w.len() + 1;
+                    ws = end + 1;
                 }
                 ls += line.len() + '\u{2028}'.len_utf8();
             }

@@ -10,6 +10,7 @@
 
 use crate::hyph::Patterns;
 use crate::shape::Measurer;
+use typeset_model::style;
 use unicode_linebreak::{BreakOpportunity, linebreaks};
 
 const INF: f32 = 10_000.0;
@@ -247,32 +248,40 @@ fn opportunities(text: &str) -> Vec<(usize, BreakOpportunity)> {
 /// Penalty of a break inside a word too wide for any line: allowed, never preferred.
 const EMERGENCY_PENALTY: f32 = 3000.0;
 
-/// Where `word` may be hyphenated (byte offsets into it), if anywhere: its alphabetic core,
-/// one style, at least six letters, no capitals after the first.
-pub(crate) fn syllable_cuts(word: &str, lang: &Patterns) -> Vec<usize> {
-    if word.len() < 6 {
-        return Vec::new();
+/// Where the word at `s..e` may be hyphenated (byte offsets into `text`), if anywhere. What an
+/// apostrophe divides (l’électricité, children’s) is a word each to the patterns. Of each, its
+/// letters, without the punctuation at its ends and a note's mark: at least six, in one
+/// style, no capitals after the first.
+pub(crate) fn syllable_cuts(text: &str, spans: &Spans, (s, e): (usize, usize), lang: &Patterns) -> Vec<usize> {
+    let mut cuts = Vec::new();
+    if e - s < 6 {
+        return cuts;
     }
-    // punctuation stays attached to the ends
-    let core_s = word.find(|c: char| c.is_alphabetic()).unwrap_or(word.len());
-    let core_e =
-        word.rfind(|c: char| c.is_alphabetic()).map(|i| i + word[i..].chars().next().unwrap().len_utf8()).unwrap_or(0);
-    let core = if core_e > core_s { &word[core_s..core_e] } else { "" };
-    if core.chars().count() < 6
-        || !core.chars().all(char::is_alphabetic)
-        || core.chars().skip(1).any(char::is_uppercase)
-    {
-        return Vec::new();
-    }
-    let syll: Vec<&str> = lang.syllables(core, 2, 3);
-    let mut at = core_s;
-    syll[..syll.len().saturating_sub(1)]
-        .iter()
-        .map(|s| {
+    let mut end = s;
+    for part in text[s..e].split_inclusive(['\'', '’']) {
+        let from = end;
+        end += part.len();
+        let mark = |i: usize| spans.style_at(i) & (style::SUP | style::SUB) != 0;
+        let mut letters = part.char_indices().map(|(i, c)| (from + i, c)).filter(|(_, c)| c.is_alphabetic());
+        let Some((a, first)) = letters.next() else { continue };
+        let (last, c) = letters.rfind(|&(i, _)| !mark(i)).unwrap_or((a, first));
+        let b = last + c.len_utf8();
+        let core = &text[a..b];
+        if core.chars().count() < 6
+            || !core.chars().all(char::is_alphabetic)
+            || core.chars().skip(1).any(char::is_uppercase)
+            || spans.single_style(a, b).is_none()
+        {
+            continue;
+        }
+        let syll = lang.syllables(core);
+        let mut at = a;
+        cuts.extend(syll[..syll.len() - 1].iter().map(|s| {
             at += s.len();
             at
-        })
-        .collect()
+        }));
+    }
+    cuts
 }
 
 /// A word as boxes with the breaks it allows between them. Normally that is its hyphenation
@@ -295,12 +304,11 @@ fn push_word(
     let full = spans.width(m, text, cs, ce);
     let word = &text[cs..ce];
     let over = full > limit;
-    let single = spans.single_style(cs, ce).is_some();
     let syl_lang = if over { hyph.or(lang) } else { hyph };
     let syl: Vec<usize> = match syl_lang {
         // (a word its book hyphenates is hyphenated there only)
-        Some(l) if single && !word.ends_with(SOFT_HYPHEN) && !text[..cs].ends_with(SOFT_HYPHEN) => {
-            syllable_cuts(word, l).into_iter().map(|c| cs + c).collect()
+        Some(l) if !word.ends_with(SOFT_HYPHEN) && !text[..cs].ends_with(SOFT_HYPHEN) => {
+            syllable_cuts(text, spans, (cs, ce), l)
         }
         _ => Vec::new(),
     };
@@ -831,6 +839,26 @@ mod tests {
         assert!(!ends.iter().any(|e| e.ends_with("https:/")), "{ends:?}");
         // and filled: no line of the address shorter than half the measure but the last
         assert!(lines[..lines.len() - 1].iter().all(|l| l.natural > 130.0), "{ends:?}");
+    }
+
+    #[test]
+    fn a_word_is_hyphenated_either_side_of_an_apostrophe_and_without_its_notes_mark() {
+        let cut = |lang: &str, text: &str, spans: &[(usize, usize, u8)]| {
+            let cuts = syllable_cuts(text, &Spans { spans }, (0, text.len()), &crate::hyph::patterns(lang));
+            let ends = cuts.iter().copied().chain([text.len()]);
+            let starts = [0].into_iter().chain(cuts.iter().copied());
+            starts.zip(ends).map(|(a, b)| &text[a..b]).collect::<Vec<_>>().join("-")
+        };
+        let plain = |lang: &str, t: &str| cut(lang, t, &[(0, t.len(), 0)]);
+        assert_eq!(plain("fr", "l’électricité,"), "l’élec-tri-ci-té,");
+        assert_eq!(plain("it", "«dell'amministrazione»"), "«dell'am-mi-ni-stra-zio-ne»");
+        assert_eq!(plain("en", "(children’s"), "(chil-dren’s");
+        assert_eq!(plain("en", "couldn’t"), "couldn’t");
+        // a figure or a letter above the line is the note's; a word in two styles is left whole
+        assert_eq!(cut("en", "extensive.12", &[(0, 10, 0), (10, 12, style::SUP)]), "ex-ten-sive.12");
+        assert_eq!(cut("en", "extensivea", &[(0, 9, 0), (9, 10, style::SUP)]), "ex-ten-sivea");
+        assert_eq!(cut("en", "extensive", &[(0, 2, style::ITALIC), (2, 9, 0)]), "extensive");
+        assert_eq!(cut("fr", "l’électricité", &[(0, 4, 0), (4, 17, style::ITALIC)]), "l’élec-tri-ci-té");
     }
 
     #[test]

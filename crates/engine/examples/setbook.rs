@@ -25,6 +25,7 @@ fn main() {
     let t_fonts = t.elapsed();
     let t = Instant::now();
     let hyph = typeset_press::hyph::Patterns::new(
+        "en",
         std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/hyph/en.bin")).unwrap(),
     );
     let first = press.section(&book, 1, &p, hyph.as_ref());

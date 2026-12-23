@@ -178,7 +178,7 @@ impl Engine {
             .copied()
             .find(|l| *l == code)
             .ok_or_else(|| format!("no patterns for {code}"))?;
-        let pat = Patterns::new(bytes).ok_or("unreadable hyphenation patterns")?;
+        let pat = Patterns::new(code, bytes).ok_or("unreadable hyphenation patterns")?;
         self.patterns.insert(code, pat);
         // layouts made without them are stale
         self.cache.clear();
