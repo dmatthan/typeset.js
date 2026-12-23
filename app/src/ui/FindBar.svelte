@@ -158,6 +158,7 @@
     display: flex;
     align-items: center;
     gap: 4px;
+    box-sizing: border-box;
     height: 44px;
     padding: 0 6px 0 12px;
     border-radius: var(--r-m);

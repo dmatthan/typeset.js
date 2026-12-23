@@ -81,12 +81,11 @@ export class Strip {
   items: Item[] = [];
   colItem = new Int32Array(0);
   N = 0;
-  /** First and last column of each section. */
+  /** First column of each section. */
   secStart: number[] = [];
-  secEnd: number[] = [];
   layouts = new Map<number, SecLayout>();
   keyIndex: KeyIndex;
-  /** Columns per section that has not been laid out yet. */
+  /** Words to a column, for the sections not laid out yet. */
   private wordsPerCol = 250;
 
   constructor(public book: BookData) {
@@ -106,7 +105,6 @@ export class Strip {
       col += n;
     };
     this.secStart = [];
-    this.secEnd = [];
     push('title', 1, -1);
     this.book.sections.forEach((s, si) => {
       const lay = this.layouts.get(si);
@@ -114,7 +112,6 @@ export class Strip {
         ? lay.cols
         : Math.max(1, Math.ceil(s.blocks.reduce((a, b) => a + b.t.length / 5.9, 0) / this.wordsPerCol));
       this.secStart[si] = col;
-      this.secEnd[si] = col + n - 1;
       push('sect', n, si);
     });
     push('colophon', 1, this.book.sections.length);

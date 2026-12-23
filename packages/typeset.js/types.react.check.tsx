@@ -24,6 +24,8 @@ export function Page() {
       <typeset-library src="/books.json" chapters="3" />
       {/* @ts-expect-error: a book has an address */}
       <typeset-book />
+      {/* @ts-expect-error: a file is no attribute (`load()` takes one) */}
+      <typeset-book src={new Blob()} />
       {/* @ts-expect-error: as HTML has it, line-spacing */}
       <typeset-book src="/a.epub" lineSpacing={1.4} />
       {/* @ts-expect-error: not a size it takes */}

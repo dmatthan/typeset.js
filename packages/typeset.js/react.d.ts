@@ -10,8 +10,10 @@ type Written<S extends string> = S extends `${infer A}${infer Rest}`
   ? `${A extends Lowercase<A> ? A : `-${Lowercase<A>}`}${Written<Rest>}`
   : S;
 // (names React has not: inside its module, below, its own come first)
-/** What `open()` takes, as the elements' attributes. */
-type BookAttributes = { [K in keyof BookOptions as Written<K>]: BookOptions[K] };
+/** What `open()` takes, as the elements' attributes: all but a file. */
+type BookAttributes = { src: string } & {
+  [K in keyof Omit<BookOptions, 'src' | 'name'> as Written<K>]: BookOptions[K];
+};
 type BookTag<T, Own> = Own & Omit<HTMLAttributes<T>, keyof Own> & RefAttributes<T>;
 
 declare module 'react' {

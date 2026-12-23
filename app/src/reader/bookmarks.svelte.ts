@@ -106,9 +106,6 @@ export class Bookmarks {
     const { strip } = this.r;
     return strip ? this.list.filter(b => strip.keyIndex.has(b.key)) : [];
   }
-  clear() {
-    this.list = [];
-  }
 
   /** The bookmarks on the columns in view. */
   inView(): Bookmark[] {

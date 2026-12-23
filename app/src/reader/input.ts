@@ -13,7 +13,6 @@
  *  (tests/package-scroll.spec.ts): the book has what goes across, the sides and the keys. */
 import { features } from '../core/embed';
 import { ui } from '../state.svelte';
-import { kv } from '../core/kv';
 import { pointAt } from './selection';
 import { Wheel } from './wheel';
 import type { Reader } from './reader.svelte';
@@ -241,10 +240,7 @@ export class ReaderInput {
   }
 
   /** Wheel input: a mouse wheel's notches and a trackpad's swipes, told apart (wheel.ts). */
-  private wheel = new Wheel(
-    d => this.r.motion.notch(d),
-    log => kv.set('diag.input', log),
-  );
+  private wheel = new Wheel(d => this.r.motion.notch(d));
   /** The wheel's gesture in a box, across or up and down as it began (a trackpad's wavers),
    *  and when it was last heard. */
   private gesture = { across: false, t: -Infinity };
@@ -324,7 +320,8 @@ export class ReaderInput {
         return;
       }
       if (PTR.size > 2) return;
-      // (the stage captures any pointer but a mouse in the text: remember what was under the press)
+      // (the stage captures the pointer, but for a mouse or a finger in the text: remember
+      // what was under the press)
       // something selected: a finger's press only puts it away (the system's way), never a
       // turn or a drag of the track under the handles
       GS = {

@@ -280,7 +280,7 @@ pub struct Section {
     pub part: String,
     /// "Chapter IV", "Part II" or empty.
     pub label: String,
-    /// Short number for lists and the map: "IV", "2".
+    /// Short number for lists: "IV", "2".
     pub num: String,
     pub title: String,
     pub blocks: Vec<Block>,
@@ -324,7 +324,7 @@ pub enum Kind {
     Li = 3,
     /// Verse: lines separated by '\n', each broken on its own with a hanging indent.
     Verse = 4,
-    /// Attribution under verse or a quote, set right in italic.
+    /// Attribution under verse or a quote, set right.
     Attrib = 5,
     /// Signature, set right in small capitals.
     Sign = 6,

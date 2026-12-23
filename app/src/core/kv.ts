@@ -16,9 +16,9 @@ interface Backend {
   now?(suffix: string): Change[];
 }
 
-/** What is made of entries (highlights, bookmarks, marks, settings), where two tabs
+/** What is made of entries (highlights, bookmarks, settings), where two tabs
  *  may each have changed some. Everything else is one value: the last written stays. */
-const ENTRIES = /^((ann|bm|marks|seen)\..*|settings|themes|themeOpts)$/;
+const ENTRIES = /^((ann|bm|seen)\..*|settings|themes|themeOpts)$/;
 
 /** Each key as this tab last read or wrote it. Another tab may have written since: a
  *  write puts what this tab changed on what is there, not its own copy in its place. */

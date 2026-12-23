@@ -4,9 +4,6 @@ import { kv } from '../core/kv';
 import { BUNDLED, BUNDLED_SMCP } from '../core/fonts';
 import { contrast, fitContrast, fromOklch, hexToRgb, luminance, mix, toOklch } from './color';
 
-/** A theme: a typeface with its own settings, the layout options it is designed for, and
- *  a light and a dark palette. The reader may change any option; the change is kept per
- *  theme as a difference from its design, so resetting is deleting it. */
 export interface Palette {
   paper: string;
   ink: string;
@@ -39,6 +36,9 @@ export interface TypeSpec {
   boldText: number;
   axes: Record<string, number>;
 }
+/** A theme: a typeface with its own settings, the layout options it is designed for, and
+ *  a light and a dark palette. The reader may change any option; the change is kept per
+ *  theme as a difference from its design, so resetting is deleting it. */
 export interface Theme {
   id: string;
   name: string;
@@ -49,7 +49,7 @@ export interface Theme {
   size: number;
   type: TypeSpec;
   options: Options;
-  /** null: the reader's own paper (Original). */
+  /** null: the reader's own paper (Book). */
   light: Palette | null;
   dark: Palette | null;
 }
@@ -184,8 +184,8 @@ export function typeFor(family: string): TypeSpec {
  *  white, by night toward the ink, as the reader's own are), and a ground a step darker for
  *  what sits beside it (the contents); and the quieter inks, `ink2` for
  *  what is secondary, `ink3` for what is quietest (the running head, the page's number),
- *  set toward the paper but never below 4.5:1 (WCAG AA) on the paper or any of these:
- *  a mix alone left Slate's and Warm's at 3.1 to 4.2. `more`: more contrast asked for. */
+ *  set toward the paper but never below 4.5:1 (WCAG AA) on the paper or any of these,
+ *  which a mix alone does not promise. `more`: more contrast asked for. */
 export function uiPalette(p: Palette, dark: boolean, more = false) {
   const surface = dark ? mix(p.paper, p.ink, 0.03) : mix(p.paper, '#ffffff', 0.4);
   const dialog = dark ? mix(p.paper, p.ink, 0.05) : mix(p.paper, '#ffffff', 0.25);
@@ -218,8 +218,8 @@ export function uiPalette(p: Palette, dark: boolean, more = false) {
 
 /** The highlights' colours (yellow, green, blue, pink), by day a pastel and by night a
  *  jewel tone laid thinly on the paper, as much of each as leaves the ink over it reading
- *  at 4.5:1 (a dim ink on a grey paper, Slate's by night, read at 4.0 under the yellow
- *  before). The default theme's are its tokens' (tokens.css), the same. */
+ *  at 4.5:1 (it is closest under the yellow, on a grey paper with a dim ink: Slate's by
+ *  night). The default theme's are its tokens' (tokens.css), the same. */
 export const HIGHLIGHTS = {
   light: [
     [0.9, 0.12, 95, 0.55],
@@ -268,9 +268,7 @@ export const themes = $state({
 export const allThemes = (): Theme[] => [...BUILTIN.map(t => (t.id === 'book' && themes.mine) || t), ...themes.user];
 export const themeById = (id: string): Theme => allThemes().find(t => t.id === id) ?? BUILTIN[0];
 
-/** The options a theme is designed with (themes saved before an option existed take its
- *  default). */
-/** A theme's own options; Book's leading the open book's where it sets one, to the panel's
+/** The options a theme is designed with; Book's leading the open book's where it sets one, to the panel's
  *  step and within what the themes' own span (1.2 to 1.6: a book set double for a
  *  manuscript, or solid, reads as neither), so that the reader's own change is a change
  *  from it and a reset goes back to it. */

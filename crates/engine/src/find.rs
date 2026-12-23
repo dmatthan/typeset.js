@@ -39,7 +39,7 @@ pub struct Found {
     pub phrase: bool,
 }
 
-/// Folds one character into `out`, calling `mark` once per byte written.
+/// Folds one character into `out`.
 fn fold(c: char, out: &mut String) {
     match c {
         '\u{ad}' | '\u{200b}' | '\u{200c}' | '\u{200d}' | '\u{2060}' | '\u{feff}' => {}
