@@ -206,7 +206,6 @@ export class Reader {
     ui.cols = M.N;
     ui.colsReduced = M.reduced;
     ui.phone = M.phone;
-    ui.arrows = M.arrows;
   }
 
   /** The window resizing: the page as it is, kept in the middle of it (set again once it

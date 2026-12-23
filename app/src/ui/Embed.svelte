@@ -97,7 +97,7 @@
   // where the book is: its box or the page's window, as the page last said; the screen, past
   // either, the frame's own (the browser's full screen), its leaving (Escape too) whatever
   // the page last said again
-  let told: 'box' | 'window' = 'box';
+  let told = embedOpts.place;
   function placed() {
     ui.place = document.fullscreenElement ? 'screen' : told;
     ui.boxed = ui.place === 'box' && parent !== window;

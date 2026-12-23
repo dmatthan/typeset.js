@@ -366,6 +366,8 @@ class TypesetBook extends Base {
       const b = this.getAttribute('back');
       p.set('back', b ? new URL(b, document.baseURI).href : 'history');
     }
+    // (opened over the page, never in a box: the reader is laid out for the window at once)
+    if (this.hasAttribute('open')) p.set('place', 'window');
     // (this page's origin: the reader talks to it alone)
     p.set('host', location.origin);
     this.frame.title = this.getAttribute('title') || 'A book';

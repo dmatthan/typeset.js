@@ -224,26 +224,6 @@
     <!-- a marked page's ribbon, at its top corner, while reading (with the bar, its button says it) -->
     {#each marked as x (x)}<span class={['ribbon', { hid: !stepped }]} style:left="{x - 22}px" aria-hidden="true"
       ></span>{/each}
-    <!-- a book on another site's page: quiet arrows say it turns (geometry.ts
-       says when, and keeps them their room); a page at a time, as an arrow key -->
-    {#if ui.arrows}
-      {#each ['left', 'right'] as side (side)}
-        {const on = $derived((side === 'right') !== ui.rtl)}
-        {const name = $derived(on ? 'Next page' : 'Previous page')}
-        <button
-          class="arrow {side}"
-          style:width="{ui.arrows}px"
-          onclick={() => reader.step(on ? 1 : -1, 1)}
-          disabled={on ? ui.page + ui.cols - 1 >= ui.pages : ui.page <= 1}
-          aria-label={name}
-          title="{name} ({side === 'left' ? '←' : '→'})"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d={side === 'left' ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'} />
-          </svg>
-        </button>
-      {/each}
-    {/if}
     {#if ui.lightbox && reader.book}<Lightbox {reader} />{/if}
     {#if !hidden && reader.finder.open}<FindBar {reader} bind:this={findBar} />{/if}
   </section>
@@ -370,56 +350,5 @@
   }
   .ribbon.hid {
     opacity: 0;
-  }
-  /* level with the middle of the text, over the paper at its side, its ink in the middle of
-     what the curtain leaves bare (geometry.ts) */
-  .arrow {
-    position: absolute;
-    z-index: 4;
-    top: calc(var(--y0) + var(--colH) / 2);
-    height: min(88px, var(--colH));
-    translate: 0 -50%;
-    padding: 0;
-    appearance: none;
-    border: 0;
-    border-radius: 12px;
-    background: none;
-    display: grid;
-    place-items: center;
-    color: var(--ink-3);
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-    transition:
-      color var(--quick),
-      opacity var(--quick);
-  }
-  .arrow.left {
-    left: 0;
-    padding-right: var(--fade);
-  }
-  .arrow.right {
-    right: 0;
-    padding-left: var(--fade);
-  }
-  /* (its ink alone answers the hand; the keyboard's ring inside it, not cut by the box) */
-  :global(html:not(.touchui)) .arrow:hover:not(:disabled),
-  .arrow:active:not(:disabled) {
-    color: var(--ink);
-  }
-  .arrow:focus-visible {
-    outline-offset: -3px;
-  }
-  .arrow:disabled {
-    opacity: 0.35;
-    cursor: default;
-  }
-  .arrow svg {
-    width: 20px;
-    height: 20px;
-    stroke: currentColor;
-    fill: none;
-    stroke-width: var(--stroke);
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
 </style>

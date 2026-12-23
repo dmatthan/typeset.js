@@ -297,7 +297,8 @@ test('only the spread shows; the bar hides and returns without moving the text',
   expect(Math.abs(g.x0 - g.right)).toBeLessThan(2); // balanced margins
   // the paper at the sides covers everything outside the spread
   const curtain = await p.locator('.curtain.l').boundingBox();
-  expect(curtain!.width).toBeCloseTo(g.x0 - g.G / 2, 0);
+  // (its inner side: the outer one lies a little past the edge)
+  expect(curtain!.x + curtain!.width).toBeCloseTo(g.x0 - g.G / 2, 0);
   // the bar steps aside while reading, comes back at the top, and never moves the text
   await p.mouse.move(800, 500);
   await expect(p.locator('.bar')).toHaveClass(/away/, { timeout: 10_000 });

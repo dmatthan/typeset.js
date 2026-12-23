@@ -9,8 +9,12 @@
    *  does not move goes nowhere (a range input moves to the point pressed, and one stray
    *  tap was a jump far into the book), as a slider on Apple's devices. While the text
    *  is set again (`ui.settling`) the numbers stay as they were, with the page held over it,
-   *  until the whole book's are known (a first pass only estimates the chapters before). */
+   *  until the whole book's are known (a first pass only estimates the chapters before).
+   *  A book in its box on another site's page has quiet arrows either side of the numbers, so
+   *  that a reader there sees at once that it turns: here they are clear of the text and take
+   *  nothing from its width. None bigger than the box (the reader as it is meant to be). */
   import type { Reader } from '../reader/reader.svelte';
+  import { embedOpts } from '../core/embed';
   import { slot } from '../reader/geometry';
   import { ui } from '../state.svelte';
 
@@ -79,6 +83,27 @@
     const M = reader.M;
     return M ? Array.from({ length: M.N }, (_, i) => slot(M, i) + M.colW / 2) : [];
   });
+  // the arrows stand at the ends of the line, which gives them room there between the corners'
+  // buttons (44 px each, 12 in): a press on one is never the line's, and as the line comes and
+  // goes they stay where they are. None in a box too narrow for the three
+  const CORNER = 56,
+    ARROW = 44;
+  const room = $derived.by(() => {
+    ui.layoutVersion;
+    const W = reader.M?.W ?? 0;
+    return embedOpts.features.arrows && ui.place === 'box' && W >= 280
+      ? { W, line: Math.min(200, W - 2 * (CORNER + ARROW)) }
+      : null;
+  });
+  const arrows = $derived.by(() => {
+    if (!room || !mids.length) return [];
+    const out = (room.line + ARROW) / 2,
+      side = CORNER + ARROW / 2;
+    return [
+      ['left', Math.max(side, Math.min(...mids) - out)],
+      ['right', Math.min(room.W - side, Math.max(...mids) + out)],
+    ] as const;
+  });
 </script>
 
 <div class={['progress', { shown: shown || dragging }]} bind:this={el}>
@@ -89,7 +114,14 @@
         </span>{/if}{/each}
     <!-- (the line in the grip, the hand's room around it: a press on either is the grip's) -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="grip" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={cancel}>
+    <div
+      class="grip"
+      style:width={room && `${room.line}px`}
+      onpointerdown={down}
+      onpointermove={move}
+      onpointerup={up}
+      onpointercancel={cancel}
+    >
       <input
         type="range"
         dir={ui.rtl ? 'rtl' : 'ltr'}
@@ -113,6 +145,23 @@
         }}
       />
     </div>
+    <!-- (a page at a time, as an arrow key) -->
+    {#each arrows as [side, x] (side)}
+      {const on = $derived((side === 'right') !== ui.rtl)}
+      {const name = $derived(on ? 'Next page' : 'Previous page')}
+      <button
+        class={['arrow', { gone: dragging }]}
+        style:left="{x}px"
+        onclick={() => reader.step(on ? 1 : -1, 1)}
+        disabled={on ? page + ui.cols - 1 >= pages : page <= 1}
+        aria-label={name}
+        title="{name} ({side === 'left' ? '←' : '→'})"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d={side === 'left' ? 'M14.5 6l-6 6 6 6' : 'M9.5 6l6 6-6 6'} />
+        </svg>
+      </button>
+    {/each}
     <p class="where">
       {first === last ? first : `${first}–${last}`} of {pages}{dragging && where ? ` · ${where}` : ''}
     </p>
@@ -146,6 +195,53 @@
   }
   .pn {
     translate: -50% -50%;
+  }
+  /* (its ink alone answers the hand) */
+  .arrow {
+    position: absolute;
+    top: 50%;
+    translate: -50% -50%;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    appearance: none;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+    display: grid;
+    place-items: center;
+    color: var(--ink-3);
+    cursor: pointer;
+    pointer-events: auto;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      color var(--quick),
+      opacity var(--quick);
+  }
+  :global(html:not(.touchui)) .arrow:hover:not(:disabled),
+  .arrow:active:not(:disabled) {
+    color: var(--ink);
+  }
+  .arrow:focus-visible {
+    outline-offset: -3px;
+  }
+  .arrow:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+  /* (the line's label takes in the chapter's name as it is dragged) */
+  .arrow.gone {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .arrow svg {
+    width: 18px;
+    height: 18px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: var(--stroke);
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
   /* with the bar: the line takes the numbers' place, and the number steps down below it,
      becoming "N of Total" on the way (both move down together, the one fading into the other) */

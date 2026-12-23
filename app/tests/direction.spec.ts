@@ -81,7 +81,6 @@ test('the wheel across, a press at a side, and a drag go the way the pages lie',
   await p.mouse.click(st.x + st.width - 20, y);
   await at(2);
   // the track follows the hand: pulled to the right, the page on the left comes
-  // (from beside the arrow, which is a button)
   await p.mouse.move(st.x + 80, y);
   await p.mouse.down();
   await p.mouse.move(st.x + 200, y, { steps: 6 });

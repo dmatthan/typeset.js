@@ -150,8 +150,8 @@ the element (`border-radius`, `box-shadow`) to change them.
 | `back` | a way back, shown as Back: an address (opened in the page's window), or with no value the page's own history. Without it, none (the page is the way back) |
 | `end-href`, `end-label` | a way on, on a card at the end |
 | `remember` | keep the reader's place, highlights and bookmarks in the browser, also when the book's file changes (off by default) |
-| `ui` | the reader's own interface: `full` (the default: Back where asked for, a bookmark, Expand, and a menu with the contents, find, and type and theme; arrows at the sides), `minimal` (the title and page number only) or `none`. Keys follow what is shown: with `minimal` or `none` the book turns pages and follows links, nothing more |
-| `off` | features to turn off, any of `contents settings find highlights links arrows` (`highlights` includes bookmarks; `arrows` are the ones at the text's sides, in the book's box); their buttons, keys and Help entries are removed |
+| `ui` | the reader's own interface: `full` (the default: Back where asked for, a bookmark, Expand, and a menu with the contents, find, and type and theme; arrows beside the page number), `minimal` (the title and page number only) or `none`. Keys follow what is shown: with `minimal` or `none` the book turns pages and follows links, nothing more |
+| `off` | features to turn off, any of `contents settings find highlights links arrows` (`highlights` includes bookmarks; `arrows` are the ones beside the page number, in the book's box); their buttons, keys and Help entries are removed |
 
 An attribute changed later (`src` too) opens the book again with it, and `typeset-ready` comes
 again.
