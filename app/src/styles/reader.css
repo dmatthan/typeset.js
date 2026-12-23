@@ -89,16 +89,14 @@ html.boxed body {
   height: var(--colH);
   contain: size layout style;
 }
-/* The curtains: paper either side of the spread, so nothing beside it shows; the columns
-   built ahead of a turn pass under them like pages under a frame. Each begins at the
-   middle of the gutter (its inner half is the column's, for its note dots) and
-   fades to paper within the outer half, so a neighbour begins under paper: 10 px, as
-   the narrowest gutter allows (a phone's 24: a fade ending where the neighbour's lines end
-   let one edge pixel of a glyph through, by one level). Not a mask over the track: WebKitGTK
-   re-composited a masked track every frame. Static overlays above the track get their own layers,
-   so they are painted once and only composited while it moves (without this WebKitGTK repainted
-   them every frame). Each reaches 2 px past the window's edge: a layer's own edge is rounded to the
-   screen's pixels, and at a scale of 1.5 a neighbour showed in the last of them */
+/* The curtains: paper either side of the spread, so nothing beside it shows; the columns built
+   ahead of a turn pass under them like pages under a frame. Each begins at the middle of the
+   gutter (its inner half is the column's, for its note dots) and fades to paper within the outer
+   half, so a neighbour begins under paper (geometry.ts `spread`). Not a mask over the track:
+   WebKitGTK re-composited a masked track every frame. Static overlays above the track get their
+   own layers, so they are painted once and only composited while it moves (without this WebKitGTK
+   repainted them every frame). Each reaches 2 px past the window's edge: a layer's own edge is
+   rounded to the screen's pixels, and at a scale of 1.5 a neighbour showed in the last of them */
 .curtain {
   position: absolute;
   top: 0;
@@ -403,7 +401,7 @@ html:not(.touchui) :is(.ln, .hline) a.xr:hover {
   background: var(--hover);
   box-shadow:
     calc(-6px - var(--x, 0px)) 0 0 var(--hover),
-    6px 0 0 var(--hover);
+    calc(6px + var(--xr, 0px)) 0 0 var(--hover);
 }
 .ln.pick::before {
   content: '';

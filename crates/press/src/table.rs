@@ -223,7 +223,14 @@ impl Table<'_> {
             // must not come out a hair wider than it
             let end = (c + span).min(n);
             let w = (widths[c..end].iter().sum::<f32>() + gutter * (end - c - 1) as f32).max(em).min(p.measure - x[c]);
-            let sh = crate::brk::Shape { first: w, rest: w, justify: false, hyphenate: w < em * 14.0 };
+            let sh = crate::brk::Shape {
+                first: w,
+                rest: w,
+                justify: false,
+                hyphenate: w < em * 14.0,
+                hang: false,
+                mark: false,
+            };
             let lines = if e > s {
                 break_lines(
                     m,

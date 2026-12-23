@@ -85,6 +85,82 @@ test('every line fits its box (Thursday)', async ({ page: p }) => {
   expect(r.over).toBe(0);
 });
 
+// (as a bibliography is set: each first line further out than the rest, and than the page's edge)
+const outdented = () => {
+  const entry = 'A long entry of a list of books, its author first, that runs on to a second line. '.repeat(3);
+  return epubOf('O', '', [`<h1>1</h1>${`<p style="text-indent: -1.5em">${entry}</p>`.repeat(24)}`]);
+};
+// (a comma after every word: each line ends in one)
+const commas = () => {
+  const text = 'בראשית, ברא, אלהים, את, השמים, ואת, הארץ, '.repeat(12);
+  return epubOf('ב', '<dc:language>he</dc:language>', [`<h1>1</h1>${`<p>${text}</p>`.repeat(24)}`]);
+};
+for (const [way, book] of [
+  ['left to right', null],
+  ['right to left', commas],
+  ['first lines set further out', outdented],
+] as const)
+  test(`the wash behind a paragraph chosen is one block, whatever its lines hang or are indented by: ${way}`, async ({
+    page: p,
+  }) => {
+    if (book) await openFile(p, { name: 'b.epub', buffer: book() });
+    else await openSample(p);
+    await p.evaluate(() => {
+      const rd = (window as any).__typeset.reader;
+      rd.jump(Math.floor(rd.strip.N / 2));
+    });
+    await settled(p);
+    await p.keyboard.press('v');
+    const uneven: string[] = [],
+      loose: string[] = [];
+    let hung = 0,
+      lines = 0;
+    for (let i = 0; i < 12; i++) {
+      const r = await p.evaluate(() => {
+        const lines = [...document.querySelectorAll<HTMLElement>('.ln.pick:not(.brk)')].map(ln => {
+          const { left, right } = ln.getBoundingClientRect(),
+            [from, to] = [...getComputedStyle(ln).boxShadow.matchAll(/(-?[\d.]+)px 0px 0px 0px/g)].map(m => +m[1]);
+          const col = ln.closest('.col')!.getBoundingClientRect();
+          // how far the line's last mark, and the letter before it, are past the edge they end at
+          const past = (back: number) => {
+            const r = document.createRange(),
+              walk = document.createTreeWalker(ln, NodeFilter.SHOW_TEXT);
+            let t: Text | null = null;
+            while (walk.nextNode()) t = walk.currentNode as Text;
+            const at = t!.data.trimEnd().length - back;
+            if (at < 1) return null;
+            r.setStart(t!, at - 1);
+            r.setEnd(t!, at);
+            const b = r.getBoundingClientRect();
+            return ln.classList.contains('rtl') ? col.left - b.left : b.right - col.right;
+          };
+          return {
+            t: ln.textContent!,
+            out: left < col.left - 20 ? left - col.left : 0,
+            from: left + from - col.left,
+            to: right + to - col.right,
+            ends: ln.classList.contains('j') && !ln.classList.contains('hy') ? [past(0), past(1)] : [],
+          };
+        });
+        return lines;
+      });
+      lines += r.length;
+      for (const l of r) {
+        if (Math.abs(l.from - l.out + 6) > 0.1 || Math.abs(l.to - 6) > 0.1)
+          uneven.push(`${l.from.toFixed(1)} to ${l.to.toFixed(1)}: ${l.t.slice(0, 30)}`);
+        const [mark, letter] = l.ends;
+        if (mark == null || mark < 0.5) continue;
+        hung++;
+        if (letter != null && letter > 0.5) loose.push(`${mark.toFixed(1)}, ${letter.toFixed(1)}: ${l.t.slice(-20)}`);
+      }
+      await p.keyboard.press('j');
+    }
+    expect(uneven).toEqual([]);
+    expect(loose).toEqual([]);
+    expect(lines).toBeGreaterThan(10);
+    if (book !== outdented) expect(hung).toBeGreaterThan(2);
+  });
+
 /** Lays the book out again with the current settings and counts lines that overflow. */
 async function fitAll(p: Page) {
   return p.evaluate(async () => {

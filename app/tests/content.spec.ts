@@ -385,7 +385,7 @@ for (const [lang, dir] of [
     ).repeat(5);
     const body =
       `<h1>1</h1><p>${long}</p><ol start="99"><li>${long}</li>` +
-      `<li>${long}<ul><li>${long}</li></ul><p>${long}</p></li></ol>`;
+      `<li>${long}<ul><li>${long}</li></ul><p>${long}</p></li><li>“${long}”</li></ol>`;
     const spine = dir === 'rtl' ? 'page-progression-direction="rtl"' : '';
     await openFile(p, { name: 'l.epub', buffer: epubOf('L', `<dc:language>${lang}</dc:language>`, [body], spine) });
     await turn(p, ' ');
@@ -400,13 +400,16 @@ for (const [lang, dir] of [
         return { said: mark.textContent, from: a, to: b, text: from(l.getBoundingClientRect())[0] };
       });
     }, dir === 'rtl');
-    expect(marks.map(m => m.said)).toEqual(['99.', '100.', '•']);
+    expect(marks.map(m => m.said)).toEqual(['99.', '100.', '•', '101.']);
     for (const m of marks) {
       expect(m.from).toBeGreaterThan(-0.5);
       expect(m.text - m.to).toBeGreaterThan(3);
     }
     expect(marks[1].text).toBeCloseTo(marks[0].text, 1);
+    // (a quotation's mark, which hangs in the margin elsewhere, moves neither item nor number)
+    expect(marks[3].text).toBeCloseTo(marks[0].text, 1);
     expect(marks[2].text).toBeGreaterThan(marks[1].text + 15);
     const heard = await p.locator('.spoken p').allTextContents();
-    expect(heard.slice(-4).map(t => t.split(' ')[0])).toEqual(['99.', '100.', '•', long.split(' ')[0]]);
+    const first = long.split(' ')[0];
+    expect(heard.slice(-5).map(t => t.split(' ')[0])).toEqual(['99.', '100.', '•', first, '101.']);
   });

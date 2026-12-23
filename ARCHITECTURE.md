@@ -9,9 +9,9 @@ doing one thing, and the line between them is kept:
   - `model`: a book is sections of blocks; a block is plain text with style runs and a
     key from its place in the source, which marks and notes are anchored to. An EPUB's
     also says where in its files each block's text stands (`Source`), for CFIs.
-  - `press`: measures words, breaks paragraphs (Knuth–Plass), and pours lines into
-    columns of whole rows. Its output is a table of lines: where each sits, what part of
-    which block it holds.
+  - `press`: measures words, breaks paragraphs (Knuth–Plass, with punctuation hung in the
+    margins), and pours lines into columns of whole rows. Its output is a table of lines:
+    where each sits, what part of which block it holds.
   - `engine`: the one interface the reader calls: lay out, find, place a note again, name
     a place as an EPUB CFI and find one (`cfi.rs`).
   - `wasm`: the engine for a browser, in a Web Worker.
@@ -65,7 +65,8 @@ has each (`app/src/reader/faces.ts`), loads them, and names the same ones to the
 The section a book opens at waits for its own alone; the rest of the book for the rest.
 
 The press predicts each line's width, the page checks every line it draws (`verify.ts`)
-and corrects what the prediction missed: no line ever crosses its margin.
+and corrects what the prediction missed: no line ever crosses its margin, but for the
+marks hung there.
 
 ## Input, and a setting changed
 

@@ -1,4 +1,4 @@
-/** The page's guarantee that no line crosses its margin.
+/** The page's guarantee that no line crosses its margin, but for the marks hung there.
  *
  *  The press breaks lines from a model of how the browser draws text, and the model is
  *  very good (see calibrate.ts), but no model covers every font, renderer and version a

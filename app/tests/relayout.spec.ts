@@ -71,7 +71,8 @@ test('set again (a size, a face, the window): the page as it was until the new o
             const g = document.createRange();
             g.selectNodeContents(ln);
             const b = g.getBoundingClientRect();
-            if (b.width && b.right > rs[i].right + 3) {
+            // (a mark at a line's end hangs in the margin, some 4 px of it)
+            if (b.width && b.right > rs[i].right + 6) {
               w.bad.push(`a line past its column by ${Math.round(b.right - rs[i].right)}`);
               break;
             }

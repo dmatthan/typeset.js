@@ -149,7 +149,10 @@ fn place_lines(
             f &= !flag::BULLET;
         }
         let (s, e) = (cur.at(base + l.s as usize), cur.at(base + l.e as usize));
-        PLine { col: 0, row: 0, block, s, e, x, avail: measure - x, natural: l.natural, spaces: l.spaces, flags: f }
+        // (what hangs is in the margins: the line's box reaches out to hold it)
+        let (start, end) = l.hang;
+        let (x, avail) = (x - start, measure - x + start + end);
+        PLine { col: 0, row: 0, block, s, e, x, avail, natural: l.natural, spaces: l.spaces, flags: f }
     })
 }
 
@@ -218,7 +221,14 @@ fn set_break(b: &Block, bi: u32, p: &Params) -> Para {
 fn set_verse(m: &mut Measurer, b: &Block, bi: u32, p: &Params) -> Para {
     let em = p.typo.size;
     let (x1, x2) = (EM_VERSE * em, (EM_VERSE + EM_VERSE_HANG) * em);
-    let sh = Shape { first: p.measure - x1, rest: p.measure - x2, justify: false, hyphenate: false };
+    let sh = Shape {
+        first: p.measure - x1,
+        rest: p.measure - x2,
+        justify: false,
+        hyphenate: false,
+        hang: false,
+        mark: false,
+    };
     let spans = spans_with(b, 0, p.link_runs);
     let mut lines = Vec::new();
     let mut base = 0usize;
@@ -291,7 +301,14 @@ fn set_paras(
         // a block of text broken over the measure, at `x` (first line, the rest)
         let text = |m: &mut Measurer, add: u8, x: (f32, f32), sh: (bool, bool), lang: Option<&Patterns>, flags: u16| {
             let (justify, hyphenate) = sh;
-            let sh = Shape { first: p.measure - x.0, rest: p.measure - x.1, justify, hyphenate };
+            let sh = Shape {
+                first: p.measure - x.0,
+                rest: p.measure - x.1,
+                justify,
+                hyphenate,
+                hang: matches!(b.kind, Kind::P | Kind::Q | Kind::Li),
+                mark: flags & flag::BULLET != 0,
+            };
             let lines = break_lines(m, &b.text, &spans_with(b, add, p.link_runs), &sh, lang);
             Para {
                 lines: place_lines(lines, &b.text, 0, x, flags, bi, p.measure).collect(),
