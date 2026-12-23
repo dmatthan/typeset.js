@@ -3,7 +3,7 @@
 /// <reference lib="webworker" />
 import init, { Engine, catchPanics, lastPanic, importerVersion } from './pkg/typeset_wasm.js';
 import wasmUrl from './pkg/typeset_wasm_bg.wasm?url';
-import type { FamilyLoad, Kept, LayoutParams, NoteAnchor, WorkerOps } from './types';
+import type { FamilyLoad, Kept, LayoutParams, NoteAnchor, Place, WorkerOps } from './types';
 import { bundledFiles } from './fonts';
 import { at } from './root';
 import { ruler } from './ruler';
@@ -152,6 +152,14 @@ const ops = {
   async place(id: string, anchors: NoteAnchor[]) {
     await ensure(id);
     return JSON.parse(eng.place(id, JSON.stringify(anchors)));
+  },
+  async cfis(id: string, of: [Place, Place][]) {
+    await ensure(id);
+    return JSON.parse(eng.cfis(id, JSON.stringify(of)));
+  },
+  async findCfi(id: string, cfi: string) {
+    await ensure(id);
+    return JSON.parse(eng.findCfi(id, cfi) ?? 'null');
   },
   /** Sizes the reader measured for rich blocks: in the engine, and kept with the book. */
   async setImageSizes(id: string, flat: number[]) {

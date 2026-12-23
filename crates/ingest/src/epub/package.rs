@@ -4,7 +4,7 @@
 use super::{TocEntry, Zip, document, elements, expand_self_closing, resolve, split_href, text_of};
 use scraper::{ElementRef, Html};
 use std::collections::{HashMap, HashSet};
-use typeset_model::Meta;
+use typeset_model::{Meta, Source};
 
 /// A file the manifest lists: where it is, what it is, what the package says of it.
 pub(super) struct Item {
@@ -73,26 +73,44 @@ pub(super) fn manifest(opf: &Html, opf_path: &str) -> HashMap<String, Item> {
     manifest
 }
 
-/// The spine's documents: those read in order, or (not `linear`) those it says are not.
-pub(super) fn spine(opf: &Html, manifest: &HashMap<String, Item>, linear: bool) -> Vec<String> {
-    elements(opf, "itemref")
-        .filter(|e| (e.attr("linear") != Some("no")) == linear)
-        .filter_map(|e| e.attr("idref"))
-        .filter_map(|id| manifest.get(id))
-        .filter(|m| m.media.contains("html") || m.media.contains("xml"))
-        .map(|m| m.href.clone())
-        .collect()
+/// A document the spine names: its path, and where it is named (a `Source`, still empty).
+pub(super) struct Spot {
+    pub(super) path: String,
+    pub(super) source: Source,
+}
+
+/// The spine's documents: those read in order, then those it says are not (not `linear`).
+pub(super) fn spine(opf: &Html, manifest: &HashMap<String, Item>) -> (Vec<Spot>, Vec<Spot>) {
+    let (mut linear, mut apart) = (Vec::new(), Vec::new());
+    for spine in elements(opf, "spine").take(1) {
+        let step = 2 * (spine.prev_siblings().filter(|s| s.value().is_element()).count() as u32 + 1);
+        for (i, e) in spine.child_elements().enumerate() {
+            let Some(item) = e.attr("idref").and_then(|id| manifest.get(id)) else { continue };
+            if !(item.media.contains("html") || item.media.contains("xml")) {
+                continue;
+            }
+            let source = Source {
+                spine: step,
+                item: 2 * (i as u32 + 1),
+                id: e.attr("id").unwrap_or_default().to_string(),
+                ..Source::default()
+            };
+            let list = if e.attr("linear") == Some("no") { &mut apart } else { &mut linear };
+            list.push(Spot { path: item.href.clone(), source });
+        }
+    }
+    (linear, apart)
 }
 
 /// The table of contents: EPUB 3's nav, else NCX; only entries that point into the
 /// spine, the first one per target (the sections come in the spine's order, each file's
 /// entries with it).
-pub(super) fn toc(z: &mut Zip, opf: &Html, manifest: &HashMap<String, Item>, spine: &[String]) -> Vec<TocEntry> {
+pub(super) fn toc(z: &mut Zip, opf: &Html, manifest: &HashMap<String, Item>, spine: &[&str]) -> Vec<TocEntry> {
     let mut toc = nav(z, manifest);
     if toc.is_empty() {
         toc = ncx(z, opf, manifest);
     }
-    let in_spine: HashSet<&str> = spine.iter().map(String::as_str).collect();
+    let in_spine: HashSet<&str> = spine.iter().copied().collect();
     let mut seen = HashSet::new();
     toc.retain(|t| in_spine.contains(t.file.as_str()) && seen.insert((t.file.clone(), t.frag.clone())));
     toc

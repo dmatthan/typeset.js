@@ -189,6 +189,7 @@ mod tests {
             images: vec![],
             leading: None,
             rtl: false,
+            sources: vec![],
         }
     }
 

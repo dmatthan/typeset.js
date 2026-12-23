@@ -2,6 +2,7 @@
 //! kept for the setting it was last laid out at (one: a WASM engine's memory never shrinks).
 
 pub mod anchor;
+pub mod cfi;
 pub mod find;
 
 use rustc_hash::FxHashMap;
@@ -370,6 +371,17 @@ impl Engine {
         let book = self.books.get(id)?;
         let a = anchor::Anchorer::new(book);
         Some(anchors.iter().map(|x| a.place(x)).collect())
+    }
+
+    /// The CFIs of stretches of the book's text, each from a place to another (`cfi`).
+    pub fn cfis(&self, id: &str, of: &[(cfi::Place, cfi::Place)]) -> Option<Vec<Option<String>>> {
+        let cfis = cfi::Cfis::new(self.books.get(id)?);
+        Some(of.iter().map(|&(from, to)| cfis.write(from, to)).collect())
+    }
+
+    /// The places a CFI names in the book: one, or a stretch's two ends.
+    pub fn find_cfi(&self, id: &str, cfi: &str) -> Option<Vec<cfi::Spot>> {
+        cfi::Cfis::new(self.books.get(id)?).read(cfi)
     }
 
     /// (exact, whole px, 1/60 px) widths of probe strings, for calibrating against the browser.

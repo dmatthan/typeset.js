@@ -34,8 +34,9 @@ pub use typeset_model::Book;
 /// heading, older encodings, tables' tall cells; every page of a book laid out in pages;
 /// which way the pages turn (`Book::rtl`);
 /// Word's text boxes, hidden text and numbered characters, Markdown's tables, HTML and
-/// nested lists, headings with nothing under them as parts.
-pub const VERSION: u32 = 8;
+/// nested lists, headings with nothing under them as parts. 9: where the text stands in an
+/// EPUB's files (`Book::sources`).
+pub const VERSION: u32 = 9;
 use std::io::Read;
 use typeset_model::{Block, Kind, Meta, Section, SectionKind};
 
@@ -224,6 +225,7 @@ pub(crate) fn finish_book(source: &[u8], meta: Meta, sections: Vec<Section>) -> 
         images: vec![],
         leading: None,
         rtl: false,
+        sources: vec![],
     }
 }
 

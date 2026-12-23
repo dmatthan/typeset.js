@@ -26,6 +26,49 @@ pub struct Book {
     /// Whether its pages turn from right to left: its first is the right one of two, and the
     /// next lies to the left (an EPUB's spine says so: Hebrew, Arabic, manga).
     pub rtl: bool,
+    /// Where its text stands in the documents of its file, in their order: an EPUB's, for
+    /// CFIs (`typeset_engine::cfi`); none for Word and Markdown.
+    pub sources: Vec<Source>,
+}
+
+/// A document of an EPUB, and where the text of the book's blocks stands in it, counted as
+/// a CFI counts: an element is its parent's 2nd, 4th, 6th…, the text between them its 1st,
+/// 3rd, 5th…
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Source {
+    /// Which element of the package file its spine is, and which of the spine's names it.
+    pub spine: u32,
+    pub item: u32,
+    /// The id of that one; empty if it has none.
+    pub id: String,
+    /// The elements that hold what the blocks came from, each after the one it is in (the
+    /// first, the root, is in itself).
+    pub elements: Vec<Element>,
+    /// By the key of each block, in the document's order.
+    pub blocks: Vec<(u64, Vec<Mark>)>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Element {
+    /// The element it is in, by its place in `Source::elements`.
+    pub parent: u32,
+    pub step: u32,
+    /// Its id; empty if it has none.
+    pub id: String,
+}
+
+/// From byte `at` of a block to the next mark, its text is the document's, character for
+/// character.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct Mark {
+    pub at: u32,
+    /// The element it is in, by its place in `Source::elements`.
+    pub element: u32,
+    /// Which text of that element; 0 where it is the element as a whole (a picture, a
+    /// formula, preformatted text).
+    pub step: u32,
+    /// How far into that text, in UTF-16 units.
+    pub off: u32,
 }
 
 /// A note a marker in the text refers to.
@@ -104,8 +147,9 @@ pub fn percent_decode(s: &str) -> String {
 }
 
 /// Saved books start with this tag and a format number; the first format had neither.
-/// 2 added notes, links and images; 3 tables; 5 heads and the leading; 6 which way the pages turn.
-pub const SAVE_MAGIC: &[u8; 4] = b"VOL\x06";
+/// 2 added notes, links and images; 3 tables; 5 heads and the leading; 7 which way the pages
+/// turn, and where the text stands in its files.
+pub const SAVE_MAGIC: &[u8; 4] = b"VOL\x07";
 const SAVE_MAGIC_V5: &[u8; 4] = b"VOL\x05";
 const SAVE_MAGIC_V3: &[u8; 4] = b"VOL\x03";
 
@@ -202,8 +246,8 @@ impl Book {
             return postcard::from_bytes(rest).map_err(|e| e.to_string());
         }
         if let Some(rest) = bytes.strip_prefix(SAVE_MAGIC_V5) {
-            // (this form less its last field, `rtl`: not so)
-            return postcard::from_bytes(&[rest, &[0]].concat()).map_err(|e| e.to_string());
+            // (this form less its last two fields: `rtl`, not so, and `sources`, none)
+            return postcard::from_bytes(&[rest, &[0, 0]].concat()).map_err(|e| e.to_string());
         }
         if let Some(rest) = bytes.strip_prefix(SAVE_MAGIC_V3) {
             let v3: earlier::V3 = postcard::from_bytes(rest).map_err(|e| e.to_string())?;
@@ -481,6 +525,7 @@ mod repair_tests {
             images: vec![],
             leading: None,
             rtl: false,
+            sources: vec![],
         };
         assert_eq!(book.repair(), 3);
         let b = &book.sections[0].blocks[0];

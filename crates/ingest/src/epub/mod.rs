@@ -6,7 +6,7 @@
 use crate::builder::TextBuilder;
 use crate::heads;
 use crate::{Error, finish_book};
-use ego_tree::NodeRef;
+use ego_tree::{NodeId, NodeRef};
 use scraper::{ElementRef, Html, Node};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{Cursor, Read};
@@ -20,6 +20,7 @@ mod math;
 mod package;
 mod rich;
 mod sections;
+mod source;
 mod state;
 mod xhtml;
 
@@ -212,9 +213,9 @@ pub fn parse(bytes: &[u8]) -> Result<crate::Book, Error> {
     let meta = package::meta(&opf);
     let fixed = package::fixed(&opf);
     let manifest = package::manifest(&opf, &opf_path);
-    let spine = package::spine(&opf, &manifest, true);
-    let apart = package::spine(&opf, &manifest, false);
-    let toc = package::toc(&mut z, &opf, &manifest, &[&spine[..], &apart].concat());
+    let (spine, apart) = package::spine(&opf, &manifest);
+    let paths: Vec<&str> = spine.iter().chain(&apart).map(|s| s.path.as_str()).collect();
+    let toc = package::toc(&mut z, &opf, &manifest, &paths);
     let mut ex = extract(&mut z, &spine, &apart, &toc);
     if z.over {
         return Err(Error::Unreadable(crate::TOO_LARGE));
@@ -235,6 +236,7 @@ pub fn parse(bytes: &[u8]) -> Result<crate::Book, Error> {
     book.notes = notes;
     book.images = images;
     book.leading = ex.spacing.leading();
+    book.sources = ex.sources;
     Ok(book)
 }
 
@@ -253,7 +255,7 @@ fn down_the_page(book: &crate::Book) -> bool {
 /// document one of its own when the book has no table of contents). Then those the book says
 /// are not in the reading order (`apart`: notes, answers) that it names or links to, a
 /// section each at its end.
-fn extract(z: &mut Zip, spine: &[String], apart: &[String], toc: &[TocEntry]) -> Extractor {
+fn extract(z: &mut Zip, spine: &[package::Spot], apart: &[package::Spot], toc: &[TocEntry]) -> Extractor {
     let mut ex = Extractor::default();
     let toc_by_file: HashMap<&str, Vec<&TocEntry>> = toc.iter().fold(HashMap::new(), |mut m, t| {
         m.entry(t.file.as_str()).or_default().push(t);
@@ -261,7 +263,7 @@ fn extract(z: &mut Zip, spine: &[String], apart: &[String], toc: &[TocEntry]) ->
     });
     let mut sheets: HashMap<String, css::Sheet> = HashMap::new();
     let mut raw_sheets: HashMap<String, Vec<(String, String)>> = HashMap::new();
-    for (i, path) in spine.iter().chain(apart).enumerate() {
+    for (i, package::Spot { path, source }) in spine.iter().chain(apart).enumerate() {
         let (apart, named) = (i >= spine.len(), toc_by_file.contains_key(path.as_str()));
         if apart && !named && !ex.refs.lead_to(path) {
             continue;
@@ -329,6 +331,7 @@ fn extract(z: &mut Zip, spine: &[String], apart: &[String], toc: &[TocEntry]) ->
         }
         ex.walk(body, Ctx::default());
         ex.flush_para(Ctx::default());
+        ex.sources.push(source::filled(source, &doc, &src, &ex.doc.origins));
     }
     css::set(HashMap::new());
     ex

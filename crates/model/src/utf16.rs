@@ -5,6 +5,17 @@ pub fn u16_len(s: &str) -> u32 {
     s.chars().map(|c| c.len_utf16() as u32).sum()
 }
 
+/// The byte `units` UTF-16 units into `s`: its end if it is not so long, and before a
+/// character they end within.
+pub fn byte_at(s: &str, units: u32) -> usize {
+    let mut n = 0;
+    let past = |c: char| {
+        n += c.len_utf16() as u32;
+        n > units
+    };
+    s.char_indices().zip(s.chars().map(past)).find(|(_, past)| *past).map_or(s.len(), |((i, _), _)| i)
+}
+
 /// Maps byte offsets to UTF-16 offsets for one string. `at(b)` must be called with
 /// non-decreasing `b` for O(n) total work.
 pub struct U16Cursor<'a> {

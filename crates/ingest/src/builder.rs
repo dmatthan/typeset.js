@@ -1,7 +1,18 @@
 //! The importers' toolkit: a block's text and style runs built from styled pieces, a
-//! style added over a range, and a chapter's opening words set in small capitals.
+//! style added over a range, and a chapter's opening words set in small capitals; and, for
+//! the text of an EPUB, where each piece came from.
 
-use typeset_model::{Block, Kind, Run, style};
+use ego_tree::NodeId;
+use typeset_model::{Block, Kind, Run, style, utf16::u16_len};
+
+/// From byte `at` of a text on, it is what `node` holds from `off` (UTF-16 units) on, up to
+/// the next mark (`typeset_model::Mark`, before its document is counted through).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Origin {
+    pub at: u32,
+    pub node: NodeId,
+    pub off: u32,
+}
 
 /// Builds block text and runs from styled pieces, merging neighbours with one style
 /// and collapsing whitespace the way HTML does.
@@ -14,6 +25,14 @@ pub(crate) struct TextBuilder {
     pub links: Vec<(u32, u32, String)>,
     /// A link being built: where it starts (once its first text arrives) and its payload.
     open_link: Option<(Option<u32>, String)>,
+    /// It is a table's cell: its lines are broken by U+2028 (a forced break the breaker
+    /// honours), so they never read as the table's row separators.
+    in_cell: bool,
+    origins: Vec<Origin>,
+    /// What is being pushed, and how much of it has been.
+    from: Option<(NodeId, u32)>,
+    /// What would go on from the text as it is, without a mark.
+    next: Option<(NodeId, u32)>,
 }
 
 impl TextBuilder {
@@ -21,34 +40,109 @@ impl TextBuilder {
         Self::default()
     }
 
+    /// A table's cell, to be `join`ed to it.
+    pub fn new_cell() -> Self {
+        TextBuilder { in_cell: true, ..Self::default() }
+    }
+
+    /// What is pushed next is the text of `node`, from its beginning (or, where `node` is an
+    /// element, stands for it).
+    pub fn from(&mut self, node: NodeId) {
+        self.from = Some((node, 0));
+    }
+
+    /// Where the text came from, piece by piece (a block with no text: what it stands for).
+    pub fn origins(&self) -> Vec<Origin> {
+        match self.from {
+            Some((node, _)) if self.origins.is_empty() => vec![Origin { at: 0, node, off: 0 }],
+            _ => self.origins.clone(),
+        }
+    }
+
+    fn line(&self) -> char {
+        if self.in_cell { '\u{2028}' } else { '\n' }
+    }
+
     /// Appends text, collapsing whitespace as HTML does: only ASCII whitespace collapses.
     /// Non-breaking, thin and other typographic spaces are text and are kept. A space held
     /// between two zero-width no-break spaces (Standard Ebooks' "word&#xFEFF; &#xFEFF;…") is
     /// a non-breaking space; other U+FEFF (a deprecated joiner, never drawn) is dropped.
     pub fn push(&mut self, s: &str, style: u8) {
-        let normalised;
-        let s = if s.contains('\u{feff}') {
-            normalised = s.replace("\u{feff} \u{feff}", "\u{a0}").replace('\u{feff}', "");
-            normalised.as_str()
-        } else {
-            s
-        };
-        for (i, piece) in s.split([' ', '\t', '\n', '\r', '\x0c']).enumerate() {
+        for (i, s) in s.split("\u{feff} \u{feff}").enumerate() {
             if i > 0 {
-                self.pending_space = true;
+                self.word("\u{a0}", style);
+                self.pass(2);
             }
-            if piece.is_empty() {
-                continue;
+            for (i, s) in s.split('\u{feff}').enumerate() {
+                self.pass(u32::from(i > 0));
+                for (i, word) in s.split([' ', '\t', '\n', '\r', '\x0c']).enumerate() {
+                    self.pass(u32::from(i > 0));
+                    self.pending_space |= i > 0;
+                    if !word.is_empty() {
+                        self.word(word, style);
+                    }
+                }
             }
-            if self.pending_space && !self.text.is_empty() && !self.text.ends_with(['\n', '\t']) {
-                self.raw(" ", 0);
-            }
-            self.pending_space = false;
-            self.raw(piece, style);
         }
     }
 
-    /// Appends text built elsewhere (a table cell), its runs and links shifted along.
+    fn word(&mut self, s: &str, style: u8) {
+        if self.pending_space && !self.text.is_empty() && !self.text.ends_with([self.line(), '\t']) {
+            self.raw(" ", 0);
+            self.next = self.next.map(|(node, off)| (node, off + 1));
+        }
+        self.pending_space = false;
+        if let Some((node, off)) = self.from {
+            if self.next != self.from {
+                self.origins.push(Origin { at: self.text.len() as u32, node, off });
+            }
+            self.from = Some((node, off + u16_len(s)));
+            self.next = self.from;
+        }
+        self.raw(s, style);
+    }
+
+    /// So much of what is being pushed is left out of the text.
+    fn pass(&mut self, units: u32) {
+        if let Some((_, off)) = &mut self.from {
+            *off += units;
+        }
+    }
+
+    /// Appends a text built apart (a table's cell), with its styles, links and origins.
+    pub fn join(&mut self, other: TextBuilder) {
+        let (base, origins) = (self.text.len() as u32, other.origins());
+        let (text, runs, links) = other.finish_with_links();
+        self.append(&text, &runs, &links);
+        self.origins.extend(origins.iter().map(|o| Origin { at: o.at + base, ..*o }));
+        self.next = None;
+    }
+
+    /// The part of the text from `start` to `end`, with its styles, links and origins.
+    pub fn part(&self, start: usize, end: usize) -> TextBuilder {
+        let within = |s: u32, e: u32| {
+            let (s, e) = ((s as usize).max(start), (e as usize).min(end));
+            (s < e).then(|| ((s - start) as u32, (e - start) as u32))
+        };
+        let runs = self.runs.iter().filter_map(|r| within(r.start, r.end).map(|(start, end)| Run { start, end, ..*r }));
+        let links = self.links.iter().filter_map(|(s, e, to)| within(*s, *e).map(|(s, e)| (s, e, to.clone())));
+        // (the first may begin inside what an origin tells of)
+        let before = self.origins.iter().rposition(|o| o.at as usize <= start).unwrap_or(0);
+        let origins = self.origins[before..].iter().filter(|o| (o.at as usize) < end).map(|o| {
+            let skipped = start.saturating_sub(o.at as usize);
+            let off = o.off + u16_len(&self.text[start - skipped..start]);
+            Origin { at: (o.at as usize + skipped - start) as u32, off, ..*o }
+        });
+        TextBuilder {
+            text: self.text[start..end].to_string(),
+            runs: runs.collect(),
+            links: links.collect(),
+            origins: origins.collect(),
+            ..Self::default()
+        }
+    }
+
+    /// Appends text built elsewhere, its runs and links shifted along.
     pub fn append(&mut self, text: &str, runs: &[Run], links: &[(u32, u32, String)]) {
         let base = self.text.len() as u32;
         self.text.push_str(text);
@@ -69,6 +163,7 @@ impl TextBuilder {
         self.runs.retain(|r| r.start < r.end);
         self.text.push('\t');
         self.pending_space = false;
+        self.next = None;
     }
 
     /// A hard line break (verse lines, <br>).
@@ -81,10 +176,11 @@ impl TextBuilder {
                 r.end = self.text.len() as u32;
             }
         }
-        if !self.text.is_empty() && !self.text.ends_with('\n') {
-            self.text.push('\n');
+        if !self.text.is_empty() && !self.text.ends_with(self.line()) {
+            self.text.push(self.line());
         }
         self.pending_space = false;
+        self.next = None;
     }
 
     /// Starts a link over the text pushed until `end_link`.
@@ -94,7 +190,7 @@ impl TextBuilder {
 
     pub fn end_link(&mut self) {
         if let Some((Some(s), payload)) = self.open_link.take() {
-            let e = self.text.trim_end_matches([' ', '\n']).len() as u32;
+            let e = self.text.trim_end_matches([' ', self.line()]).len() as u32;
             if e > s {
                 self.links.push((s, e, payload));
             }
@@ -143,7 +239,7 @@ impl TextBuilder {
     }
 
     pub fn finish_with_links(mut self) -> (String, Vec<Run>, Vec<(u32, u32, String)>) {
-        while self.text.ends_with([' ', '\n']) {
+        while self.text.ends_with([' ', self.line()]) {
             self.text.pop();
         }
         let len = self.text.len() as u32;

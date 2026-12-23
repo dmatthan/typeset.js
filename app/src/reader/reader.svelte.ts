@@ -3,14 +3,14 @@
  *  is set and painted in (appearance.ts), how far it has been read (progress.ts), bookmarks
  *  (bookmarks.svelte.ts), what a press on the text opens (references.ts), highlights and marks (marking.ts), find (find.svelte.ts),
  *  the keyboard's cursor (cursor.ts), pictures (images.ts). */
-import type { BookData, Core } from '../core/types';
+import type { BookData, Core, Place } from '../core/types';
 import { flushKV, kv, readAgain } from '../core/kv';
 import { nearest } from '../core/book';
 import { embedMoved, embedOpts } from '../core/embed';
 import { metrics, insets, type Metrics } from './geometry';
 import { Strip, parseLayout, type Anchor } from './strip';
 import { columnHTML, leafHTML, chapName } from './render';
-import { whereabouts } from './told';
+import { cfisOf, whereabouts } from './told';
 import { Surface } from './surface';
 import { Motion } from './motion';
 import { settings, reduceMotion } from './settings.svelte';
@@ -226,7 +226,7 @@ export class Reader {
   /* ---------- open and layout ---------- */
   /** Opens the page's book where it was left, and reading begins at once. Gives what stopped
    *  it, if anything did (told to the page by what asked: Embed.svelte). */
-  async open(id: string, start?: (b: BookData) => Anchor | null): Promise<Error | undefined> {
+  async open(id: string, start?: (b: BookData) => Promise<Anchor | null>): Promise<Error | undefined> {
     const gen = ++this.gen;
     performance.mark('open');
     this.opening = true;
@@ -249,7 +249,7 @@ export class Reader {
       await new Promise(r => requestAnimationFrame(r));
       const look = this.appearance.wanted();
       await this.layoutFrom(
-        kv.get<Anchor | null>('pos.' + id, null) ?? start?.(book) ?? null,
+        kv.get<Anchor | null>('pos.' + id, null) ?? (await start?.(book)) ?? null,
         gen,
         look,
         this.measure(undefined, look),
@@ -520,7 +520,12 @@ export class Reader {
     this.saveT = window.setTimeout(() => kv.set('pos.' + strip.book.id, strip.anchorAt(this.cur)), 400);
     // (by the view's last column: a spread ends with the book's last on its right)
     const last = focus[focus.length - 1] ?? col;
-    embedMoved(whereabouts(strip, focus.length ? focus : [col]), last >= strip.N - 1);
+    embedMoved(whereabouts(strip, focus.length ? focus : [col]), last >= strip.N - 1, async () => {
+      const at = strip.anchorAt(focus[0] ?? col);
+      if (!at || !('key' in at)) return null;
+      const here: Place = [at.key, at.off];
+      return (await cfisOf(this.core, strip.book, [[here, here]]))[0];
+    });
     // controls in leaves are reachable only while their leaf is in focus, and a screen
     // reader hears a leaf only then; the text in view it hears as a document (spoken.ts)
     for (const [c, el] of this.surface.rendered()) {

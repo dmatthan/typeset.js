@@ -23,7 +23,7 @@
 /** What the importer makes of a file, as a number: `typeset_ingest::VERSION` (scripts/rules.mjs
  *  checks they agree).
  *  A book read by an earlier one is read again from its address (core/embed.ts). */
-export const IMPORTER_VERSION = 8;
+export const IMPORTER_VERSION = 9;
 /** A book read by an earlier importer than this one. */
 export const stale = (e: Kept) => (e.importer ?? 0) < IMPORTER_VERSION;
 
@@ -163,6 +163,16 @@ export interface Placed {
   how: 'same' | 'moved' | 'changed' | 'lost';
 }
 
+/** A place in the text by its block's key (UTF-16). */
+export type Place = [key: string, off: number];
+/** A place an EPUB CFI names: a block's key and its section. The block may be a line of the
+ *  chapter's head, which is not one of the section's. */
+export interface Spot {
+  sec: number;
+  key: string;
+  off: number;
+}
+
 /** A book kept in this browser, in the list of them (db.ts). */
 export interface Kept {
   id: string;
@@ -176,7 +186,7 @@ export interface Kept {
  *  `Core`'s own where they travel as they are; written out where the wire differs. */
 export type WorkerOps = Pick<
   Core,
-  'importFile' | 'layout' | 'loadFamily' | 'find' | 'fontNeeds' | 'place' | 'probe'
+  'importFile' | 'layout' | 'loadFamily' | 'find' | 'fontNeeds' | 'place' | 'cfis' | 'findCfi' | 'probe'
 > & {
   /** The book, as JSON. */
   open(id: string): Promise<string>;
@@ -207,6 +217,11 @@ export interface Core {
   /** Places notes on a book as it is now (changed by its author, or read again): where
    *  each belongs and how it was found (see crates/engine/src/anchor.rs). */
   place(id: string, anchors: NoteAnchor[]): Promise<Placed[]>;
+  /** The EPUB CFIs of stretches of the text (a place, where both ends are one), null for each
+   *  that has none: Word and Markdown have none (see crates/engine/src/cfi.rs). */
+  cfis(id: string, of: [Place, Place][]): Promise<(string | null)[]>;
+  /** Where a CFI leads: a place, or a stretch's two; null if it is none, or the book has none. */
+  findCfi(id: string, cfi: string): Promise<Spot[] | null>;
   /** [exact, whole px, 1/60 px] widths of each probe string in body text. */
   probe(p: LayoutParams, texts: string[]): Promise<number[]>;
   /** Makes a bundled family available to the press. */

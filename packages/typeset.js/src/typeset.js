@@ -13,8 +13,8 @@
 // <typeset-book> attributes:
 //   src        the book: EPUB, Word (.docx) or Markdown, by its address
 //   chapters   only these, as "3" or "1-3" (the book's chapters, counted from 1)
-//   start      where it opens: "text" (its first chapter, past the title page) or a chapter's
-//              number; a place kept (remember) comes first
+//   start      where it opens: "text" (its first chapter, past the title page), a chapter's
+//              number, or an EPUB CFI; a place kept (remember) comes first
 //   theme      book (the default), slate, linen, clear, warm or open
 //   size       the type, in steps from the theme's own size: -6 to 6
 //   margins    -10 to 10, wider as it grows; line-spacing 1 to 2; columns 1, 2 or 3 (as many
@@ -37,11 +37,12 @@
 // Events: "typeset-ready" (detail.title, detail.chapters, how many, and detail.contents: each
 // entry's section, from 1, its title, and its chapter's number if it is one),
 // "typeset-progress" (detail.at, 0 to 1; page and pages; section, chapter and title, as in the
-// contents), "typeset-end", "typeset-error" (detail.message), "typeset-back" (cancelable),
+// contents; cfi, the first text in view), "typeset-end", "typeset-error" (detail.message), "typeset-back" (cancelable),
 // "typeset-place" (detail.place: "box", or "window" when the reader's Expand fills the page's
 // window; Full screen past it is the browser's, × Close puts it back in one press).
 // Methods, once ready: next() and prev() turn the pages; goTo({ chapter }), goTo({ section })
-// (an entry of the contents) or goTo({ at }) (0 to 1, as "typeset-progress" says it);
+// (an entry of the contents), goTo({ cfi }) (an EPUB's own way to name a place, as the events
+// give it) or goTo({ at }) (0 to 1, as "typeset-progress" says it);
 // await find(words), its matches marked in the book, gives { total, results } (at most the
 // first 1000: each its number, goTo({ result }), its words, match, with those before and
 // after, and its section, chapter and title), and find('') puts the marks away. await
@@ -343,8 +344,8 @@ class TypesetBook extends Base {
 
   /** Goes to a chapter ({ chapter: 3 }, counted from 1), an entry of the contents
    *  ({ section: 1 }, as they number them), a match last found ({ result: 1 }), a highlight
-   *  ({ highlight: id }) or a place ({ at: 0.5 }).
-   *  @param {{ chapter: number } | { section: number } | { result: number } | { highlight: string } | { at: number }} where */
+   *  ({ highlight: id }) or a place ({ cfi: 'epubcfi(…)' } or { at: 0.5 }).
+   *  @param {{ chapter: number } | { section: number } | { result: number } | { highlight: string } | { cfi: string } | { at: number }} where */
   goTo(where) {
     this.send({ type: 'goto', ...where });
   }

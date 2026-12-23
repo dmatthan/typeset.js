@@ -9,15 +9,15 @@
  *  The page and the frame talk in messages `{ typeset: 1, type, … }` (PROTOCOL), each
  *  side to the other's origin only:
  *    frame → page   ready { title, chapters, contents }   progress { at: 0…1, page, pages,
- *                   section, chapter, title }   end   error { message }
- *                   select { text, section, chapter, title } (what the reader selects)
+ *                   section, chapter, title, cfi }   end   error { message }
+ *                   select { text, section, chapter, title, cfi } (what the reader selects)
  *                   highlights { highlights } (as they change)
  *                   answer { id, value } or { id, error } (to an ask)
  *                   back (the reader's Back, where the page asked for one with no address)
  *                   expand (the page fills its window with the book)   close (its box again)
  *                   paper { paper } (the reader's, for the page's edges)
  *    page → frame   goto { chapter } | goto { section } | goto { at } | goto { result }
- *                   goto { highlight }   turn { by: 1 or -1 }   ask { id, what, … } (reader/asked.ts)   theme { theme: id or typeset-theme/1 }
+ *                   goto { highlight } | goto { cfi }   turn { by: 1 or -1 }   ask { id, what, … } (reader/asked.ts)   theme { theme: id or typeset-theme/1 }
  *                   place { place } (where the book is now: box or window)
  *  The page names its origin in the address (`host`); without it the frame says nothing
  *  and takes no commands. */
@@ -74,9 +74,9 @@ const ALL: Features = {
 export interface EmbedOptions {
   src: string | null;
   chapters?: [number, number];
-  /** Where a book not read before opens: where its text begins, or a chapter (from 1);
-   *  otherwise at its title page. */
-  start?: 'text' | number;
+  /** Where a book not read before opens: where its text begins, a chapter (from 1), or an
+   *  EPUB CFI; otherwise at its title page. */
+  start?: string | number;
   /** What the page sets the book in, in place of the reader's defaults and over any theme's
    *  design: what a reader changes is a change from these, and theirs stays. */
   size?: number;
@@ -135,8 +135,8 @@ export function embedOptions(hash: string): EmbedOptions {
   return {
     src: url(q.get('src')),
     chapters: chapters && chapters[0] >= 1 && chapters[1] >= chapters[0] ? chapters : undefined,
-    start: read('start', '"text" or a chapter\'s number, from 1', v =>
-      v === 'text' ? v : /^[1-9]\d*$/.test(v) ? +v : undefined,
+    start: read('start', '"text", a chapter\'s number, from 1, or an EPUB CFI', v =>
+      v === 'text' || v.startsWith('epubcfi(') ? v : /^[1-9]\d*$/.test(v) ? +v : undefined,
     ),
     size: number('size', -6, 6),
     columns: number('columns', 1, 3) as 1 | 2 | 3 | undefined,
@@ -185,7 +185,15 @@ export function wayBack(): { href: string } | { go: () => void } | null {
 
 /** What the page may ask of the reader. */
 export type Command =
-  | { type: 'goto'; chapter?: number; section?: number; result?: number; highlight?: string; at?: number }
+  | {
+      type: 'goto';
+      chapter?: number;
+      section?: number;
+      result?: number;
+      highlight?: string;
+      cfi?: string;
+      at?: number;
+    }
   | { type: 'ask'; id: number; what: string; detail: Record<string, unknown> }
   | { type: 'turn'; by: 1 | -1 }
   | { type: 'theme'; theme: unknown }
@@ -206,6 +214,7 @@ export function onCommand(run: (c: Command) => void) {
         counted(d.section) ||
         counted(d.result) ||
         typeof d.highlight === 'string' ||
+        typeof d.cfi === 'string' ||
         (typeof d.at === 'number' && d.at >= 0 && d.at <= 1))
     )
       // (an entry of the contents, a match or a highlight, whole, is a place too: its chapter is
@@ -216,6 +225,7 @@ export function onCommand(run: (c: Command) => void) {
         section: d.section ?? undefined,
         result: d.result,
         highlight: d.highlight,
+        cfi: d.cfi ?? undefined,
         at: d.at,
       });
     else if (d.type === 'ask' && counted(d.id) && typeof d.what === 'string')
@@ -226,23 +236,28 @@ export function onCommand(run: (c: Command) => void) {
   });
 }
 
-/** Where the reader is, and the end, told to the page a moment after they change. */
+/** Where the reader is (its CFI is the engine's to say), and the end, told to the page a moment
+ *  after they change. */
 let told = '',
   ended = false,
   tellT = 0;
-export function embedMoved(where: { at: number }, end: boolean) {
+export function embedMoved(where: { at: number }, end: boolean, cfi: () => Promise<string | null>) {
   clearTimeout(tellT);
-  tellT = window.setTimeout(() => {
+  const tell = async () => {
+    const here = { ...where, cfi: await cfi() };
+    // (moved on while it was asked for: that is told in its turn)
+    if (mine !== tellT) return;
     // (fine enough to tell one page of the longest book from the next)
-    where.at = Math.round(where.at * 1e5) / 1e5;
-    const now = JSON.stringify(where);
-    if (now !== told) tellPage('progress', { ...where });
+    here.at = Math.round(here.at * 1e5) / 1e5;
+    const now = JSON.stringify(here);
+    if (now !== told) tellPage('progress', here);
     told = now;
     if (end && !ended) {
       ended = true;
       tellPage('end');
     }
-  }, 250);
+  };
+  const mine = (tellT = window.setTimeout(() => void tell(), 250));
 }
 
 /** Fetches the book (or finds it, unchanged since last time and read by this importer) and

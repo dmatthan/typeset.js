@@ -99,6 +99,42 @@ test('find: what is found, marked in the book and gone to; asked again, the last
   expect(gone).toMatch(/opened again/);
 });
 
+test('a place kept as a CFI is come back to, whatever the type; a stretch by its beginning', async ({ page: p }) => {
+  // the lines in view, less their spaces and hyphens, which go as the lines break
+  const lines = () =>
+    p
+      .frameLocator('typeset-book iframe')
+      .locator('.ln[data-b]')
+      .evaluateAll(all =>
+        all
+          .map(l => ({ x: l.getBoundingClientRect(), words: l.textContent!.replace(/[\s-]/g, '') }))
+          .filter(({ x }) => x.left >= 0 && x.right <= innerWidth)
+          .map(({ words }) => words),
+      );
+  await show(p);
+  await expect.poll(() => where(p)).toMatchObject({ page: 1, cfi: null });
+  await call(p, 'goTo', { at: 0.6 });
+  await expect.poll(() => where(p).then(w => w.cfi)).toMatch(/^epubcfi\(\/6\/\d+.*!\/4\/.*:\d+\)$/);
+  const { cfi, at } = await where(p);
+  const [first] = await lines();
+  await call(p, 'goTo', { at: 0 });
+  await expect.poll(() => where(p).then(w => w.cfi)).toBeNull();
+  await call(p, 'goTo', { cfi });
+  await expect.poll(() => where(p)).toMatchObject({ cfi, at });
+  // opened there, in larger type
+  await show(p, `ui="none" size="5" start="${cfi}"`);
+  await expect.poll(async () => (await lines()).join('')).toContain(first.slice(0, 12));
+  // a stretch, and what is no place in it, said to the page's author
+  const stretch = cfi.replace(/(\/\d+):\d+\)$/, ',$1:0,$1:9)');
+  await call(p, 'goTo', { at: 0 });
+  await expect.poll(() => where(p).then(w => w.cfi)).toBeNull();
+  await call(p, 'goTo', { cfi: stretch });
+  await expect.poll(() => where(p).then(w => w.cfi)).not.toBeNull();
+  const said = p.waitForEvent('console', m => m.type() === 'warning');
+  await call(p, 'goTo', { cfi: 'epubcfi(nowhere)' });
+  expect((await said).text()).toContain('epubcfi(nowhere)');
+});
+
 test("highlights: what is selected is told, and highlighted, changed, listed, gone to and removed by the page's asking", async ({
   page: p,
 }) => {

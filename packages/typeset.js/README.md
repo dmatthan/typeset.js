@@ -153,7 +153,7 @@ It has rounded corners and a 1 px border in the page's text colour: `border-radi
 | --- | --- |
 | `src` | the book: EPUB, Word (`.docx`) or Markdown. An EPUB whose spine says `page-progression-direction="rtl"` turns from right to left |
 | `chapters` | only these: `3`, `1-3` |
-| `start` | where the book opens: `text` (its first chapter, past the title page) or a chapter's number, `2`. A place kept with `remember` comes first |
+| `start` | where the book opens: `text` (its first chapter, past the title page) a chapter's number, `2`, or a place, `epubcfi(…)`. A place kept with `remember` comes first |
 | `theme` | `book` (the default), `slate`, `linen`, `clear`, `warm` or `open` |
 | `paper` | the paper the book is set on: a colour, or `page` (whatever is behind the element); a dark one reads dark. Without it, the theme's own |
 | `size` | the type, in steps from the theme's own size, as the reader's size buttons go: `-6` to `6` |
@@ -181,9 +181,9 @@ A book far down a page is fetched only as it is scrolled near, and `typeset-read
 | Event | `detail` |
 | --- | --- |
 | `typeset-ready` | `title`, `chapters` (how many), `contents`: each entry's `section` (its number there, from 1), `title`, and `chapter`, its number among the chapters or `null` |
-| `typeset-progress` | `at`, 0 to 1; `page` (the first in view) of `pages`, which change with the type and the window; `section`, `chapter` and `title` of where that is, `null` on the title page |
+| `typeset-progress` | `at`, 0 to 1; `page` (the first in view) of `pages`, which change with the type and the window; `section`, `chapter` and `title` of where that is, `null` on the title page; `cfi`, below |
 | `typeset-end` | |
-| `typeset-select` | what the reader selects: `text` (empty when nothing is any more), and its `section`, `chapter` and `title` |
+| `typeset-select` | what the reader selects: `text` (empty when nothing is any more), and its `section`, `chapter`, `title` and `cfi` |
 | `typeset-highlights` | `highlights`, all of them, whenever one is made, changed or removed, by the page or in the reader |
 | `typeset-error` | `message`: why the book could not be opened, or that no reader is served where it was looked for |
 | `typeset-back` | the reader's Back, with `back` and no address: cancel it to go your own way |
@@ -192,8 +192,14 @@ A book far down a page is fetched only as it is scrolled near, and `typeset-read
 Once ready: `book.next()` and `book.prev()` turn the pages; `book.goTo({ chapter: 3 })`,
 `book.goTo({ section: 1 })` (an entry of the contents; one from `typeset-ready` can be given
 as it is, as can a match or a highlight, below),
-`book.goTo({ at: 0.5 })` (a place as `typeset-progress` gives it); and `book.setTheme(theme)`, a theme's name or a theme as the reader exports one
+`book.goTo({ cfi })` or `book.goTo({ at: 0.5 })` (a place as `typeset-progress` gives it); and `book.setTheme(theme)`, a theme's name or a theme as the reader exports one
 (`{ "format": "typeset-theme/1", … }`).
+
+A `cfi` is an [EPUB CFI](https://idpf.org/epub/linking/cfi/), `epubcfi(/6/4!/4/10/3:10)`: the
+way EPUB readers name a place in a book, or a stretch of its text, whatever the type and the
+window. Keep one to come back to; those of epub.js and other readers are read too. One into
+something the reader leaves out (a printed list of contents, a page number) leads to the text
+after it. Word and Markdown have none: `cfi` is `null`.
 
 `await book.find('virtue')` finds words as the reader's own Find does, marks them in the book,
 and gives `{ total, results }`: of the first 1000, each its number `result`
@@ -202,7 +208,7 @@ and gives `{ total, results }`: of the first 1000, each its number `result`
 
 `await book.highlight({ color: 'green', note: '…' })` highlights what is selected (`yellow`,
 `green`, `blue` or `pink`) and gives the highlight: its name `highlight`, `text`, `note`,
-`color`, `section`, `chapter` and `title`; `null` when nothing is selected. `book.highlights()`
+`color`, `section`, `chapter`, `title` and `cfi`; `null` when nothing is selected. `book.highlights()`
 lists them, `book.changeHighlight(name, { color, note })` and `book.removeHighlight(name)`
 do as they say, and `book.goTo({ highlight: name })` goes to one. They are kept in the browser
 with `remember`, otherwise until the page is left.
@@ -263,7 +269,7 @@ a `rendition` has nothing to do here:
 | `rendition.next()`, `prev()` | `book.next()`, `book.prev()`; the reader also turns by itself (keys, wheel, swipe, the page's edges) |
 | `rendition.display(href)` | `book.goTo({ section: 3 })`, an entry of the contents, or `{ chapter: 3 }`; `start` for where it opens |
 | `book.locations`, `percentageFromCfi()`, the `relocated` event | `typeset-progress`, whose `at` is from 0 to 1; nothing to generate first |
-| a CFI kept to come back to | `remember`; or keep `at`, and `book.goTo({ at })` |
+| a CFI kept to come back to | the `cfi` in `typeset-progress`, and `book.goTo({ cfi })` or `start`; or `remember`, and nothing to keep |
 | `book.ready`, `displayed`, `displayerror` | `typeset-ready`, `typeset-error` |
 | `book.loaded.metadata`, `coverUrl()` | `title`, in `typeset-ready`; covers are shown by `<typeset-open>` and `<typeset-library>` |
 | `themes.register()`, `select()`, `fontSize()`, `font()` | `theme`, `book.setTheme()`; readers choose their own type in the reader |
@@ -275,7 +281,6 @@ a `rendition` has nothing to do here:
 
 What has no counterpart:
 
-- **CFIs.** They are neither read nor written ([#161](https://github.com/dmatthan/typeset.js/issues/161)).
 - **Hooks, `getContents()` and scripted content.** The book is read and set anew, not shown as a
   page: its scripts never run, and its styles are read for what they mean (emphasis,
   alignment, breaks), not applied.

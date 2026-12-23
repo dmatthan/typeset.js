@@ -14,5 +14,9 @@ typeset-ingest = { version = "0.1.0", path = "../ingest" }
 typeset-model = { version = "0.1.0", path = "../model" }
 typeset-press = { version = "0.1.0", path = "../press" }
 
+[dev-dependencies]
+quick-xml = "0.42"
+zip = { version = "9.0.2", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
 [lints]
 workspace = true

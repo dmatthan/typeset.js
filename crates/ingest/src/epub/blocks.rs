@@ -54,20 +54,9 @@ impl Extractor {
                 shape.spans.push(span);
                 cols += span as u32;
                 let Some(c) = c else { continue };
-                // a cell is built on its own: its line breaks are U+2028 (a forced break the
-                // breaker honours), so they never read as the table's row separators
-                let mut cb = TextBuilder::new();
-                self.collect(c, &mut cb, if is(&c, "th") { style::BOLD } else { 0 });
-                let (t, mut r, mut l) = cb.finish_with_links();
-                // (U+2028 is three bytes where '\n' was one: what lies after each moves on)
-                let at = |o: u32| o + 2 * t.as_bytes()[..o as usize].iter().filter(|&&c| c == b'\n').count() as u32;
-                for x in &mut r {
-                    (x.start, x.end) = (at(x.start), at(x.end));
-                }
-                for x in &mut l {
-                    (x.0, x.1) = (at(x.0), at(x.1));
-                }
-                b.append(&t.replace('\n', "\u{2028}"), &r, &l);
+                let mut cell = TextBuilder::new_cell();
+                self.collect(c, &mut cell, if is(&c, "th") { style::BOLD } else { 0 });
+                b.join(cell);
             }
             if header {
                 shape.header_rows = 1;
@@ -140,6 +129,7 @@ impl Extractor {
             .min()
             .unwrap_or(0);
         let mut b = TextBuilder::new();
+        b.from(e.id());
         b.append(&lines.iter().map(|l| l.get(common..).unwrap_or("")).collect::<Vec<_>>().join("\n"), &[], &[]);
         self.push(Kind::Pre, b);
     }
