@@ -275,8 +275,8 @@ tells is heard on the library, and `library.book` is the `<typeset-book>`, while
 
 - **The text:** headings, emphasis, quotations, verse, notes (opened where they are called),
   links, tables, numbered and nested lists, code in a block or a sentence, text struck through,
-  pictures, SVG and MathML. Of a Word file, no tables, pictures or links yet; of a Markdown file,
-  no pictures.
+  pictures, SVG and MathML. Of a Word file, the pictures a browser can show (PNG, JPEG, GIF,
+  WebP) but not its drawings, charts or equations; of a Markdown file, no pictures.
 - **A publisher's design:** what its styles mean for the structure (alignment, indents, breaks,
   the space around things). The typeface, size and colours are the theme's.
 - **Hyphenation** in English, German, French, Spanish, Italian, Portuguese, Dutch, Swedish,

@@ -41,7 +41,7 @@ jobs:
       - uses: ./.github/actions/setup
       - run: cargo test --workspace
       # the importers given damaged copies of the fixtures: an error each, never a panic
-      - run: cargo run -q -p typeset-ingest --example fuzz -- 300 bench/fixtures/*.epub bench/fixtures/manuscript.docx bench/fixtures/manuscript.md
+      - run: cargo run -q -p typeset-ingest --example fuzz -- 300 bench/fixtures/*.epub bench/fixtures/*.docx bench/fixtures/manuscript.md
 
   browsers:
     name: browsers (${{ matrix.suite }})

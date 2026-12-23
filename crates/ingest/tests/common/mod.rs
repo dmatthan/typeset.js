@@ -114,12 +114,12 @@ pub fn docx(body: &str, title: &str, author: &str) -> Vec<u8> {
     docx_with(body, title, author, &[])
 }
 
-/// The same, with these parts too.
+/// The same, with these parts too, or in place of its own.
 #[allow(dead_code)]
-pub fn docx_with(body: &str, title: &str, author: &str, parts: &[(&str, &str)]) -> Vec<u8> {
+pub fn docx_with(body: &str, title: &str, author: &str, parts: &[(&str, &[u8])]) -> Vec<u8> {
     let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let ns = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:dc="http://purl.org/dc/elements/1.1/""#;
-    for (name, xml) in [
+    for (name, bytes) in [
         (
             "[Content_Types].xml",
             r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"></Types>"#.into(),
@@ -139,10 +139,22 @@ pub fn docx_with(body: &str, title: &str, author: &str, parts: &[(&str, &str)]) 
         ("docProps/core.xml", format!("<cp {ns}><dc:title>{title}</dc:title><dc:creator>{author}</dc:creator></cp>")),
     ]
     .into_iter()
-    .chain(parts.iter().map(|&(name, xml)| (name, xml.to_string())))
+    .filter(|(name, _)| parts.iter().all(|p| p.0 != *name))
+    .map(|(name, xml)| (name, xml.into_bytes()))
+    .chain(parts.iter().map(|&(name, bytes)| (name, bytes.to_vec())))
     {
         z.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
-        z.write_all(xml.as_bytes()).unwrap();
+        z.write_all(&bytes).unwrap();
     }
     z.finish().unwrap().into_inner()
+}
+
+/// A PNG's head (all an importer reads of one): `w` by `h`.
+#[allow(dead_code)]
+pub fn png(w: u32, h: u32) -> Vec<u8> {
+    let mut b = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+    b.extend(w.to_be_bytes());
+    b.extend(h.to_be_bytes());
+    b.extend([8, 6, 0, 0, 0, 0, 0, 0, 0]);
+    b
 }

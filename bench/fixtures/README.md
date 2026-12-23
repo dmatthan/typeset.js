@@ -23,5 +23,6 @@ Each is written by the script beside it, which says what it holds:
 - `original.epub`: `original.py`, a book styled as a small press styles one.
 - `rich.epub`: `rich.py`, what the press cannot set from text (a table drawn as a tree, SVG, MathML).
 - `tables.epub`: `tables.py`, hard tables and preformatted text.
+- `word.docx`: `word.py`, a Word file's table, picture and links.
 - `unusual.py` writes, when run, the EPUBs a reader meets less often (right to left, vertical,
   locked by a shop, fixed pages); the tests that need them make them.

@@ -5,7 +5,8 @@
 
 use crate::builder::{TextBuilder, apply_lead_in};
 use crate::{Error, finish_book, fnv64, heads};
-use typeset_model::{Block, Item, Kind, Link, Meta, Note, Section, SectionKind, TableShape, Target};
+use std::collections::HashMap;
+use typeset_model::{Block, Image, Item, Kind, Link, Meta, Note, Section, SectionKind, TableShape, Target};
 
 pub(crate) enum Para {
     /// A heading of this level (1 the highest; a document title is 0).
@@ -17,16 +18,41 @@ pub(crate) enum Para {
     Pre(String),
     /// A table: its cells by rows, as `Kind::Table` has them.
     Table(TextBuilder, TableShape),
+    /// A figure's or a table's caption.
+    Caption(TextBuilder),
+    /// A picture, by its place in `Doc::images`.
+    Image(u32),
+    /// The name links have for what comes next.
+    Place(String),
     /// A scene break.
     Break,
 }
 
-/// A manuscript: what the file says about itself, its paragraphs, its footnotes. A
-/// footnote marker is a link with the payload `n:<index>` over the marker's text.
+impl Para {
+    /// A paragraph as a line of text, where there is room for no more (a table's cell, a note).
+    pub fn into_line(self) -> Option<TextBuilder> {
+        match self {
+            Para::Heading(_, b) | Para::P(b) | Para::Quote(b) | Para::Caption(b) => Some(b),
+            Para::Item(b, item) if item.marker.is_empty() || b.is_empty() => Some(b),
+            Para::Item(b, item) => {
+                let mut line = TextBuilder::new();
+                line.push(&format!("{}\u{a0}", item.marker), 0);
+                line.join(b);
+                Some(line)
+            }
+            _ => None,
+        }
+    }
+}
+
+/// A manuscript: what the file says about itself, its paragraphs, its footnotes, its pictures.
+/// A link's payload says where it leads: `n:<index>` a footnote (over its marker), `u:<address>`
+/// the web, `b:<name>` a place in the text (`Para::Place`).
 pub(crate) struct Doc {
     pub meta: Meta,
     pub paras: Vec<Para>,
     pub notes: Vec<(String, TextBuilder)>,
+    pub images: Vec<Image>,
 }
 
 /// A paragraph that is a scene break as writers type one: asterisks, a hash, a tilde, a
@@ -50,6 +76,8 @@ fn block(b: TextBuilder, kind: Kind, key: u64) -> Block {
             let to = match p.split_once(':')? {
                 ("n", n) => Target::Note(n.parse().ok()?),
                 ("u", u) => Target::Url(u.to_string()),
+                // (by its name, till every block has its key: `lead`)
+                ("b", place) => Target::Block(fnv64(place.as_bytes())),
                 _ => return None,
             };
             Some(Link { start: s, end: e, to })
@@ -63,7 +91,8 @@ pub(crate) fn assemble(source: &[u8], name: &str, mut doc: Doc) -> Result<crate:
     headings_as_text(&mut doc.paras);
     // chapters are the highest headings left; deeper ones are headings within them
     let chap = doc.paras.iter().filter_map(|p| if let Para::Heading(l, _) = p { Some(*l) } else { None }).min();
-    let mut sections = chapters(doc.paras, chap, fnv64(name.as_bytes()));
+    let (mut sections, places) = chapters(doc.paras, chap, fnv64(name.as_bytes()), &doc.images);
+    lead(&mut sections, &places);
     trim_breaks(&mut sections);
     let mut sections = crate::parted(sections);
     // a manuscript with no headings: parts of about 2,600 words, as plain text
@@ -92,6 +121,7 @@ pub(crate) fn assemble(source: &[u8], name: &str, mut doc: Doc) -> Result<crate:
         .collect();
     let mut book = finish_book(source, doc.meta, sections);
     book.notes = notes;
+    book.images = doc.images;
     Ok(book)
 }
 
@@ -102,7 +132,7 @@ fn take_title(doc: &mut Doc, name: &str) {
     let levels: Vec<u8> =
         doc.paras.iter().filter_map(|p| if let Para::Heading(l, _) = p { Some(*l) } else { None }).collect();
     let top = levels.iter().copied().filter(|&l| l > 0).min();
-    let first_text = doc.paras.iter().position(|p| !matches!(p, Para::Heading(..)));
+    let first_text = doc.paras.iter().position(|p| !matches!(p, Para::Heading(..) | Para::Place(_)));
     let mut title_at = doc.paras.iter().position(|p| matches!(p, Para::Heading(0, _)));
     if title_at.is_none()
         && let Some(t) = top
@@ -135,9 +165,9 @@ fn take_title(doc: &mut Doc, name: &str) {
 /// headings, read as text: as chapters they would all be empty.
 fn headings_as_text(paras: &mut [Para]) {
     if !paras.iter().any(|p| match p {
-        Para::P(b) | Para::Quote(b) | Para::Item(b, _) => !b.is_empty(),
+        Para::P(b) | Para::Quote(b) | Para::Item(b, _) | Para::Caption(b) => !b.is_empty(),
         Para::Pre(t) => !t.trim().is_empty(),
-        Para::Table(..) => true,
+        Para::Table(..) | Para::Image(_) => true,
         _ => false,
     }) {
         for p in paras {
@@ -150,8 +180,8 @@ fn headings_as_text(paras: &mut [Para]) {
 
 /// The paragraphs as chapters: each heading of level `chap` starts one, text before the
 /// first an opening of its own; empty paragraphs go. Block keys from the file's (`file`)
-/// and each block's place.
-fn chapters(paras: Vec<Para>, chap: Option<u8>, file: u64) -> Vec<Section> {
+/// and each block's place. With them, the block at each place that has a name (by its hash).
+fn chapters(paras: Vec<Para>, chap: Option<u8>, file: u64, images: &[Image]) -> (Vec<Section>, HashMap<u64, u64>) {
     let mut ord = 0u64;
     let mut key = || {
         ord += 1;
@@ -167,7 +197,12 @@ fn chapters(paras: Vec<Para>, chap: Option<u8>, file: u64) -> Vec<Section> {
         head: None,
     };
     let mut sections: Vec<Section> = Vec::new();
+    let (mut places, mut named) = (HashMap::new(), Vec::new());
     for p in paras {
+        if let Para::Place(name) = &p {
+            named.push(fnv64(name.as_bytes()));
+            continue;
+        }
         if let Para::Heading(l, b) = &p
             && Some(*l) == chap
         {
@@ -196,14 +231,35 @@ fn chapters(paras: Vec<Para>, chap: Option<u8>, file: u64) -> Vec<Section> {
                 t.table = Some(shape);
                 t
             }
+            Para::Caption(b) => block(b, Kind::Center, key()),
+            // (its text: what it is described as)
+            Para::Image(i) => {
+                let alt = images[i as usize].alt.clone();
+                Block { image: Some(i), ..Block::new(key(), Kind::Image, alt, vec![]) }
+            }
             Para::Break => Block::new(0, Kind::Break, String::new(), vec![]),
+            Para::Place(_) => continue,
         };
-        if blk.kind != Kind::Break && blk.text.is_empty() {
+        if !matches!(blk.kind, Kind::Break | Kind::Image) && blk.text.is_empty() {
             continue;
+        }
+        if blk.kind != Kind::Break {
+            places.extend(named.drain(..).map(|name| (name, blk.key)));
         }
         sections.last_mut().unwrap().blocks.push(blk);
     }
-    sections
+    (sections, places)
+}
+
+/// The links within the text, each to the block its place turned out to be; one to a place there
+/// is not is only its words.
+fn lead(sections: &mut [Section], places: &HashMap<u64, u64>) {
+    for b in sections.iter_mut().flat_map(|s| &mut s.blocks) {
+        b.links.retain_mut(|l| match &mut l.to {
+            Target::Block(name) => places.get(name).map(|key| *name = *key).is_some(),
+            _ => true,
+        });
+    }
 }
 
 /// No break at a chapter's edges.
