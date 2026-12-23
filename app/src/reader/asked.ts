@@ -2,10 +2,12 @@
  *  core/embed.ts), for an interface of its own: the reader's own finding and highlights, shown
  *  the page's way; and what the reader selects, told to it. */
 import { tellPage } from '../core/embed';
+import type { BookData } from '../core/types';
 import { quoteOf, type Annotation } from './annotations';
 import type { Reader } from './reader.svelte';
-import { unselect, type Sel } from './selection';
-import { NOWHERE, partOf } from './told';
+import { spans, unselect, type Sel } from './selection';
+import type { Anchor } from './strip';
+import { cfisOf, NOWHERE, partOf } from './told';
 
 /** The highlights' colours by name, in the theme's order (themes.svelte.ts `HIGHLIGHTS`). */
 const COLOURS = ['yellow', 'green', 'blue', 'pink'];
@@ -33,8 +35,24 @@ export class Asked {
     if (!sel && !this.chosen) return;
     this.chosen = sel;
     const book = this.r.book;
-    if (sel && book) tellPage('select', { text: this.r.marking.selText(sel), ...partOf(book, sel.a[0]) });
-    else tellPage('select', { text: '', ...NOWHERE });
+    if (sel && book) void this.tell(sel, book);
+    else tellPage('select', { text: '', ...NOWHERE, cfi: null });
+  }
+  private async tell(sel: Sel, book: BookData) {
+    const parts = [...spans(book, sel)].map(({ s, b, from, to }) => ({
+      key: book.sections[s].blocks[b].key,
+      from,
+      to,
+    }));
+    const [from, to] = [parts[0], parts[parts.length - 1]];
+    const [cfi] = await cfisOf(this.r.core, book, [
+      [
+        [from.key, from.from],
+        [to.key, to.to],
+      ],
+    ]);
+    // (another selected, or none, while it was asked for)
+    if (this.chosen === sel) tellPage('select', { text: this.r.marking.selText(sel), ...partOf(book, sel.a[0]), cfi });
   }
 
   /** One after another, each answered with its own (the finder keeps only the last search). */
@@ -68,26 +86,33 @@ export class Asked {
 
   /** The reader's highlights in the book, in its order. */
   highlights() {
-    const own = this.r.ownNotes;
-    return own
-      ? own
-          .ordered()
-          .filter(a => !a.lost)
-          .map(a => this.shown(a))
-      : [];
+    return this.shown((this.r.ownNotes?.ordered() ?? []).filter(a => !a.lost));
   }
-  private shown(a: Annotation) {
-    return {
+  private async shown(all: Annotation[]) {
+    const { book, core } = this.r;
+    const cfis = await cfisOf(
+      core,
+      book!,
+      all.map(({ ranges }) => {
+        const [from, to] = [ranges[0], ranges[ranges.length - 1]];
+        return [
+          [from.key, from.s],
+          [to.key, to.e],
+        ];
+      }),
+    );
+    return all.map((a, i) => ({
       highlight: a.id,
       text: quoteOf(a),
       note: a.note,
       color: COLOURS[a.color - 1] ?? COLOURS[0],
-      ...partOf(this.r.book!, this.r.ownNotes!.sections(a)[0]),
-    };
+      ...partOf(book!, this.r.ownNotes!.sections(a)[0]),
+      cfi: cfis[i],
+    }));
   }
-  private one(id: string) {
+  private async one(id: string) {
     const a = this.r.ownNotes?.list.find(x => x.id === id);
-    return a ? this.shown(a) : null;
+    return a ? (await this.shown([a]))[0] : null;
   }
 
   /** What is selected, highlighted, and the selection put away; null if nothing is. */
@@ -101,19 +126,21 @@ export class Asked {
     return id && this.one(id);
   }
   /** A highlight's colour or note, changed; null if there is none such. */
-  private change(id: string, color: unknown, note: unknown) {
+  private async change(id: string, color: unknown, note: unknown) {
     const hue = numbered(color);
-    if (!this.one(id)) return null;
+    if (!(await this.one(id))) return null;
     if (hue) this.r.marking.recolor(id, hue);
     if (typeof note === 'string') this.r.marking.setNote(id, note);
     return this.one(id);
   }
   /** To a highlight, if it is not in view. */
   goTo(id: string) {
-    const { ownNotes, strip } = this.r;
-    const at = ownNotes?.list.find(a => a.id === id && !a.lost)?.ranges[0];
-    if (!at || !strip) return;
-    const col = strip.resolve({ key: at.key, off: at.s });
+    const at = this.r.ownNotes?.list.find(a => a.id === id && !a.lost)?.ranges[0];
+    if (at) this.show({ key: at.key, off: at.s });
+  }
+  /** To a place, if it is not in view. */
+  show(at: Anchor) {
+    const col = this.r.strip!.resolve(at);
     if (!this.r.focusCols().includes(col)) void this.r.travelTo(col, false);
   }
 }

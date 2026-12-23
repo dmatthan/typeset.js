@@ -171,6 +171,23 @@ impl Engine {
         serde_json::to_string(&p).map_err(|e| JsError::new(&e.to_string()))
     }
 
+    /// The EPUB CFIs of stretches of the text, `[[[key, offset], [key, offset]], …]`, null for
+    /// each that has none; both ways JSON (see `typeset_engine::cfi`).
+    pub fn cfis(&self, id: &str, of: &str) -> Result<String, JsError> {
+        let of: Vec<((String, u32), (String, u32))> =
+            serde_json::from_str(of).map_err(|e| JsError::new(&e.to_string()))?;
+        let place = |(key, off): &(String, u32)| (u64::from_str_radix(key, 16).unwrap_or_default(), *off);
+        let of: Vec<_> = of.iter().map(|(from, to)| (place(from), place(to))).collect();
+        let cfis = self.0.cfis(id, &of).ok_or_else(|| JsError::new("missing book"))?;
+        serde_json::to_string(&cfis).map_err(|e| JsError::new(&e.to_string()))
+    }
+
+    /// The places a CFI names, one or a stretch's two (JSON); none if it leads nowhere here.
+    #[wasm_bindgen(js_name = findCfi)]
+    pub fn find_cfi(&self, id: &str, cfi: &str) -> Option<String> {
+        serde_json::to_string(&self.0.find_cfi(id, cfi)?).ok()
+    }
+
     /// Exact and rounded widths of each probe string, flattened.
     /// `request` is the layout request as JSON.
     pub fn probe(&mut self, request: &str, texts: Vec<String>) -> Result<Vec<f32>, JsError> {

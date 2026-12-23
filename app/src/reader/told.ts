@@ -1,9 +1,9 @@
 /** The book as the page around it is told of it, for an interface of its own: parts by their
  *  number in the contents, places by page and fraction, never the reader's own columns,
  *  sections from 0 and keys. */
-import type { BookData } from '../core/types';
+import type { BookData, Core, Place, Spot } from '../core/types';
 import { chapTitle } from './render';
-import type { Strip } from './strip';
+import type { Anchor, Strip } from './strip';
 
 /** An entry of the contents, counted from 1, and its chapter's number if it is a chapter. */
 export interface Part {
@@ -29,6 +29,15 @@ export function partOf(book: BookData, sec: number): Part {
 
 /** Not in any part of the book. */
 export const NOWHERE = { section: null, chapter: null, title: null };
+
+/** The EPUB CFIs of stretches of the book's text, null where there is none (Word, Markdown): an
+ *  engine that fails takes nothing else the page is told with it. */
+export const cfisOf = (core: Core, book: BookData, of: [Place, Place][]): Promise<(string | null)[]> =>
+  of.length ? core.cfis(book.id, of).catch(() => of.map(() => null)) : Promise.resolve([]);
+
+/** A place a CFI names, as the reader keeps its own: a chapter's head is its section's start. */
+export const anchorOf = (strip: Strip, { sec, key, off }: Spot): Anchor =>
+  strip.keyIndex.has(key) ? { key, off } : { leaf: 'sect', sec, off: 0 };
 
 /** Where the reader is, `cols` in view: how far through the book (by the last, so that a
  *  spread that ends it is the end), the first one's page, from 1, and the part of the book

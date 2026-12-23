@@ -12,9 +12,9 @@ export interface BookOptions {
   src: string;
   /** Only these chapters: "3", "1-3". */
   chapters?: string | number;
-  /** Where it opens: "text" (its first chapter, past the title page) or a chapter's number, from
-   *  1. A place kept (`remember`) comes first. */
-  start?: 'text' | number;
+  /** Where it opens: "text" (its first chapter, past the title page), a chapter's number, from
+   *  1, or an EPUB CFI. A place kept (`remember`) comes first. */
+  start?: 'text' | number | `epubcfi(${string})`;
   theme?: Exclude<Theme, object>;
   /** The type, in steps from the theme's own size: -6 to 6. This and the five below are where
    *  the reader starts from: they may change them, and their change stays. */
@@ -69,16 +69,21 @@ export interface Highlight extends Part {
   text: string;
   note: string;
   color: HighlightColor;
+  cfi: string | null;
 }
 
 export interface TypesetBookEvents {
   /** `chapters`: how many. */
   'typeset-ready': CustomEvent<{ title: string; chapters: number; contents: Part[] }>;
   /** `at`: 0 to 1. `page`: the first in view, from 1, of `pages`, which change with the type
-   *  and the window. The part of the book is null on the title page and past the text. */
-  'typeset-progress': CustomEvent<{ at: number; page: number; pages: number } & { [k in keyof Part]: Part[k] | null }>;
-  /** What the reader selects, and where it begins; `text` is empty when nothing is any more. */
-  'typeset-select': CustomEvent<{ text: string } & { [k in keyof Part]: Part[k] | null }>;
+   *  and the window. `cfi`: the first text in view (an EPUB's; a place to keep, whatever the
+   *  type). The part of the book is null on the title page and past the text. */
+  'typeset-progress': CustomEvent<
+    { at: number; page: number; pages: number; cfi: string | null } & { [k in keyof Part]: Part[k] | null }
+  >;
+  /** What the reader selects, and where it begins; `text` is empty when nothing is any more.
+   *  `cfi`: from its beginning to its end, in an EPUB. */
+  'typeset-select': CustomEvent<{ text: string; cfi: string | null } & { [k in keyof Part]: Part[k] | null }>;
   /** All of them, whenever one is made, changed or removed, by the page or in the reader. */
   'typeset-highlights': CustomEvent<{ highlights: Highlight[] }>;
   'typeset-end': CustomEvent<undefined>;
@@ -96,9 +101,15 @@ export interface TypesetBook extends HTMLElement {
   next(): void;
   prev(): void;
   /** Once ready: to a chapter (counted from 1), an entry of the contents, a match last found, a
-   *  highlight, or a place (0 to 1, as `typeset-progress` says it). */
+   *  highlight, or a place (an EPUB CFI, or 0 to 1, as `typeset-progress` says them). */
   goTo(
-    where: { chapter: number } | { section: number } | { result: number } | { highlight: string } | { at: number },
+    where:
+      | { chapter: number }
+      | { section: number }
+      | { result: number }
+      | { highlight: string }
+      | { cfi: string }
+      | { at: number },
   ): void;
   /** Once ready: finds words, as the reader's own Find does, and marks them in the book: how many
    *  matches there are, and the first 1000. An empty query puts the marks away. */

@@ -8,7 +8,7 @@
   import { carryOwn, carryPlace } from '../reader/carry';
   import { settings } from '../reader/settings.svelte';
   import { onPaper, themeById, themes, parseTheme } from '../reader/themes.svelte';
-  import { contentsOf } from '../reader/told';
+  import { anchorOf, contentsOf } from '../reader/told';
   import { ui } from '../state.svelte';
   import type { Anchor } from '../reader/strip';
   import { reading } from './reading.svelte';
@@ -64,12 +64,22 @@
 
   /** Where the page has a book open that was not read before (`start`): the text's beginning is
    *  its first chapter's, or in a book without chapters its first page's after the title. */
-  function start(b: BookData): Anchor | null {
+  async function start(b: BookData): Promise<Anchor | null> {
     if (!embedOpts.start) return null;
+    if (String(embedOpts.start).startsWith('epubcfi(')) return led(String(embedOpts.start));
     const chapters = chaptersOf(b);
-    const sec = embedOpts.start === 'text' ? (chapters[0] ?? 0) : chapters[embedOpts.start - 1];
+    const sec = embedOpts.start === 'text' ? (chapters[0] ?? 0) : chapters[+embedOpts.start - 1];
     if (sec !== undefined) return { leaf: 'sect', sec, off: 0 };
     console.warn(`typeset.js: start="${embedOpts.start}" is left out: the book has ${chapters.length} chapters.`);
+    return null;
+  }
+
+  /** Where a CFI leads in the book; null, and the page's author told, if nowhere. */
+  async function led(cfi: string): Promise<Anchor | null> {
+    const { book, strip } = reader;
+    const spots = await core.findCfi(book!.id, cfi).catch(() => null);
+    if (spots) return anchorOf(strip!, spots[0]);
+    console.warn(`typeset.js: ${cfi} leads nowhere in the book: it is no EPUB CFI, or the book no EPUB.`);
     return null;
   }
 
@@ -127,7 +137,7 @@
   const asked = new Asked(reader);
   // (their count of changes, 0 until the first)
   $effect(() => {
-    if (ui.annVersion) tellPage('highlights', { highlights: asked.highlights() });
+    if (ui.annVersion) void asked.highlights().then(highlights => tellPage('highlights', { highlights }));
   });
   onCommand(c => void command(c));
   async function command(c: Command) {
@@ -163,6 +173,11 @@
     }
     if (c.highlight !== undefined) {
       asked.goTo(c.highlight);
+      return;
+    }
+    if (c.cfi !== undefined) {
+      const at = await led(c.cfi);
+      if (at && reader.strip) asked.show(at);
       return;
     }
     // a chapter or an entry of the contents (counted from 1, as the page counts them), or a

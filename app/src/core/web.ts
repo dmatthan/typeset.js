@@ -100,6 +100,8 @@ export function webCore(): Core & {
     },
     find: (id, query, limit) => call('find', [id, query, limit]),
     place: (id, anchors) => call('place', [id, anchors]),
+    cfis: (id, of) => call('cfis', [id, of]),
+    findCfi: (id, cfi) => call('findCfi', [id, cfi]),
     fontNeeds: (id, family) => call('fontNeeds', [id, family]),
     kept: db.kept,
     imageURL: async (id, idx) => {
