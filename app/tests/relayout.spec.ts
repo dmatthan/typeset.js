@@ -129,7 +129,7 @@ test('set again (a size, a face, the window): the page as it was until the new o
   await p.evaluate(() => {
     const w = window as any;
     w.__typeset.settings.step = 6;
-    return w.__typeset.reader.settingsChanged('layout');
+    return w.__typeset.reader.settingsChanged();
   });
   await laidOut(p);
   await expect(p.locator('.hold')).toHaveCount(0);
@@ -147,7 +147,7 @@ test('set again (a size, a face, the window): the page as it was until the new o
     const w = window as any;
     w.__typeset.settings.theme = 'slate';
     await new Promise(r => setTimeout(r, 60));
-    return w.__typeset.reader.settingsChanged('layout');
+    return w.__typeset.reader.settingsChanged();
   });
   await laidOut(p);
   await expect(p.locator('.hold')).toHaveCount(0);
@@ -215,7 +215,7 @@ test('set again, the line being read travels to its new place as the old page fa
   await p.evaluate(() => {
     const w = window as any;
     w.__typeset.settings.step = 7;
-    return w.__typeset.reader.settingsChanged('layout');
+    return w.__typeset.reader.settingsChanged();
   });
   await expect.poll(() => p.evaluate(() => (window as any).caught)).toBe(true);
   const [held, live] = await p.evaluate(at => {
@@ -278,7 +278,7 @@ test('a change made while the rest of the book is still being set goes first: th
     p.evaluate(() => {
       const v = (window as any).__typeset;
       v.settings.step += 1;
-      v.reader.settingsChanged('layout');
+      v.reader.settingsChanged();
     });
   const asked = () => p.evaluate(() => (window as any).__asked as [number, number][]);
   // a step; once the engine is setting the rest of the book for it, another
@@ -312,12 +312,25 @@ test("what waits for the whole book set (a page's goto, a test) is answered when
     const v = (window as any).__typeset,
       r = v.reader;
     v.settings.step += 1;
-    r.settingsChanged('layout');
+    r.settingsChanged();
     const waiting = r.whole;
     await new Promise(res => setTimeout(res, 30));
     v.settings.step += 1;
-    r.settingsChanged('layout');
+    r.settingsChanged();
     return Promise.race([waiting.then(() => true), new Promise(res => setTimeout(() => res(false), 15000))]);
   });
   expect(answered).toBe(true);
+});
+
+test('a change of type is not lost when the window is laid out again before it is on the page', async ({ page: p }) => {
+  await openSample(p);
+  const bold = () => p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--wb'));
+  const was = await bold();
+  await p.evaluate(() => {
+    const v = (window as any).__typeset;
+    v.setOption(v.themeById(v.settings.theme), 'boldText', true);
+    void v.reader.settingsChanged();
+    void v.reader.relayout();
+  });
+  await expect.poll(bold).not.toBe(was);
 });

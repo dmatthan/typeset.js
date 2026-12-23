@@ -41,7 +41,7 @@ export function reading(core: Core): { reader: Reader; contents: Contents } {
   // waits for its text to be set (`settingsChanged`), which the repaint must not read ahead of
   $effect(() => {
     settings.appearance;
-    untrack(() => reader.appearance.themeChanged());
+    untrack(() => reader.coloursChanged());
   });
   return { reader, contents };
 }

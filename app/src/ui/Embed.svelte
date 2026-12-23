@@ -2,12 +2,11 @@
   /** One book in another site's page (core/embed.ts): the reader and what the page allows
    *  of it, told to the page as it goes and moved by it on request. */
   import type { BookData, Core } from '../core/types';
-  import { embedOpts, embeddedBook, onCommand, tellPage, type Command } from '../core/embed';
+  import { embedOptions, embedOpts, embeddedBook, onCommand, tellPage, type Command } from '../core/embed';
   import { kv } from '../core/kv';
   import { Asked } from '../reader/asked';
   import { carryOwn, carryPlace } from '../reader/carry';
-  import { settings } from '../reader/settings.svelte';
-  import { onPaper, themeById, themes, parseTheme } from '../reader/themes.svelte';
+  import { setAs, useTheme } from '../reader/hosted';
   import { anchorOf, contentsOf } from '../reader/told';
   import { ui } from '../state.svelte';
   import type { Anchor } from '../reader/strip';
@@ -17,6 +16,7 @@
   import Shell from './Shell.svelte';
 
   let { core }: { core: Core } = $props();
+  setAs(embedOpts);
   // svelte-ignore state_referenced_locally
   const { reader, contents } = reading(core);
   let findBar: any = $state();
@@ -47,21 +47,6 @@
   /** The sections that are chapters, as the page counts them. */
   const chaptersOf = (b: BookData) => b.sections.flatMap((s, i) => (s.k === 1 ? [i] : []));
 
-  /** A theme by its name, or one the page made (`typeset-theme/1`, checked as any theme
-   *  file is); for this visit only. False if it is neither. */
-  function useTheme(t: unknown): boolean {
-    if (typeof t === 'string') {
-      if (themeById(t).id !== t) return false;
-      settings.theme = t;
-      return true;
-    }
-    const parsed = t && typeof t === 'object' ? parseTheme(JSON.stringify(t)) : null;
-    if (!parsed || 'error' in parsed) return false;
-    themes.mine = { ...parsed.theme, id: 'page' };
-    settings.theme = 'page';
-    return true;
-  }
-
   /** Where the page has a book open that was not read before (`start`): the text's beginning is
    *  its first chapter's, or in a book without chapters its first page's after the title. */
   async function start(b: BookData): Promise<Anchor | null> {
@@ -84,16 +69,6 @@
   }
 
   let error = $state('');
-  if (embedOpts.theme) useTheme(embedOpts.theme);
-  // the page's own paper: its theme on that paper, read light or dark as the paper is (for
-  // this visit; the reader may choose another in Aa)
-  if (embedOpts.paper) {
-    const on = onPaper(themeById(settings.theme), embedOpts.paper);
-    if (on) {
-      themes.paper = { of: settings.theme, ...on };
-      settings.appearance = on.dark ? 'dark' : 'light';
-    }
-  }
   // (what is said while waiting, from the book's fetch to its first page)
   ui.busy = 'Opening the book…';
   // svelte-ignore state_referenced_locally
@@ -162,14 +137,19 @@
       reader.step(c.by);
       return;
     }
+    // (a theme is a face and its spacing as much as colours: the text is set again for it)
+    if (c.type === 'theme') {
+      if (useTheme(c.theme)) await reader.settingsChanged();
+      return;
+    }
+    if (c.type === 'set') {
+      if (setAs(embedOptions(c.as))) await reader.settingsChanged();
+      else reader.coloursChanged();
+      return;
+    }
     // (a place named before the whole book is set would be travelled to by estimate)
     await reader.whole;
     if (!reader.strip) return;
-    // (a theme is a face and its spacing as much as colours: the text is set again for it)
-    if (c.type === 'theme') {
-      if (useTheme(c.theme)) await reader.settingsChanged('layout');
-      return;
-    }
     if (c.type === 'ask') {
       const answer = await asked.answer(c.what, c.detail).then(
         value => ({ value }),

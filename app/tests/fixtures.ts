@@ -106,7 +106,7 @@ export async function fillWindow(p: Page) {
     const { reader, ui } = (window as any).__typeset;
     ui.place = 'window';
     // (on a page its frame grows with it, and the text is set for the new size)
-    return reader.settingsChanged('layout');
+    return reader.settingsChanged();
   });
   await laidOut(p);
   await expect(p.locator('.arrow')).toHaveCount(0);

@@ -1,5 +1,5 @@
 // <typeset-library>: a shelf of books from a list, each opened in its place.
-import { SETTING } from './book.js';
+import { passOn, SET, SHELF } from './book.js';
 import { COVER, epubCover, isEpub, letGo, pictureOf } from './covers.js';
 import { Base } from './page.js';
 
@@ -9,6 +9,8 @@ import { Base } from './page.js';
  *  @typedef {{ title?: string, author?: string, src: string, cover?: string }} Book */
 
 export class TypesetLibrary extends Base {
+  static observedAttributes = SET;
+
   constructor() {
     super();
     this.root = this.attachShadow({ mode: 'open' });
@@ -38,6 +40,13 @@ export class TypesetLibrary extends Base {
   disconnectedCallback() {
     this.covers.forEach(letGo);
     this.covers.clear();
+  }
+
+  /** @param {string} name
+   *  @param {string | null} _was
+   *  @param {string | null} value */
+  attributeChangedCallback(name, _was, value) {
+    passOn(this.book, name, value);
   }
 
   /** the <typeset-book> open in it
@@ -110,8 +119,7 @@ export class TypesetLibrary extends Base {
     const book = document.createElement('typeset-book');
     book.setAttribute('src', new URL(b.src, document.baseURI).href);
     book.setAttribute('title', b.title ?? 'A book');
-    for (const k of ['paper', 'remember', ...SETTING])
-      if (this.hasAttribute(k)) book.setAttribute(k, this.getAttribute(k) || '');
+    for (const k of SHELF) if (this.hasAttribute(k)) book.setAttribute(k, this.getAttribute(k) || '');
     r.append(book);
     /** @type {HTMLButtonElement} */ (r.querySelector('.back')).onclick = () => this.shelf();
   }

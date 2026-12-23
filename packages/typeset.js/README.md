@@ -178,13 +178,14 @@ It has rounded corners and a 1 px border in the page's text colour: `border-radi
 In its box a book is set at its theme's own size, made for a phone and a page beside other
 text; over the window on a computer, three steps larger. `size` counts from either.
 
-How the book is set (`size` to `appearance`) is where a reader starts from: they may change it
+How the book is set (`theme` to `appearance`) is where a reader starts from: they may change it
 in the reader, and their change stays while the page is open, and for later visits with
-`remember`. A value one of these or `start` does not take is left out, and the browser's console
-says what it takes.
+`remember`. A value an attribute does not take is left out, and the browser's console says what it
+takes.
 
-An attribute changed later (`src` too) opens the book again with it, and `typeset-ready` comes
-again. Without `remember`, the reader's place and highlights go with the old one.
+These same attributes can be changed at any time, by a page's own light and dark switch, say: the
+book is set again where it is, its reader's place kept. The others, `src` too, open the book again,
+and `typeset-ready` comes again; without `remember`, the place and highlights go with the old one.
 
 A book far down a page is fetched only as it is scrolled near, and `typeset-ready` comes then
 (as an `<iframe loading="lazy">` does, by the browser's own distance).
@@ -204,7 +205,7 @@ A book far down a page is fetched only as it is scrolled near, and `typeset-read
 Once ready: `book.next()` and `book.prev()` turn the pages; `book.goTo({ chapter: 3 })`,
 `book.goTo({ section: 1 })` (an entry of the contents; one from `typeset-ready` can be given
 as it is, as can a match or a highlight, below),
-`book.goTo({ cfi })` or `book.goTo({ at: 0.5 })` (a place as `typeset-progress` gives it); and `book.setTheme(theme)`, a theme's name or a theme as the reader exports one
+`book.goTo({ cfi })` or `book.goTo({ at: 0.5 })` (a place as `typeset-progress` gives it); and `book.setTheme(theme)`, a theme's name or a theme as the reader exports one, shown whatever the reader chose
 (`{ "format": "typeset-theme/1", … }`).
 
 A `cfi` is an [EPUB CFI](https://idpf.org/epub/linking/cfi/), `epubcfi(/6/4!/4/10/3:10)`: the
@@ -257,7 +258,8 @@ shows the book's cover: an EPUB's own, read from the file, or `cover="/cover.jpg
 labels it; `typeset-open::part(cover)` sizes it. It takes `<typeset-book>`'s attributes except
 `back`: × or the browser's Back closes the book and restores the page. (With `ui="minimal"` or
 `none` there is no ×: Escape, the browser's Back, or a button of your own with `close()`.) It sends `typeset-open` and `typeset-close`; the
-reader's events come from the `<typeset-book>` it opens (`element.book`).
+reader's events come from the `<typeset-book>` it opens (`element.book`), which is set again when
+these attributes change, as is `<typeset-library>`'s.
 
 ```js
 const reading = open({ src: '/books/book.epub', chapters: '3' }, () => console.log('closed'));
@@ -268,7 +270,7 @@ const reading = open({ src: '/books/book.epub', chapters: '3' }, () => console.l
 
 A shelf from a JSON list, `[{ "title", "author", "src", "cover" }]`; each book opens in
 place. Without `cover`, an EPUB's own cover is read from the file with range requests. Its `remember`, `start`,
-`theme`, `paper`, `ui`, `off`, and `size` to `appearance` go to each book it opens. What that book
+`ui`, `off`, and `theme` to `appearance` go to each book it opens. What that book
 tells is heard on the library, and `library.book` is the `<typeset-book>`, while one is open.
 
 ## What is read

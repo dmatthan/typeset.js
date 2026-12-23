@@ -88,8 +88,10 @@ export class Reader {
    *  arrives for older parameters is dropped, one for the current ones always applies. */
   private paramGen = 0;
   private wholeLaid: (() => void) | null = null;
-  /** The next relayout sets the text again even if the geometry is unchanged. */
-  forceRelayout = false;
+  /** Changes of the settings: how many there have been, how many the look last taken has (`take`),
+   *  and how many the text on the page is set for. While the first and the last differ, a
+   *  relayout, whatever asked for it, sets the text again even if the geometry is unchanged. */
+  private changes = { made: 0, taken: 0, set: 0 };
   private opening = false;
   /** The page changed while a book was opening: it is laid out again once open. */
   private relayoutDue = false;
@@ -141,8 +143,8 @@ export class Reader {
       if (document.visibilityState === 'hidden') this.flush();
     });
     new ResizeObserver(() => this.placeChanged()).observe(stage);
-    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.appearance.themeChanged());
-    matchMedia('(prefers-contrast: more)').addEventListener('change', () => this.appearance.themeChanged());
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.coloursChanged());
+    matchMedia('(prefers-contrast: more)').addEventListener('change', () => this.coloursChanged());
     void this.appearance.prewarm();
   }
 
@@ -207,6 +209,7 @@ export class Reader {
    *  (`recompose` follows at once): never before it. */
   private commit(look: Resolved, M: Metrics) {
     this.M = M;
+    this.changes.set = this.changes.taken;
     this.appearance.paint(look);
     const reader = this.stage.parentElement!;
     setVars(reader, geomVars(M));
@@ -252,7 +255,7 @@ export class Reader {
       await Promise.all([this.ownNotes.place(this.core), this.bookmarks.place(this.core)]).catch(() => {});
       Object.assign(ui, { title: book.title, rtl: book.rtl, lang: book.lang, open: true });
       await new Promise(r => requestAnimationFrame(r));
-      const look = this.appearance.wanted();
+      const look = this.take();
       await this.layoutFrom(
         kv.get<Anchor | null>('pos.' + id, null) ?? (await start?.(book)) ?? null,
         gen,
@@ -269,8 +272,17 @@ export class Reader {
     } finally {
       ui.busy = '';
       this.opening = false;
-      if (this.relayoutDue && this.book) void this.relayout();
+      if (this.relayoutDue && this.book) {
+        this.relayoutDue = false;
+        void this.relayout();
+      }
     }
+  }
+
+  /** The look the settings ask for, to set the text in. */
+  private take() {
+    this.changes.taken = this.changes.made;
+    return this.appearance.wanted();
   }
 
   /** The geometry for the stage as it is. */
@@ -398,10 +410,9 @@ export class Reader {
     }
     const gen = ++this.gen;
     const old = this.M,
-      look = this.appearance.wanted(),
+      look = this.take(),
       M = this.measure(undefined, look);
-    const force = this.forceRelayout;
-    this.forceRelayout = false;
+    const force = this.changes.made !== this.changes.set;
     if (
       !force &&
       old &&
@@ -426,16 +437,20 @@ export class Reader {
       // the page stays as it was, and the next change sets it
       if (gen !== this.gen) return;
       ui.settling = false;
-      this.forceRelayout = true;
       toast(`Couldn’t set the page: ${(e as Error).message}`, 5000);
     }
   }
-  async settingsChanged(kind: 'layout' | 'style') {
+  /** A setting that the text is set by has changed. */
+  async settingsChanged() {
     if (!this.strip) return;
-    if (kind === 'layout') {
-      this.forceRelayout = true;
-      await this.relayout();
-    } else this.surface.reset(this.cur);
+    this.changes.made++;
+    await this.relayout();
+  }
+  /** The appearance has (light, dark), or a palette: painted at once, or, with text on its way
+   *  for other settings, together with it. */
+  coloursChanged() {
+    if (this.changes.made !== this.changes.set) void this.relayout();
+    else this.appearance.themeChanged();
   }
 
   /** What the reader left in the book, kept. */

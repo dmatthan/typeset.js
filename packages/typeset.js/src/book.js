@@ -30,22 +30,22 @@ const css = `
   :host([open]) { background: var(--paper, transparent); position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important; min-height: 0 !important; margin: 0 !important; border-radius: 0 !important; box-shadow: none !important; z-index: 2147483647 !important; }
 `;
 
-/** How a book is set and what its reader offers: attributes of all three elements, given to
- *  the reader as they are written (it says in the console what it cannot read). */
-export const SETTING = [
-  'start',
-  'theme',
-  'size',
-  'margins',
-  'line-spacing',
-  'columns',
-  'align',
-  'appearance',
-  'ui',
-  'off',
-];
+/** How a book is set: attributes of all three elements, given to the reader as they are written
+ *  (it says in the console what it cannot read), and changed where the book is. */
+export const SET = ['theme', 'paper', 'size', 'margins', 'line-spacing', 'columns', 'align', 'appearance'];
+/** What a shelf's books are all opened with. */
+export const SHELF = ['remember', 'start', 'ui', 'off', ...SET];
 /** What one book is opened with, in a box or over the window. */
-export const BOOK = ['src', 'chapters', 'paper', 'end-href', 'end-label', 'remember', ...SETTING];
+export const BOOK = ['src', 'chapters', 'end-href', 'end-label', ...SHELF];
+
+/** An attribute of <typeset-open> or <typeset-library>, changed, is their open book's too.
+ *  @param {TypesetBook | null} book
+ *  @param {string} name
+ *  @param {string | null} value */
+export function passOn(book, name, value) {
+  if (value === null) book?.removeAttribute(name);
+  else book?.setAttribute(name, value);
+}
 
 /** What has been asked of any book's reader, so far. */
 let asks = 0;
@@ -61,6 +61,11 @@ export class TypesetBook extends Base {
     this.holder = /** @type {HTMLElement} */ (root.querySelector('.holder'));
     this.frame = /** @type {HTMLIFrameElement} */ (root.querySelector('iframe'));
     this.ready = false;
+    /** what the frame's book was opened with, and how it was last set: as the reader's address
+     *  has them */
+    this.opened = this.set = '';
+    /** an attribute has changed, and is seen to once the page's script has run */
+    this.due = false;
     /** what the page has asked of the reader and not been answered yet, by number
      *  @type {Map<number, { resolve: (value: any) => void, reject: (e: Error) => void }>} */
     this.asked = new Map();
@@ -224,6 +229,8 @@ export class TypesetBook extends Base {
 
   /** @param {{ type: string, [k: string]: unknown }} command */
   send(command) {
+    // (what the page changed before it comes first)
+    if (this.due) this.load();
     if (!this.ready) throw new Error('The book is not open yet: wait for typeset-ready.');
     // (ready: the reader's frame has said so, from its window)
     /** @type {Window} */ (this.frame.contentWindow).postMessage({ typeset: PROTOCOL, ...command }, reader.origin);
@@ -239,16 +246,24 @@ export class TypesetBook extends Base {
   disconnectedCallback() {
     removeEventListener('message', this.onMessage);
     this.unanswered();
+    // (put back on the page, the frame loads again)
+    this.ready = false;
     if (this.place === 'window') {
       this.closing = null;
       this.collapse(true);
     }
   }
+  /** Several changed together are one change. */
   attributeChangedCallback() {
-    if (this.isConnected) this.load();
+    if (!this.isConnected || this.due) return;
+    this.due = true;
+    queueMicrotask(() => this.due && this.isConnected && this.load());
   }
 
+  /** The book the attributes name, as they have it set: another way of setting it goes to the
+   *  reader that is there; anything else is another frame. */
   load() {
+    this.due = false;
     const src = this.getAttribute('src');
     if (!src) return;
     const p = new URLSearchParams();
@@ -258,17 +273,14 @@ export class TypesetBook extends Base {
       ['chapters', 'ch'],
       ['end-href', 'end'],
       ['end-label', 'endl'],
-      ...SETTING.map(k => [k, k]),
+      ['start', 'start'],
+      ['ui', 'ui'],
+      ['off', 'off'],
     ]) {
       const v = this.getAttribute(attr);
       if (v) p.set(key, attr === 'end-href' ? new URL(v, document.baseURI).href : v);
     }
     if (this.hasAttribute('remember')) p.set('rem', '1');
-    const paper = this.getAttribute('paper');
-    if (paper) {
-      const hex = paper === 'page' ? behind(this) : painted(paper);
-      if (hex) p.set('paper', hex);
-    }
     if (this.hasAttribute('back')) {
       const b = this.getAttribute('back');
       p.set('back', b ? new URL(b, document.baseURI).href : 'history');
@@ -278,9 +290,18 @@ export class TypesetBook extends Base {
     // (this page's origin: the reader talks to it alone)
     p.set('host', location.origin);
     this.frame.title = this.getAttribute('title') || 'A book';
-    const url = `${reader.href}#${p.toString()}`;
+    const opened = p.toString(),
+      set = this.setting();
+    if (this.ready && opened === this.opened) {
+      if (set !== this.set) this.send({ type: 'set', as: set });
+      this.set = set;
+      return;
+    }
+    const url = `${reader.href}#${opened}&${set}`;
     if (this.frame.src !== url) {
       this.ready = false;
+      this.opened = opened;
+      this.set = set;
       this.unanswered();
       // (a new frame each time: one already open would not load an address new only after its
       // #, and going there would be a step in the page's history)
@@ -290,6 +311,17 @@ export class TypesetBook extends Base {
       this.frame.replaceWith(next);
       this.frame = next;
     }
+  }
+
+  /** How the attributes have the book set, as the reader's address has it. */
+  setting() {
+    const p = new URLSearchParams();
+    for (const k of SET) {
+      const v = this.getAttribute(k);
+      const as = k !== 'paper' || !v ? v : v === 'page' ? behind(this) : painted(v);
+      if (as) p.set(k, as);
+    }
+    return p.toString();
   }
 
   /** What came for the frame, where this page may look (a reader on its own site): anything

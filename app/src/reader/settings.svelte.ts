@@ -1,6 +1,5 @@
 /** The reader's settings (size, columns, theme, appearance, motion), kept as what differs
  *  from the defaults. */
-import { embedOpts } from '../core/embed';
 import { kv } from '../core/kv';
 import { ui } from '../state.svelte';
 
@@ -30,20 +29,27 @@ export function sizeOf(themeSize: number, step = settings.step): number {
   return SIZES[Math.max(0, Math.min(SIZES.length - 1, (i < 0 ? SIZES.length - 1 : i) + larger + step))];
 }
 /** (less motion unless asked for: a key or a tap turns the page at once, as a book's page
- *  is simply there; a hand's drag still carries, and "Less motion" off follows the system;
- *  what the page around the book asked for in place of ours) */
-export const DEFAULTS: Settings = {
-  step: embedOpts.size ?? 0,
-  layout: embedOpts.columns ?? 'auto',
+ *  is simply there; a hand's drag still carries, and "Less motion" off follows the system) */
+const DEFAULTS: Settings = {
+  step: 0,
+  layout: 'auto',
   theme: 'book',
-  appearance: embedOpts.appearance ?? 'auto',
+  appearance: 'auto',
   motion: 'reduce',
 };
 
 /** Settings are stored as the changes from DEFAULTS, so "reset" is deleting them; a
  *  setting that no longer exists is left behind as they load. */
-const stored = Object.entries(kv.get<Partial<Settings>>('settings', {})).filter(([k]) => k in DEFAULTS);
-export const settings: Settings = $state({ ...DEFAULTS, ...Object.fromEntries(stored) });
+const changed = () =>
+  Object.fromEntries(Object.entries(kv.get<Partial<Settings>>('settings', {})).filter(([k]) => k in DEFAULTS));
+export const settings: Settings = $state({ ...DEFAULTS, ...changed() });
+
+/** Other defaults (the page around the book has it set so: hosted.ts): what the reader has not
+ *  changed follows them. */
+export function startFrom(defaults: Partial<Settings>) {
+  Object.assign(DEFAULTS, defaults);
+  Object.assign(settings, { ...DEFAULTS, ...changed() });
+}
 
 export function save() {
   const diff: Partial<Settings> = {};
