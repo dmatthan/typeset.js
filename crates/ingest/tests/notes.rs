@@ -140,3 +140,16 @@ fn notes_in_a_document_out_of_the_reading_order_are_read_when_a_link_leads_there
     assert_eq!(b.sections.len(), 3);
     assert!(!says(&b, "quiz"));
 }
+
+#[test]
+fn a_printed_notes_way_back_is_an_arrow_the_typefaces_have() {
+    let b = read(&[(
+        "Chapter One",
+        chapter(
+            r##"<p id="p">A claim, and a key: ↩.</p><p id="n">Of the claim. <a href="#p" epub:type="backlink">↩&#xFE0E;</a></p>"##,
+        ),
+    )]);
+    assert!(says(&b, "a key: ↩."));
+    let (block, link) = all(&b).into_iter().find_map(|x| Some((x, x.links.first()?))).unwrap();
+    assert_eq!(&block.text[link.start as usize..link.end as usize], "↑\u{FE0E}");
+}

@@ -110,9 +110,22 @@ pub(super) fn resolve_links(sections: &mut [Section], refs: &Refs, read: &[u64])
                 add_style(b, s, e, style::SUP);
             }
         }
+        arrows_back(b, &links);
         b.links = links;
     }
     notes
+}
+
+/// The arrow that leads back from a printed note, "↩", becomes "↑": the same to a reader, as many
+/// bytes, and in the typefaces a book is set in, where the other brings a whole face for itself.
+/// (Once the notes are made: a note's end is known by that arrow.)
+fn arrows_back(b: &mut Block, links: &[typeset_model::Link]) {
+    for l in links {
+        let (s, e) = (l.start as usize, l.end as usize);
+        if b.text.get(s..e).is_some_and(|t| t.trim_end_matches('\u{FE0E}') == "↩") {
+            b.text.replace_range(s..s + '↩'.len_utf8(), "↑");
+        }
+    }
 }
 
 /// The lines of a section's head.
