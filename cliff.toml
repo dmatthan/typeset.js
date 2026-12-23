@@ -1,7 +1,7 @@
 # Release notes and CHANGELOG.md from the commit history (git-cliff): the squash-merged
 # pull request titles, in the convention CONTRIBUTING.md describes, grouped by type; a
 # release with none in the convention is left out.
-#   npx git-cliff@2 --tag v0.4.0 -o CHANGELOG.md   the release commit's changelog
+#   npx git-cliff@2 --tag v0.5.0 -o CHANGELOG.md   the release commit's changelog
 #   npx git-cliff@2 --latest --strip all          one release's notes
 
 [changelog]
