@@ -119,7 +119,8 @@ class TypesetBook extends Base {
   constructor() {
     super();
     const root = this.attachShadow({ mode: 'open' });
-    root.innerHTML = `<style>${css}</style><iframe allow="fullscreen; clipboard-write"></iframe>`;
+    // (a book far down the page costs its reader nothing until they come near it)
+    root.innerHTML = `<style>${css}</style><iframe loading="lazy" allow="fullscreen; clipboard-write"></iframe>`;
     this.frame = /** @type {HTMLIFrameElement} */ (root.querySelector('iframe'));
     this.ready = false;
     // where the book is: in its box, or filling the page's window
