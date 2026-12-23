@@ -1,8 +1,8 @@
 /** A page scrolled past a book in its box: up and down is the page's, across is the book's;
- *  bigger than its box, both are the book's again. */
+ *  bigger than its box, both are the book's again. And a book not yet scrolled to. */
 import type { Page } from '@playwright/test';
 import { expect, test } from './base';
-import { fullButton, hostPage, ready } from './page';
+import { fullButton, heardOf, hostPage, ready } from './page';
 
 const BOOK = '<typeset-book src="/books/meditations.epub" style="height: 500px"></typeset-book>';
 /** The book with 600 px of page above it and plenty below. */
@@ -128,4 +128,21 @@ test.describe('a finger', () => {
     await expect.poll(() => page(p)).toBe(at + 1);
     expect(await scrolled(p)).toBe(500);
   });
+});
+
+test('a book far down a page is fetched as the reader nears it, and opens as any other', async ({ page: p }) => {
+  const asked: string[] = [];
+  p.on('request', r => {
+    if (/\/typeset\/(?!typeset\.js)|\/books\//.test(r.url())) asked.push(r.url());
+  });
+  await hostPage(
+    p,
+    '<div style="height: 20000px">A long page.</div><typeset-book src="/books/meditations.epub" style="height: 600px"></typeset-book>',
+  );
+  await p.waitForLoadState('networkidle');
+  expect(asked).toEqual([]);
+  expect(await heardOf(p, 'error')).toEqual([]);
+  await p.locator('typeset-book').scrollIntoViewIfNeeded();
+  await ready(p);
+  await expect(p.frameLocator('typeset-book iframe').locator('.ln').first()).toBeVisible();
 });

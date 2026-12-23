@@ -60,6 +60,10 @@ half done, and leave the folder out of version control:
 "build": "typeset.js public/typeset && vite build"
 ```
 
+Have your server compress the folder's `.wasm` and `.ttf` files, as most hosts do: the first
+book a reader opens is then less than half the download. (nginx, as it comes, compresses only
+HTML: `gzip on; gzip_types application/wasm font/ttf text/javascript text/css;`)
+
 If the folder is not served, the page hears `typeset-error` and the console says where the
 reader was looked for.
 
@@ -151,6 +155,9 @@ the element (`border-radius`, `box-shadow`) to change them.
 
 An attribute changed later (`src` too) opens the book again with it, and `typeset-ready` comes
 again.
+
+A book far down a page is fetched only as it is scrolled near, and `typeset-ready` comes then
+(as an `<iframe loading="lazy">` does, by the browser's own distance).
 
 | Event | `detail` |
 | --- | --- |
