@@ -11,10 +11,16 @@ use std::sync::Arc;
 #[derive(Clone)]
 pub struct Patterns {
     data: Arc<[u8]>,
+    /// The least letters a word takes to the next line.
+    least: usize,
 }
 
 /// The languages we have patterns for, by ISO 639-1 code.
 pub const LANGS: &[&str] = &["en", "de", "fr", "es", "it", "pt", "nl", "sv", "da", "no", "fi", "pl", "cs", "ru", "la"];
+
+/// The languages whose words take three letters at least to the next line, as their patterns'
+/// makers say (hyph-utf8, `hyphenmins`); the others two. All leave two behind.
+const THREE: &[&str] = &["en", "pt", "cs"];
 
 /// The patterns a book's language takes, by its two-letter code or a three-letter one (a
 /// language's own or a library's), if we have them; English when a book does not say.
@@ -42,18 +48,20 @@ pub fn lang_code(lang: &str) -> Option<&'static str> {
 }
 
 impl Patterns {
-    pub fn new(bytes: Vec<u8>) -> Option<Patterns> {
+    /// The patterns of `lang` (one of `LANGS`).
+    pub fn new(lang: &str, bytes: Vec<u8>) -> Option<Patterns> {
+        let least = if THREE.contains(&lang) { 3 } else { 2 };
         // a root address and at least one node
-        (bytes.len() > 5).then(|| Patterns { data: bytes.into() })
+        (bytes.len() > 5).then(|| Patterns { data: bytes.into(), least })
     }
 
-    /// The syllables of `word`, at least `left` characters before the first break and
-    /// `right` after the last.
-    pub fn syllables<'w>(&self, word: &'w str, left: usize, right: usize) -> Vec<&'w str> {
+    /// The syllables of `word`, as it may be broken: none shorter at its ends than its
+    /// language allows.
+    pub fn syllables<'w>(&self, word: &'w str) -> Vec<&'w str> {
         let data = &self.data[..];
         let root = State::root(data);
         let dotted = lowercase_and_dot(word);
-        let (min_idx, max_idx) = char_to_byte_bounds(word, left, right);
+        let (min_idx, max_idx) = char_to_byte_bounds(word, 2, self.least);
         let mut levels = vec![0u8; word.len().saturating_sub(1)];
         for start in 0..dotted.len() {
             if !is_char_boundary(dotted[start]) {
@@ -105,7 +113,6 @@ fn lowercase_and_dot(word: &str) -> Vec<u8> {
 }
 
 fn char_to_byte_bounds(word: &str, left: usize, right: usize) -> (usize, usize) {
-    let (left, right) = (left.max(1), right.max(1));
     let min_idx = 1 + word.chars().take(left).map(char::len_utf8).sum::<usize>();
     let max_idx = 1 + word.len() - word.chars().rev().take(right).map(char::len_utf8).sum::<usize>();
     (min_idx, max_idx)
@@ -183,8 +190,13 @@ fn from_be_bytes(buf: &[u8]) -> isize {
 }
 
 #[cfg(test)]
+pub(crate) fn patterns(lang: &str) -> Patterns {
+    let file = format!("{}/../../assets/hyph/{lang}.bin", env!("CARGO_MANIFEST_DIR"));
+    Patterns::new(lang, std::fs::read(file).unwrap()).unwrap()
+}
+#[cfg(test)]
 pub(crate) fn english() -> Patterns {
-    Patterns::new(std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/hyph/en.bin")).unwrap()).unwrap()
+    patterns("en")
 }
 
 #[cfg(test)]
@@ -214,15 +226,16 @@ mod tests {
     #[test]
     fn as_hypher_does() {
         let en = english();
-        let h = |w: &str| en.syllables(w, 2, 3).join("-");
+        let h = |w: &str| en.syllables(w).join("-");
         assert_eq!(h("extensive"), "ex-ten-sive");
         assert_eq!(h("Probability"), "Prob-a-bil-ity");
         assert_eq!(h("hello"), "hello");
         assert_eq!(h("recognize"), "rec-og-nize");
-        let de =
-            Patterns::new(std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/hyph/de.bin")).unwrap())
-                .unwrap();
-        assert_eq!(de.syllables("Eingabeaufforderung", 2, 2).join("-"), "Ein-ga-be-auf-for-de-rung");
+        let de = patterns("de");
+        assert_eq!(de.syllables("Eingabeaufforderung").join("-"), "Ein-ga-be-auf-for-de-rung");
+        // (two letters go to the next line in German, and not in English)
+        assert_eq!(de.syllables("Straße").join("-"), "Stra-ße");
+        assert_eq!(h("nobody"), "no-body");
         assert_eq!(lang_code("en-GB"), Some("en"));
         assert_eq!(lang_code("nb"), Some("no"));
         assert_eq!(lang_code("ja"), None);
