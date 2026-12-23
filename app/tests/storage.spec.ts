@@ -96,7 +96,7 @@ test('a book the browser will not keep is read all the same, and said to the pag
   await p.route(/\/core\/worker\.ts/, async r => {
     const got = await r.fetch();
     const full = `IDBObjectStore.prototype.put = () => { throw new DOMException('no room', 'QuotaExceededError'); };`;
-    await r.fulfill({ response: got, body: (await got.text()) + full });
+    await r.fulfill({ response: got, body: `${await got.text()}\n${full}` });
   });
   await openSample(p);
   await toChapterOne(p);
