@@ -8,12 +8,7 @@ import { dirname, join } from 'node:path';
 import { fontBreaches } from './fonts.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
-const LISTS = [
-  'app/src/core/fonts.ts',
-  'app/src/styles/fonts.css',
-  'src-tauri/src/fonts.rs',
-  'crates/engine/core-ranges.txt',
-];
+const LISTS = ['app/src/core/fonts.ts', 'app/src/styles/fonts.css', 'crates/engine/core-ranges.txt'];
 
 /** A copy of the lists (the font files empty, only their names count), changed by `edit`. */
 async function breachesWith(edit) {
@@ -47,15 +42,7 @@ test('the repository lists one set of fonts everywhere', async () => {
 test('a family gone from fonts.ts alone is caught', async () => {
   const bad = await breachesWith(change('app/src/core/fonts.ts', "  Fraunces: vf('Fraunces'),\n", ''));
   assert.ok(bad.some(b => b.includes('Fraunces.ttf') && b.includes('fonts.css')));
-  assert.ok(bad.some(b => b.includes('Fraunces.ext.ttf') && b.includes('fonts.rs')));
-});
-
-test("a file gone from the desktop's list is caught", async () => {
-  const bad = await breachesWith(
-    change('src-tauri/src/fonts.rs', '"Inter.ext.ttf", "Inter-Italic.ext.ttf"', '"Inter.ext.ttf"'),
-  );
-  assert.equal(bad.length, 1);
-  assert.match(bad[0], /Inter-Italic\.ext\.ttf is Inter~ext .* not listed in src-tauri/);
+  assert.ok(bad.some(b => b.includes('Fraunces.ext.ttf') && b.includes('assets/fonts')));
 });
 
 test("a face's weight or style differing in fonts.css is caught", async () => {

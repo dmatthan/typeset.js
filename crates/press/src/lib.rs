@@ -35,14 +35,6 @@ impl Press {
         self
     }
 
-    pub fn typeface(&self) -> &Typeface {
-        &self.tf
-    }
-
-    pub fn mono_typeface(&self) -> Option<&Typeface> {
-        self.mono.typeface()
-    }
-
     /// Lays out one section, hyphenated by `hyph` (the book's language's patterns) if given.
     pub fn section(&mut self, book: &Book, index: usize, p: &Params, hyph: Option<&hyph::Patterns>) -> SectionLayout {
         let lang = hyph;

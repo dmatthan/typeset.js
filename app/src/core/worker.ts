@@ -176,7 +176,7 @@ const ops = {
     await ensure(id);
     return JSON.parse(eng.place(id, JSON.stringify(anchors)));
   },
-  /** Library search: every saved book in turn (the desktop has an index instead). */
+  /** Library search: every saved book in turn. */
   async searchLibrary(query: string): Promise<BookHits[]> {
     await ready;
     const search = new LibrarySearch(query, 3);

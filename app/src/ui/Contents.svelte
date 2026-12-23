@@ -44,11 +44,12 @@
   });
   const fileName = (what: string) =>
     (reader.book?.title || 'Notes').replace(/[\\/:*?"<>|]+/g, ' ').trim() + ` — ${what}`;
-  async function exportMd() {
-    if (await shell.saveText(fileName('notes.md'), contents.markdown(shown))) toast('Highlights exported.');
+  function exportMd() {
+    shell.saveText(fileName('notes.md'), contents.markdown(shown));
+    toast('Highlights exported.');
   }
   /** The same notes as W3C Web Annotations, for other tools (reader/webanno.ts). */
-  async function exportAnno() {
+  function exportAnno() {
     const book = reader.book!,
       m = me();
     const f: NotesFile = {
@@ -58,8 +59,8 @@
       sent: Date.now(),
       notes: shown.flatMap(i => (i.file ? [i.file] : [])),
     };
-    if (await shell.saveText(fileName('annotations.json'), JSON.stringify(toWebAnno(f), null, 1), 'json'))
-      toast('Highlights exported as Web Annotations.');
+    shell.saveText(fileName('annotations.json'), JSON.stringify(toWebAnno(f), null, 1), 'json');
+    toast('Highlights exported as Web Annotations.');
   }
   const go = (it: NoteItem) => contents.go(Math.floor(it.col));
   const marked = $derived.by(() => {

@@ -14,8 +14,8 @@ allow = ["MIT", "MIT-0", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-3-
 confidence-threshold = 0.9
 
 [bans]
-# The desktop app's tree (Tauri) carries several versions of common crates; that is not a
-# defect here, and one version of each is not ours to choose.
+# Several versions of a common crate are not a defect here: one version of each is not ours
+# to choose.
 multiple-versions = "allow"
 wildcards = "deny"
 allow-wildcard-paths = true

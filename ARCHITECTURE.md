@@ -1,8 +1,8 @@
 # How it is built
 
-typeset.js is the engine and the reader; Volumen (volumen.page, the desktop app, the
-sharing service) is built on it, in the same repository. Three parts, each doing one thing,
-and the line between them is kept:
+typeset.js is the engine and the reader; Volumen (volumen.page, the sharing
+service) is built on it, in the same repository. Three parts, each doing one thing, and the
+line between them is kept:
 
 - **`crates/` (Rust)** reads books and sets their text.
   - `ingest`: EPUB, Word, Markdown and plain text, made into the model; and out again: a
@@ -12,7 +12,7 @@ and the line between them is kept:
   - `press`: measures words, breaks paragraphs (Knuth–Plass), and pours lines into
     columns of whole rows. Its output is a table of lines: where each sits, what part of
     which block it holds.
-  - `engine`: the one interface both apps call: lay out, find, search, place a note again.
+  - `engine`: the one interface the reader calls: lay out, find, search, place a note again.
   - `wasm`: the engine for a browser, in a Web Worker.
 - **`app/` (Svelte, TypeScript)** shows the book and reads it, in three layers, each
   importing only from those below it (`app/.dependency-cruiser.mjs` holds it so;
@@ -35,8 +35,7 @@ and the line between them is kept:
     alike, with its content security policy).
 - **Around them**: `packages/typeset.js/` (the npm package: the elements other sites use,
   in `src/typeset.js`, which put the reader in a frame on the page; their types; `npx
-  typeset.js`, which puts the reader in a site's own folder), `src-tauri/` (Volumen's
-  desktop app: the native engine, SQLite, the system's fonts), `service/` (Volumen's
+  typeset.js`, which puts the reader in a site's own folder), `service/` (Volumen's
   sharing service: one Cloudflare Worker, sealed bytes only).
 
 ## A book's way to the screen
@@ -87,4 +86,4 @@ tangled than 30 branches (ESLint, `app/eslint.config.js`), a module that does no
 it is, and a fact kept on two sides that differs between them: the importer's version, a
 chapter head's leading (the press and the CSS), the bundled fonts (`scripts/rules.mjs`,
 `scripts/fonts.mjs`). A test of the package holds it to the reader alone: every file one
-the reader loads or a licence, none of the desktop's code.
+the reader loads or a licence.

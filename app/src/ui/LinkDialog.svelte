@@ -14,9 +14,7 @@
   };
   function open() {
     close();
-    void shell.openLink(url).then(ok => {
-      if (!ok) toast('This link can’t be opened.');
-    });
+    if (!shell.openLink(url)) toast('This link can’t be opened.');
   }
 </script>
 

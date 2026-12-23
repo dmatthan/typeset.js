@@ -543,29 +543,14 @@ dl code {
   align-items: flex-start;
   padding-top: 12px;
 }
-.here,
-.desk {
+.here {
   flex: 1 1 380px;
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
-.here p,
-.desk p {
+.here p {
   max-width: 54ch;
-}
-.downloads {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-.downloads .btn.mine {
-  border-color: var(--ink);
-}
-.desk .aside {
-  font-size: 15px;
-  line-height: 22px;
-  color: var(--ink3);
 }
 .others {
   font-size: 16px;

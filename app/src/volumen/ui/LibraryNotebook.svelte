@@ -71,7 +71,8 @@
     toast((await copyText(md())) ? 'Copied' : 'This browser would not copy. Select the text instead.');
   }
   async function exportMd() {
-    if (await shell.saveText('Notebook.md', md())) toast('Notebook exported.');
+    shell.saveText('Notebook.md', md());
+    toast('Notebook exported.');
   }
 
   /** Keys while the notebook shows: / filters, arrows and J K move, Enter opens. */

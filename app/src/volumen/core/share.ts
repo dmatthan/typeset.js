@@ -47,8 +47,8 @@ export const unb64url = (s: string) =>
   );
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 
-/** Sealing needs the browser's cryptography, which only a secure page has (https, the
- *  desktop app, localhost). */
+/** Sealing needs the browser's cryptography, which only a secure page has (https,
+ *  localhost). */
 export const canSeal = () => typeof crypto !== 'undefined' && !!crypto.subtle && window.isSecureContext;
 
 /** Seals a file with a new key, or with a link's own (`key`: a new draft to the same link). */

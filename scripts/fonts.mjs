@@ -1,8 +1,6 @@
 // The bundled fonts are listed wherever a side needs them, and held here to one inventory,
 // app/src/core/fonts.ts (what the web build's engine loads):
 //
-//   - src-tauri/src/fonts.rs: what the desktop's engine embeds, each family as the engine
-//     names it ("Name" a core file, "Name~ext" its extension);
 //   - app/src/styles/fonts.css: what the page declares (scripts/subset-fonts.py writes it):
 //     each file's family, style and weight;
 //   - assets/fonts: the files themselves, none missing and none unlisted;
@@ -18,15 +16,12 @@ export async function fontBreaches(root) {
   const { BUNDLED, bundledFiles } = await import(join(root, 'app/src/core/fonts.ts'));
   const bad = [];
 
-  // the inventory: file → its family, style and weights; file → the engine's family
+  // the inventory: file → its family, style and weights
   const faces = new Map();
-  const engine = new Map();
   for (const fam of Object.keys(BUNDLED))
     for (const name of [fam, fam + '~ext'])
-      for (const f of bundledFiles(name)) {
+      for (const f of bundledFiles(name))
         faces.set(f.file, `${fam} ${f.italic ? 'italic' : 'normal'} ${f.weight.join('-')}`);
-        engine.set(f.file, name);
-      }
 
   const css = new Map();
   const ranges = new Map();
@@ -37,11 +32,6 @@ export async function fontBreaches(root) {
     css.set(file, `${fam} ${style} ${lo}-${hi}`);
     ranges.set(file, range);
   }
-
-  const rs = new Map();
-  const macro = /\nfonts! \{([\s\S]*?)\n\}/.exec(read('src-tauri/src/fonts.rs'))?.[1] ?? '';
-  for (const [, fam, files] of macro.matchAll(/"([^"]+)": ([^;]+);/g))
-    for (const [, file] of files.matchAll(/"([^"]+)"/g)) rs.set(file, fam);
 
   const disk = new Map(
     readdirSync(join(root, 'assets/fonts'))
@@ -58,7 +48,6 @@ export async function fontBreaches(root) {
         );
   };
   against(faces, css, 'app/src/styles/fonts.css');
-  against(engine, rs, 'src-tauri/src/fonts.rs');
   against(there, disk, 'assets/fonts');
 
   // the cut: core files hold the core ranges exactly, extensions nothing of them

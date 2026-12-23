@@ -1,11 +1,10 @@
 /** The sharing service (service/): this app's own API at the same address when the app
- *  is served by it (Cloudflare); absent on the dev server and in the desktop app, where
+ *  is served by it (Cloudflare); absent on the dev server, where
  *  sharing falls back to sealed files put anywhere.
  *
  *  Writers sign in with a passkey (made once with an invitation); readers need nothing but
  *  the link. Everything sent is sealed first (volumen/core/share.ts): the service holds
  *  bytes it cannot read. */
-import { isTauri } from '../../core/shell';
 import { kv } from '../../core/kv';
 import { seal, unseal, postToken, sealNotes, unsealNotes, readerId, serviceLink, b64url, unb64url } from './share';
 import type { Core } from '../../core/types';
@@ -33,7 +32,7 @@ let cfg: Promise<ServiceConfig | null> | null = null;
 /** The service, or null where this app has none: asked until there is an answer, then
  *  known (`fresh` asks again, after signing in). An error when there is no answer. */
 export function askService(fresh = false): Promise<ServiceConfig | null> {
-  if (isTauri || typeof fetch !== 'function') return Promise.resolve(null);
+  if (typeof fetch !== 'function') return Promise.resolve(null);
   if (!cfg || fresh) {
     const asked = (cfg = config());
     asked.catch(() => {

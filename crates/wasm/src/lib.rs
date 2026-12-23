@@ -183,7 +183,7 @@ impl Engine {
 
 /// Library search over saved books, one at a time (the web build has no full-text index,
 /// and holds one book's bytes at once): each book's matches are kept, and `finish` ranks
-/// them as the desktop does (`typeset_engine::search::rank`).
+/// them with `typeset_engine::search::rank`.
 #[wasm_bindgen]
 pub struct LibrarySearch {
     query: String,

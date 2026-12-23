@@ -1,5 +1,5 @@
-/** The look the text is set and painted in: the theme resolved for the appearance (light,
- *  dark, the desktop's colours), its faces made ready, this webview's way of measuring
+/** The look the text is set and painted in: the theme resolved for the appearance (light
+ *  or dark), its faces made ready, this webview's way of measuring
  *  calibrated, the parameters the press sets lines with, and the page painted with all of
  *  it. The reader's (`reader.appearance`). */
 import { edges } from '../core/edges';
@@ -7,7 +7,7 @@ import type { LayoutParams } from '../core/types';
 import { metrics, type Look, type Metrics } from './geometry';
 import { calibrate } from './calibrate';
 import { settings, SIZES } from './settings.svelte';
-import { themes, themeById, resolve, loadFamily, fontsReady, type Resolved } from './themes.svelte';
+import { themeById, resolve, loadFamily, fontsReady, type Resolved } from './themes.svelte';
 import { paletteVars, PALETTE, setVars, typeVars } from './paint';
 import { ui } from '../state.svelte';
 import type { Reader } from './reader.svelte';
@@ -32,7 +32,7 @@ export class Appearance {
 
   isDark() {
     if (settings.appearance !== 'auto') return settings.appearance === 'dark';
-    return themes.desktop ? themes.desktop.dark : matchMedia('(prefers-color-scheme: dark)').matches;
+    return matchMedia('(prefers-color-scheme: dark)').matches;
   }
 
   /** The look the settings ask for now (the page's only once its text is set). */
@@ -49,16 +49,8 @@ export class Appearance {
   paint(look: Resolved) {
     const root = document.documentElement,
       stage = this.r.stage;
-    const want =
-      settings.appearance === 'auto'
-        ? themes.desktop
-          ? themes.desktop.dark
-            ? 'dark'
-            : 'light'
-          : null
-        : settings.appearance;
-    if (want) root.setAttribute('data-theme', want);
-    else root.removeAttribute('data-theme');
+    if (settings.appearance === 'auto') root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', settings.appearance);
     this.look = look;
     const el = stage?.closest<HTMLElement>('.look');
     if (el) {
@@ -84,7 +76,7 @@ export class Appearance {
     edges(c, ms);
   }
 
-  /** Another appearance (light, dark, the desktop's colours): the theme's other palette,
+  /** Another appearance (light, dark): the theme's other palette,
    *  nothing set differently. A theme, a face or an option changes through
    *  `Reader.settingsChanged`, with the text set for it. */
   themeChanged() {
@@ -97,7 +89,7 @@ export class Appearance {
     return { size: look.size, lineSpacing: o.lineSpacing, margins: o.margins };
   }
 
-  /** Loads `look`'s face (system families are handed to the webview first), nothing on
+  /** Loads `look`'s face, nothing on
    *  the page changing; returns the look as it is known with its face (small capitals). */
   async ensureFonts(look: Resolved): Promise<Resolved> {
     const { book, core } = this.r;

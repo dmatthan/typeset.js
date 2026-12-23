@@ -1,11 +1,14 @@
-//! Whole-book layout through the engine: cargo run --release --features parallel --example whole -- book.epub
+//! Whole-book layout through the engine: cargo run --release -p typeset-engine --example whole -- book.epub
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let font = |n: &str| std::fs::read(format!("{}/../../assets/fonts/{n}", env!("CARGO_MANIFEST_DIR"))).unwrap();
     let mut e = typeset_engine::Engine::new();
     e.add_font("Literata", font("Literata.ttf")).unwrap();
     e.add_font("Literata", font("Literata-Italic.ttf")).unwrap();
-    e.add_patterns_from(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/hyph")));
+    let hyph = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/hyph");
+    for code in typeset_press::hyph::LANGS {
+        e.add_patterns(code, std::fs::read(format!("{hyph}/{code}.bin")).unwrap()).unwrap();
+    }
     let t = std::time::Instant::now();
     let id = e.import(&std::fs::read(&a[1]).unwrap(), &a[1]).unwrap();
     let t_imp = t.elapsed();

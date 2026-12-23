@@ -246,7 +246,7 @@ export type WorkerOps = Pick<
   fetched(): Promise<string[]>;
 };
 
-/** What the reader needs from the engine, whichever shell hosts it. */
+/** What the reader needs from the engine. */
 export interface Core {
   /** Reads a file into the library; with `chapters`, only those (an extract, web only). */
   importFile(bytes: Uint8Array, name: string, chapters?: [number, number]): Promise<LibEntry>;
@@ -269,14 +269,8 @@ export interface Core {
   searchLibrary(query: string): Promise<BookHits[]>;
   /** [exact, whole px, 1/60 px] widths of each probe string in body text. */
   probe(p: LayoutParams, texts: string[]): Promise<number[]>;
-  /** Makes a family available to the press: bundled, or (desktop) installed. */
+  /** Makes a bundled family available to the press. */
   loadFamily(name: string): Promise<FamilyLoad>;
-  /** One file of a loaded system family. */
-  fontFile?(name: string, index: number): Promise<ArrayBuffer>;
-  /** Families installed on this computer (desktop only). */
-  systemFamilies?(): Promise<string[]>;
-  /** The desktop's own colours where it publishes them (Omarchy), else null. */
-  desktopPalette?(): Promise<Record<string, string> | null>;
   library(): Promise<LibEntry[]>;
   /** A URL the webview can show a book's image from (a blob's is made for the asker, who
    *  gives it back: reader/images.ts). */
@@ -307,8 +301,4 @@ export interface Core {
   setCover(id: string, bytes: ArrayBuffer): Promise<void>;
   /** Files the engine fetched (web build), for the service worker to keep. */
   fetched?(): Promise<string[]>;
-  /** Native file picker (desktop app); the web build uses a file input instead. */
-  pick?(): Promise<
-    { kind: 'book'; entry: LibEntry } | { kind: 'notes'; text: string } | { kind: 'backup'; file: Blob } | null
-  >;
 }

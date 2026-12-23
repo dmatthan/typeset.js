@@ -7,10 +7,8 @@
   import type { Core } from '../../core/types';
   import { ui, toast } from '../../state.svelte';
   import { app } from '../state.svelte';
-  import { readDesktop } from '../../reader/themes.svelte';
-  import { shell, isTauri } from '../../core/shell';
   import { seedSample, type webCore } from '../../core/web';
-  import { flushKV, kv } from '../../core/kv';
+  import { kv } from '../../core/kv';
   import { reading } from '../../ui/reading.svelte';
   import { readerKey, typing, type Keyed } from '../../ui/keys';
   import Library from './Library.svelte';
@@ -36,43 +34,6 @@
   // the app's dialogs the reader offers: sending one's notes, readers' notes to the writer's files
   reader.onSend = () => (ui.dialog = 'send');
   reader.onExportFeedback = () => (ui.dialog = 'fbexport');
-  shell.beforeQuit = async () => {
-    reader.flush();
-    await flushKV();
-    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-  };
-  void shell.watchClose();
-  if (import.meta.env.DEV && isTauri)
-    void (async () => {
-      const { invoke } = await import('@tauri-apps/api/core');
-      if (!(await invoke<boolean>('selftest_mode'))) return;
-      const t = await import('../selftest');
-      const arg = await invoke<string>('selftest_arg');
-      const log = (s: string) => invoke<void>('dev_log', { msg: s });
-      // TYPESET_SELFTEST=<name>: one of these; anything else, the full test
-      const probes: Record<string, () => Promise<unknown>> = {
-        wheel: () => t.wheelProbe(reader, log),
-        dialog: () => t.dialogProbe(reader, log),
-        content: () => t.contentProbe(reader, log),
-        library: () => t.libraryProbe(reader, log),
-        search: () => t.searchProbe(reader, log),
-        probe: () => t.probeStrings(reader, log),
-        scale: () => t.scaleProbe(reader, log),
-      };
-      // a self-test must always end: on failure it says why, and a watchdog quits a stall
-      const dog = setTimeout(
-        () => void log('{"error":"watchdog: the self-test ran over its time"}').then(() => shell.quit()),
-        arg === 'wheel' ? 90000 : arg === 'scale' ? 480000 : 180000,
-      );
-      try {
-        await (probes[arg] ?? (() => t.selftest(reader, log)))();
-      } catch (e) {
-        await log(JSON.stringify({ error: String((e as Error)?.message || e) }));
-      } finally {
-        clearTimeout(dog);
-        await shell.quit();
-      }
-    })();
   let library: Library | undefined = $state();
   let findBar: any = $state();
   let chip: any = $state();
@@ -156,8 +117,6 @@
     else if (ui.view === 'reader') reader.close();
   });
 
-  // svelte-ignore state_referenced_locally
-  void readDesktop(core);
   // a book or notes that came by link
   // svelte-ignore state_referenced_locally
   const fromLink = () => openFromLink(core, reader);
@@ -172,18 +131,7 @@
       .then(() => app.libVersion++)
       .catch(e => toast(`The sample book could not be added (${(e as Error).message}).`, 6000));
   }
-  if (isTauri)
-    void import('@tauri-apps/api/event').then(({ listen }) =>
-      listen('typeset://desktop', () => void readDesktop(core)),
-    );
-
   function onKey(e: KeyboardEvent) {
-    if (e.ctrlKey && e.key === 'q' && !e.metaKey && !e.altKey) {
-      e.preventDefault();
-      reader.flush();
-      void shell.quit();
-      return;
-    }
     if (readerKey(e, keyed)) {
       e.preventDefault();
       return;

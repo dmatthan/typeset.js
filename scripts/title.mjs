@@ -15,7 +15,6 @@ export const SCOPES = [
   'reader',
   'ui',
   'package',
-  'desktop',
   'service',
   'site',
   'deps',

@@ -56,13 +56,12 @@
         lost = r.unplaced;
       }
       const name = `${base(file.name)} — with feedback.${k === 'docx' ? 'docx' : 'md'}`;
-      if (await shell.saveBytes(name, bytes)) {
-        toast(
-          `Saved: ${count(placed, 'note', 'notes')} ${k === 'docx' ? 'as comments' : 'in CriticMarkup'}${lost ? `; ${count(lost, 'was', 'were')} not found in that version` : ''}.`,
-          6000,
-        );
-        close();
-      }
+      shell.saveBytes(name, bytes);
+      toast(
+        `Saved: ${count(placed, 'note', 'notes')} ${k === 'docx' ? 'as comments' : 'in CriticMarkup'}${lost ? `; ${count(lost, 'was', 'were')} not found in that version` : ''}.`,
+        6000,
+      );
+      close();
     } catch (e) {
       toast(`The feedback could not be put in: ${(e as Error).message}`, 6000);
     } finally {
@@ -75,18 +74,14 @@
     if (f) await into({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
   }
   async function report() {
-    if (await shell.saveText(`${book.title} — feedback.md`, feedbackMarkdown(book, readersNotes, open), 'md')) {
-      toast('Saved the report.', 3000);
-      close();
-    }
+    shell.saveText(`${book.title} — feedback.md`, feedbackMarkdown(book, readersNotes, open), 'md');
+    toast('Saved the report.', 3000);
+    close();
   }
   async function spreadsheet() {
-    if (
-      await shell.saveBytes(`${book.title} — feedback.csv`, new TextEncoder().encode(feedbackCsv(readersNotes, open)))
-    ) {
-      toast('Saved the spreadsheet.', 3000);
-      close();
-    }
+    shell.saveBytes(`${book.title} — feedback.csv`, new TextEncoder().encode(feedbackCsv(readersNotes, open)));
+    toast('Saved the spreadsheet.', 3000);
+    close();
   }
 </script>
 

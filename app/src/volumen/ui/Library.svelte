@@ -4,27 +4,16 @@
   import { coverThumb } from './thumb';
   import { fitImage, fitTitle } from './covers';
   import { droppedFiles } from '../../ui/files';
-  import {
-    collectSoon,
-    rereadStale,
-    progressOf,
-    byLastOpened,
-    opened,
-    takeNotes,
-    backUp,
-    restoreFrom,
-    addFiles,
-    sayAdded,
-  } from './library';
+  import { collectSoon, rereadStale, progressOf, byLastOpened, opened, backUp, addFiles } from './library';
   import type { Core, LibEntry } from '../../core/types';
   import { kv } from '../../core/kv';
   import type { Reader } from '../../reader/reader.svelte';
-  import { ui, toast } from '../../state.svelte';
+  import { ui } from '../../state.svelte';
   import { app } from '../state.svelte';
   import LibraryNotebook from './LibraryNotebook.svelte';
   import LibraryResults from './LibraryResults.svelte';
   import { fold } from '../../reader/notebook';
-  import { SMART, shelves, loadShelves, onShelf, addToShelf } from './shelves.svelte';
+  import { SMART, shelves, loadShelves, onShelf } from './shelves.svelte';
 
   let { core, reader, hidden }: { core: Core; reader: Reader; hidden: boolean } = $props();
   let books: LibEntry[] = $state([]);
@@ -162,29 +151,7 @@
   }
 
   function add() {
-    if (core.pick) {
-      core
-        .pick()
-        .then(async p => {
-          if (p?.kind === 'notes') {
-            void takeNotes(core, [p.text], [], !!reader.book);
-            return;
-          }
-          if (p?.kind === 'backup') {
-            void restoreFrom(core, p.file as File);
-            return;
-          }
-          const e = p?.entry;
-          if (e) {
-            focusId = e.id;
-            if (mine) addToShelf(mine.id, e.id);
-            sayAdded(e);
-            await load();
-            restoreFocus();
-          }
-        })
-        .catch(err => toast(`Couldn’t open it: ${(err as Error).message}`, 5200));
-    } else file.click();
+    file.click();
   }
 
   /** Moving through the grid: arrows and hjkl, by one book or by a row. */

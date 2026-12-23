@@ -39,7 +39,6 @@ body:
       options:
         - The npm package on a site
         - volumen.page
-        - The desktop app
         - The sharing service
         - Building or testing the repository
     validations:

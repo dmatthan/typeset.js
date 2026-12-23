@@ -17,7 +17,6 @@ class Editor {
           id: 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
           name: 'My theme',
           builtin: false,
-          desktop: false,
           options: { ...optionsOf(base) },
           light: b.light ?? { ...STOCK.light },
           dark: b.dark ?? { ...STOCK.dark },

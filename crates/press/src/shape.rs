@@ -667,10 +667,6 @@ impl Mono {
         Mono { tf, sizes: FxHashMap::default() }
     }
 
-    pub fn typeface(&self) -> Option<&Typeface> {
-        self.tf.as_ref()
-    }
-
     /// Width of `text` at `size`; None without the face (then the theme's face measures).
     pub fn width(&mut self, size: f32, round: bool, app_units: bool, text: &str) -> Option<f32> {
         let tf = self.tf.as_ref()?;
