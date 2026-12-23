@@ -1,7 +1,7 @@
 /** The colour around the page: what a phone's browser shows behind its status bar and
  *  toolbar. It follows the surface in view, the book's paper while reading, so the page
- *  has no frame of another colour; it changes as the surface does (`ms`: at once between
- *  views, with the reader's own fade between themes).
+ *  has no frame of another colour; it changes as the surface does (`ms`: at once with the
+ *  page's own, faded with the large picture's).
  *
  *  Browsers take it from different places: Chrome on Android from
  *  `theme-color`; Safari 26 on iOS ignores that and takes the background of a
