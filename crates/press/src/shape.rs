@@ -4,9 +4,10 @@
 //! browser picks fallback fonts by cmap. Each family holds any number of files, static or
 //! variable, upright or italic; a style picks its file the way CSS font matching does.
 
-use harfrust::{Direction, Feature, Font, Language, Script, ShapeOptions, ShapePlan, ShaperFont, Tag};
+use harfrust::{Direction, Feature, Font, GlyphId, Language, Script, ShapeOptions, ShapePlan, ShaperFont, Tag};
 use read_fonts::TableProvider;
 use rustc_hash::FxHashMap;
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 use typeset_model::style;
@@ -235,8 +236,24 @@ fn px26(v: f32) -> f32 {
     (v * 64.0).round() / 64.0
 }
 
+/// Each glyph's own advance, worked out once: a variable font's is added up from its
+/// variations every time it is asked.
+#[derive(Default)]
+struct Advances(RefCell<FxHashMap<u32, i32>>);
+
+impl harfrust::FontFuncs for Advances {
+    fn nominal_glyphs(&self, font: &ShaperFont, glyphs: harfrust::NominalGlyphs<'_>) -> usize {
+        font.default_nominal_glyphs(glyphs)
+    }
+
+    fn glyph_h_advance(&self, font: &ShaperFont, glyph: GlyphId) -> i32 {
+        *self.0.borrow_mut().entry(glyph.to_u32()).or_insert_with(|| font.default_glyph_h_advance(glyph))
+    }
+}
+
 struct Inst {
     font: Font,
+    advances: Advances,
     plan: ShapePlan,
     plan_sc: ShapePlan,
     scale: f32,
@@ -259,6 +276,10 @@ pub struct Measurer {
     /// Widths by style (the index), then by the text itself: a hash alone is not enough to
     /// tell words apart (32 bits in WebAssembly, where some of a long book's words share one).
     cache: Vec<FxHashMap<Box<str>, f32>>,
+    /// What a character and a space beside it are kerned by, in a style (`kern`).
+    kerns: FxHashMap<(char, bool, u8), f32>,
+    /// Words as the breaker takes them (`brk::push_word`).
+    pub(crate) cut: crate::brk::Cut,
     buf: Option<harfrust::Buffer>,
     /// The first family has no small capitals: they are synthesised.
     pub synth_sc: bool,
@@ -335,6 +356,8 @@ impl Measurer {
             cover: FxHashMap::default(),
             lang: language,
             cache: Vec::new(),
+            kerns: FxHashMap::default(),
+            cut: Vec::new(),
             buf: Some(harfrust::Buffer::new()),
             synth_sc,
             size: typo.size,
@@ -362,6 +385,8 @@ impl Measurer {
             cover: FxHashMap::default(),
             lang: self.lang.clone(),
             cache: Vec::new(),
+            kerns: FxHashMap::default(),
+            cut: Vec::new(),
             buf: Some(harfrust::Buffer::new()),
             synth_sc: self.synth_sc,
             size,
@@ -410,7 +435,7 @@ impl Measurer {
                 &features(true, spaced),
             );
             let scale = px / font.units_per_em() as f32;
-            Inst { font, plan, plan_sc, scale }
+            Inst { font, advances: Advances::default(), plan, plan_sc, scale }
         })
     }
 
@@ -532,7 +557,7 @@ impl Measurer {
         let mut buf = self.buf.take().unwrap_or_default();
         let inst = self.inst(fam, bits);
         let sc = st & style::SMALLCAPS != 0 && bits & I_SYNTH_SC == 0;
-        let shaper = ShaperFont::new(&inst.font);
+        let shaper = ShaperFont::new(&inst.font).with_font_funcs(Some(&inst.advances));
         buf.clear();
         buf.push_str(text);
         buf.set_direction(Direction::LeftToRight);
@@ -589,17 +614,21 @@ impl Measurer {
         if mode == 0 {
             return 0.0;
         }
-        let mut k = 0.0;
-        let mut a = [0u8; 4];
-        let mut b = [0u8; 4];
-        if sl == ss {
-            let l: &str = lc.encode_utf8(&mut a);
-            k += self.width(&format!("{l} "), sl) - self.width(l, sl) - self.width(" ", sl);
+        let before = if sl == ss { self.kern(lc, false, sl) } else { 0.0 };
+        let after = if mode == 2 && ss == sr { self.kern(rc, true, sr) } else { 0.0 };
+        before + after
+    }
+
+    /// What `c` and the space before it (`after`), or the one after it, are kerned by.
+    fn kern(&mut self, c: char, after: bool, st: u8) -> f32 {
+        if let Some(&k) = self.kerns.get(&(c, after, st)) {
+            return k;
         }
-        if mode == 2 && ss == sr {
-            let r: &str = rc.encode_utf8(&mut b);
-            k += self.width(&format!(" {r}"), sr) - self.width(" ", sr) - self.width(r, sr);
-        }
+        let mut buf = [0; 4];
+        let one: &str = c.encode_utf8(&mut buf);
+        let (l, r) = if after { (" ", one) } else { (one, " ") };
+        let k = self.width(&format!("{l}{r}"), st) - self.width(l, st) - self.width(r, st);
+        self.kerns.insert((c, after, st), k);
         k
     }
 }
