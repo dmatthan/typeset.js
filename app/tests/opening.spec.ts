@@ -6,6 +6,7 @@ import {
   comeBack,
   cur,
   expect,
+  laidOut,
   laidOutWhole,
   openFile,
   openSample,
@@ -113,4 +114,31 @@ test('a letter the theme’s face lacks brings only the part of another face tha
   p.on('request', r => void fetched.add(basename(new URL(r.url()).pathname)));
   await openFile(p, '../site/public/sample.epub');
   expect([...fetched].filter(f => /^Inter.*ttf$/.test(f)).sort()).toEqual(['Inter-Italic.ext.ttf', 'Inter.ext.ttf']);
+});
+
+test('Linen, whose face has a file for each weight, fetches those it sets and no others', async ({ page: p }) => {
+  const fetched = new Set<string>();
+  p.on('request', r => {
+    const file = /\/fonts\/(Charis.*\.ttf)/.exec(r.url());
+    if (file) fetched.add(file[1]);
+  });
+  await openSample(p);
+  expect([...fetched]).toEqual([]);
+  const linen = (bold: boolean) =>
+    p.evaluate(bold => {
+      const v = (window as any).__typeset;
+      v.settings.theme = 'linen';
+      v.setOption(v.themeById('linen'), 'boldText', bold);
+      return v.reader.settingsChanged('layout');
+    }, bold);
+  // (this book has no character beyond a face's core)
+  const of = (...names: string[]) => names.map(n => `Charis-${n}.ttf`);
+  await linen(false);
+  await laidOut(p);
+  await expect.poll(() => [...fetched].sort()).toEqual(of('Bold', 'BoldItalic', 'Italic', 'Regular'));
+  await linen(true);
+  await laidOut(p);
+  await expect
+    .poll(() => [...fetched].sort())
+    .toEqual(of('Bold', 'BoldItalic', 'Italic', 'Medium', 'MediumItalic', 'Regular'));
 });

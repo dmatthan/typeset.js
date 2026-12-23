@@ -4,7 +4,7 @@
 import init, { Engine, catchPanics, lastPanic, importerVersion } from './pkg/typeset_wasm.js';
 import wasmUrl from './pkg/typeset_wasm_bg.wasm?url';
 import type { FamilyLoad, Kept, LayoutParams, NoteAnchor, Place, WorkerOps } from './types';
-import { bundledFiles } from './fonts';
+import { filesAt } from './fonts';
 import { at } from './root';
 import { ruler } from './ruler';
 import { tx } from './db';
@@ -18,33 +18,30 @@ const ready = (async () => {
   eng.setRuler(ruler);
 })();
 
-/** Bundled families are fetched the first time a layout asks for them; one that does not
- *  come fails that layout, and the next asks again. */
+/** A bundled family's files are fetched the first time a layout asks for their weights; one that
+ *  does not come fails that layout, and the next asks again. */
+async function family(name: string, weights: number[]): Promise<void> {
+  await Promise.all((filesAt(name, weights) ?? []).map(f => typeface(name, f.file)));
+}
 const loading = new Map<string, Promise<void>>();
-function family(name: string): Promise<void> {
-  const files = bundledFiles(name);
-  if (!files) return Promise.resolve();
-  let p = loading.get(name);
+function typeface(name: string, file: string): Promise<void> {
+  let p = loading.get(file);
   if (!p) {
     p = (async () => {
       await ready;
-      const bufs = await Promise.all(
-        files.map(f =>
-          fetch(at('fonts/' + f.file), { cache: 'force-cache' }).then(x => {
-            if (!x.ok) throw new Error(String(x.status));
-            return x.arrayBuffer();
-          }),
-        ),
-      ).catch(() => {
-        throw new Error(`the typeface ${name.replace('~ext', '')} could not be fetched`);
-      });
-      for (const b of bufs) eng.addFont(name, new Uint8Array(b));
+      const got = await fetch(at('fonts/' + file), { cache: 'force-cache' })
+        .then(x => (x.ok ? x.arrayBuffer() : null))
+        .catch(() => null);
+      if (!got) throw new Error(`the typeface ${name.replace('~ext', '')} could not be fetched`);
+      eng.addFont(name, new Uint8Array(got));
     })();
-    p.catch(() => loading.delete(name));
-    loading.set(name, p);
+    p.catch(() => loading.delete(file));
+    loading.set(file, p);
   }
   return p;
 }
+/** The weight a family is asked about itself in: its characters, its small capitals. */
+const REGULAR = [400];
 /** A book's hyphenation patterns, fetched the first time a layout of it asks; if they do
  *  not come, that layout goes without and the next asks again. */
 const hyph = new Map<string, Promise<void>>();
@@ -71,23 +68,26 @@ function patterns(id: string): Promise<void> {
  *  if the book goes beyond the core characters); the rest of the chain, and Literata last,
  *  only if the book has characters the first face lacks, and of each only the part that may
  *  have them (its core, its extension); JetBrains Mono only for
- *  preformatted text. Without a book (calibrating), the first face alone. */
-async function families(names: string[], id?: string) {
+ *  preformatted text. Without a book (calibrating), the first face alone. Of each, the
+ *  weights the layout sets. */
+async function families({ font: names, wght, bold }: LayoutParams, id?: string) {
   // (what a book needs is read from all its text: once per book and chain, not for every
   // layout asked of it, a few chapters at a time; one that fails is asked again)
-  const key = `${id ?? ''}\n${names.join('\n')}`;
+  const weights = [wght, bold];
+  const key = [id ?? '', ...weights, ...names].join('\n');
   let p = faced.get(key);
   if (!p) {
-    p = facesOf(names, id);
+    p = facesOf(names, weights, id);
     faced.set(key, p);
     p.catch(() => faced.delete(key));
   }
   return p;
 }
 const faced = new Map<string, Promise<void>>();
-async function facesOf(names: string[], id?: string) {
+async function facesOf(names: string[], weights: number[], id?: string) {
   const ext = !!id && eng.extWanted(id);
-  const load = (n: string, core = true) => Promise.all([core && family(n), ext && family(n + '~ext')]);
+  const load = (n: string, core = true) =>
+    Promise.all([core && family(n, weights), ext && family(n + '~ext', weights)]);
   await load(names[0] ?? 'Literata');
   if (!id) return;
   const needs = JSON.parse(eng.fontNeeds(id, names[0] ?? 'Literata') ?? '{"fallback":"","pre":false}');
@@ -129,12 +129,12 @@ const ops = {
   },
   async layout(id: string, sections: number[], p: LayoutParams) {
     await ensure(id);
-    await Promise.all([families(p.font, id), patterns(id)]);
+    await Promise.all([families(p, id), patterns(id)]);
     // (a copy wasm-bindgen makes, on an ArrayBuffer of its own)
     return eng.layout(id, new Uint32Array(sections), JSON.stringify(p)).buffer as ArrayBuffer;
   },
   async loadFamily(name: string): Promise<FamilyLoad> {
-    await family(name);
+    await family(name, REGULAR);
     const smcp = eng.smallCaps(name);
     if (smcp === undefined) throw new Error(`${name} is not a face the reader has.`);
     return { smcp };
@@ -145,8 +145,8 @@ const ops = {
   },
   async fontNeeds(id: string, family_: string) {
     await ensure(id);
-    await family(family_);
-    if (eng.extWanted(id)) await family(family_ + '~ext');
+    await family(family_, REGULAR);
+    if (eng.extWanted(id)) await family(family_ + '~ext', REGULAR);
     return JSON.parse(eng.fontNeeds(id, family_) ?? '{"fallback":"","pre":false}');
   },
   async place(id: string, anchors: NoteAnchor[]) {
@@ -173,7 +173,7 @@ const ops = {
   },
   async probe(p: LayoutParams, texts: string[]) {
     await ready;
-    await families(p.font);
+    await families(p);
     return [...eng.probe(JSON.stringify(p), texts)];
   },
   /** What the engine holds (bench/memory.mjs). */
