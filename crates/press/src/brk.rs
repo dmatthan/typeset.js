@@ -10,6 +10,7 @@
 
 use crate::hyph::Patterns;
 use crate::shape::Measurer;
+use rustc_hash::FxHashMap;
 use typeset_model::style;
 use unicode_linebreak::{BreakOpportunity, linebreaks};
 
@@ -42,7 +43,7 @@ enum K {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct Item {
+pub(crate) struct Item {
     k: K,
     w: f32,
     /// Byte range of the text this item covers.
@@ -127,6 +128,7 @@ const SOFT_HYPHEN: char = '\u{ad}';
 fn items(
     m: &mut Measurer,
     text: &str,
+    breaks: &[(usize, BreakOpportunity)],
     spans: &Spans,
     sh: &Shape,
     hyph: Option<&Patterns>,
@@ -145,7 +147,7 @@ fn items(
     // kerning belongs to the space's glue: it vanishes with the glue at a line break, as
     // the space does. (glue item, last character before the space, its style, the space's)
     let mut pending: Option<(usize, char, u8, u8)> = None;
-    for (idx, op) in opportunities(text) {
+    for &(idx, op) in breaks {
         let seg = &text[prev..idx];
         // only ASCII spaces are word spaces; a thin or non-breaking space is part of the word
         let content_len = seg.trim_end_matches([' ', '\t', '\n', '\r', '\u{2028}']).len();
@@ -160,7 +162,7 @@ fn items(
                     out[gi].w += m.size * 0.05;
                 }
             }
-            push_word(&mut out, m, text, spans, cs, ce, hyph, lang, sh.first.min(sh.rest));
+            push_word(&mut out, m, text, spans, (cs, ce), hyph, lang, sh.first.min(sh.rest));
         }
         let has_space = ce < idx && text[ce..idx].contains([' ', '\t']);
         let forced = op == BreakOpportunity::Mandatory;
@@ -284,19 +286,58 @@ pub(crate) fn syllable_cuts(text: &str, spans: &Spans, (s, e): (usize, usize), l
     cuts
 }
 
-/// A word as boxes with the breaks it allows between them. Normally that is its hyphenation
-/// points (with `hyph`); a word wider than any line (a long compound, a rule of dashes, a
-/// URL) breaks at its hyphens (with `lang`, even where hyphenation is otherwise off) if
-/// they are enough, and otherwise also between any two of its characters without a
-/// hyphen, never preferred, so no line is ever wider than its measure.
+/// Words cut already, by style: the boxes and breaks of each, from its start.
+pub(crate) type Cut = Vec<FxHashMap<Box<str>, Box<[Item]>>>;
+
+/// A word as boxes with the breaks it allows between them (`cut_word`). What becomes of the
+/// usual one, of one style, narrower than a line and hyphenated by its language, is the same
+/// wherever it stands, so it is worked out once.
 #[allow(clippy::too_many_arguments)]
 fn push_word(
     out: &mut Vec<Item>,
     m: &mut Measurer,
     text: &str,
     spans: &Spans,
-    cs: usize,
-    ce: usize,
+    (cs, ce): (usize, usize),
+    hyph: Option<&Patterns>,
+    lang: Option<&Patterns>,
+    limit: f32,
+) {
+    let word = &text[cs..ce];
+    let style = spans.single_style(cs, ce).filter(|_| hyph.is_some() && !by_book(text, (cs, ce)));
+    let Some(st) = style.filter(|&st| m.width(word, st) <= limit) else {
+        return cut_word(out, m, text, spans, (cs, ce), hyph, lang, limit);
+    };
+    let i = usize::from(st);
+    if m.cut.get(i).is_none_or(|words| !words.contains_key(word)) {
+        let (mut items, whole) = (Vec::new(), [(0, word.len(), st)]);
+        cut_word(&mut items, m, word, &Spans { spans: &whole }, (0, word.len()), hyph, lang, limit);
+        if m.cut.len() <= i {
+            m.cut.resize_with(i + 1, FxHashMap::default);
+        }
+        m.cut[i].insert(word.into(), items.into());
+    }
+    let at = cs as u32;
+    out.extend(m.cut[i][word].iter().map(|it| Item { s: it.s + at, e: it.e + at, ..*it }));
+}
+
+/// A word its book hyphenates is hyphenated there only.
+fn by_book(text: &str, (cs, ce): (usize, usize)) -> bool {
+    text[..ce].ends_with(SOFT_HYPHEN) || text[..cs].ends_with(SOFT_HYPHEN)
+}
+
+/// A word as boxes with the breaks between them. Normally those are its hyphenation
+/// points (with `hyph`); a word wider than any line (a long compound, a rule of dashes, a
+/// URL) breaks at its hyphens (with `lang`, even where hyphenation is otherwise off) if
+/// they are enough, and otherwise also between any two of its characters without a
+/// hyphen, never preferred, so no line is ever wider than its measure.
+#[allow(clippy::too_many_arguments)]
+fn cut_word(
+    out: &mut Vec<Item>,
+    m: &mut Measurer,
+    text: &str,
+    spans: &Spans,
+    (cs, ce): (usize, usize),
     hyph: Option<&Patterns>,
     lang: Option<&Patterns>,
     limit: f32,
@@ -306,10 +347,7 @@ fn push_word(
     let over = full > limit;
     let syl_lang = if over { hyph.or(lang) } else { hyph };
     let syl: Vec<usize> = match syl_lang {
-        // (a word its book hyphenates is hyphenated there only)
-        Some(l) if !word.ends_with(SOFT_HYPHEN) && !text[..cs].ends_with(SOFT_HYPHEN) => {
-            syllable_cuts(text, spans, (cs, ce), l)
-        }
+        Some(l) if !by_book(text, (cs, ce)) => syllable_cuts(text, spans, (cs, ce), l),
         _ => Vec::new(),
     };
     // a word too wide that its hyphens can set breaks only at them; one they cannot also
@@ -655,13 +693,14 @@ pub fn break_lines(
     if text.trim().is_empty() {
         return Vec::new();
     }
-    let its = items(m, text, &sp, sh, None, lang);
+    let breaks = opportunities(text);
+    let its = items(m, text, &breaks, &sp, sh, None, lang);
     let tol1 = if sh.justify { 400.0 } else { 1000.0 };
     let (its, brks) = match knuth_plass(&its, sh, tol1) {
         Some(b) => (its, b),
         None => {
             let hy = if sh.hyphenate { lang } else { None };
-            let its2 = if hy.is_some() { items(m, text, &sp, sh, hy, lang) } else { its };
+            let its2 = if hy.is_some() { items(m, text, &breaks, &sp, sh, hy, lang) } else { its };
             match knuth_plass(&its2, sh, if sh.justify { 2000.0 } else { 5000.0 }) {
                 Some(b) => (its2, b),
                 None => {
@@ -781,6 +820,29 @@ mod tests {
             assert_eq!(at, n);
         }
         assert!(work[1] < work[0] * 3 && work[1] < 4_000 * 200, "{work:?}");
+    }
+
+    /// A word is cut once (`push_word`): met again, in another style, in a narrower column or
+    /// hyphenated by its book, it is broken as by a measurer that never saw it.
+    #[test]
+    fn a_word_met_before_is_broken_as_if_new() {
+        let (f, en) = (faces(), crate::hyph::english());
+        let plain = "extraordinary circumstances notwithstanding, an extraordinary incomprehensibility";
+        let soft = "extra\u{ad}ordinary circum\u{ad}stances, an extraordinary incomprehensibility";
+        let i = style::ITALIC;
+        let spans = [vec![(0, plain.len(), 0)], vec![(0, plain.len(), i)], vec![(0, 5, i), (5, plain.len(), 0)]];
+        let mut met = Measurer::new(&f, Typo::plain(19.0, false), "en");
+        let mut hyphened = 0;
+        for rest in [230.0, 60.0, 120.0, 230.0] {
+            let sh = Shape { first: rest - 20.0, rest, justify: true, hyphenate: true };
+            for (text, spans) in spans.iter().map(|s| (plain, s.clone())).chain([(soft, vec![(0, soft.len(), 0)])]) {
+                let mut new = Measurer::new(&f, Typo::plain(19.0, false), "en");
+                let lines = break_lines(&mut met, text, &spans, &sh, Some(&en));
+                assert_eq!(lines, break_lines(&mut new, text, &spans, &sh, Some(&en)), "{text} at {rest}, {spans:?}");
+                hyphened += lines.iter().filter(|l| l.hyph).count();
+            }
+        }
+        assert!(hyphened > 10, "{hyphened} lines end in a hyphen");
     }
 
     #[test]
