@@ -1,7 +1,6 @@
 <script lang="ts">
   /** One book in another site's page (core/embed.ts): the reader and what the page allows
-   *  of it, told to the page as it goes and moved by it on request. Nothing of the app's
-   *  own: no library, no sharing, no history. */
+   *  of it, told to the page as it goes and moved by it on request. */
   import type { BookData, Core } from '../core/types';
   import { embedOpts, embeddedBook, onCommand, tellPage, type Command } from '../core/embed';
   import { kv } from '../core/kv';
@@ -68,7 +67,7 @@
       settings.appearance = on.dark ? 'dark' : 'light';
     }
   }
-  // (the shell's waiting text, in the embed's words, from the book's fetch to its first page)
+  // (what is said while waiting, from the book's fetch to its first page)
   ui.busy = 'Opening the book…';
   // svelte-ignore state_referenced_locally
   embeddedBook(core)
@@ -144,5 +143,5 @@
 
 <Shell>
   {#if error}<p class="failed embed-wait" role="status">{error}</p>{/if}
-  <ReaderView {reader} {contents} hidden={ui.view !== 'reader'} bind:chip bind:findBar />
+  <ReaderView {reader} {contents} hidden={!ui.open} bind:chip bind:findBar />
 </Shell>

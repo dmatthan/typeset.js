@@ -2,16 +2,14 @@
   /** The book's contents, bookmarks and the reader's highlights, in a panel beside the text
    *  (reader/contents.svelte.ts has what they hold). A press outside puts it away. */
   import { features } from '../core/embed';
-  import { me } from '../core/identity';
   import { when } from '../core/say';
   import { shell } from '../core/shell';
   import { cs, type Contents, type NoteItem } from '../reader/contents.svelte';
-  import { FORMAT, type NotesFile } from '../reader/feedback';
   import { fold } from '../reader/notebook';
+  import { notesFile } from '../reader/notesfile';
   import type { Reader } from '../reader/reader.svelte';
   import { toWebAnno } from '../reader/webanno';
   import { ui, toast } from '../state.svelte';
-  import FeedbackList from './FeedbackList.svelte';
 
   let { contents, reader }: { contents: Contents; reader: Reader } = $props();
   let panel: HTMLElement | undefined = $state();
@@ -30,8 +28,6 @@
     if (ui.contents && !ui.dialog && cs.tab === 'highlights') contents.buildNotebook();
   });
 
-  /** One's own notes, or (when there are any) other readers'. */
-  let whose: 'mine' | 'feedback' = $state('mine');
   let filter = $state('');
   const shown = $derived.by(() => {
     const words = fold(filter).split(/\s+/).filter(Boolean);
@@ -50,15 +46,10 @@
   }
   /** The same notes as W3C Web Annotations, for other tools (reader/webanno.ts). */
   function exportAnno() {
-    const book = reader.book!,
-      m = me();
-    const f: NotesFile = {
-      format: FORMAT,
-      book: { id: book.id, title: book.title, author: book.author },
-      from: { id: m.id, name: m.name },
-      sent: Date.now(),
-      notes: shown.flatMap(i => (i.file ? [i.file] : [])),
-    };
+    const f = notesFile(
+      reader.book!,
+      shown.map(i => i.file),
+    );
     shell.saveText(fileName('annotations.json'), JSON.stringify(toWebAnno(f), null, 1), 'json');
     toast('Highlights exported as Web Annotations.');
   }
@@ -113,7 +104,6 @@
             onclick={() => contents.go(reader.strip!.secStart[c.sec])}
           >
             <span class="t">{c.title}</span>
-            {#if c.feedback}<span class="fb" title="Readers' notes in this chapter">{c.feedback}</span>{/if}
             <span class="p">{c.page}</span>
           </button>
         {/each}
@@ -142,84 +132,63 @@
       </div>
     {:else}
       <div class="notes">
-        {#if reader.readersNotes?.size}
-          <div class="seg" role="group" aria-label="Whose notes">
-            <button aria-pressed={whose === 'mine'} onclick={() => (whose = 'mine')}>Mine</button>
-            <button aria-pressed={whose === 'feedback'} onclick={() => (whose = 'feedback')}>
-              Readers’ · {reader.readersNotes.size}
-            </button>
-          </div>
-        {/if}
         <input
           class="filter"
           type="search"
-          placeholder={whose === 'mine' ? 'Filter your highlights' : 'Filter readers’ notes'}
+          placeholder="Filter your highlights"
           bind:value={filter}
           aria-label="Filter the highlights"
         />
-        {#if whose === 'feedback' && reader.readersNotes?.size}
-          <FeedbackList {reader} {filter} go={(key, s) => contents.go(reader.strip!.resolve({ key, off: s }))} />
-        {:else}
-          {#if !cs.notes.length}
-            <p class="empty">No highlights yet.</p>
-          {:else if !shown.length}
-            <p class="empty">Nothing matches “{filter}”.</p>
-          {/if}
-          {#each shown as it, i (it.id)}
-            {#if i === 0 || shown[i - 1].sec !== it.sec}<h3>{it.where}</h3>{/if}
-            <article class="item {it.kind} h{it.color}">
-              <button class="quote" onclick={() => go(it)}>{it.quote}</button>
-              {#if it.note}<p class="note">{it.note}</p>{/if}
-              <div class="acts">
-                {#if it.kind === 'ann'}
-                  <button onclick={() => editNote(it.id)}>{it.note ? 'Edit note' : 'Add note'}</button>
-                  <button onclick={() => contents.copy(contents.citeEntry(it))}>Copy</button>
-                  <button
-                    onclick={() => {
-                      reader.marking.unhighlight(it.id);
-                      contents.buildNotebook();
-                    }}
-                  >
-                    Remove
-                  </button>
-                {:else}
-                  <button onclick={() => contents.copy(contents.cite(it.id))}>Copy</button>
-                  <button
-                    onclick={() => {
-                      reader.marking.toggleMark(it.id);
-                      contents.buildNotebook();
-                    }}
-                  >
-                    Unmark
-                  </button>
-                {/if}
-              </div>
-            </article>
-          {/each}
-          {#if cs.notes.length}
-            <footer>
-              <button disabled={!shown.length} onclick={() => contents.copy(contents.markdown(shown))}>
-                Copy as Markdown
-              </button>
-              <button disabled={!shown.length} onclick={exportMd}>Export…</button>
-              <button
-                disabled={!shown.length}
-                onclick={exportAnno}
-                title="W3C Web Annotations, for other annotation tools"
-              >
-                As annotations…
-              </button>
-              <!-- (sending is the app's: offered where it set the reader's hook for it) -->
-              {#if reader.onSend}<button
+        {#if !cs.notes.length}
+          <p class="empty">No highlights yet.</p>
+        {:else if !shown.length}
+          <p class="empty">Nothing matches “{filter}”.</p>
+        {/if}
+        {#each shown as it, i (it.id)}
+          {#if i === 0 || shown[i - 1].sec !== it.sec}<h3>{it.where}</h3>{/if}
+          <article class="item {it.kind} h{it.color}">
+            <button class="quote" onclick={() => go(it)}>{it.quote}</button>
+            {#if it.note}<p class="note">{it.note}</p>{/if}
+            <div class="acts">
+              {#if it.kind === 'ann'}
+                <button onclick={() => editNote(it.id)}>{it.note ? 'Edit note' : 'Add note'}</button>
+                <button onclick={() => contents.copy(contents.citeEntry(it))}>Copy</button>
+                <button
                   onclick={() => {
-                    contents.close();
-                    reader.onSend?.();
+                    reader.marking.unhighlight(it.id);
+                    contents.buildNotebook();
                   }}
                 >
-                  Send my notes…
-                </button>{/if}
-            </footer>
-          {/if}
+                  Remove
+                </button>
+              {:else}
+                <button onclick={() => contents.copy(contents.cite(it.id))}>Copy</button>
+                <button
+                  onclick={() => {
+                    reader.marking.toggleMark(it.id);
+                    contents.buildNotebook();
+                  }}
+                >
+                  Unmark
+                </button>
+              {/if}
+            </div>
+          </article>
+        {/each}
+        {#if cs.notes.length}
+          <footer>
+            <button disabled={!shown.length} onclick={() => contents.copy(contents.markdown(shown))}>
+              Copy as Markdown
+            </button>
+            <button disabled={!shown.length} onclick={exportMd}>Export…</button>
+            <button
+              disabled={!shown.length}
+              onclick={exportAnno}
+              title="W3C Web Annotations, for other annotation tools"
+            >
+              As annotations…
+            </button>
+          </footer>
         {/if}
       </div>
     {/if}
@@ -285,8 +254,8 @@
     stroke-linecap: round;
     fill: none;
   }
-  .tabs,
-  .seg {
+  .tabs {
+    margin: 0 20px 10px;
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: 1fr;
@@ -294,11 +263,7 @@
     border-radius: var(--r-m);
     background: var(--read);
   }
-  .tabs {
-    margin: 0 20px 10px;
-  }
-  .tabs button,
-  .seg button {
+  .tabs button {
     height: 28px;
     border: 0;
     border-radius: calc(var(--r-m) - 2px);
@@ -307,8 +272,7 @@
     color: var(--ink-2);
     cursor: pointer;
   }
-  .tabs [aria-selected='true'],
-  .seg [aria-pressed='true'] {
+  .tabs [aria-selected='true'] {
     background: var(--surface);
     color: var(--ink);
     box-shadow: 0 0 0 0.5px var(--rule);
@@ -344,17 +308,10 @@
     white-space: nowrap;
     font-size: var(--t-m);
   }
-  .row .p,
-  .row .fb {
+  .row .p {
     font-size: var(--t-xs);
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
-  }
-  .row .fb {
-    padding: 1px 6px;
-    border-radius: 8px;
-    background: var(--wash);
-    color: var(--accent);
   }
   .row.read .t {
     color: var(--ink-3);
@@ -382,9 +339,6 @@
     flex-direction: column;
     gap: 10px;
     padding-top: 2px;
-  }
-  .seg {
-    margin: 0 10px;
   }
   .filter {
     margin: 0 10px;

@@ -83,7 +83,7 @@ test('books kept from two tabs at once are both kept', async ({ page: a }) => {
   await Promise.all([add(a, 'a'), add(b, 'b')]);
   const ids = await a.evaluate(async () => {
     const db = await import(/* @vite-ignore */ '/src/core/db.ts' as string);
-    return (await db.library()).filter((e: any) => /^[ab]\d+$/.test(e.id)).length;
+    return (await db.kept()).filter((e: any) => /^[ab]\d+$/.test(e.id)).length;
   });
   expect(ids).toBe(80);
   await b.close();

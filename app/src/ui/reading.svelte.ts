@@ -1,6 +1,5 @@
-/** What every shell sets up around the reader (the app, a book in another site's page):
- *  the reader and its contents, the colour around the page, and the look following the
- *  appearance chosen. Called while a shell starts. */
+/** What the page sets up around the reader: the reader and its contents, the colour around
+ *  the page, and the look following the appearance chosen. Called while the page starts. */
 import type { Core } from '../core/types';
 import { untrack } from 'svelte';
 import { Reader } from '../reader/reader.svelte';
@@ -30,13 +29,13 @@ export function reading(core: Core): { reader: Reader; contents: Contents } {
       resetFitStats,
       residual,
     };
-  // the colour around the page: at once between views, faded for the large picture
-  let edgeView = '';
+  // the colour around the page: at once as the book shows, faded for the large picture
+  let wasOpen = false;
   $effect(() => {
-    const v = `${ui.view}/${!!ui.lightbox}`;
-    const viewChanged = edgeView.split('/')[0] !== ui.view;
-    edgeView = v;
-    untrack(() => reader.appearance.paintEdges(viewChanged ? 0 : 250));
+    void ui.lightbox;
+    const ms = ui.open === wasOpen ? 250 : 0;
+    wasOpen = ui.open;
+    untrack(() => reader.appearance.paintEdges(ms));
   });
   // the appearance repaints, and only it: a theme, a face or an option
   // waits for its text to be set (`settingsChanged`), which the repaint must not read ahead of

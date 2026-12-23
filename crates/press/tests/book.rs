@@ -28,8 +28,6 @@ fn book_of(sec: Section) -> Book {
         notes: vec![],
         images: vec![],
         leading: None,
-        cover: None,
-        fixed: false,
         rtl: false,
     }
 }

@@ -1,7 +1,7 @@
 /** A column as HTML: its lines as the press set them, with their marks, links, pictures and
  *  notes' dots. */
 import { embedOpts } from '../core/embed';
-import { BlockKind, Style, type BlockData, type BookData, type SectionData } from '../core/types';
+import { BlockKind, Style, type BlockData, type BookData } from '../core/types';
 import type { Metrics } from './geometry';
 import type { Piece } from './annotations';
 import { F, FIELDS, Flag, type Item, type Strip } from './strip';
@@ -10,30 +10,16 @@ import { RICH } from './rich';
 export const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-/** Stretches of a block other readers marked, with their colours (feedback.ts). */
-export type FbSeg = { s: number; e: number; colours: number[]; ids: string[] };
-
-/** Underlines for a stretch other readers marked: one stripe per reader, stacked from
- *  the baseline down, drawn as backgrounds so the text's width is untouched. */
-function fbOpen(f: FbSeg) {
-  const bg = f.colours
-    .slice(0, 3)
-    .map((c, i) => `linear-gradient(var(--r${c}),var(--r${c})) 0 calc(100% - ${i * 3}px)/100% 2px no-repeat`)
-    .join(',');
-  return `<span class="fb" data-f="${esc(f.ids.join(' '))}" style="background:${bg}">`;
-}
-
 /** Inline HTML for text[s, e) of a block: its styled runs, links and marks
  *  (highlights, find hits). Nesting is mark ⟩ link ⟩ style; each mark is one element over
  *  its whole run on the line, so it draws as one shape. Nothing here changes the text's
  *  width: links are colour and underline only. */
-function inline(b: BlockData, s: number, e: number, hls?: Piece[], fbs?: FbSeg[]): string {
+function inline(b: BlockData, s: number, e: number, hls?: Piece[]): string {
   const t = b.t,
     ls = b.l;
   const hs = hls?.filter(a => a.s < e && a.e > s);
-  const fs = fbs?.filter(f => f.s < e && f.e > s);
-  if (!hs?.length && !fs?.length && !ls?.length && !b.r.length) return esc(t.slice(s, e));
-  const pts = cutsIn(b, s, e, hs, fs);
+  if (!hs?.length && !ls?.length && !b.r.length) return esc(t.slice(s, e));
+  const pts = cutsIn(b, s, e, hs);
   const open: Open = {};
   let out = '';
   for (let i = 0; i + 1 < pts.length; i++) {
@@ -42,7 +28,6 @@ function inline(b: BlockData, s: number, e: number, hls?: Piece[], fbs?: FbSeg[]
     out += reopen(
       open,
       hs?.find(x => x.s <= a && x.e > a),
-      fs?.find(x => x.s <= a && x.e > a),
       ls?.find(x => x[0] <= a && x[1] > a),
       s,
       e,
@@ -50,13 +35,12 @@ function inline(b: BlockData, s: number, e: number, hls?: Piece[], fbs?: FbSeg[]
     out += styled(styleAt(b, a), esc(t.slice(a, z)));
   }
   if (open.L) out += '</a>';
-  if (open.f) out += '</span>';
   if (open.h) out += '</mark>';
   return out;
 }
 
 /** Where anything starts or ends within [s, e), in order: the runs between are each one thing. */
-function cutsIn(b: BlockData, s: number, e: number, hs?: Piece[], fs?: FbSeg[]): number[] {
+function cutsIn(b: BlockData, s: number, e: number, hs?: Piece[]): number[] {
   const cuts = new Set([s, e]);
   const cut = (x: number, y: number) => {
     for (const c of [x, y]) if (c > s && c < e) cuts.add(c);
@@ -64,42 +48,31 @@ function cutsIn(b: BlockData, s: number, e: number, hs?: Piece[], fs?: FbSeg[]):
   for (let j = 0; j < b.r.length; j += 3) cut(b.r[j], b.r[j + 1]);
   b.l?.forEach(l => cut(l[0], l[1]));
   hs?.forEach(a => cut(a.s, a.e));
-  fs?.forEach(f => cut(f.s, f.e));
   return [...cuts].sort((x, y) => x - y);
 }
 
-/** What is open around a run, outermost first: a mark ⟩ other readers' underline ⟩ a link. */
-type Open = { h?: Piece; f?: FbSeg; L?: [number, number, string] };
+/** What is open around a run, outermost first: a mark ⟩ a link. */
+type Open = { h?: Piece; L?: [number, number, string] };
 
-/** The tags between one run and the next, for a run under mark `h`, underline `f` and link
- *  `L`: what changes is closed, and everything inside it with it, then opened again, so
- *  the nesting holds. `open` is brought up to date. */
+/** The tags between one run and the next, for a run under mark `h` and link `L`: what
+ *  changes is closed, and everything inside it with it, then opened again, so the nesting
+ *  holds. `open` is brought up to date. */
 function reopen(
   open: Open,
   h: Piece | undefined,
-  f: FbSeg | undefined,
   L: [number, number, string] | undefined,
   s: number,
   e: number,
 ): string {
   let out = '';
-  const inner = h !== open.h || f !== open.f;
-  if ((inner || L !== open.L) && open.L) {
+  if ((h !== open.h || L !== open.L) && open.L) {
     out += '</a>';
     open.L = undefined;
-  }
-  if (inner && open.f) {
-    out += '</span>';
-    open.f = undefined;
   }
   if (h !== open.h) {
     if (open.h) out += '</mark>';
     if (h) out += markOpen(h, s, e);
     open.h = h;
-  }
-  if (f && f !== open.f) {
-    out += fbOpen(f);
-    open.f = f;
   }
   if (L !== open.L) {
     if (L) out += linkOpen(L[2]);
@@ -112,8 +85,8 @@ function reopen(
  *  ends here (`nt`, the dot), and whether it starts (`hs`) or ends (`he`) on this line. */
 const markOpen = (h: Piece, s: number, e: number) =>
   `<mark class="hl h${hue(h.color)}${h.last && h.note && h.e <= e ? ' nt' : ''}${h.s >= s ? ' hs' : ''}${h.e <= e ? ' he' : ''}" data-a="${esc(h.id)}">`;
-/** A mark's colour as its class has it: the four, and find's two (5, 6); anything else
- *  (a notes file's say, not to be trusted into the page's HTML) the first. */
+/** A mark's colour as its class has it: the four, and find's two (5, 6); anything else (what
+ *  is stored is not to be trusted into the page's HTML) the first. */
 const hue = (c: unknown) => (Number.isInteger(c) && (c as number) >= 1 && (c as number) <= 6 ? c : 1);
 
 /** The styles a run can have, outermost first, and their elements. */
@@ -162,18 +135,8 @@ export function noteHTML(t: string, r: number[]): string {
 
 /** Dots in the gutter beside the line where each noted highlight starts: a press on
  *  one opens it (NoteDialog). */
-function noteDots(
-  anns: Piece[] | undefined,
-  s: number,
-  e: number,
-  top: number,
-  M: Metrics,
-  others?: { id: string; s: number; colour: number }[],
-): string {
-  const dots: { id: string; colour?: number }[] = [];
-  for (const a of anns ?? []) if (a.first && a.note && a.s >= s && a.s < e) dots.push({ id: a.id });
-  // other readers' notes: a dot in their colour
-  for (const o of others ?? []) if (o.s >= s && o.s < e) dots.push({ id: o.id, colour: o.colour });
+function noteDots(anns: Piece[] | undefined, s: number, e: number, top: number, M: Metrics): string {
+  const dots = (anns ?? []).filter(a => a.first && a.note && a.s >= s && a.s < e);
   // in the column's half of the gutter, whole (a dot is 7 across, and 1 to spare before the
   // middle, where the paper beside the spread begins: a phone's gutter is 24), so a press on
   // it is the reader's; several on a line one above another, about its middle, 10 apart
@@ -181,7 +144,7 @@ function noteDots(
   return dots
     .map((d, i) => {
       const y = top + M.lh / 2 + (i - (dots.length - 1) / 2) * 10;
-      return `<span class="nd${d.colour === undefined ? '' : ' fd'}" data-a="${esc(d.id)}" style="top:${y}px;left:${x}px${d.colour === undefined ? '' : `;--dc:var(--r${d.colour})`}" aria-hidden="true"></span>`;
+      return `<span class="nd" data-a="${esc(d.id)}" style="top:${y}px;left:${x}px" aria-hidden="true"></span>`;
     })
     .join('');
 }
@@ -206,24 +169,14 @@ function rtl(b: { t: string }): boolean {
 /** The optical size the press measures a size at (shape.rs `opsz`). */
 const opsz = (px: number) => Math.min(144, Math.max(6, px));
 
-/** Other readers' notes, for drawing (feedback.ts `Feedback`). */
-export interface FbView {
-  segments(key: string): FbSeg[];
-  written(key: string): { r: string; n: { id: string; s: number; e: number } }[];
-  marked(key: string): { r: string }[];
-  colourOf(r: string): number;
-}
-
-/** The text lines of one column. */
 /** What a column's lines are drawn with: the strip, the geometry, the marked paragraphs,
- *  a block's highlights and hits, the pictures' addresses, other readers' notes. */
+ *  a block's highlights and hits, the pictures' addresses. */
 interface Draw {
   strip: Strip;
   M: Metrics;
   markedKeys: Set<string>;
   highlightsOf?: (key: string) => Piece[] | undefined;
   imgSrc?: (i: number) => string;
-  readersNotes?: FbView;
 }
 /** A line as the press set it (its encoded fields read out): its block, where it sits, and
  *  the stretch [s, e) of the block's text it holds. */
@@ -240,6 +193,7 @@ interface Line {
   e: number;
 }
 
+/** The text lines of one column. */
 export function columnHTML(
   strip: Strip,
   col: number,
@@ -247,7 +201,6 @@ export function columnHTML(
   markedKeys: Set<string>,
   highlightsOf?: (key: string) => Piece[] | undefined,
   imgSrc?: (i: number) => string,
-  readersNotes?: FbView,
 ): string {
   const L = strip.linesAt(col);
   let html = '';
@@ -257,7 +210,7 @@ export function columnHTML(
     html += headHTML(strip.book, it.sec, M, strip.layouts.get(it.sec)?.headRows ?? M.headRows);
   if (!L) return html;
   const { u, f } = L.sl,
-    d: Draw = { strip, M, markedKeys, highlightsOf, imgSrc, readersNotes };
+    d: Draw = { strip, M, markedKeys, highlightsOf, imgSrc };
   for (let j = L.from; j < L.to; j++) {
     const o = j * FIELDS,
       bi = u[o + F.block];
@@ -308,13 +261,10 @@ function imageHTML({ spaces, top, bi, b, x, avail, nat }: Line, { strip, M, imgS
 }
 
 /** Preformatted text: its spaces are its own (white-space: pre), sized by the press. */
-function preHTML(
-  { spaces, top, bi, b, x, avail, s, e }: Line,
-  { M, markedKeys, highlightsOf, readersNotes }: Draw,
-): string {
+function preHTML({ spaces, top, bi, b, x, avail, s, e }: Line, { M, markedKeys, highlightsOf }: Draw): string {
   const anns = highlightsOf?.(b.key);
   return (
-    `<div class="ln pre${markedKeys.has(b.key) ? ' mk' : ''}" style="top:${top}px;left:${x.toFixed(2)}px;width:${avail.toFixed(2)}px;font-size:${spaces / 16}px" data-b="${bi}" data-s="${s}">${inline(b, s, e, anns, readersNotes?.segments(b.key))}</div>` +
+    `<div class="ln pre${markedKeys.has(b.key) ? ' mk' : ''}" style="top:${top}px;left:${x.toFixed(2)}px;width:${avail.toFixed(2)}px;font-size:${spaces / 16}px" data-b="${bi}" data-s="${s}">${inline(b, s, e, anns)}</div>` +
     noteDots(anns, s, e, top, M)
   );
 }
@@ -335,7 +285,7 @@ const LINE_CLASSES: [number, string][] = [
  *  its notes. */
 function textHTML(
   { flags, spaces, top, bi, b, x, avail, nat, s, e }: Line,
-  { M, markedKeys, highlightsOf, readersNotes }: Draw,
+  { M, markedKeys, highlightsOf }: Draw,
 ): string {
   let cls = 'ln';
   for (const [bit, c] of LINE_CLASSES) if (flags & bit) cls += c;
@@ -357,26 +307,9 @@ function textHTML(
   }
   const bullet = flags & Flag.Bullet ? '<span class="bul" aria-hidden="true">•</span>' : '';
   const anns = highlightsOf?.(b.key);
-  // a paragraph another reader marked: a bar in their colour beside it (its own element:
-  // a line's ::after is its hyphen, its ::before one's own mark's bar)
-  const fm = readersNotes?.marked(b.key)[0];
   return (
-    (fm
-      ? `<div class="fmb" style="top:${top}px;left:-18px;--fmc:var(--r${readersNotes!.colourOf(fm.r)})" aria-hidden="true"></div>`
-      : '') +
-    `<div class="${cls}" style="${style}" data-b="${bi}" data-s="${s}">${bullet}${inline(b, s, e, anns, readersNotes?.segments(b.key))}</div>` +
-    noteDots(
-      anns,
-      s,
-      e,
-      top,
-      M,
-      readersNotes
-        ? readersNotes
-            .written(b.key)
-            .map(w => ({ id: w.r + '|' + w.n.id, s: w.n.s, colour: readersNotes.colourOf(w.r) }))
-        : undefined,
-    )
+    `<div class="${cls}" style="${style}" data-b="${bi}" data-s="${s}">${bullet}${inline(b, s, e, anns)}</div>` +
+    noteDots(anns, s, e, top, M)
   );
 }
 
@@ -410,16 +343,10 @@ export function chapName(book: BookData, si: number) {
   return s.label || s.title || `Chapter ${s.num}`;
 }
 
+/** A chapter's name in full. */
 export function chapTitle(book: BookData, si: number) {
   const s = book.sections[si];
-  return s ? chapterTitle(s) : '';
-}
-
-/** A chapter's name in full, from its parts: the one way the app names a chapter (the
- *  library's search returns the parts, for a book not open, to be named here). */
-export function chapterTitle(s: Pick<SectionData, 'label' | 'title' | 'num'>) {
-  if (s.label && s.title) return `${s.label} · ${s.title}`;
-  return s.label || s.title || `Chapter ${s.num}`;
+  return s?.label && s.title ? `${s.label} · ${s.title}` : chapName(book, si);
 }
 
 /** Whole columns that are not running text. */

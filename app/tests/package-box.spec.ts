@@ -328,7 +328,7 @@ test.describe('a phone, whose frames have no full screen', () => {
     await p.evaluate(() => scrollTo(0, 120));
     await fullButton(p, 'Expand', true);
     await expect.poll(() => fills(p)).toBe(true);
-    // the reader laid out for the whole window, as the app is
+    // the reader laid out for the whole window
     const vp = p.viewportSize()!;
     await expect.poll(() => f.locator('html').evaluate(() => innerHeight)).toBe(vp.height);
     // edge to edge in the reader's paper: the frame filling the window painted with it, the
@@ -410,7 +410,7 @@ test.describe('a phone, whose frames have no full screen', () => {
   });
 });
 
-// The embed's own views, held to the layout's rules (tests/audit.ts) as the app's are
+// The reader's views in a page, held to the layout's rules (tests/audit.ts)
 // (tests/views.spec.ts): on a desktop and a phone, on a page that asks for a way back.
 for (const [size, use] of [
   ['desktop', { viewport: { width: 1280, height: 800 } }],

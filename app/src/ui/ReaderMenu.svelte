@@ -1,7 +1,7 @@
 <script lang="ts">
   /** The reader's other controls, behind one button at the end of the foot (⋯): all that is
-   *  not the way back, a bookmark or full screen (at the foot's start), in a short menu that is the same at any size, on any
-   *  device and on another site's page (only what the page offers). It shows with the bar
+   *  not the way back, a bookmark or full screen (at the foot's start), in a short menu that
+   *  is the same at any size and on any device (only what the page offers). It shows with the bar
    *  and goes with it; open, it holds them. The keys: the arrows go through it, Escape puts
    *  it away (back to its button), any other key does what it does in the reader. */
   import { features } from '../core/embed';

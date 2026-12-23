@@ -113,6 +113,8 @@ for (const { size, use, axe, books } of SIZES)
 
       // a selection's menu; a note written (in a dialog: the rail is not on yet)
       await selectWord(p, touch);
+      // (the mouse has left the bar, which goes a moment later: not while the page is read)
+      if (!touch) await expect(p.locator('.bar')).toHaveClass(/away/);
       await check('menu', ['.chip-pop']);
       // (the colours, Note and Copy in one row, however narrow the phone)
       const rows = await p

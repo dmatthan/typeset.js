@@ -1,5 +1,6 @@
-/** Puts text on the clipboard. The async clipboard exists only on secure pages (https); elsewhere (the app over plain http on a phone, while testing) the
- *  older way still works: select the text in a hidden field and copy it, within the tap. */
+/** Puts text on the clipboard. The async clipboard exists only on secure pages (https), and in
+ *  a frame only where the page allows it; elsewhere the older way still works: select the
+ *  text in a hidden field and copy it, within the tap. */
 export async function copyText(text: string): Promise<boolean> {
   if (window.isSecureContext && navigator.clipboard?.writeText) {
     try {

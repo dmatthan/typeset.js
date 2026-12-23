@@ -1,5 +1,5 @@
 // The bundled fonts are listed wherever a side needs them, and held here to one inventory,
-// app/src/core/fonts.ts (what the web build's engine loads):
+// app/src/core/fonts.ts (what the engine loads):
 //
 //   - app/src/styles/fonts.css: what the page declares (scripts/subset-fonts.py writes it):
 //     each file's family, style and weight;

@@ -6,7 +6,7 @@
 import type { BookData, Core } from '../core/types';
 import { flushKV, kv, readAgain } from '../core/kv';
 import { nearest } from '../core/book';
-import { embedded, embedMoved, embedOpts } from '../core/embed';
+import { embedMoved, embedOpts } from '../core/embed';
 import { metrics, insets, type Metrics } from './geometry';
 import { Strip, parseLayout, type Anchor } from './strip';
 import { columnHTML, leafHTML, chapName } from './render';
@@ -17,14 +17,11 @@ import { themes, type Resolved } from './themes.svelte';
 import { Appearance } from './appearance';
 import { Annotations } from './annotations';
 import { Finder } from './find.svelte';
-import { Feedback, notesFile } from './feedback';
 import { ReadingProgress } from './progress';
 import { Bookmarks } from './bookmarks.svelte';
 import { References } from './references';
 import { Hold, lineStart } from './hold';
 import { geomVars, setVars, typeVars } from './paint';
-import { takeNotes } from './intake';
-import type { NoteEntry } from './notebook';
 import { spokenPage } from './spoken';
 import { ui, toast } from '../state.svelte';
 import { Marking } from './marking';
@@ -50,9 +47,7 @@ export class Reader {
   markedKeys = new Set<string>();
   /** This reader's highlights and notes on the open book. */
   ownNotes: Annotations | null = null;
-  /** Other readers' notes on the open book (the app's alone: never in a book on another
-   *  site's page). */
-  readersNotes: Feedback | null = null;
+  /** Reading has begun: the first page is set and has the keys. */
   reading = false;
   /** Settles once the whole book is laid out for the parameters in use (until then the
    *  columns of the sections not yet set are estimates): what travels to a place named
@@ -79,33 +74,13 @@ export class Reader {
   cursor = new Cursor(this);
   finder = new Finder(this);
   bookmarks = new Bookmarks(this);
-  /** How far this reader has read the open book. */
+  /** What this reader has read of the open book. */
   progress = new ReadingProgress(this);
   references = new References(this);
   images: BookImages;
-  /* ---------- hooks a shell sets ---------- */
-  /** The reader's notes on a book may have changed (`notes` makes them, when wanted). */
-  onNotes: (id: string, notes: () => ReturnType<Reader['myNotes']>) => void = () => {};
-  /** The book has closed (the app's library is read again). */
-  onClose: () => void = () => {};
-  /** The open book's notebook has changed, or the book has just opened (`opening`: for a
-   *  shell that keeps a copy and has none yet). `notebook` makes it, when wanted. */
-  onNotebook: (book: BookData, notebook: () => NoteEntry[], opening: boolean) => void = () => {};
-  /** Where the reader stands in the open book, as it is put away: the chapter, and whether
-   *  they have read to its end (the app's library says it under the book). */
-  onStanding: (id: string, standing: { where: string; done: boolean }) => void = () => {};
-  /** The reader asks to send their notes on the open book (the app's dialog for it). Unset,
-   *  nothing offers it. */
-  onSend?: () => void;
-  /** Other readers' notes on the open book are to go out to the writer's own files (the
-   *  app's dialog for it). Unset, nothing offers it. */
-  onExportFeedback?: () => void;
-
   /* ---------- bookkeeping ---------- */
   /** Bumps with each layout begun: one another has replaced gives way to it. */
   private gen = 0;
-  /** Bumps as a book is opened or closed: an opening another has replaced stops there. */
-  private openGen = 0;
   /** Bumps whenever the text is set with new parameters; a whole-book layout that
    *  arrives for older parameters is dropped, one for the current ones always applies. */
   private paramGen = 0;
@@ -178,49 +153,6 @@ export class Reader {
     void this.appearance.prewarm();
   }
 
-  /** Takes notes files while a book is open, in the app (intake.ts): those for it are
-   *  placed on it at once, others kept for their books. */
-  async receiveNotes(input: string | string[]): Promise<string> {
-    const texts = Array.isArray(input) ? input : [input];
-    if (!this.book || !this.readersNotes || !this.strip || !this.ownNotes)
-      return 'Open the book the notes are for first.';
-    const { said, changed, notebooks } = await takeNotes(this.core, texts, await this.core.library(), {
-      book: this.book,
-      ownNotes: this.ownNotes,
-      markedKeys: this.markedKeys,
-      readersNotes: this.readersNotes,
-    });
-    if (changed) {
-      this.bookmarks.load(this.book.id);
-      this.redraw();
-      this.marking.notebookChanged();
-    }
-    // (one's own notes put back on books not open: their notebooks changed too)
-    for (const n of notebooks) this.onNotebook(n.book, () => n.entries, false);
-    return said;
-  }
-
-  /** Every column in view built again from what is on the book, and what lists it told:
-   *  after notes arrive, or readers' notes are shown, hidden, removed or settled. */
-  redraw() {
-    for (const [col] of this.surface.rendered()) this.surface.refresh(col);
-    ui.annVersion++;
-  }
-
-  /** This reader's notes on the open book, as a notes file. */
-  myNotes() {
-    const f = notesFile(
-      this.book!,
-      this.ownNotes?.list ?? [],
-      this.markedKeys,
-      this.strip!.keyIndex,
-      this.bookmarks.list,
-    );
-    // how far they got goes with their notes, unless they said not
-    if (kv.get('progress.' + this.book!.id, true)) f.progress = this.progress.now();
-    return f;
-  }
-
   /** Redraws the columns in view (marks, hits) without moving anything. */
   repaint() {
     if (this.strip) this.surface.reset(this.cur);
@@ -260,16 +192,7 @@ export class Reader {
     const strip = this.strip!;
     const it = strip.itemAt(col);
     if (!it) return '';
-    if (it.type === 'sect')
-      return columnHTML(
-        strip,
-        col,
-        this.M,
-        this.markedKeys,
-        this.highlightsOf,
-        this.images.src,
-        this.readersNotes?.size ? this.readersNotes : undefined,
-      );
+    if (it.type === 'sect') return columnHTML(strip, col, this.M, this.markedKeys, this.highlightsOf, this.images.src);
     return leafHTML(strip, it);
   }
 
@@ -300,77 +223,44 @@ export class Reader {
     if (!this.motion.moving) this.surface.place(this.cur);
   }
 
-  /* ---------- open, layout, close ---------- */
-  /** Opens a book where it was left, or at `at` (from the library's notebook or a
-   *  search), and reading begins at once. Gives what stopped it, if anything did: the app's
-   *  reader is told here, another site's page by what asked (Embed.svelte). */
-  async open(id: string, at?: Anchor): Promise<Error | undefined> {
-    // (another book may be open: a link followed from it)
-    this.flush();
-    const gen = ++this.gen,
-      openGen = ++this.openGen;
-    const replaced = () => openGen !== this.openGen;
-    // (a shell that says so already keeps its own words: the embed's)
-    ui.busy ||= 'Opening…';
+  /* ---------- open and layout ---------- */
+  /** Opens the page's book where it was left, and reading begins at once. Gives what stopped
+   *  it, if anything did (told to the page by what asked: Embed.svelte). */
+  async open(id: string): Promise<Error | undefined> {
+    const gen = ++this.gen;
     performance.mark('open');
     this.opening = true;
-    this.relayoutDue = false;
     try {
       const book = await this.core.open(id);
       performance.mark('open:book');
       await readAgain(id);
-      if (replaced()) return;
       this.book = book;
       themes.leading = book.leading;
-      this.images.reset();
       await this.images.measure(book).catch(() => {});
-      if (replaced()) return;
       this.markedKeys = new Set(kv.get<string[]>('marks.' + id, []));
       this.bookmarks.load(id);
       this.progress.load(id);
-      this.reading = false;
       this.strip = new Strip(book);
       this.ownNotes = new Annotations(book, this.strip.keyIndex);
-      this.readersNotes = embedded ? null : new Feedback(book, this.strip.keyIndex);
-      // notes made on another version of the text find their words again (one's own, and
-      // other readers' that arrived since); if the engine cannot, they keep the places they
-      // had, and the book opens
-      await Promise.all([
-        this.ownNotes.place(this.core),
-        this.readersNotes?.place(this.core),
-        this.bookmarks.place(this.core),
-      ]).catch(() => {});
-      if (replaced()) return;
-      Object.assign(ui, { title: book.title, rtl: book.rtl });
-      ui.view = 'reader';
+      // notes made on another version of the text find their words again; if the engine cannot,
+      // they keep the places they had, and the book opens
+      await Promise.all([this.ownNotes.place(this.core), this.bookmarks.place(this.core)]).catch(() => {});
+      Object.assign(ui, { title: book.title, rtl: book.rtl, open: true });
       await new Promise(r => requestAnimationFrame(r));
       const look = this.appearance.wanted();
-      await this.layoutFrom(at ?? kv.get<Anchor | null>('pos.' + id, null), gen, look, this.measure(undefined, look));
-      if (replaced()) return;
-      // (a shell that keeps a copy of the notebook and has none of this book's makes one)
-      this.marking.tell(true);
+      await this.layoutFrom(kv.get<Anchor | null>('pos.' + id, null), gen, look, this.measure(undefined, look));
       this.begin();
     } catch (e) {
-      if (replaced()) return;
-      this.putAway();
-      if (!embedded) toast(`Couldn’t open the book: ${(e as Error).message}`, 5000);
+      // (the view put away again, for what the page is told: a book half open is not one)
+      this.book = null;
+      this.strip = null;
+      ui.open = false;
       return e as Error;
     } finally {
-      if (!replaced()) {
-        ui.busy = '';
-        this.opening = false;
-        if (this.relayoutDue && this.book) void this.relayout();
-      }
+      ui.busy = '';
+      this.opening = false;
+      if (this.relayoutDue && this.book) void this.relayout();
     }
-  }
-
-  /** Opens a book at a match of a library search, the search going on in the book. */
-  async openAt(id: string, at: Anchor, query: string) {
-    await this.open(id, at);
-    if (this.book?.id !== id) return;
-    this.finder.query = query;
-    this.finder.show();
-    await this.finder.run();
   }
 
   /** The geometry for the stage as it is. */
@@ -536,43 +426,7 @@ export class Reader {
     } else this.surface.reset(this.cur);
   }
 
-  close() {
-    // (an embedded book is all there is: there is no library to go back to)
-    if (!this.book || embedded) return;
-    this.flush();
-    this.putAway();
-    this.onClose();
-  }
-
-  /** The open book, or one that failed to open, off the page: the library again. */
-  private putAway() {
-    this.gen++;
-    this.openGen++;
-    this.opening = false;
-    ui.busy = '';
-    this.motion.jump(0);
-    if (this.finder.open) this.finder.hide();
-    ui.bookNote = null;
-    ui.lightbox = null;
-    this.book = null;
-    this.strip = null;
-    this.ownNotes = null;
-    this.readersNotes = null;
-    this.reading = false;
-    this.bookmarks.clear();
-    this.images.reset();
-    themes.leading = null;
-    ui.chip = null;
-    this.cursor.end();
-    ui.contents = false;
-    ui.dialog = null;
-    this.surface.clear();
-    this.hold.drop();
-    ui.settling = false;
-    this.core.idle?.();
-    ui.view = 'library';
-  }
-
+  /** What the reader left in the book, kept. */
   flush() {
     // (nothing of it set yet: the reader has not come to their place, and has changed nothing)
     if (!this.book || !this.strip?.layouts.size) return;
@@ -581,21 +435,6 @@ export class Reader {
     kv.set('pos.' + id, this.strip.anchorAt(this.cur));
     this.progress.save(id);
     kv.set('marks.' + id, [...this.markedKeys]);
-    this.marking.flushNotebook();
-    const it = this.strip.itemAt(this.cur);
-    // the reader's notes, for whoever keeps them elsewhere (the app: a book sent by link
-    // sends them back); not while it is still opening: it has not found its place yet,
-    // and how far the reader got would read as changed
-    if (this.ownNotes && !this.opening) this.onNotes(id, () => this.myNotes());
-    this.onStanding(id, {
-      where:
-        it && it.sec >= 0 && it.type !== 'colophon'
-          ? chapName(this.book, Math.min(it.sec, this.book.sections.length - 1))
-          : it?.type === 'colophon'
-            ? 'At the end'
-            : 'At the beginning',
-      done: it?.type === 'colophon',
-    });
   }
 
   /** Reading begins: the keys go to the page. */
@@ -673,14 +512,10 @@ export class Reader {
     const focus = this.focusCols();
     this.progress.arrive(focus);
     clearTimeout(this.saveT);
-    this.saveT = window.setTimeout(() => {
-      if (!this.book) return;
-      kv.set('pos.' + this.book.id, strip.anchorAt(this.cur));
-      kv.set('far.' + this.book.id, this.progress.furthest);
-    }, 400);
+    this.saveT = window.setTimeout(() => kv.set('pos.' + strip.book.id, strip.anchorAt(this.cur)), 400);
     // (by the view's last column: a spread ends with the book's last on its right)
     const last = focus[focus.length - 1] ?? col;
-    if (embedded) embedMoved(strip.frac(last), last >= strip.N - 1);
+    embedMoved(strip.frac(last), last >= strip.N - 1);
     // controls in leaves are reachable only while their leaf is in focus, and a screen
     // reader hears a leaf only then; the text in view it hears as a document (spoken.ts)
     for (const [c, el] of this.surface.rendered()) {

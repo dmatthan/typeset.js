@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
-// The engine as the web build has it (WebAssembly, 32 bits), without a page: what differs
+// The engine as the browser has it (WebAssembly, 32 bits), without a page: what differs
 // there from the native build, which the crates' own tests run.
 const file = (path: string) => new Uint8Array(readFileSync(new URL('../../' + path, import.meta.url)));
 

@@ -35,7 +35,7 @@ test('the package holds the reader and nothing else: no build inputs', () => {
   const text = new Map(files.filter(f => /\.(html|js)$/.test(f)).map(f => [f, readFileSync(join(root, f), 'utf8')]));
   const named = (f: string) => [...text].some(([g, t]) => g !== f && t.includes(f.slice(f.lastIndexOf('/') + 1)));
   expect(files.filter(f => f.startsWith('assets/') && f.endsWith('.js') && !named(f))).toEqual([]);
-  // the reader's page names only what is there, and nothing of the app's (installing it, its name)
+  // the reader's page names only what is there, and nothing to install, nor the site's name
   const page = readFileSync(join(root, 'embed.html'), 'utf8');
   expect([...page.matchAll(/(?:href|src)="\.\/([^"#?]+)"/g)].map(m => m[1]).filter(f => !files.includes(f))).toEqual(
     [],

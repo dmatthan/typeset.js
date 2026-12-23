@@ -3,7 +3,7 @@
  *  has no frame of another colour; it changes as the surface does (`ms`: at once between
  *  views, with the reader's own fade between themes).
  *
- *  Browsers take it from different places: Chrome on Android and installed apps from
+ *  Browsers take it from different places: Chrome on Android from
  *  `theme-color`; Safari 26 on iOS ignores that and takes the background of a
  *  `position: fixed` element at least 90% wide that a hit test finds 4 px inside the top
  *  (and the bottom) edge, else the body's, and fills the band under its bars with it
@@ -12,7 +12,7 @@
  *  Safari is asked to look again when the colour changes (a strip that appears is sampled
  *  anew). */
 import { isSafari } from './env';
-import { embedded, tellPage } from './embed';
+import { tellPage } from './embed';
 
 let meta: HTMLMetaElement | null = null;
 let probe: CanvasRenderingContext2D | null = null;
@@ -56,9 +56,8 @@ export function edges(color: string, ms: number) {
       document.head.append(meta);
     }
     meta.content = hex(resolve(color));
-    // (a book on another site's page: that page paints its own edges with it while the book
-    // fills its window)
-    if (embedded) tellPage('paper', { paper: meta.content });
+    // (the page around the book paints its own edges with it while the book fills its window)
+    tellPage('paper', { paper: meta.content });
   });
 }
 

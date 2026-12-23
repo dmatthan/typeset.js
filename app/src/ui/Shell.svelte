@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** The frame around every shell's views: work in progress, and messages. */
+  /** The frame around the reader: work in progress, and messages. */
   import type { Snippet } from 'svelte';
   import { ui } from '../state.svelte';
   import Toast from './Toast.svelte';

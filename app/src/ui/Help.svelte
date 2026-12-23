@@ -1,19 +1,17 @@
 <script lang="ts">
   /** The keys (on a touch screen, the gestures), each row its keys drawn as keys and what
-   *  they do in a few words. Only what is here: a book on another site's page lists only
-   *  what the page offers, and none of the app's (the library, quitting). */
-  import { embedded, features, type Features } from '../core/embed';
+   *  they do in a few words: only what the page around the book offers. */
+  import { features, type Features } from '../core/embed';
   import Dialog from './Dialog.svelte';
   import { touchUI } from './touch';
   import { ui } from '../state.svelte';
   let { onclose }: { onclose: () => void } = $props();
   const touch = $derived(touchUI());
-  /** What a row needs to mean anything: a feature the page may turn off, or the app. */
-  type Need = keyof Features | 'app';
   /** A row: its keys (alternatives parted by " | ", keys pressed together by a space, a
-   *  range as "1–4"), or on a touch screen a gesture; what it does; what it needs. */
-  type Row = [string, string, Need?];
-  type Group = [string, Row[], Need?];
+   *  range as "1–4"), or on a touch screen a gesture; what it does; the
+   *  feature it needs, if the page may turn it off. */
+  type Row = [string, string, (keyof Features)?];
+  type Group = [string, Row[], (keyof Features)?];
   const gestures: Group[] = [
     [
       'Reading',
@@ -26,22 +24,13 @@
         ['Tap a picture', 'Larger'],
       ],
     ],
-    [
-      'Library',
-      [
-        ['Tap a book', 'Open'],
-        ['⋯ on a cover', 'More'],
-        ['+', 'Add a book'],
-      ],
-      'app',
-    ],
   ];
   const keyGroups: Group[] = [
     [
       'Reading',
       [
         ['Space | ⇧ Space', 'Next or previous page'],
-        [ui.rtl && ui.view === 'reader' ? '← | →' : '→ | ←', 'Next or previous column'],
+        [ui.rtl ? '← | →' : '→ | ←', 'Next or previous column'],
         ['] | [', 'Next or previous chapter'],
         ['⌫', 'Back to where you were'],
         ['M', 'Contents', 'contents'],
@@ -49,8 +38,7 @@
         ['/ | Ctrl F', 'Find in the book', 'find'],
         ['S', 'Type and appearance', 'settings'],
         ['C', 'Columns', 'settings'],
-        ['F', embedded ? 'Expand, or full screen' : 'Full screen', 'fullscreen'],
-        ['Q', 'Close the book', 'app'],
+        ['F', 'Expand, or full screen', 'fullscreen'],
       ],
     ],
     [
@@ -61,7 +49,6 @@
         ['C', 'Copy with reference'],
         ['X', 'Remove'],
         ['V', 'Select a paragraph'],
-        ['5–8', 'React, for the writer', 'app'],
       ],
       'highlights',
     ],
@@ -88,29 +75,14 @@
       'settings',
     ],
     [
-      'Library',
-      [
-        ['↑ | ↓ | ← | →', 'Move between books'],
-        ['/', 'Search'],
-        ['] | [', 'Next or previous shelf'],
-        ['A', 'Collections'],
-        ['N', 'Notebook'],
-        ['Enter', 'Open'],
-        ['O', 'Add a book'],
-        ['X', 'Remove'],
-      ],
-      'app',
-    ],
-    [
       'Anywhere',
       [
         ['?', 'Keyboard shortcuts'],
         ['Esc', 'Close'],
-        ['Ctrl Q', 'Quit', 'app'],
       ],
     ],
   ];
-  const here = (n?: Need) => !n || (n === 'app' ? !embedded : features[n]);
+  const here = (n?: keyof Features) => !n || features[n];
   const shown = $derived(
     (touch ? gestures : keyGroups)
       .filter(([, , n]) => here(n))

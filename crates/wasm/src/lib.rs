@@ -1,4 +1,4 @@
-//! The engine for the web build, run inside a Web Worker.
+//! The engine for the browser, run inside a Web Worker.
 
 use std::sync::Mutex;
 use typeset_engine::{Engine as Inner, Request};
@@ -80,15 +80,10 @@ impl Engine {
         self.0.ext_wanted(id)
     }
 
-    #[wasm_bindgen(js_name = hasFamily)]
-    pub fn has_family(&self, family: &str) -> bool {
-        self.0.has_family(family)
-    }
-
-    /// JSON: files, smcp, italic, weights.
-    #[wasm_bindgen(js_name = familyInfo)]
-    pub fn family_info(&self, family: &str) -> Option<String> {
-        self.0.family_info(family).and_then(|i| serde_json::to_string(&i).ok())
+    /// Whether a family has small capitals of its own; none if it has not been added.
+    #[wasm_bindgen(js_name = smallCaps)]
+    pub fn small_caps(&self, family: &str) -> Option<bool> {
+        self.0.small_caps(family)
     }
 
     /// Reads an EPUB or text file and returns the book id.
@@ -106,11 +101,6 @@ impl Engine {
 
     pub fn save(&self, id: &str) -> Option<Vec<u8>> {
         self.0.save(id)
-    }
-
-    /// Cover bytes found at import, if any.
-    pub fn cover(&self, id: &str) -> Option<Vec<u8>> {
-        self.0.cover(id).map(|c| c.bytes.clone())
     }
 
     /// Images found at import: how many, and each one's bytes and type.
@@ -162,11 +152,6 @@ impl Engine {
         serde_json::to_string(&p).map_err(|e| JsError::new(&e.to_string()))
     }
 
-    /// What a library lists about a book (`typeset_engine::Summary`), as JSON.
-    pub fn summary(&self, id: &str) -> Option<String> {
-        self.0.summary(id).and_then(|s| serde_json::to_string(&s).ok())
-    }
-
     /// Exact and rounded widths of each probe string, flattened.
     /// `request` is the layout request as JSON.
     pub fn probe(&mut self, request: &str, texts: Vec<String>) -> Result<Vec<f32>, JsError> {
@@ -178,35 +163,6 @@ impl Engine {
     pub fn layout(&mut self, id: &str, sections: &[u32], request: &str) -> Result<Vec<u8>, JsError> {
         let r: Request = serde_json::from_str(request).map_err(|e| JsError::new(&e.to_string()))?;
         self.0.layout(id, sections, &r).map_err(|e| JsError::new(&e))
-    }
-}
-
-/// Library search over saved books, one at a time (the web build has no full-text index,
-/// and holds one book's bytes at once): each book's matches are kept, and `finish` ranks
-/// them with `typeset_engine::search::rank`.
-#[wasm_bindgen]
-pub struct LibrarySearch {
-    query: String,
-    keep: usize,
-    found: Vec<typeset_engine::search::BookHits>,
-}
-
-#[wasm_bindgen]
-impl LibrarySearch {
-    #[wasm_bindgen(constructor)]
-    pub fn new(query: &str, keep: usize) -> LibrarySearch {
-        LibrarySearch { query: query.into(), keep, found: Vec::new() }
-    }
-
-    /// A saved book (`Engine::save`'s bytes) looked through.
-    pub fn add(&mut self, bytes: &[u8]) {
-        let Ok(book) = typeset_engine::Book::restore(bytes) else { return };
-        self.found.extend(typeset_engine::search::in_book(&book, None, &self.query, self.keep));
-    }
-
-    /// The matches, ranked, as JSON.
-    pub fn finish(self) -> String {
-        serde_json::to_string(&typeset_engine::search::rank(self.found)).unwrap_or_else(|_| "[]".into())
     }
 }
 
@@ -223,36 +179,4 @@ pub fn fault_for_test(overflow: bool) {
         std::hint::black_box(deeper(0));
     }
     panic!("a fault made on purpose");
-}
-
-/// The writer's Word file with readers' notes as Word comments, and what was placed
-/// (`typeset_engine::annotate_docx`).
-#[wasm_bindgen]
-pub struct Annotated {
-    bytes: Vec<u8>,
-    report: String,
-}
-
-#[wasm_bindgen]
-impl Annotated {
-    #[wasm_bindgen(getter)]
-    pub fn bytes(&self) -> Vec<u8> {
-        self.bytes.clone()
-    }
-    #[wasm_bindgen(getter)]
-    pub fn report(&self) -> String {
-        self.report.clone()
-    }
-}
-
-#[wasm_bindgen(js_name = annotateDocx)]
-pub fn annotate_docx(docx: &[u8], comments: &str) -> Result<Annotated, JsError> {
-    let (bytes, report) = typeset_engine::annotate_docx(docx, comments).map_err(|e| JsError::new(&e))?;
-    Ok(Annotated { bytes, report })
-}
-
-/// Chapters of a file as an EPUB of their own (`typeset_engine::epub_of`).
-#[wasm_bindgen(js_name = epubOf)]
-pub fn epub_of(bytes: &[u8], name: &str, from: u32, to: u32) -> Result<Vec<u8>, JsError> {
-    typeset_engine::epub_of(bytes, name, from as usize, to as usize).map_err(|e| JsError::new(&e))
 }

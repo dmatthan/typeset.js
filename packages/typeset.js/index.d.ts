@@ -1,7 +1,7 @@
 // typeset.js: the elements and functions a site's script uses (the elements' attributes, events
 // and methods are the package's README).
 
-/** A bundled theme's name, or a theme as Volumen exports one. */
+/** A bundled theme's name, or a theme as the reader exports one. */
 export type Theme =
   'book' | 'slate' | 'linen' | 'clear' | 'warm' | 'open' | { format: 'typeset-theme/1'; [k: string]: unknown };
 

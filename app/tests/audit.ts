@@ -287,7 +287,7 @@ export async function layout(p: Page | Frame, roots: string[], touch: boolean, c
 }
 
 /** Nothing moving, so that what the rules see is what stays: the reader at rest (where
- *  there is one: the app's own pages), and, two frames on (an animation about to start has
+ *  there is one: the reader's own page), and, two frames on (an animation about to start has
  *  started: a dialog's fade, from nothing), every finite animation and transition finished. */
 export async function still(p: Page | Frame) {
   await p.waitForFunction(() => !(window as any).__typeset?.reader?.motion?.moving);

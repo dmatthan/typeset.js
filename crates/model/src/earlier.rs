@@ -69,8 +69,6 @@ impl From<V3> for super::Book {
             notes: b.notes,
             images: b.images,
             leading: None,
-            cover: None,
-            fixed: false,
             rtl: false,
         }
     }
