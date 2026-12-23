@@ -138,6 +138,9 @@
     overscroll-behavior: contain;
     padding: 24px 22px calc(22px + env(safe-area-inset-bottom));
     display: grid;
+    /* (each row its whole height, in a low window too: one that scrolls of itself, a note's
+       quoted words, was pressed down to nothing before the dialog scrolled) */
+    grid-auto-rows: max-content;
     grid-template-columns: minmax(0, 1fr);
     gap: 20px;
   }

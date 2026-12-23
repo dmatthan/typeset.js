@@ -140,6 +140,10 @@ export async function layout(p: Page | Frame, roots: string[], touch: boolean, c
             out.push(`text below 13 px: ${name(el)} (${s.fontSize})`);
           const range = document.createRange();
           range.selectNodeContents(n);
+          // (a label that clips, for its ellipsis, in a line lower than its letters are tall)
+          const tall = range.getClientRects()[0]?.height ?? 0;
+          if (s.overflowY !== 'visible' && el.clientHeight && el.clientHeight < tall - 0.5)
+            out.push(`the foot of its letters cut: ${name(el)} (${el.clientHeight} of ${Math.round(tall)})`);
           // each line of it as far as it can be seen (an ellipsis, a list scrolled part way)
           for (const line of [...range.getClientRects()].filter(r => r.width > 0.5)) {
             const v = inSight(el, line, true);

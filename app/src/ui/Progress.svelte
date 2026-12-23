@@ -157,6 +157,8 @@
     translate: -50% -50%;
     margin: 0;
     max-width: calc(100% - 32px);
+    /* (its line as tall as its face: it clips, for the ellipsis, and lost the foot of a g) */
+    line-height: 1.4;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
