@@ -556,8 +556,6 @@ mod tests {
             notes: vec![],
             images: vec![],
             leading: None,
-            cover: None,
-            fixed: false,
             rtl: false,
         }
     }

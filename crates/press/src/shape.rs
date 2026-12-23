@@ -569,10 +569,6 @@ impl Measurer {
         }
         k
     }
-
-    pub fn cached(&self) -> usize {
-        self.cache.iter().map(FxHashMap::len).sum()
-    }
 }
 
 #[cfg(test)]

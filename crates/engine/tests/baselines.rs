@@ -58,8 +58,6 @@ fn every_kind() -> Book {
         notes: vec![],
         images: vec![],
         leading: None,
-        cover: None,
-        fixed: false,
         rtl: false,
     }
 }

@@ -1,5 +1,5 @@
 //! An EPUB's package file: its metadata, its manifest, its spine, its table of contents
-//! (EPUB 3's nav, else NCX) and its cover.
+//! (EPUB 3's nav, else NCX).
 
 use super::{TocEntry, Zip, document, elements, expand_self_closing, resolve, split_href, text_of};
 use scraper::{ElementRef, Html};
@@ -146,18 +146,4 @@ fn ncx(z: &mut Zip, opf: &Html, manifest: &HashMap<String, Item>) -> Vec<TocEntr
         }
     }
     toc
-}
-
-/// The cover: an item marked cover-image (EPUB 3), else the one <meta name="cover">
-/// names; a picture (not SVG) under 8 MB.
-pub(super) fn cover(z: &mut Zip, opf: &Html, manifest: &HashMap<String, Item>) -> Option<typeset_model::Cover> {
-    let item = manifest.values().find(|m| m.props.split_whitespace().any(|p| p == "cover-image")).or_else(|| {
-        elements(opf, "meta")
-            .find(|e| e.attr("name") == Some("cover"))
-            .and_then(|e| e.attr("content"))
-            .and_then(|id| manifest.get(id))
-    });
-    item.filter(|m| m.media.starts_with("image/") && !m.media.contains("svg"))
-        .and_then(|m| z.bytes(&m.href).map(|b| typeset_model::Cover { mime: m.media.clone(), bytes: b }))
-        .filter(|c| c.bytes.len() < 8_000_000)
 }

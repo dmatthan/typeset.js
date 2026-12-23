@@ -3,12 +3,10 @@
 
 pub mod anchor;
 pub mod find;
-pub mod search;
 
 use rustc_hash::FxHashMap;
 use std::sync::Arc;
 pub use typeset_model::Book;
-use typeset_model::SectionKind;
 pub use typeset_press::Params;
 /// What the importer makes of a file, as a number (`typeset_ingest::VERSION`).
 pub const IMPORTER_VERSION: u32 = typeset_ingest::VERSION;
@@ -111,46 +109,6 @@ impl Request {
     }
 }
 
-/// What a library lists about a book, the same in every shell (each adds when and how the
-/// book came to it).
-#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
-pub struct Summary {
-    pub title: String,
-    pub author: String,
-    pub year: String,
-    pub words: usize,
-    pub chapters: usize,
-    #[serde(default)]
-    pub cover: bool,
-    /// Its maker laid out its pages (`Book::fixed`), known as it is imported.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub fixed: bool,
-}
-
-impl Summary {
-    pub fn of(book: &Book) -> Summary {
-        Summary {
-            title: book.meta.title.clone(),
-            author: book.meta.author.clone(),
-            year: book.meta.year.clone(),
-            words: book.words(),
-            chapters: book.sections.iter().filter(|s| s.kind == SectionKind::Chapter).count(),
-            cover: book.cover.is_some(),
-            fixed: book.fixed,
-        }
-    }
-}
-
-/// What the reader needs to know about a family to style it like the press sets it.
-#[derive(serde::Serialize)]
-pub struct FamilyInfo {
-    pub files: usize,
-    pub smcp: bool,
-    pub italic: bool,
-    /// (min, max) weight of each file.
-    pub weights: Vec<(f32, f32)>,
-}
-
 pub const DEFAULT_FAMILY: &str = "Literata";
 /// The face of preformatted text.
 pub const MONO_FAMILY: &str = "JetBrains Mono";
@@ -213,8 +171,8 @@ impl Engine {
         Ok(())
     }
 
-    /// The language whose patterns a book needs and the engine lacks, if any (the web
-    /// build fetches them before the first layout).
+    /// The language whose patterns a book needs and the engine lacks, if any (the worker
+    /// fetches them before the first layout).
     pub fn patterns_wanted(&self, id: &str) -> Option<&'static str> {
         let code = typeset_press::hyph::lang_code(&self.books.get(id)?.meta.lang)?;
         (!self.patterns.contains_key(code)).then_some(code)
@@ -236,18 +194,14 @@ impl Engine {
         Ok(())
     }
 
-    pub fn has_family(&self, family: &str) -> bool {
+    fn has_family(&self, family: &str) -> bool {
         self.families.get(family).is_some_and(|f| !f.files.is_empty())
     }
 
-    pub fn family_info(&self, family: &str) -> Option<FamilyInfo> {
-        let f = self.families.get(family)?;
-        Some(FamilyInfo {
-            files: f.files.len(),
-            smcp: f.smcp(),
-            italic: f.files.iter().any(|x| x.italic),
-            weights: f.files.iter().map(|x| (x.wmin, x.wmax)).collect(),
-        })
+    /// Whether a family has small capitals of its own (else the press and the page make them
+    /// from its capitals); none if the engine has not got it.
+    pub fn small_caps(&self, family: &str) -> Option<bool> {
+        self.families.get(family).map(|f| f.smcp())
     }
 
     /// The press for a request's typeface: its known families in order.
@@ -313,11 +267,6 @@ impl Engine {
         self.books.get(id).and_then(Book::save)
     }
 
-    /// The cover found at import (only until the book is saved and restored).
-    pub fn cover(&self, id: &str) -> Option<&typeset_model::Cover> {
-        self.books.get(id).and_then(|b| b.cover.as_ref())
-    }
-
     /// The sizes the reader measured for images it draws itself (rich blocks): CSS px at
     /// their natural width. Layouts made with the old sizes are dropped.
     pub fn set_image_sizes(&mut self, id: &str, sizes: &[(u32, u32, u32)]) -> bool {
@@ -331,8 +280,8 @@ impl Engine {
         true
     }
 
-    /// An image found at import (only until the book is saved and restored: the shells
-    /// store image bytes themselves).
+    /// An image found at import (only until the book is saved and restored: the page
+    /// stores image bytes itself).
     pub fn image(&self, id: &str, idx: usize) -> Option<&typeset_model::Image> {
         self.books.get(id).and_then(|b| b.images.get(idx)).filter(|i| !i.bytes.is_empty())
     }
@@ -343,11 +292,6 @@ impl Engine {
 
     pub fn book(&self, id: &str) -> Option<&Book> {
         self.books.get(id)
-    }
-
-    /// What a library lists about a book.
-    pub fn summary(&self, id: &str) -> Option<Summary> {
-        self.books.get(id).map(Summary::of)
     }
 
     pub fn forget(&mut self, id: &str) {
@@ -491,52 +435,6 @@ fn beyond_core(b: &Book) -> String {
         }
     });
     out
-}
-
-/// Readers' notes put into the writer's Word file as Word comments: the file again, and
-/// `{"placed": n, "unplaced": [indices]}`. One function for both shells.
-pub fn annotate_docx(docx: &[u8], comments_json: &str) -> Result<(Vec<u8>, String), String> {
-    let cs: Vec<typeset_ingest::annotate::Comment> = serde_json::from_str(comments_json).map_err(|e| e.to_string())?;
-    let a = typeset_ingest::annotate::annotate(docx, &cs).map_err(|e| e.to_string())?;
-    let report = serde_json::json!({ "placed": a.placed, "unplaced": a.unplaced }).to_string();
-    Ok((a.bytes, report))
-}
-
-/// Chapters `from` to `to` of a file as an EPUB of their own (`typeset_ingest::write`): a
-/// sample to put online, or a Word or Markdown manuscript as an EPUB (all its chapters).
-pub fn epub_of(bytes: &[u8], name: &str, from: usize, to: usize) -> Result<Vec<u8>, String> {
-    typeset_ingest::write::sample(bytes, name, from, to)
-}
-
-#[cfg(test)]
-mod report_tests {
-    use super::*;
-
-    #[test]
-    fn annotate_docx_report_is_valid_json() {
-        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
-        let docx = std::fs::read(format!("{root}/bench/fixtures/manuscript.docx")).unwrap();
-        let comments = r#"[{"quote":"__nonexistent_quote__","author":"A","text":"Note"}]"#;
-        let (_bytes, report) = annotate_docx(&docx, comments).unwrap();
-        let parsed: serde_json::Value = serde_json::from_str(&report).unwrap();
-        assert_eq!(parsed, serde_json::json!({ "placed": 0, "unplaced": [0] }));
-    }
-
-    /// The notes as the reader sends them: the words either side and the date may be
-    /// missing; the words, who made the note and what it says may not.
-    #[test]
-    fn annotate_docx_reads_the_notes_as_sent() {
-        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
-        let docx = std::fs::read(format!("{root}/bench/fixtures/manuscript.docx")).unwrap();
-        let full = r#"[{"quote":"q","prefix":"a","suffix":"b","author":"A","text":"T","date":"2026-10-15T12:00:00Z"}]"#;
-        assert!(annotate_docx(&docx, full).is_ok());
-        assert!(annotate_docx(&docx, r#"[{"quote":"q","author":"A","text":"T"}]"#).is_ok());
-        for missing in
-            [r#"[{"author":"A","text":"T"}]"#, r#"[{"quote":"q","text":"T"}]"#, r#"[{"quote":"q","author":"A"}]"#]
-        {
-            assert!(annotate_docx(&docx, missing).is_err(), "{missing}");
-        }
-    }
 }
 
 #[cfg(test)]

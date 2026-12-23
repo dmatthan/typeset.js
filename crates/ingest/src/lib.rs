@@ -1,8 +1,6 @@
 //! Book files in and out. Reads EPUB, Word (DOCX), Markdown and plain-text files into
-//! the book model; writes a book out as an EPUB 3 (`write`), and readers' notes into the
-//! writer's Word file as comments (`annotate`).
+//! the book model; writes a book out as an EPUB 3 (`write`).
 
-pub mod annotate;
 mod builder;
 mod doc;
 mod docx;
@@ -16,7 +14,7 @@ pub use typeset_model::Book;
 
 /// What this importer makes of a file, as a number: raised whenever a book read again
 /// would come out differently, so books read by an earlier one are read again from their
-/// file (the app keeps it). `IMPORTER_VERSION` in app/src/core/types.ts is the same
+/// address. `IMPORTER_VERSION` in app/src/core/types.ts is the same
 /// (scripts/rules.mjs checks).
 /// 1: before the version was kept. 2: the publisher's styles (hidden text, styles,
 /// alignment), rich blocks (diagram tables, SVG, MathML). 3: apparatus by its semantics.
@@ -225,8 +223,6 @@ pub(crate) fn finish_book(source: &[u8], meta: Meta, sections: Vec<Section>) -> 
         notes: vec![],
         images: vec![],
         leading: None,
-        cover: None,
-        fixed: false,
         rtl: false,
     }
 }

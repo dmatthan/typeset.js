@@ -72,7 +72,7 @@ impl RunProps {
 }
 
 /// A name without its namespace prefix (`w:p` is `p`).
-pub(crate) fn local(name: &str) -> &str {
+fn local(name: &str) -> &str {
     name.rsplit(':').next().unwrap_or(name)
 }
 
@@ -85,7 +85,7 @@ fn attr(e: &BytesStart, key: &str) -> Option<String> {
 }
 
 /// A toggle property (`<w:i/>`, `<w:i w:val="0"/>`).
-pub(crate) fn toggle(e: &BytesStart) -> bool {
+fn toggle(e: &BytesStart) -> bool {
     !matches!(attr(e, "val").as_deref(), Some("0") | Some("false") | Some("off") | Some("none"))
 }
 
@@ -99,7 +99,7 @@ fn raised(e: &BytesStart) -> Option<u8> {
 }
 
 /// The character an entity in the text stands for: one by number, or one of XML's five.
-pub(crate) fn entity(g: &BytesRef) -> Option<char> {
+fn entity(g: &BytesRef) -> Option<char> {
     let name: &str = g;
     match name {
         "amp" => Some('&'),
@@ -112,7 +112,7 @@ pub(crate) fn entity(g: &BytesRef) -> Option<char> {
 }
 
 /// A part of the file, as text (none if it unpacks to more than a book's page may).
-pub(crate) fn read(z: &mut zip::ZipArchive<std::io::Cursor<&[u8]>>, path: &str) -> Option<String> {
+fn read(z: &mut zip::ZipArchive<std::io::Cursor<&[u8]>>, path: &str) -> Option<String> {
     let mut s = String::new();
     z.by_name(path).ok()?.take(crate::TEXT_LIMIT + 1).read_to_string(&mut s).ok()?;
     (s.len() as u64 <= crate::TEXT_LIMIT).then_some(s)
