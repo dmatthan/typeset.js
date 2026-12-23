@@ -175,6 +175,33 @@ for (const id of ['book', 'slate', 'linen', 'clear', 'warm', 'open']) {
   });
 }
 
+// (the weights below a face's regular one are files of their own; small capitals the face
+// has not are drawn 30 heavier, so 385's come from the other file)
+for (const [family, weight] of [
+  ['Literata', 300],
+  ['Newsreader', 350],
+  ['Inter', 385],
+] as const)
+  test(`every line fits in a theme lighter than regular: ${family} at ${weight}`, async ({ page: p }) => {
+    const asked = new Set<string>();
+    p.on('request', r => r.url().endsWith('.ttf') && asked.add(r.url().split('/').pop()!));
+    await openSample(p);
+    await p.evaluate(
+      async font => {
+        const { parseTheme, saveUserTheme } = await import('/src/reader/themes.svelte.ts' as string);
+        const { theme } = parseTheme(JSON.stringify({ format: 'typeset-theme/1', name: 'Pale', font }));
+        saveUserTheme(theme);
+        (window as any).__typeset.settings.theme = theme.id;
+      },
+      { family, fallback: 'serif', weight, boldWeight: 700 },
+    );
+    const r = await fitAll(p);
+    expect(r.font).toContain(family);
+    expect([...asked]).toContain(`${family}-Light.ttf`);
+    expect(r.over, JSON.stringify(r)).toBe(0);
+    expect(r.corrected, JSON.stringify(r)).toBeLessThanOrEqual(r.lines / 1000);
+  });
+
 test('a line far wider than its box is brought inside it: its hyphen counted, its ligatures split, either way it runs', async ({
   page: p,
 }) => {

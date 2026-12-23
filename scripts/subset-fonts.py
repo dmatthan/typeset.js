@@ -14,6 +14,12 @@ unicode-range exact, so the browser picks a file per character as the engine's c
 does ("Literata", then "Literata~ext"). Checks that the two files together map every
 character the original did, to glyphs of the same width.
 
+A variable face whose own design is its regular weight (LIGHTER) is cut there too: the file
+has the weights from regular up, `<name>-Light.ttf` those below, which no built-in theme
+asks for. A face is two half fonts at that weight already, so nothing is rounded: a file's
+outlines and widths are the published ones at every weight it has. Nor do the files keep
+what nothing asks for: the layout features outside FEATURES, vertical writing's tables.
+
 Also app/src/styles/previews.css, the faces a theme may be set in as Aa shows them before
 any is chosen: "<name> preview", each only the letters of "Aa" and of its own name, in the
 file itself (some 65 KB for all, where the faces are megabytes).
@@ -87,12 +93,27 @@ def source(name):
     return path
 
 
+def opened(path):
+    """A face to be cut and saved. fontTools packs its tables itself: it would leave that to
+    HarfBuzz where uharfbuzz is installed, and the bytes would be another machine's."""
+    return TTFont(path, recalcTimestamp=False, cfg={'fontTools.ttLib.tables.otBase:USE_HARFBUZZ_REPACKER': False})
+
+
+# What the reader's text asks for: what a browser and harfrust apply unasked, and what
+# reader.css and the press turn on (old-style figures, small capitals). `frac` and its two
+# are unasked too, around a fraction slash (U+2044).
+FEATURES = ['ccmp', 'locl', 'rvrn', 'rlig', 'rclt', 'calt', 'clig', 'liga', 'curs', 'dist', 'kern', 'mark', 'mkmk',
+            'abvm', 'blwm', 'frac', 'numr', 'dnom', 'onum', 'pnum', 'smcp', 'c2sc']
+UNUSED = ['VVAR', 'vhea', 'vmtx', 'VORG']
+# The families cut at their regular weight, 400 being where their own axis stands.
+LIGHTER = ('Literata', 'Inter', 'Newsreader')
+
 # family, file, weight (CSS), style — the same as app/src/core/fonts.ts (scripts/fonts.mjs
 # checks the CSS written from these against it)
 FACES = [
-    ('Literata', 'Literata', '100 1000', 'normal'), ('Literata', 'Literata-Italic', '100 1000', 'italic'),
-    ('Inter', 'Inter', '100 1000', 'normal'), ('Inter', 'Inter-Italic', '100 1000', 'italic'),
-    ('Newsreader', 'Newsreader', '100 1000', 'normal'), ('Newsreader', 'Newsreader-Italic', '100 1000', 'italic'),
+    (f, f + i + part, w, s) for f in LIGHTER for i, s in (('', 'normal'), ('-Italic', 'italic'))
+    for part, w in (('', '400 1000'), ('-Light', '100 399'))
+] + [
     ('Fraunces', 'Fraunces', '100 1000', 'normal'), ('Fraunces', 'Fraunces-Italic', '100 1000', 'italic'),
     ('Nunito Sans', 'NunitoSans', '100 1000', 'normal'), ('Nunito Sans', 'NunitoSans-Italic', '100 1000', 'italic'),
     ('JetBrains Mono', 'JetBrainsMono', '100 1000', 'normal'),
@@ -127,9 +148,25 @@ def compact(cps):
     return ', '.join(out)
 
 
-def cut(src, dst, cps):
+def half(f, light):
+    """The weights of a face from its regular one up (or down, `light`). Its variations are
+    kept as they are published, those of the other half left out: fontTools' own would be
+    worked out again, and rounded."""
+    wght = next(a for a in f['fvar'].axes if a.axisTag == 'wght')
+    assert wght.defaultValue == 400
+    ours = lambda v: 'wght' not in v.axes or (v.axes['wght'][1] < 0) == light
+    kept = {g: [v for v in vs if ours(v)] for g, vs in f['gvar'].variations.items()}
+    limits = (wght.minValue, 400, 400) if light else (400, 400, wght.maxValue)
+    f = instancer.instantiateVariableFont(f, {'wght': limits}, optimize=False,
+                                          overlap=instancer.OverlapMode.KEEP_AND_DONT_SET_FLAGS)
+    f['gvar'].variations.update((g, v) for g, v in kept.items() if g in f['gvar'].variations)
+    return f
+
+
+def cut(src, dst, cps, part=None):
     opts = subset.Options()
-    opts.layout_features = ['*']       # every feature a theme may ask for
+    opts.layout_features = FEATURES
+    opts.drop_tables += UNUSED
     opts.hinting = True                # keep `prep`: FreeType autohints a font without it
     opts.notdef_outline = True
     opts.name_IDs = ['*']
@@ -138,10 +175,12 @@ def cut(src, dst, cps):
     opts.legacy_kern = True
     opts.symbol_cmap = True
     # (the source's timestamp kept, so the same input makes the same bytes)
-    f = TTFont(src, recalcTimestamp=False)
+    f = opened(src)
     s = subset.Subsetter(opts)
     s.populate(unicodes=cps)
     s.subset(f)
+    if part:
+        f = half(f, part == 'light')
     f.save(dst)
 
 
@@ -152,8 +191,8 @@ def widths(path):
 
 
 def preview(name, text):
-    """A core file cut to these characters, at the size the cards are set in."""
-    f = TTFont(os.path.join(OUT, name + '.ttf'), recalcTimestamp=False)
+    """A face cut to these characters, at the size the cards are set in."""
+    f = opened(source(name))
     if 'fvar' in f:
         # (the weight stays, which a reader changes, and the axes a theme sets)
         size = {'opsz': 21, 'wdth': 100, 'YTLC': 500}
@@ -175,10 +214,11 @@ def previews():
     css = ['/* Generated by scripts/subset-fonts.py: do not edit. The faces a theme may be set in, as Aa',
            '   shows them before one is chosen: the letters of "Aa" and of each one\'s name. */']
     for fam, name, weight, style in FACES:
-        if style == 'italic' or fam == 'JetBrains Mono':
+        if style == 'italic' or fam == 'JetBrains Mono' or name.endswith('-Light'):
             continue
         # (the space too: the browser takes a line's height from the first face that has it)
-        data = preview(name, 'Aa ' + (fam if weight in ('100 1000', '400') else ''))
+        data = preview(name, 'Aa ' + (fam if weight != '500' and weight != '600' and weight != '700' else ''))
+        weight = '100 1000' if weight == '400 1000' else weight  # (whole: the letters are few)
         css.append(f'@font-face {{ font-family: "{fam} preview"; src: url("data:font/ttf;base64,{data}") format("truetype"); font-weight: {weight}; }}')
     open(PREVIEWS, 'w').write('\n'.join(css) + '\n')
     print(f'previews: {os.path.getsize(PREVIEWS) // 1024} KB; wrote {os.path.relpath(PREVIEWS, ROOT)}')
@@ -190,13 +230,14 @@ def main():
            '   the core and the rest, by unicode-range, as the engine chains "Name", "Name~ext". */']
     total = [0, 0, 0]
     for fam, name, weight, style in FACES:
-        src = source(name)
+        src = source(name.removesuffix('-Light'))
+        part = 'light' if name.endswith('-Light') else 'heavy' if fam in LIGHTER else None
         cmap = TTFont(src).getBestCmap()
         all_cps = set(cmap)
         core_cps = {c for c in all_cps if in_ranges(c, core)}
         ext_cps = all_cps - core_cps
-        cut(src, os.path.join(OUT, name + '.ttf'), core_cps)
-        cut(src, os.path.join(OUT, name + '.ext.ttf'), ext_cps)
+        cut(src, os.path.join(OUT, name + '.ttf'), core_cps, part)
+        cut(src, os.path.join(OUT, name + '.ext.ttf'), ext_cps, part)
         # the split loses nothing and changes no width
         w0, wc, we = widths(src), widths(os.path.join(OUT, name + '.ttf')), widths(os.path.join(OUT, name + '.ext.ttf'))
         assert set(wc) == core_cps and set(we) == ext_cps, name
