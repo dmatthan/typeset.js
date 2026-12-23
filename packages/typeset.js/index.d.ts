@@ -8,8 +8,11 @@ export type Theme =
 /** What a book is opened with: <typeset-book>'s attributes, in camelCase or as written;
  *  not `back` (closing the book is the way back). */
 export interface BookOptions {
-  /** The book: EPUB, Word (.docx) or Markdown, by its address. */
-  src: string;
+  /** The book: EPUB, Word (.docx), Markdown or plain text, by its address, or as a file the page
+   *  has (`TypesetBook.load`). */
+  src: string | Blob | ArrayBuffer;
+  /** What a file is called, where it is not a `File`: `notes.md`. */
+  name?: string;
   /** Only these chapters: "3", "1-3". */
   chapters?: string | number;
   /** Where it opens: "text" (its first chapter, past the title page), a chapter's number, from
@@ -123,6 +126,9 @@ interface Listen<Element, Events, Options> {
 /** <typeset-book>: a book in its place on the page: a page's shape, unless the page's CSS
  *  sizes it. */
 export interface TypesetBook extends HTMLElement {
+  /** Opens a book the page has, in place of the one at `src`: a file its visitor chose, or one it
+   *  fetched itself or made. `name`: a File's own, without it (a name in `.md` is Markdown). */
+  load(file: Blob | ArrayBuffer, name?: string): void;
   /** Once ready: turns to the next page (or the next two, side by side), or back. */
   next(): void;
   prev(): void;

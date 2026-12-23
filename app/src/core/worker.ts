@@ -1,7 +1,7 @@
 /** The engine, in a Web Worker: WebAssembly, asked by message. It keeps nothing: a book it is
  *  asked about and does not have, it asks the page for (web.ts). */
 /// <reference lib="webworker" />
-import init, { Engine, catchPanics, lastPanic, importerVersion } from './pkg/typeset_wasm.js';
+import init, { Engine, bookId, catchPanics, lastPanic, importerVersion } from './pkg/typeset_wasm.js';
 import wasmUrl from './pkg/typeset_wasm_bg.wasm?url';
 import type { LayoutParams, NoteAnchor, Place, Read, WorkerOps } from './types';
 import type { FontFile } from './fonts';
@@ -69,9 +69,12 @@ async function ensure(id: string) {
 }
 
 const ops = {
-  /** Reads a file (in a worker of its own, ended once it has given the book: see web.ts). */
-  async read(bytes: Uint8Array, name: string, chapters?: [number, number]): Promise<Read> {
+  /** Reads a file (in a worker of its own, ended once it has given the book: see web.ts); one
+   *  whose book is among those it `has` is not read again, and its id is given. */
+  async read(bytes: Uint8Array, name: string, chapters?: [number, number], has: string[] = []): Promise<Read | string> {
     await ready;
+    const known = bookId(bytes, ...(chapters ?? []));
+    if (has.includes(known)) return known;
     // (an extract of some chapters, for a page: typeset.js)
     const id = chapters ? eng.import_chapters(bytes, name, chapters[0], chapters[1]) : eng.import(bytes, name);
     const images = Array.from({ length: eng.imageCount(id) }, (_, i) => {
@@ -166,7 +169,7 @@ self.onmessage = async (e: MessageEvent) => {
 
 /** What of an answer is handed over rather than copied: its bytes. */
 function handed(op: keyof WorkerOps, value: unknown): Transferable[] {
-  if (op === 'read') {
+  if (op === 'read' && typeof value !== 'string') {
     const { saved, images } = value as Read;
     return [saved.buffer, ...images.flatMap(im => (im ? [im.bytes.buffer] : []))] as ArrayBuffer[];
   }

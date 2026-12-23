@@ -107,6 +107,10 @@ export function webCore(): Core & {
     };
     try {
       const read = await ask('read', args, [args[0].buffer]);
+      if (typeof read === 'string') {
+        end();
+        return { id: read, stored: Promise.resolve() };
+      }
       const { id } = read.kept;
       const stored = books.hold(read);
       stored.catch(() => {});

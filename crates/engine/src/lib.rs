@@ -14,6 +14,12 @@ pub use typeset_model::Book;
 pub use typeset_press::{Params, Ruler};
 /// What the importer makes of a file, as a number (`typeset_ingest::VERSION`).
 pub const IMPORTER_VERSION: u32 = typeset_ingest::VERSION;
+
+/// The id a file's book has once it is read (its chapters `from` to `to`, an extract, another).
+pub fn book_id(bytes: &[u8], chapters: Option<(usize, usize)>) -> String {
+    let id = typeset_ingest::id_of(bytes);
+    chapters.map_or(id.clone(), |(from, to)| format!("{id}-{from}-{to}"))
+}
 use typeset_press::hyph::Patterns;
 use typeset_press::{Family, Press, SectionLayout, Typeface, Typo};
 
@@ -249,7 +255,7 @@ impl Engine {
     pub fn import_chapters(&mut self, bytes: &[u8], name: &str, from: usize, to: usize) -> Result<String, String> {
         let mut book = typeset_ingest::any(bytes, name).map_err(|e| e.to_string())?;
         book.keep_chapters(from, to)?;
-        book.id = format!("{}-{from}-{to}", book.id);
+        book.id = book_id(bytes, Some((from, to)));
         Ok(self.insert(book))
     }
 

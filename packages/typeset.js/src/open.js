@@ -6,16 +6,17 @@ import { Base, tell } from './page.js';
 /** @import { TypesetBook } from './book.js' */
 
 /** A book opened over the whole window, from `attrs` as <typeset-book> takes them (named as
- *  written or in camelCase: `endHref`): a book expanded at once, its box nowhere, so that
+ *  written or in camelCase: `endHref`; `src`, a file too, which `name` names): a book expanded at once, its box nowhere, so that
  *  closing it (the reader's × Close, Escape, the browser's Back) takes it away, the page as
  *  it was, the focus where it was. Returns the <typeset-book> and how to close it.
  *  @param {Record<string, unknown>} [attrs]
  *  @param {() => void} [onclose]
  *  @returns {{ book: TypesetBook, close: () => void }} */
-export function open(attrs = {}, onclose) {
+export function open({ name, ...attrs } = {}, onclose) {
   const book = /** @type {TypesetBook} */ (document.createElement('typeset-book'));
   for (const [k, v] of Object.entries(attrs))
-    if (v != null && v !== false)
+    if (k === 'src' && v && typeof v === 'object') book.load(/** @type {Blob} */ (v), /** @type {string} */ (name));
+    else if (v != null && v !== false)
       book.setAttribute(
         k.replace(/[A-Z]/g, c => '-' + c.toLowerCase()),
         v === true ? '' : String(v),

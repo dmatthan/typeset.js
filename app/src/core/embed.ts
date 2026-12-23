@@ -16,10 +16,12 @@
  *                   back (the reader's Back, where the page asked for one with no address)
  *                   expand (the page fills its window with the book)   close (its box again)
  *                   paper { paper } (the reader's, for the page's edges)
+ *                   file (a book the page hands over: it is asked for)
  *    page → frame   goto { chapter } | goto { section } | goto { at } | goto { result }
  *                   goto { highlight } | goto { cfi }   turn { by: 1 or -1 }   ask { id, what, … } (reader/asked.ts)   theme { theme: id or typeset-theme/1 }
  *                   place { place } (where the book is now: box or window)
  *                   set { as } (how the book is set, changed: as in the address, `embedOptions`)
+ *                   file { file } (the book, a Blob, where the address says one is given)
  *  The page names its origin in the address (`host`); without it the frame says nothing
  *  and takes no commands. */
 import { stale, type BookData, type Core } from './types';
@@ -74,6 +76,8 @@ const ALL: Features = {
  *  this browser, how much interface, what is turned off, and the page's own origin. */
 export interface EmbedOptions {
   src: string | null;
+  /** In its place, the name of a file the page has, and gives when asked (`file`). */
+  file?: string;
   chapters?: [number, number];
   /** Where a book not read before opens: where its text begins, a chapter (from 1), or an
    *  EPUB CFI; otherwise at its title page. */
@@ -140,6 +144,7 @@ export function embedOptions(hash: string): EmbedOptions {
   const host = url(q.get('host'));
   return {
     src: url(q.get('src')),
+    file: q.get('file') ?? undefined,
     chapters: chapters && chapters[0] >= 1 && chapters[1] >= chapters[0] ? chapters : undefined,
     start: read('start', '"text", a chapter\'s number, from 1, or an EPUB CFI', v =>
       v === 'text' || v.startsWith('epubcfi(') ? v : /^[1-9]\d*$/.test(v) ? +v : undefined,
@@ -181,7 +186,8 @@ export function tellPage(
     | 'back'
     | 'expand'
     | 'close'
-    | 'paper',
+    | 'paper'
+    | 'file',
   detail: Record<string, unknown> = {},
 ) {
   if (window.parent === window || !embedOpts.host) return;
@@ -217,14 +223,21 @@ export type Command =
   | { type: 'set'; as: string }
   | { type: 'place'; place: 'box' | 'window' };
 
-/** Listens for the page's commands: from the frame's own parent and its named origin only,
- *  in this version of the messages. */
+/** Whether a message is the page's: from the frame's own parent and its named origin only, in
+ *  this version of the messages. */
+const fromPage = (e: MessageEvent) =>
+  e.source === window.parent &&
+  e.origin === embedOpts.host &&
+  !!e.data &&
+  typeof e.data === 'object' &&
+  e.data.typeset === PROTOCOL;
+
+/** Listens for the page's commands. */
 export function onCommand(run: (c: Command) => void) {
   if (!embedOpts.host) return;
   addEventListener('message', e => {
-    if (e.source !== window.parent || e.origin !== embedOpts.host) return;
+    if (!fromPage(e)) return;
     const d = e.data;
-    if (!d || typeof d !== 'object' || d.typeset !== PROTOCOL) return;
     const counted = (n: unknown) => Number.isInteger(n);
     if (
       d.type === 'goto' &&
@@ -279,16 +292,21 @@ export function embedMoved(where: { at: number }, end: boolean, cfi: () => Promi
   const mine = (tellT = window.setTimeout(() => void tell(), 250));
 }
 
-/** Fetches the book (or finds it, unchanged since last time and read by this importer) and
- *  gives its id, and the book as its reader last had it (`old`) if it is another now, or
- *  was read again; or why it cannot. */
-export async function embeddedBook(core: Core): Promise<{ id: string; old?: BookData } | { error: string }> {
-  const src = embedOpts.src;
-  const chapters = embedOpts.chapters;
-  if (!src)
-    return {
-      error: 'No book is named: the address should end with #src= and the address of an EPUB, Word or Markdown file.',
-    };
+/** A book on its way: what it is called and where, as its reader is told of it, what it is known
+ *  by from visit to visit, the state it is in there, if that can be told without the whole of it,
+ *  and its bytes. */
+interface Source {
+  name: string;
+  where: string;
+  memo: string;
+  tag: string;
+  bytes: () => Promise<ArrayBuffer>;
+  /** It will not be needed after all. */
+  leave?: () => void;
+}
+
+/** The book at an address, or why it cannot be had. */
+async function fetched(src: string): Promise<Source | { error: string }> {
   const host = new URL(src).host;
   let r: Response;
   try {
@@ -299,31 +317,64 @@ export async function embeddedBook(core: Core): Promise<{ id: string; old?: Book
     };
   }
   if (!r.ok) return { error: `The book is not at the address given (${host} answered ${r.status}).` };
-  // the same file as last time: no need to read it again
-  const tag =
-    r.headers.get('etag') ??
-    (r.headers.get('last-modified') ? `${r.headers.get('last-modified')}/${r.headers.get('content-length')}` : '');
-  const memo = 'embed.' + src + (chapters ? `#${chapters.join('-')}` : '');
-  const known = kv.get<{ id: string; tag: string } | null>(memo, null);
-  const before = await core.kept();
-  const had = before.find(e => e.id === known?.id);
-  if (tag && known?.tag === tag && had && !stale(had)) {
-    r.body?.cancel().catch(() => {});
-    return { id: had.id };
-  }
-  core.expectFile();
-  const bytes = new Uint8Array(await r.arrayBuffer());
   let name = new URL(src).pathname.split('/').pop() || 'book.epub';
   try {
     name = decodeURIComponent(name);
   } catch {
     // (a % that escapes nothing: "100%.epub", as an address may have it, is the name itself)
   }
-  // (as it is kept now: read again, it takes its own place)
-  const old = had && (await core.open(had.id).catch(() => undefined));
+  return {
+    name,
+    where: `The file at ${host}`,
+    memo: src,
+    tag:
+      r.headers.get('etag') ??
+      (r.headers.get('last-modified') ? `${r.headers.get('last-modified')}/${r.headers.get('content-length')}` : ''),
+    bytes: () => r.arrayBuffer(),
+    leave: () => void r.body?.cancel().catch(() => {}),
+  };
+}
+
+/** A file the page has, asked of it. */
+const given = (name: string): Promise<Source> =>
+  new Promise(res => {
+    addEventListener('message', function got(e) {
+      if (!fromPage(e) || e.data.type !== 'file' || !(e.data.file instanceof Blob)) return;
+      removeEventListener('message', got);
+      const { file } = e.data;
+      res({ name, where: `“${name}”`, memo: 'file:' + name, tag: '', bytes: () => file.arrayBuffer() });
+    });
+    tellPage('file');
+  });
+
+/** Gets the book (or finds it, unchanged since last time and read by this importer) and
+ *  gives its id, and the book as its reader last had it (`old`) if it is another now, or
+ *  was read again; or why it cannot. */
+export async function embeddedBook(core: Core): Promise<{ id: string; old?: BookData } | { error: string }> {
+  const { src, file, chapters } = embedOpts;
+  if (!src && !file)
+    return {
+      error: 'No book is named: the address should end with #src= and the address of an EPUB, Word or Markdown file.',
+    };
+  const from = file ? await given(file) : await fetched(src!);
+  if ('error' in from) return from;
+  const memo = 'embed.' + from.memo + (chapters ? `#${chapters.join('-')}` : '');
+  const known = kv.get<{ id: string; tag: string } | null>(memo, null);
+  const before = await core.kept();
+  const had = before.find(e => e.id === known?.id);
+  // the same file as last time: no need to have it again
+  if (from.tag && known?.tag === from.tag && had && !stale(had)) {
+    from.leave?.();
+    return { id: had.id };
+  }
+  core.expectFile();
   try {
-    const { id, stored } = await core.importFile(bytes, name, chapters);
-    kv.set(memo, { id, tag });
+    const bytes = new Uint8Array(await from.bytes());
+    // (as it is kept now: read again, it takes its own place)
+    const old = had && (await core.open(had.id).catch(() => undefined));
+    const here = before.filter(e => !stale(e)).map(e => e.id);
+    const { id, stored } = await core.importFile(bytes, from.name, chapters, here);
+    kv.set(memo, { id, tag: from.tag });
     // (read already: where the browser stores nothing it is only read again the next time, which
     // matters to a page that asked for its reader to be remembered)
     stored
@@ -333,8 +384,9 @@ export async function embeddedBook(core: Core): Promise<{ id: string; old?: Book
           embedOpts.remember &&
           console.warn(`typeset.js: this browser remembers nothing here (${(e as Error).message}).`),
       );
-    return { id, old };
+    // (an address has its book in every version; two files of one name may be two books)
+    return file && old?.id !== id ? { id } : { id, old };
   } catch (e) {
-    return { error: `The file at ${host} could not be read as a book (${(e as Error).message}).` };
+    return { error: `${from.where} could not be read as a book (${(e as Error).message}).` };
   }
 }
