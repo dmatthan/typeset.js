@@ -451,7 +451,7 @@ test('a phone: the colour around the page follows it; nothing scrolls the frame;
     return '#' + [...c.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('');
   });
   await expect.poll(edge).toBe(paper);
-  // Safari's (WebKit's) own: a box it can find at the top, else an installed app's top is
+  // Safari's (WebKit's) own: a box it can find at the top, else the top is
   // blurred, the bar with it (its height is the status bar's band, none here)
   if (p.context().browser()?.browserType().name() === 'webkit') {
     const top = () =>

@@ -288,12 +288,12 @@ test('rich blocks are measured where nothing runs or fetches, never in the page'
   });
   // markup as a book saved by an earlier importer may hold it: a handler, a picture to fetch
   const r = await p.evaluate(async () => {
-    // (the dev server's module, as the app loads it)
+    // (the dev server's module, as the reader loads it)
     const path = '/src/reader/rich.ts';
     const { measureRich }: typeof import('../src/reader/rich') = await import(/* @vite-ignore */ path);
     const w = window as any;
     w.ran = 0;
-    // what reached the page itself (the app's own work adds and removes its probes meanwhile)
+    // what reached the page itself (the reader's own work adds and removes its probes meanwhile)
     const added: string[] = [];
     new MutationObserver(ms =>
       ms.forEach(m =>

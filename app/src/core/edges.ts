@@ -3,7 +3,7 @@
  *  has no frame of another colour; it changes as the surface does (`ms`: at once between
  *  views, with the reader's own fade between themes).
  *
- *  Browsers take it from different places: Chrome on Android and installed apps from
+ *  Browsers take it from different places: Chrome on Android from
  *  `theme-color`; Safari 26 on iOS ignores that and takes the background of a
  *  `position: fixed` element at least 90% wide that a hit test finds 4 px inside the top
  *  (and the bottom) edge, else the body's, and fills the band under its bars with it

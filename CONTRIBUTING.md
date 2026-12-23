@@ -126,7 +126,7 @@ script is given one of your own. Setup installs Chromium and Firefox; WebKit, fo
 | `node bench/shots.mjs outdir` | pictures: the type panel, a search | dev server |
 | `node bench/content-shots.mjs outdir` | pictures: an image, the lightbox, a note | dev server |
 | `node bench/phone-shots.mjs outdir` | pictures: every surface on an emulated phone | dev server |
-| `node bench/wasm-import.mjs [rounds] [file...]` | imports with the web build's engine, on damaged copies too | the engine built (`scripts/build-wasm.sh`) |
+| `node bench/wasm-import.mjs [rounds] [file...]` | imports with the browser's engine, on damaged copies too | the engine built (`scripts/build-wasm.sh`) |
 
 ## Finding your way
 
