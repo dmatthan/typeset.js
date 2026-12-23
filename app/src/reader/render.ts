@@ -288,8 +288,9 @@ function textHTML({ flags, spaces, top, bi, b, x, avail, nat, s, e }: Line, { M,
   if (b.k === BlockKind.Sign) cls += ' sc2';
   const left = rtl(b) ? ((cls += ' rtl'), M.colW - x - avail) : x;
   // a line knows how far it is from the column's edges (its indent; less than nothing where it
-  // hangs), so that the wash of a paragraph picked is one block; a table's cell, from the left
-  const edge = (name: string, px: number) => (Math.abs(px) < 0.01 ? '' : `;${name}:${px.toFixed(2)}px`);
+  // hangs), so that the wash of a paragraph picked is one block; a table's cell, from the left.
+  // A first line its book sets further out than any mark hangs is washed from where it starts
+  const edge = (name: string, px: number) => (Math.abs(px) < 0.01 || px < -M.fs ? '' : `;${name}:${px.toFixed(2)}px`);
   const edges = edge('--x', left) + (flags & Flag.Cell ? '' : edge('--xr', M.colW - left - avail));
   let style = `top:${top}px;left:${left.toFixed(2)}px;width:${avail.toFixed(2)}px${edges}`;
   // a table set smaller: its size, and optical sizes to match (as the press measures)

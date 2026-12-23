@@ -3,7 +3,8 @@
 //! past it, as in books set by hand, and the letters make the edge. The breaker counts them as
 //! that much narrower (brk.rs), and a line's box reaches out to hold them (fill.rs).
 
-use crate::brk::{INF, Item, K, Shape, Spans};
+use crate::brk::Shape;
+use crate::items::{INF, Item, K, Spans};
 use crate::shape::Measurer;
 
 /// How far a line stands out past its box at its start and at its end, px.
@@ -57,7 +58,7 @@ pub(crate) fn hangs(m: &mut Measurer, its: &[Item], text: &str, spans: &Spans, s
                     let c = text[s..].chars().next().unwrap_or(' ');
                     let start = px(c, s, of(c).0);
                     out[since.unwrap_or(0)..i].iter_mut().for_each(|at| at.1 = start);
-                    if since.is_none() {
+                    if since.is_none() && !sh.mark {
                         out[its.len()].1 = start;
                     }
                 }
@@ -102,7 +103,7 @@ mod tests {
         let hyphen = 0.5 * m.hyphen;
         let mut met = [0; 4];
         for rest in (100..300).map(|w| w as f32) {
-            let sh = Shape { first: rest, rest, justify: true, hyphenate: true, hang: true };
+            let sh = Shape { first: rest, rest, justify: true, hyphenate: true, hang: true, mark: false };
             for l in break_lines(&mut m, text, &[(0, text.len(), 0)], &sh, Some(&en)) {
                 let t = &text[l.s as usize..l.e as usize];
                 let (start, end) = l.hang;

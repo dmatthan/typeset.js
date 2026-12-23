@@ -221,7 +221,14 @@ fn set_break(b: &Block, bi: u32, p: &Params) -> Para {
 fn set_verse(m: &mut Measurer, b: &Block, bi: u32, p: &Params) -> Para {
     let em = p.typo.size;
     let (x1, x2) = (EM_VERSE * em, (EM_VERSE + EM_VERSE_HANG) * em);
-    let sh = Shape { first: p.measure - x1, rest: p.measure - x2, justify: false, hyphenate: false, hang: false };
+    let sh = Shape {
+        first: p.measure - x1,
+        rest: p.measure - x2,
+        justify: false,
+        hyphenate: false,
+        hang: false,
+        mark: false,
+    };
     let spans = spans_with(b, 0, p.link_runs);
     let mut lines = Vec::new();
     let mut base = 0usize;
@@ -300,6 +307,7 @@ fn set_paras(
                 justify,
                 hyphenate,
                 hang: matches!(b.kind, Kind::P | Kind::Q | Kind::Li),
+                mark: flags & flag::BULLET != 0,
             };
             let lines = break_lines(m, &b.text, &spans_with(b, add, p.link_runs), &sh, lang);
             Para {

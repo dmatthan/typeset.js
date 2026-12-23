@@ -65,7 +65,8 @@ has each (`app/src/reader/faces.ts`), loads them, and names the same ones to the
 The section a book opens at waits for its own alone; the rest of the book for the rest.
 
 The press predicts each line's width, the page checks every line it draws (`verify.ts`)
-and corrects what the prediction missed: no line ever crosses its margin.
+and corrects what the prediction missed: no line ever crosses its margin, but for the
+marks hung there.
 
 ## Input, and a setting changed
 

@@ -65,9 +65,9 @@ export const PLAIN_LOOK: Look = { size: 13, lineSpacing: 1.2, margins: 0 };
 
 /** The curtains' fade, px, from the gutter's middle out (reader.css). */
 export const FADE = 10;
-/** The most a line's punctuation stands out past its column, in em (the press's hang.rs: a full
- *  stop's or a low quotation mark's), and a little over. */
-const HANG = 0.2;
+/** The most a line's punctuation is seen to stand out past its column, in em: the ink of what
+ *  the press hangs (hang.rs), in any bundled face (Fraunces' italic quotation marks). */
+const HANG = 0.28;
 /** A spread of exactly the chosen columns filling the window, like an open book, each column
  *  a page.
  *  - A page's margins are a tenth of its width, as Apple Books sets a phone's.

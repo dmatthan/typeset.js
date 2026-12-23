@@ -96,7 +96,7 @@ impl Table<'_> {
     /// cells one column wide; spanning cells widen theirs afterwards.
     fn bounds(&self, m: &mut Measurer, hyph: bool) -> Bounds {
         let (text, n) = (&self.b.text, self.n);
-        let sp = crate::brk::Spans { spans: self.spans };
+        let sp = crate::items::Spans { spans: self.spans };
         let mut out = Bounds { lo: vec![0f32; n], hi: vec![0f32; n], spanning: Vec::new() };
         for &Cell { col: c, span, s, e, .. } in self.cells {
             if e <= s {
@@ -110,7 +110,7 @@ impl Table<'_> {
                 for w in line.split(' ') {
                     let end = ws + w.len();
                     let cuts = match self.lang {
-                        Some(l) if hyph => crate::brk::syllable_cuts(text, &sp, (ws, end), l),
+                        Some(l) if hyph => crate::items::syllable_cuts(text, &sp, (ws, end), l),
                         _ => Vec::new(),
                     };
                     let mut a = ws;
@@ -223,7 +223,14 @@ impl Table<'_> {
             // must not come out a hair wider than it
             let end = (c + span).min(n);
             let w = (widths[c..end].iter().sum::<f32>() + gutter * (end - c - 1) as f32).max(em).min(p.measure - x[c]);
-            let sh = crate::brk::Shape { first: w, rest: w, justify: false, hyphenate: w < em * 14.0, hang: false };
+            let sh = crate::brk::Shape {
+                first: w,
+                rest: w,
+                justify: false,
+                hyphenate: w < em * 14.0,
+                hang: false,
+                mark: false,
+            };
             let lines = if e > s {
                 break_lines(
                     m,
