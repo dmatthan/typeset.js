@@ -51,7 +51,7 @@ export function fitColumn(col: HTMLElement, fs: number) {
   // can still be wider than the column: it is set smaller until its text lies within the
   // column's edges (rare: the read below runs only for display type, once per column)
   const disp = col.querySelectorAll<HTMLElement>(
-    '.chead .title, .chead .label, .chead .part, .leaf .tl-title, .leaf .tl-sub, .leaf .rc-title, .leaf .el-text, .leaf .co-finis, .leaf .co-title',
+    '.chead .title, .chead .label, .chead .part, .leaf .tl-title, .leaf .tl-sub, .leaf .co-finis, .leaf .co-title',
   );
   if (disp.length) {
     const box = col.getBoundingClientRect();

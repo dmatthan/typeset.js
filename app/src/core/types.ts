@@ -15,6 +15,7 @@
  *    a     a head line's place: 0 the start, 1 centred, 2 the end
  *    img   an image block's image (its index in `images`)
  *    tb    a table block's shape
+ *    m     a list item's mark
  *    at    the key of the block a note is printed at
  *    f     the faces a section (or the book's title and notes) is set in (`Faces`)
  *
@@ -35,7 +36,6 @@ export interface BookData {
   title: string;
   subtitle: string;
   author: string;
-  year: string;
   lang: string;
   words: number;
   /** The leading the book sets its text in, where it sets one (an EPUB's styles). */

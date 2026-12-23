@@ -1,5 +1,5 @@
 //! Manuscripts as writers keep them (Word, Markdown): a run of paragraphs, some of them
-//! headings, with footnotes. The importers (`docx.rs`, `markdown.rs`) produce a `Doc`;
+//! headings, with footnotes. The importers (`docx/`, `markdown.rs`) produce a `Doc`;
 //! this turns it into a book: chapters from the headings, the rest as the EPUB importer
 //! would set it.
 

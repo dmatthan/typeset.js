@@ -42,8 +42,8 @@ pub const VERSION: u32 = 9;
 
 #[derive(Debug)]
 pub enum Error {
-    /// The file is not one the importers read, or is damaged; the message finishes "Couldn't
-    /// open it: …".
+    /// The file is not one the importers read, or is damaged; the message is what stands in
+    /// the brackets of "The book could not be opened (…)."
     Unreadable(&'static str),
     /// No readable text was found.
     Empty,
@@ -107,7 +107,7 @@ pub fn any(bytes: &[u8], file_name: &str) -> Result<Book, Error> {
 }
 
 /// A kind of file the importers do not read, told by its first bytes (or a zip's contents),
-/// as the end of "Couldn't open it: …".
+/// as `Error::Unreadable` has it.
 fn foreign(b: &[u8]) -> Option<&'static str> {
     let at = |o: usize, sig: &[u8]| b.len() >= o + sig.len() && &b[o..o + sig.len()] == sig;
     if at(0, b"%PDF") {
@@ -205,7 +205,7 @@ pub(crate) fn esc(s: &str) -> String {
 }
 
 /// FNV-1a, 64-bit: a book's id (of its file's bytes) and the seed of its blocks' keys (of
-/// a file's name, or a path within an EPUB). Stored books, marks and notes hold both, so
+/// a file's name, or a path within an EPUB). Stored books, places and notes hold both, so
 /// it must never change (tests pin it). Not for security.
 pub fn fnv64(bytes: &[u8]) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;

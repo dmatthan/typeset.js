@@ -82,7 +82,7 @@ html.boxed body {
   height: var(--colH);
   will-change: transform;
 }
-/* no paint containment: marks and note dots sit in the gutter, outside the column */
+/* no paint containment: note dots sit in the gutter, outside the column */
 .col {
   position: absolute;
   top: 0;
@@ -90,12 +90,12 @@ html.boxed body {
   height: var(--colH);
   contain: size layout style;
 }
-/* The curtains: paper either side of the spread, so nothing beside it shows; the columns
-   built ahead of a turn pass under them like pages under a frame. Each begins at the
-   middle of the gutter (its inner half is the column's, for its marks and note dots) and
-   fades to paper within the outer half, so a neighbour begins under paper (geometry.ts
-   `spread`). Not a mask over the track: WebKitGTK re-composited a masked track every frame. Static overlays above the track get their own layers,
-   so they are painted once and only composited while it moves (without this WebKitGTK
+/* The curtains: paper either side of the spread, so nothing beside it shows; the columns built
+   ahead of a turn pass under them like pages under a frame. Each begins at the middle of the
+   gutter (its inner half is the column's, for its note dots) and fades to paper within the outer
+   half, so a neighbour begins under paper (geometry.ts `spread`). Not a mask over the track:
+   WebKitGTK re-composited a masked track every frame. Static overlays above the track get their
+   own layers, so they are painted once and only composited while it moves (without this WebKitGTK
    repainted them every frame). Each reaches 2 px past the window's edge: a layer's own edge is
    rounded to the screen's pixels, and at a scale of 1.5 a neighbour showed in the last of them */
 .curtain {

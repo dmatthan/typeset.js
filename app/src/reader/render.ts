@@ -277,13 +277,11 @@ const LINE_CLASSES: [number, string][] = [
   [Flag.Right, ' r'],
   [Flag.Center, ' c'],
   [Flag.Head, ' hd'],
-  [Flag.Cell, ' cell'],
 ];
 
-/** A line of text: its classes (its flags'; a signature in small caps, fill.rs; a marked
- *  paragraph's), where it sits, the size a smaller table is set at, the spacing a line the
- *  press shrank needs, and around it a reader's mark beside the paragraph and the dots of
- *  its notes. */
+/** A line of text: its classes (its flags'; a signature in small caps, fill.rs), where it
+ *  sits, the size a smaller table is set at, the spacing a line the press shrank needs, and
+ *  beside it the dots of its notes. */
 function textHTML({ flags, spaces, top, bi, b, x, avail, nat, s, e }: Line, { M, highlightsOf }: Draw): string {
   let cls = 'ln';
   for (const [bit, c] of LINE_CLASSES) if (flags & bit) cls += c;

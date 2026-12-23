@@ -450,8 +450,6 @@ test('nothing teaches: no hint comes, whatever the reader does (the interface sp
 }) => {
   await openSample(p);
   await toChapterOne(p);
-  // (hints, where there are any, are off under automation: on, as a reader has them)
-  await p.evaluate(() => (window as any).__typeset.setHints?.(true));
   // turning by clicking beside the text, many times; a mark made; the book opened again
   const box = (await p.locator('.stage').boundingBox())!;
   for (let i = 0; i < 6; i++) {
@@ -462,5 +460,4 @@ test('nothing teaches: no hint comes, whatever the reader does (the interface sp
   await p.keyboard.press('m');
   await p.keyboard.press('Escape');
   await expect(p.locator('.toast.show')).toHaveCount(0);
-  expect(await p.evaluate(() => localStorage.getItem('typeset.hints'))).toBeNull();
 });

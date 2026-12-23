@@ -5,8 +5,8 @@
 export type Theme =
   'book' | 'slate' | 'linen' | 'clear' | 'warm' | 'open' | { format: 'typeset-theme/1'; [k: string]: unknown };
 
-/** What a book is opened with: <typeset-book>'s attributes, in camelCase or as written;
- *  not `back` (closing the book is the way back). */
+/** What a book is opened with: <typeset-book>'s attributes, in camelCase or as written, or a
+ *  file in place of an address; not `back` (closing the book is the way back). */
 export interface BookOptions {
   /** The book: EPUB, Word (.docx), Markdown or plain text, by its address, or as a file the page
    *  has (`TypesetBook.load`). */

@@ -407,7 +407,7 @@ fn cut_word(
     out.push(Item { k: K::Box, w, s: a as u32, e: ce as u32 });
 }
 
-/// The most cuts of a word measured together (see `push_word`).
+/// The most cuts of a word measured together (`cut_word`).
 const STRETCH: usize = 64;
 
 /// A word, or a stretch of a long one, `full` wide, as its pieces between `cuts`.

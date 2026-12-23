@@ -93,7 +93,7 @@ impl Engine {
         self.0.patterns_wanted(id).map(str::to_string)
     }
 
-    /// Reads an EPUB or text file and returns the book id.
+    /// Reads a book's file, of any kind the importers know, and returns the book's id.
     pub fn import(&mut self, bytes: &[u8], name: &str) -> Result<String, JsError> {
         self.0.import(bytes, name).map_err(|e| JsError::new(&e))
     }
@@ -176,7 +176,7 @@ impl Engine {
         serde_json::to_string(&self.0.find_cfi(id, cfi)?).ok()
     }
 
-    /// Exact and rounded widths of each probe string, flattened.
+    /// Widths of each probe string, flattened: exact, on whole px, on 1/60 px.
     /// `request` is the layout request as JSON.
     pub fn probe(&mut self, request: &str, texts: Vec<String>) -> Result<Vec<f32>, JsError> {
         let r: Request = serde_json::from_str(request).map_err(|e| JsError::new(&e.to_string()))?;

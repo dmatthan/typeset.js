@@ -139,8 +139,7 @@ export class Appearance {
    *  next step of the size control finds them known (a size not yet measured took 11–30
    *  ms of its change). */
   calibrateNeighbours() {
-    // (the book, not the layout's generation: a relayout that changes nothing still
-    // counts one, and the neighbours were never measured)
+    // (the book, not the layout's generation: a relayout that changes nothing counts one too)
     const book = this.r.book;
     const i = SIZES.indexOf(this.r.M.fs);
     const next = [SIZES[i - 1], SIZES[i + 1]].filter((s): s is number => s !== undefined && i >= 0);

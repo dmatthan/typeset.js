@@ -33,8 +33,6 @@ pub mod flag {
     pub const RIGHT: u16 = 4;
     pub const CENTER: u16 = 8;
     pub const HEAD: u16 = 16;
-    pub const VERSE: u16 = 32;
-    pub const QUOTE: u16 = 64;
     pub const BREAK: u16 = 128;
     /// First line of its block.
     pub const FIRST: u16 = 256;
@@ -89,7 +87,7 @@ pub(crate) struct Para {
     pub(crate) space_before: u32,
     pub(crate) space_after: u32,
     pub(crate) keep_with_next: bool,
-    /// Never split (breaks, short verse lines).
+    /// Never split: a picture, a break, preformatted text, a table's row.
     pub(crate) whole: bool,
 }
 
@@ -234,7 +232,7 @@ fn set_verse(m: &mut Measurer, b: &Block, bi: u32, p: &Params) -> Para {
             .map(|&(s, e, st)| (s.max(base) - base, e.min(base + line.len()) - base, st))
             .collect();
         let broken = break_lines(m, line, &local, &sh, None);
-        lines.extend(place_lines(broken, &b.text, base, (x1, x2), flag::VERSE, bi, p.measure));
+        lines.extend(place_lines(broken, &b.text, base, (x1, x2), 0, bi, p.measure));
         base += line.len() + 1;
     }
     Para { lines, space_before: 1, space_after: 1, keep_with_next: false, whole: false }
@@ -350,7 +348,7 @@ fn set_paras(
                 // (its space above in whole rows: half a row or more is one)
                 let above = b.set.map_or(0, |s| (s.above * em / p.lh).round() as u32);
                 let (x1, x2, f) = match (b.kind, b.set) {
-                    (Kind::Q, _) => (EM_QUOTE * em, EM_QUOTE * em, flag::QUOTE),
+                    (Kind::Q, _) => (EM_QUOTE * em, EM_QUOTE * em, 0),
                     (Kind::Li, _) => (hung, hung, flag::BULLET),
                     // a paragraph as its book sets it
                     (_, Some(s)) => (s.indent * em, 0.0, 0),
