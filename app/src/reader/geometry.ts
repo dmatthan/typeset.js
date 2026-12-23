@@ -67,17 +67,19 @@ export interface Look {
 }
 export const PLAIN_LOOK: Look = { size: 13, lineSpacing: 1.2, margins: 0 };
 
+/** The curtains' fade, px, from the gutter's middle out (reader.css). */
+export const FADE = 10;
 /** The arrows a book on another site's page has at its sides, so that a reader there sees at
- *  once that it is a book to turn. Each has the bare paper between the box's edge and the
- *  curtain (reader.css), up to 56 px of it, and is drawn in its middle: the text never
- *  shows there, turning or at rest, and no press meant for the text lands on one. The
+ *  once that it is a book to turn. Each has the paper between the box's edge and the curtain's
+ *  inner side, up to 56 px of it, and is drawn in the middle of what the curtain's fade leaves
+ *  bare: a page turning passes clear of it, and no press meant for the text lands on one. The
  *  margins are set to give the paper: 56 where the text beside keeps the narrowest measure
- *  the layout ever takes, else 28, about what a narrow box's margins are anyway. A reader
- *  who takes the margins in takes the arrows' paper too, and under 24 they are gone (the
+ *  the layout ever takes, else 32, about what a narrow box's margins are anyway. A reader
+ *  who takes the margins in takes the arrows' paper too, and under 26 they are gone (the
  *  page still turns at its edges, by a swipe and by the keys). None when bigger than its box
  *  (the reader as it is meant to be), nor where the page asked for less of the reader or
- *  turned them off, nor in a box with no room for 28. */
-const ARROWS = { full: 56, small: 28, least: 24 };
+ *  turned them off, nor in a box with no room for 32. */
+const ARROWS = { full: 56, small: 32, least: 26 };
 const arrowed = () => embedOpts.features.arrows && ui.place === 'box';
 
 /** A spread of exactly the chosen columns filling the window, like an open book, each column

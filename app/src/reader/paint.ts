@@ -3,7 +3,7 @@
  *  together, in the frame that shows the text set for them (reader.svelte.ts, `commit`).
  *  A style that reached the page before its text did drew the lines already shown in a
  *  face, size or spacing they were not set for. */
-import type { Metrics } from './geometry';
+import { FADE, type Metrics } from './geometry';
 import { uiPalette, type Palette, type Resolved } from './themes.svelte';
 
 export type Vars = Record<string, string>;
@@ -37,6 +37,7 @@ export function geomVars(M: Metrics): Vars {
     '--colW': M.colW + 'px',
     '--colH': M.colH + 'px',
     '--G': M.G + 'px',
+    '--fade': FADE + 'px',
     '--y0': M.y0 + 'px',
     '--foot': M.foot + 'px',
     '--pad': M.pad + 'px',

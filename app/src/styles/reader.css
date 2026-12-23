@@ -104,7 +104,6 @@ html.boxed body {
    so they are painted once and only composited while it moves (without this WebKitGTK
    repainted them every frame) */
 .curtain {
-  --fade: 10px;
   position: absolute;
   top: 0;
   bottom: 0;

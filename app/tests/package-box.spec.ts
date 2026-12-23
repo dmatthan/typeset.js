@@ -211,7 +211,7 @@ test("on an author's page, a finger finds the arrows too", async ({ browser }, i
   await ctx.close();
 });
 
-test('each arrow is drawn in the middle of its button, in a wide box, a narrow one and on a phone', async ({
+test('each arrow is drawn in the middle of its bare paper, in a wide box, a narrow one and on a phone', async ({
   browser,
 }, info) => {
   for (const [w, hasTouch] of [
@@ -231,7 +231,9 @@ test('each arrow is drawn in the middle of its button, in a wide box, a narrow o
     const off = await arrows.evaluateAll(all =>
       all.map(b => {
         const [a, i] = [b, b.querySelector('svg')!].map(e => e.getBoundingClientRect());
-        return Math.abs(a.left + a.right - i.left - i.right) / 2;
+        // (the paper less the curtain's fade, at the text's side)
+        const bare = b.matches('.left') ? [a.left, a.right - 10] : [a.left + 10, a.right];
+        return Math.abs(bare[0] + bare[1] - i.left - i.right) / 2;
       }),
     );
     expect(Math.max(...off), `${w} wide${hasTouch ? ', touch' : ''}: ${off}`).toBeLessThanOrEqual(0.5);
@@ -290,7 +292,7 @@ for (const [w, hasTouch, least] of [
       expect(own !== null, said).toBe(m >= least);
       if (own !== null && ink !== null) {
         expect(own, said).toBeGreaterThanOrEqual(0);
-        expect(ink, said).toBeGreaterThanOrEqual(-1);
+        expect(ink, said).toBeGreaterThanOrEqual(4);
       }
     }
     // pressed, an arrow answers with its ink alone

@@ -371,7 +371,8 @@
   .ribbon.hid {
     opacity: 0;
   }
-  /* level with the middle of the text, over the bare paper at its side (geometry.ts) */
+  /* level with the middle of the text, over the paper at its side, its ink in the middle of
+     what the curtain leaves bare (geometry.ts) */
   .arrow {
     position: absolute;
     z-index: 4;
@@ -394,9 +395,11 @@
   }
   .arrow.left {
     left: 0;
+    padding-right: var(--fade);
   }
   .arrow.right {
     right: 0;
+    padding-left: var(--fade);
   }
   /* (its ink alone answers the hand; the keyboard's ring inside it, not cut by the box) */
   :global(html:not(.touchui)) .arrow:hover:not(:disabled),
