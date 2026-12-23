@@ -226,14 +226,11 @@ pub fn parse(bytes: &[u8]) -> Result<crate::Book, Error> {
         return Err(Error::Empty);
     }
     let images = load_images(&mut z, &ex.pictures.list, &ex.pictures.rich, &mut sections);
-    let notes = resolve_links(&mut sections, &ex.refs, &read);
-    let cover = package::cover(&mut z, &opf, &manifest);
     if z.over {
         return Err(Error::Unreadable(crate::TOO_LARGE));
     }
+    let notes = resolve_links(&mut sections, &ex.refs, &read);
     let mut book = finish_book(bytes, meta, sections);
-    book.cover = cover;
-    book.fixed = fixed;
     book.rtl = package::rtl(&opf) && !down_the_page(&book);
     book.notes = notes;
     book.images = images;

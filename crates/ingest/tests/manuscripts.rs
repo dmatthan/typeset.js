@@ -123,15 +123,6 @@ fn a_text_box_in_word_keeps_the_paragraph_it_is_in() {
     );
     let z = common::docx(&body, "T", "A");
     assert_eq!(blocks(&z, "a.docx"), ["P Before the box, and after it.", "P Boxed.", "P Twice."]);
-    // and a reader's comment on it is placed
-    let note = typeset_ingest::annotate::Comment {
-        quote: "after it".into(),
-        prefix: "Before the box, and ".into(),
-        author: "Ann".into(),
-        text: "Which?".into(),
-        ..Default::default()
-    };
-    assert_eq!(typeset_ingest::annotate::annotate(&z, &[note]).unwrap().placed, 1);
 }
 
 #[test]
@@ -145,8 +136,6 @@ fn a_word_files_characters_by_number_hidden_text_and_ended_lists() {
         + &listed(0, "No item");
     let z = common::docx(&body, "War &amp; Peace &#8212; I", "Smith &amp; Jones");
     assert_eq!(blocks(&z, "a.docx"), ["P It’s Café & bar. Shown.", "Li An item", "P No item"]);
-    let note = typeset_ingest::annotate::Comment { quote: "It’s Café & bar. Shown.".into(), ..Default::default() };
-    assert_eq!(typeset_ingest::annotate::annotate(&z, &[note]).unwrap().placed, 1);
     let b = typeset_ingest::any(&z, "a.docx").unwrap();
     assert_eq!((&*b.meta.title, &*b.meta.author), ("War & Peace — I", "Smith & Jones"));
 }

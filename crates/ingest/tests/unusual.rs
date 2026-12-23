@@ -97,12 +97,10 @@ fn a_book_whose_pages_were_laid_out_by_its_maker_keeps_every_page_and_says_what_
         r#"<meta name="fixed-layout" content="true"/>"#,
     ] {
         let b = read(meta);
-        assert!(b.fixed, "{meta}");
         assert_eq!(all(&b), (3, [true; 5]), "{meta}");
     }
     for meta in ["", r#"<meta property="rendition:layout">reflowable</meta><meta property="x">pre-paginated</meta>"#] {
         let b = read(meta);
-        assert!(!b.fixed, "{meta}");
         assert!(all(&b).0 < 3, "a title page's picture is still left out");
     }
 }

@@ -4,14 +4,14 @@ typeset.js is an engine and a reader, put on a page by three elements. Three par
 doing one thing, and the line between them is kept:
 
 - **`crates/` (Rust)** reads books and sets their text.
-  - `ingest`: EPUB, Word, Markdown and plain text, made into the model; and out again: a
-    book as an EPUB, readers' notes into the writer's Word file.
+  - `ingest`: EPUB, Word, Markdown and plain text, made into the model; and a book out
+    again as an EPUB.
   - `model`: a book is sections of blocks; a block is plain text with style runs and a
     key from its place in the source, which marks and notes are anchored to.
   - `press`: measures words, breaks paragraphs (Knuth–Plass), and pours lines into
     columns of whole rows. Its output is a table of lines: where each sits, what part of
     which block it holds.
-  - `engine`: the one interface the reader calls: lay out, find, search, place a note again.
+  - `engine`: the one interface the reader calls: lay out, find, place a note again.
   - `wasm`: the engine for a browser, in a Web Worker.
 - **`app/` (Svelte, TypeScript)** shows the book and reads it, in three layers, each
   importing only from those below it (`app/.dependency-cruiser.mjs` holds it so;

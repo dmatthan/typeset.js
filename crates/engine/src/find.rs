@@ -69,7 +69,7 @@ fn fold(c: char, out: &mut String) {
     }
 }
 
-pub fn fold_str(s: &str) -> String {
+pub(crate) fn fold_str(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
         fold(c, &mut out);
@@ -93,12 +93,12 @@ pub(crate) fn fold_block(text: &str) -> (String, Vec<u32>) {
 }
 
 /// The phrase's matches in one folded block, as UTF-16 ranges.
-pub(crate) fn phrase_in<'a>(text: &'a str, map: &'a [u32], q: &'a str) -> impl Iterator<Item = (u32, u32)> + 'a {
+fn phrase_in<'a>(text: &'a str, map: &'a [u32], q: &'a str) -> impl Iterator<Item = (u32, u32)> + 'a {
     word_starts(text, q).map(move |(i, _)| (map[i], map[i + q.len()]))
 }
 
 /// Every word's matches in one folded block, if it has them all (else none).
-pub(crate) fn words_in(text: &str, map: &[u32], words: &[&str]) -> Vec<(u32, u32)> {
+fn words_in(text: &str, map: &[u32], words: &[&str]) -> Vec<(u32, u32)> {
     let found: Vec<Vec<usize>> = words.iter().map(|w| word_starts(text, w).map(|(i, _)| i).collect()).collect();
     if found.iter().any(|f| f.is_empty()) {
         return Vec::new();
@@ -188,8 +188,6 @@ mod tests {
             notes: vec![],
             images: vec![],
             leading: None,
-            cover: None,
-            fixed: false,
             rtl: false,
         }
     }

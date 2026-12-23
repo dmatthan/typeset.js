@@ -23,13 +23,6 @@ pub struct Book {
     /// The leading the book sets its text in (line-height as a factor of the text's size),
     /// where it sets one: an EPUB's styles, the most text's (a theme may follow it).
     pub leading: Option<f32>,
-    /// The cover image as found at import; stored apart from the model, never serialised.
-    #[serde(skip)]
-    pub cover: Option<Cover>,
-    /// Whether its maker laid out its pages (a fixed-layout EPUB: a picture book, a comic), as
-    /// found at import: here their pictures and words follow one another. Never serialised.
-    #[serde(skip)]
-    pub fixed: bool,
     /// Whether its pages turn from right to left: its first is the right one of two, and the
     /// next lies to the left (an EPUB's spine says so: Hebrew, Arabic, manga).
     pub rtl: bool,
@@ -221,12 +214,6 @@ impl Book {
 }
 
 mod earlier;
-
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct Cover {
-    pub mime: String,
-    pub bytes: Vec<u8>,
-}
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct Meta {
@@ -493,8 +480,6 @@ mod repair_tests {
             notes: vec![],
             images: vec![],
             leading: None,
-            cover: None,
-            fixed: false,
             rtl: false,
         };
         assert_eq!(book.repair(), 3);

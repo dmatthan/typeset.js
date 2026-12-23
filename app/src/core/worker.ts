@@ -132,9 +132,9 @@ const ops = {
   },
   async loadFamily(name: string): Promise<FamilyLoad> {
     await family(name);
-    const info = eng.familyInfo(name);
-    if (!info) throw new Error(`${name} is not a face the reader has.`);
-    return { smcp: JSON.parse(info).smcp };
+    const smcp = eng.smallCaps(name);
+    if (smcp === undefined) throw new Error(`${name} is not a face the reader has.`);
+    return { smcp };
   },
   async find(id: string, query: string, limit: number) {
     await ensure(id);

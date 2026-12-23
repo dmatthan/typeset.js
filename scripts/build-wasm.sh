@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the engine for the web build and writes JS bindings to app/src/core/pkg.
+# Builds the engine for the browser and writes JS bindings to app/src/core/pkg.
 # TYPESET_TEST_HOOKS=1: with what only the browser tests use (a fault on demand), for a
 # build the tests run on; never one that ships.
 set -euo pipefail

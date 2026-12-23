@@ -24,10 +24,10 @@ attributes, events and methods, and serving it from your own site.
 | Path | |
 | --- | --- |
 | `crates/model` | Document model: sections, blocks, style runs, stable block keys |
-| `crates/ingest` | Book files: reads EPUB 2 and 3 (with publisher CSS), Word, Markdown, plain text; writes EPUB 3, and readers' notes into a Word file |
+| `crates/ingest` | Book files: reads EPUB 2 and 3 (with publisher CSS), Word, Markdown, plain text; writes EPUB 3 |
 | `crates/press` | Typesetting: shaping (HarfRust), paragraph breaking, hyphenation, columns |
-| `crates/engine` | One API over the above: layout cache, find, library search, note anchoring |
-| `crates/wasm` | The engine for the web (wasm-bindgen) |
+| `crates/engine` | One API over the above: layout cache, find, note anchoring |
+| `crates/wasm` | The engine for the browser (wasm-bindgen) |
 | `app` | The reader (Svelte); the engine runs in a worker |
 | `assets` | What the reader loads beside its code: fonts, hyphenation patterns, shadows |
 | `packages/typeset.js` | The npm package: the elements (`src/typeset.js`), their types, and `npx typeset.js`, which puts the reader in a site |
