@@ -64,8 +64,6 @@
     white-space: pre-line;
     font: italic 400 var(--t-m) / 1.5 var(--f-book);
     color: var(--ink-2);
-    /* (never less than its words: in a phone's window on its side the dialog scrolls) */
-    flex: none;
     max-height: 9em;
     overflow: auto;
   }
