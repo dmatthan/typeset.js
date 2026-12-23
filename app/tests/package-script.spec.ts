@@ -93,7 +93,7 @@ test('find: what is found, marked in the book and gone to; asked again, the last
       () => 'answered',
       (e: Error) => e.message,
     );
-    b.setAttribute('theme', 'linen');
+    b.setAttribute('chapters', '2');
     return asked;
   });
   expect(gone).toMatch(/opened again/);
