@@ -215,7 +215,7 @@
     pointer-events: auto;
   }
   /* (its ink alone answers the hand; the hand's room is more than is drawn: above and below,
-     and while reading out to the corner, whose button is away) */
+     and for a finger, while reading, out to the corner, whose button is away) */
   .arrow {
     position: absolute;
     top: 0;
@@ -252,10 +252,10 @@
     position: absolute;
     inset: -12px 0;
   }
-  .progress:not(.shown) .arrow.left::after {
+  :global(.touchui) .progress:not(.shown) .arrow.left::after {
     left: -64px;
   }
-  .progress:not(.shown) .arrow.right::after {
+  :global(.touchui) .progress:not(.shown) .arrow.right::after {
     right: -64px;
   }
   .shown .arrow {

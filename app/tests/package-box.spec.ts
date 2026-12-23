@@ -312,6 +312,57 @@ for (const [size, use] of [
     await ctx.close();
   });
 
+test('with a mouse, pages turned by the arrows are turned alone: the bar comes for a pointer resting at the foot, not on an arrow or on its way to one', async ({
+  page: p,
+}) => {
+  await hostPage(p, '<typeset-book src="/books/meditations.epub" style="height: 560px; width: 640px"></typeset-book>');
+  await ready(p);
+  const f = p.frameLocator('typeset-book iframe'),
+    bar = f.locator('.bar');
+  const at = () => f.getByRole('slider', { name: 'Place in the book' }).getAttribute('aria-valuetext');
+  const box = (await p.locator('typeset-book').boundingBox())!;
+  const middle = async (sel: string) => {
+    const r = (await f.locator(sel).boundingBox())!;
+    return [r.x + r.width / 2, r.y + r.height / 2] as const;
+  };
+  // (every time the bar comes, however briefly)
+  const came = () => bar.evaluate(() => (window as any).came as number);
+  await p.mouse.move(box.x + 320, box.y + 250);
+  await expect(bar).toHaveClass(/away/, { timeout: 10_000 });
+  await bar.evaluate(el => {
+    (window as any).came = 0;
+    new MutationObserver(() => {
+      if (!el.classList.contains('away')) (window as any).came++;
+    }).observe(el, { attributes: true, attributeFilter: ['class'] });
+  });
+  // across the foot to the arrow, and page after page
+  await p.mouse.move(...(await middle('.arrow.right')), { steps: 12 });
+  for (const n of [2, 3, 4]) {
+    await p.mouse.down();
+    await p.mouse.up();
+    await expect.poll(at).toMatch(new RegExp(`^Page ${n} of`));
+    await p.waitForTimeout(250);
+  }
+  await p.mouse.move(box.x + 320, box.y + 250, { steps: 12 });
+  await p.mouse.move(...(await middle('.arrow.left')), { steps: 12 });
+  await p.mouse.down();
+  await p.mouse.up();
+  await expect.poll(at).toMatch(/^Page 3 of/);
+  expect(await came()).toBe(0);
+  // resting by the page's number, it comes; on an arrow then, it goes, a page turned or not
+  await p.mouse.move(...(await middle('.capsule')), { steps: 4 });
+  await expect(bar).not.toHaveClass(/away/);
+  await p.waitForTimeout(1000);
+  await expect(bar).not.toHaveClass(/away/);
+  await p.mouse.move(...(await middle('.arrow.right')), { steps: 4 });
+  await p.mouse.down();
+  await p.mouse.up();
+  await expect(bar).toHaveClass(/away/);
+  // by the corner's button, it comes: an arrow's room does not reach there for a mouse
+  await p.mouse.move(box.x + 34, box.y + 560 - 34, { steps: 4 });
+  await expect(bar).not.toHaveClass(/away/);
+});
+
 test('a book opened over the window has no arrows, from its first page on', async ({ page: p }) => {
   await hostPage(p, '<typeset-open src="/books/meditations.epub"><button id="go">Read</button></typeset-open>');
   // (any arrow that ever comes into the frame, however briefly)
