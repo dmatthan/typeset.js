@@ -4,6 +4,7 @@
    *  arrows walk the list; Esc ends the search and clears its marks. */
   import { onMount, tick } from 'svelte';
   import type { Reader } from '../reader/reader.svelte';
+  import { ui } from '../state.svelte';
 
   let { reader }: { reader: Reader } = $props();
   // svelte-ignore state_referenced_locally
@@ -120,7 +121,7 @@
     <div class="frame lift r12">
       <div class="list" bind:this={list} role="listbox" aria-label="Matches">
         {#each rows as r, j (r.i)}
-          {#if j === 0 || rows[j - 1].sec !== r.sec}<div class="ch">{r.chapter}</div>{/if}
+          {#if j === 0 || rows[j - 1].sec !== r.sec}<div class="ch" lang={ui.lang}>{r.chapter}</div>{/if}
           <button
             class="hit"
             role="option"
@@ -128,7 +129,7 @@
             onmousedown={e => e.preventDefault()}
             onclick={() => f.go(r.i)}
           >
-            <span class="snip">{r.before}<b>{r.match}</b>{r.after}</span>
+            <span class="snip" lang={ui.lang}>{r.before}<b>{r.match}</b>{r.after}</span>
             {#if r.count > 1}<span class="n">{r.count}</span>{/if}
           </button>
         {/each}

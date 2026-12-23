@@ -78,8 +78,13 @@
 >
   <div class="scrim"></div>
   {#if rich}<div class="card" style="left:{tx - 20}px;top:{ty - 20}px;width:{tw + 40}px;height:{th + 40}px"></div>{/if}
-  <img {src} {alt} style="left:{tx}px;top:{ty}px;width:{tw}px;height:{th}px;transform:{shown ? 'none' : from}" />
-  {#if alt && !rich}<p class="cap" style="top:{ty + th + 16}px">{alt}</p>{/if}
+  <img
+    {src}
+    {alt}
+    lang={ui.lang}
+    style="left:{tx}px;top:{ty}px;width:{tw}px;height:{th}px;transform:{shown ? 'none' : from}"
+  />
+  {#if alt && !rich}<p class="cap" lang={ui.lang} style="top:{ty + th + 16}px">{alt}</p>{/if}
 </div>
 
 <style>
