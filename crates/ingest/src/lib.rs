@@ -233,9 +233,14 @@ pub(crate) fn resolve(base: &str, rel: &str) -> String {
     parts.join("/")
 }
 
+/// The id of the book in a file: what is in it, whatever the file is called.
+pub fn id_of(bytes: &[u8]) -> String {
+    format!("{:016x}", fnv64(bytes))
+}
+
 pub(crate) fn finish_book(source: &[u8], meta: Meta, sections: Vec<Section>) -> Book {
     Book {
-        id: format!("{:016x}", fnv64(source)),
+        id: id_of(source),
         meta,
         sections,
         notes: vec![],

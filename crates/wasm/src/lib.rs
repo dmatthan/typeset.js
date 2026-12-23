@@ -34,6 +34,12 @@ pub fn importer_version() -> u32 {
     typeset_engine::IMPORTER_VERSION
 }
 
+/// The id a file's book will have (`typeset_engine::book_id`), told without reading it.
+#[wasm_bindgen(js_name = bookId)]
+pub fn book_id(bytes: &[u8], from: Option<u32>, to: Option<u32>) -> String {
+    typeset_engine::book_id(bytes, from.zip(to).map(|(a, b)| (a as usize, b as usize)))
+}
+
 /// Records panics (see `PANIC`); called once, after the module is loaded.
 #[wasm_bindgen(js_name = catchPanics)]
 pub fn catch_panics() {

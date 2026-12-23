@@ -53,3 +53,23 @@ test('an engine out of stack still answers, and starts again', async ({ page: p,
   expect(out[0]).toMatch(/^The reader’s engine stopped \(.+; \d+ MB in use\)\.$/);
   expect(out[1]).toBe('ok');
 });
+
+test('a file already read is known by what is in it, and not read again', async ({ page: p }) => {
+  await openSample(p);
+  const out = await p.evaluate(async () => {
+    const { core } = (window as any).__typeset.reader;
+    const file = () => new TextEncoder().encode('Chapter One\n\nA short book.');
+    const { id } = await core.importFile(file(), 'a.txt');
+    const part = await core.importFile(file(), 'a.txt', [1, 1]);
+    await core.remove(id);
+    // (it is gone: named as one there is, it is not read, so there is none to open)
+    const again = await core.importFile(file(), 'b.txt', undefined, [id]);
+    const opened = await core.open(again.id).then(
+      () => 'opened',
+      (e: Error) => e.message,
+    );
+    return { same: again.id === id, part: part.id === id, opened };
+  });
+  expect(out).toMatchObject({ same: true, part: false });
+  expect(out.opened).toMatch(/no longer kept/);
+});

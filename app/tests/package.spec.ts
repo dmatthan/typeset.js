@@ -2,18 +2,10 @@
 import { type Frame, type Page } from '@playwright/test';
 import { expect, test } from './base';
 import { still } from './audit';
-import { OTHER, barUp, heardOf, hostPage, near, ready } from './page';
+import { OTHER, barUp, heardOf, hostPage, kitSite, near, ready } from './page';
 
 // (the pages as they come: an embed's storage is what the test of it checks; base.ts)
 test.use({ motion: null });
-
-async function kitSite(p: Page) {
-  await p.context().route(`${OTHER}/**`, async r => {
-    const res = await r.fetch({ url: r.request().url().replace(OTHER, 'http://127.0.0.1:8791') });
-    // (the element script crosses sites as a module: only with leave)
-    await r.fulfill({ response: res, headers: { ...res.headers(), 'access-control-allow-origin': '*' } });
-  });
-}
 
 test('the page hears the reader open and moves it: to a chapter, to a place, into a theme of its own', async ({
   page: p,

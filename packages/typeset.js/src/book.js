@@ -64,6 +64,9 @@ export class TypesetBook extends Base {
     /** what the frame's book was opened with, and how it was last set: as the reader's address
      *  has them */
     this.opened = this.set = '';
+    /** a book the page handed over (`load`), in place of an address
+     *  @type {{ file: Blob, name: string } | null} */
+    this.given = null;
     /** an attribute has changed, and is seen to once the page's script has run */
     this.due = false;
     /** what the page has asked of the reader and not been answered yet, by number
@@ -90,6 +93,10 @@ export class TypesetBook extends Base {
         this.asked.delete(detail.id);
         if (detail.error) asked?.reject(new Error(detail.error));
         else asked?.resolve(detail.value);
+        return;
+      }
+      if (type === 'file') {
+        if (this.given) this.post({ type, file: this.given.file });
         return;
       }
       if (type === 'paper') {
@@ -230,15 +237,19 @@ export class TypesetBook extends Base {
   /** @param {{ type: string, [k: string]: unknown }} command */
   send(command) {
     // (what the page changed before it comes first)
-    if (this.due) this.load();
+    if (this.due) this.update();
     if (!this.ready) throw new Error('The book is not open yet: wait for typeset-ready.');
-    // (ready: the reader's frame has said so, from its window)
-    /** @type {Window} */ (this.frame.contentWindow).postMessage({ typeset: PROTOCOL, ...command }, reader.origin);
+    this.post(command);
+  }
+  /** @param {{ type: string, [k: string]: unknown }} message */
+  post(message) {
+    // (the reader's frame has spoken, from its window)
+    /** @type {Window} */ (this.frame.contentWindow).postMessage({ typeset: PROTOCOL, ...message }, reader.origin);
   }
 
   connectedCallback() {
     addEventListener('message', this.onMessage);
-    this.load();
+    this.update();
     // (a mouse's window has no bars that slide)
     if (matchMedia('(hover: none) and (pointer: coarse)').matches)
       import('./steady.js').then(s => s.steady(this)).catch(() => {});
@@ -253,22 +264,42 @@ export class TypesetBook extends Base {
       this.collapse(true);
     }
   }
-  /** Several changed together are one change. */
-  attributeChangedCallback() {
+  /** Several changed together are one change. Of an address and a file, the last named is the book.
+   *  @param {string} name */
+  attributeChangedCallback(name) {
+    if (name === 'src') this.given = null;
     if (!this.isConnected || this.due) return;
     this.due = true;
-    queueMicrotask(() => this.due && this.isConnected && this.load());
+    queueMicrotask(() => this.due && this.isConnected && this.update());
+  }
+
+  /** Opens a book the page has, in place of the one at `src`: a file its visitor chose, or one it
+   *  fetched itself or made. Its name says what it is where its content does not (`.md`).
+   *  @param {Blob | ArrayBuffer} file
+   *  @param {string} [name] a File's own, without it */
+  load(file, name) {
+    if (!(file instanceof Blob || file instanceof ArrayBuffer))
+      throw new TypeError('load() takes a File, a Blob or an ArrayBuffer; an address is set as src.');
+    const own = file instanceof File ? file.name : '';
+    this.given = { file: file instanceof Blob ? file : new Blob([file]), name: name || own || 'book' };
+    // (another book, whatever its name)
+    this.ready = false;
+    this.unanswered();
+    this.frame.removeAttribute('src');
+    if (this.isConnected) this.update();
   }
 
   /** The book the attributes name, as they have it set: another way of setting it goes to the
    *  reader that is there; anything else is another frame. */
-  load() {
+  update() {
     this.due = false;
-    const src = this.getAttribute('src');
-    if (!src) return;
+    const src = this.getAttribute('src'),
+      { given } = this;
+    if (!src && !given) return;
     const p = new URLSearchParams();
     // (the book's address as the page sees it: the frame is elsewhere)
-    p.set('src', new URL(src, document.baseURI).href);
+    if (given) p.set('file', given.name);
+    else p.set('src', new URL(/** @type {string} */ (src), document.baseURI).href);
     for (const [attr, key] of [
       ['chapters', 'ch'],
       ['end-href', 'end'],

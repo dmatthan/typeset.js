@@ -191,7 +191,7 @@ export interface Kept {
  *  `Core`'s own where they travel as they are; written out where the wire differs. */
 export type WorkerOps = Pick<Core, 'layout' | 'find' | 'place' | 'cfis' | 'findCfi' | 'probe'> & {
   /** Reads a file: the book as it is saved, for the engine that will lay it out. */
-  read(bytes: Uint8Array, name: string, chapters?: [number, number]): Promise<Read>;
+  read(bytes: Uint8Array, name: string, chapters?: [number, number], has?: string[]): Promise<Read | string>;
   /** Takes a book another engine has read, as saved. */
   take(saved: Uint8Array): Promise<void>;
   /** The book, as JSON. */
@@ -216,12 +216,14 @@ export interface Read {
 export interface Core {
   /** A file is on its way: the engine that will read it starts now. */
   expectFile(): void;
-  /** Reads a file; with `chapters`, only those (an extract). The book can be opened at once;
-   *  `stored` is when it is kept, and fails if it cannot be. */
+  /** Reads a file; with `chapters`, only those (an extract); not again, if its book is one of
+   *  those the browser `has`. The book can be opened at once; `stored` is when it is kept, and
+   *  fails if it cannot be. */
   importFile(
     bytes: Uint8Array,
     name: string,
     chapters?: [number, number],
+    has?: string[],
   ): Promise<{ id: string; stored: Promise<void> }>;
   /** The book's content. */
   open(id: string): Promise<BookData>;

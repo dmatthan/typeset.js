@@ -24,6 +24,13 @@ export async function hostPage(p: Page, body: string, origin = '') {
 /** The package's site as two sites on the web see it: a public address (a page on one may not
  *  frame a local address), its files from this test's server. */
 export const OTHER = 'http://other.test';
+export async function kitSite(p: Page) {
+  await p.context().route(`${OTHER}/**`, async r => {
+    const res = await r.fetch({ url: r.request().url().replace(OTHER, 'http://127.0.0.1:8791') });
+    // (the element script crosses sites as a module: only with leave)
+    await r.fulfill({ response: res, headers: { ...res.headers(), 'access-control-allow-origin': '*' } });
+  });
+}
 
 export const heardOf = (p: Page, type: string) =>
   p.evaluate(t => (window as any).heard.filter((h: any) => h[0] === t).map((h: any) => h[1]), type);

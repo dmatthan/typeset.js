@@ -202,6 +202,17 @@ A book far down a page is fetched only as it is scrolled near, and `typeset-read
 | `typeset-back` | the reader's Back, with `back` and no address: cancel it to go your own way |
 | `typeset-place` | `place`: where the book is now, `box` (in its place on the page) or `window` (filling the page's window) |
 
+`book.load(file)` opens a book the page has, in place of the one at `src`: a file its visitor
+chose, or one the page fetched itself (with a sign-in the reader does not have) or made. A `File`,
+a `Blob` or an `ArrayBuffer`; the last two take a name, `book.load(blob, 'notes.md')`, by which
+Markdown is known from plain text. The file goes to the reader's frame and nowhere else,
+and is kept as any book is ([below](#what-stays-in-the-browser)). With
+`remember`, a book is known again by what is in it, whatever the file is called.
+
+```js
+input.onchange = () => book.load(input.files[0]);
+```
+
 Once ready: `book.next()` and `book.prev()` turn the pages; `book.goTo({ chapter: 3 })`,
 `book.goTo({ section: 1 })` (an entry of the contents; one from `typeset-ready` can be given
 as it is, as can a match or a highlight, below),
@@ -266,6 +277,9 @@ const reading = open({ src: '/books/book.epub', chapters: '3' }, () => console.l
 // reading.book, reading.close()
 ```
 
+`src` is an address or, as for `load()`, a file: `open({ src: file })`, or
+`open({ src: blob, name: 'book.epub' })`.
+
 ### `<typeset-library>`
 
 A shelf from a JSON list, `[{ "title", "author", "src", "cover" }]`; each book opens in
@@ -320,6 +334,7 @@ a `rendition` has nothing to do here:
 | epub.js | Here |
 | --- | --- |
 | `ePub(url)`, `book.renderTo()`, `rendition.display()` | `<typeset-book src>`, or `open({ src })` over the window |
+| `ePub(arrayBuffer)`, `requestHeaders` | `book.load(file)`, or `open({ src: file })`; fetched by the page, with any headers |
 | `rendition.next()`, `prev()` | `book.next()`, `book.prev()`; the reader also turns by itself (keys, wheel, swipe, the page's edges) |
 | `rendition.display(href)` | `book.goTo({ section: 3 })`, an entry of the contents, or `{ chapter: 3 }`; `start` for where it opens |
 | `book.locations`, `percentageFromCfi()`, the `relocated` event | `typeset-progress`, whose `at` is from 0 to 1; nothing to generate first |
