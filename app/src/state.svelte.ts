@@ -35,8 +35,6 @@ export const ui = $state({
   /** The text being set again (a size, the window): the page's number is not shown until
    *  the whole book's is known (a first pass counts the chapters before by estimate). */
   settling: false,
-  /** How wide the arrows at the text's sides are, px; 0, none (geometry.ts says when). */
-  arrows: 0,
   /** Where a book on another site's page is (the page says; core/embed.ts): in its box on
    *  the page, filling the page's window, or past it the screen (the browser's full screen,
    *  the frame's own). */

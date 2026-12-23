@@ -54,12 +54,12 @@ test("a margin step narrows the text in a box with arrows (the home page's, 493 
   await f.getByRole('button', { name: /^Style/ }).click();
   const margins = f.getByRole('slider', { name: /Margins/ });
   await margins.focus();
-  // a press, a step: narrower at once (from the arrows' room)
+  // a press, a step: narrower at once
   await p.keyboard.press('ArrowRight');
   await expect.poll(measure).toBeLessThan(w0);
-  // the slider's far end: a fifth of the line and more
+  // the slider's far end: about a fifth of the line
   await p.keyboard.press('End');
-  await expect.poll(measure).toBeLessThan(w0 * 0.8);
+  await expect.poll(measure).toBeLessThan(w0 * 0.81);
 });
 
 test('a box narrower than a phone, on a page read with a mouse and keys: Help draws the keys, every one', async ({
@@ -111,7 +111,7 @@ test("nothing of the pages either side shows past the curtains, a box with arrow
   }
 });
 
-test("on an author's page, quiet arrows at its sides turn it; not in full screen, nor with less of the reader", async ({
+test("on an author's page, quiet arrows beside the page's number turn it; not in full screen, nor with less of the reader", async ({
   page: p,
 }) => {
   await hostPage(p, '<typeset-book src="/books/meditations.epub" style="height: 560px; width: 640px"></typeset-book>');
@@ -122,14 +122,13 @@ test("on an author's page, quiet arrows at its sides turn it; not in full screen
   const at = () => f.getByRole('slider', { name: 'Place in the book' }).getAttribute('aria-valuetext');
   await expect(next).toBeVisible();
   await expect(prev).toBeDisabled();
-  // in the margins, clear of the text however narrow the box (the margins make room)
-  const sides = await f.locator('.reader').evaluate(el => {
+  // under the text, never beside it
+  const foot = await f.locator('.reader').evaluate(el => {
     const s = getComputedStyle(el);
-    return [parseFloat(s.getPropertyValue('--fl')), parseFloat(s.getPropertyValue('--fr'))];
+    return parseFloat(s.getPropertyValue('--y0')) + parseFloat(s.getPropertyValue('--colH'));
   });
-  const [pb, nb] = await Promise.all([prev, next].map(b => b.evaluate(el => el.getBoundingClientRect().toJSON())));
-  expect(pb.right).toBeLessThanOrEqual(sides[0]);
-  expect(nb.left).toBeGreaterThanOrEqual(sides[1]);
+  for (const b of [prev, next])
+    expect(await b.locator('svg').evaluate(el => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(foot);
   // a page at a time, either way, as an arrow key turns it
   const first = await at();
   await next.click();
@@ -146,9 +145,10 @@ test("on an author's page, quiet arrows at its sides turn it; not in full screen
   await expect(next).toHaveCount(0);
   await fullButton(p, 'Close');
   await expect(next).toBeVisible();
-  // a narrower box has them too, smaller, still clear of the text; not one with no margins
-  // to hold them, nor where the page turned them off, whose margins are then its own
-  const margin = () => f.locator('.reader').evaluate(el => parseFloat(getComputedStyle(el).getPropertyValue('--fl')));
+  // a narrower box has them too, the text as wide as without them; not one with no room for
+  // them between its corners, nor where the page turned them off
+  const measure = () => f.locator('.reader').evaluate(el => getComputedStyle(el).getPropertyValue('--colW'));
+  const wide = await measure();
   for (const [w, shown, off] of [
     [560, 1, ''],
     [440, 1, ''],
@@ -166,15 +166,14 @@ test("on an author's page, quiet arrows at its sides turn it; not in full screen
     await expect(prev, `${w} ${off}`).toHaveCount(shown);
     if (shown) {
       const [l, r] = await Promise.all([prev, next].map(b => b.evaluate(el => el.getBoundingClientRect().toJSON())));
-      expect(l.left).toBeGreaterThanOrEqual(0);
-      expect(l.right).toBeLessThanOrEqual(await margin());
-      expect(w - r.left).toBeLessThanOrEqual(await margin());
-      expect(Math.min(l.width, l.height)).toBeGreaterThanOrEqual(24);
+      // (clear of the buttons in the corners, 12 px in and 44 wide)
+      expect(l.left).toBeGreaterThanOrEqual(56);
+      expect(w - r.right).toBeGreaterThanOrEqual(56);
       await next.click();
       await expect.poll(at).toMatch(/^Page 2 of/);
     }
   }
-  expect(await margin()).toBeLessThan(sides[0]);
+  expect(await measure()).toBe(wide);
   // a book that turns from right to left: the next page is the left arrow's
   await p.route('**/books/he.epub', r => r.fulfill({ body: hebrew(), contentType: 'application/epub+zip' }));
   await hostPage(p, '<typeset-book src="/books/he.epub" style="height: 560px; width: 640px"></typeset-book>');
@@ -211,43 +210,12 @@ test("on an author's page, a finger finds the arrows too", async ({ browser }, i
   await ctx.close();
 });
 
-test('each arrow is drawn in the middle of its bare paper, in a wide box, a narrow one and on a phone', async ({
-  browser,
-}, info) => {
-  for (const [w, hasTouch] of [
-    [640, false],
-    [361, false],
-    [361, true],
-  ] as const) {
-    const ctx = await browser.newContext({ baseURL: info.project.use.baseURL, hasTouch });
-    const p = await ctx.newPage();
-    await hostPage(
-      p,
-      `<typeset-book src="/books/meditations.epub" style="height: 560px; width: ${w}px"></typeset-book>`,
-    );
-    await ready(p);
-    const arrows = p.frameLocator('typeset-book iframe').locator('.arrow');
-    await expect(arrows).toHaveCount(2);
-    const off = await arrows.evaluateAll(all =>
-      all.map(b => {
-        const [a, i] = [b, b.querySelector('svg')!].map(e => e.getBoundingClientRect());
-        // (the paper less the curtain's fade, at the text's side)
-        const bare = b.matches('.left') ? [a.left, a.right - 10] : [a.left + 10, a.right];
-        return Math.abs(bare[0] + bare[1] - i.left - i.right) / 2;
-      }),
-    );
-    expect(Math.max(...off), `${w} wide${hasTouch ? ', touch' : ''}: ${off}`).toBeLessThanOrEqual(0.5);
-    await ctx.close();
-  }
-});
-
-// (the least step that still leaves an arrow its paper)
-for (const [w, hasTouch, least] of [
-  [361, true, -1],
-  [493, false, -5],
-  [640, false, -4],
+for (const [w, hasTouch] of [
+  [361, true],
+  [493, false],
+  [900, false],
 ] as const)
-  test(`a box's margins (${w} wide), all the way in and out: the text follows every step, and an arrow has bare paper to itself or is not there`, async ({
+  test(`a box's margins (${w} wide), all the way in and out: the text follows every step, the arrows stay by the page's number`, async ({
     browser,
   }, info) => {
     const ctx = await browser.newContext({ baseURL: info.project.use.baseURL, hasTouch });
@@ -262,17 +230,20 @@ for (const [w, hasTouch, least] of [
       f.locator('.reader').evaluate(el => {
         const box = (e: Element) => e.getBoundingClientRect();
         const [l, r] = [...el.querySelectorAll('.curtain')].map(box);
-        // (a curtain fades to nothing at the text's side: bare paper is what is left of it)
         const G = parseFloat(getComputedStyle(el).getPropertyValue('--G')),
-          fade = 10;
-        const arrows = [...el.querySelectorAll('.arrow')].map(b => [box(b), box(b.querySelector('path')!)]);
+          y0 = parseFloat(getComputedStyle(el).getPropertyValue('--y0')),
+          colH = parseFloat(getComputedStyle(el).getPropertyValue('--colH'));
+        const [a, b] = [...el.querySelectorAll('.arrow svg')].map(box);
+        const pn = [...el.querySelectorAll('.pn')].map(box);
         return {
           text: r.left - l.right - G,
-          own: arrows.length ? Math.min(l.right - arrows[0][0].right, arrows[1][0].left - r.left) : null,
-          ink: arrows.length ? Math.min(l.right - fade - arrows[0][1].right, arrows[1][1].left - r.left - fade) : null,
+          under: Math.min(a.top, b.top) - y0 - colH,
+          before: pn[0].left - a.right,
+          after: b.left - pn.at(-1)!.right,
         };
       });
-    const at = async (margins: number) => {
+    let wider = 0;
+    for (const margins of [10, 5, 0, -1, -5, -8]) {
       await p.evaluate(
         layout =>
           (document.querySelector('typeset-book') as any).setTheme({ format: 'typeset-theme/1', name: 'M', layout }),
@@ -281,27 +252,63 @@ for (const [w, hasTouch, least] of [
       // (the text is set again as the theme comes: read once it rests)
       let was = '';
       await expect.poll(async () => was === (was = JSON.stringify(await read())), { intervals: [150] }).toBe(true);
-      return read();
-    };
-    let wider = 0;
-    for (const m of [10, 5, 0, -1, -5, -6, -8]) {
-      const { text, own, ink } = await at(m);
-      const said = `${w} wide, margins ${m}: text ${text}, beside an arrow ${own}, beside its ink ${ink}`;
-      expect(text, said).toBeGreaterThan(wider);
-      wider = text;
-      expect(own !== null, said).toBe(m >= least);
-      if (own !== null && ink !== null) {
-        expect(own, said).toBeGreaterThanOrEqual(0);
-        expect(ink, said).toBeGreaterThanOrEqual(4);
-      }
+      const now = await read();
+      const said = `${w} wide, margins ${margins}: ${JSON.stringify(now)}`;
+      expect(now.text, said).toBeGreaterThan(wider);
+      wider = now.text;
+      expect(now.under, said).toBeGreaterThanOrEqual(0);
+      expect(Math.min(now.before, now.after), said).toBeGreaterThan(20);
+      expect(Math.abs(now.before - now.after), said).toBeLessThanOrEqual(1);
     }
     // pressed, an arrow answers with its ink alone
-    await at(0);
     const next = f.getByRole('button', { name: 'Next page' });
     await (hasTouch ? next.tap() : next.hover());
     await expect(next).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await ctx.close();
   });
+
+test('a book opened over the window has no arrows, from its first page on', async ({ page: p }) => {
+  await hostPage(p, '<typeset-open src="/books/meditations.epub"><button id="go">Read</button></typeset-open>');
+  // (any arrow that ever comes into the frame, however briefly)
+  await p.addInitScript(() => {
+    new MutationObserver(() => {
+      if (document.querySelector('.arrow')) (window as any).__arrow = true;
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await p.locator('#go').click();
+  const f = p.frameLocator('typeset-book iframe');
+  await expect(f.getByRole('button', { name: 'Close' })).toBeVisible();
+  await expect(f.locator('.pn').first()).toBeAttached();
+  const fr = p.frames().find(x => x.url().includes('embed'))!;
+  expect(await fr.evaluate(() => !!(window as any).__arrow)).toBe(false);
+});
+
+test("nothing of the next page shows at the window's edge, on a screen scaled by half again", async ({
+  browser,
+}, info) => {
+  const ctx = await browser.newContext({
+    baseURL: info.project.use.baseURL,
+    deviceScaleFactor: 1.5,
+    viewport: { width: 820, height: 680 },
+  });
+  const p = await ctx.newPage();
+  await hostPage(p, '<typeset-book src="/books/meditations.epub" style="height: 560px; width: 788px"></typeset-book>');
+  await ready(p);
+  const fr = p.frames().find(f => f.url().includes('embed'))!;
+  await p.mouse.move(0, 0);
+  await expect(p.frameLocator('typeset-book iframe').locator('header.bar.away')).toHaveCount(1);
+  await still(fr);
+  const book = p.locator('typeset-book');
+  const before = await book.screenshot();
+  await fr.evaluate(() => {
+    const r = document.querySelector('.curtain.r')!.getBoundingClientRect();
+    for (const c of document.querySelectorAll<HTMLElement>('.col'))
+      if (c.getBoundingClientRect().left >= r.left) c.style.visibility = 'hidden';
+  });
+  await still(fr);
+  expect((await book.screenshot()).equals(before)).toBe(true);
+  await ctx.close();
+});
 
 test("the title page's title stands in the middle of its column, on one line where there is room", async ({
   page: p,
@@ -560,7 +567,7 @@ for (const [size, use] of [
       };
       await expect(f.locator('.bar')).toHaveClass(/away/, { timeout: 10_000 });
       await expect(f.getByRole('button', { name: 'Next page' })).toHaveCount(1);
-      await check('reading', ['.bar', '.progress', '.arrow']);
+      await check('reading', ['.bar', '.progress']);
       const box = (await p.locator('typeset-book').boundingBox())!;
       if (touch) await p.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
       else await p.mouse.move(box.x + box.width / 2, box.y + 10);

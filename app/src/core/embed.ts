@@ -40,7 +40,7 @@ export interface Features {
   highlights: boolean;
   /** following the book's links out of it */
   links: boolean;
-  /** arrows at the text's sides, in its box on the page */
+  /** arrows beside the page's number, in its box on the page */
   arrows: boolean;
   /** the keys and gestures (?) */
   help: boolean;
@@ -77,6 +77,8 @@ export interface EmbedOptions {
   ui: Chrome;
   features: Features;
   host: string | null;
+  /** Where the book is as it opens (typeset.js says so again whenever that changes). */
+  place: 'box' | 'window';
 }
 
 export function embedOptions(hash: string): EmbedOptions {
@@ -107,6 +109,7 @@ export function embedOptions(hash: string): EmbedOptions {
     ui,
     features: Object.fromEntries(Object.keys(ALL).map(f => [f, shown(f as keyof Features)])) as unknown as Features,
     host: host && new URL(host).origin,
+    place: q.get('place') === 'window' ? 'window' : 'box',
   };
 }
 

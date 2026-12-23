@@ -382,8 +382,7 @@ kbd {
   font-size: max(16px, 1em) !important;
 }
 /* a finger's target: 44 px at least either way (Apple's guidance), however small the control
-   is drawn on a desktop, a link drawn as a button too; a link in a sentence stays a word,
-   an arrow keeps to its paper (a finger beside it turns the page too)
+   is drawn on a desktop, a link drawn as a button too; a link in a sentence stays a word
    (tests/audit.ts checks each view) */
 .touchui
   :is(
@@ -398,7 +397,7 @@ kbd {
   ):not(p > *) {
   min-height: 44px !important;
 }
-.touchui :is(button, a.ibtn, a.btn, [role='tab'], [role='radio'], [role='switch']):not(p > *, .arrow) {
+.touchui :is(button, a.ibtn, a.btn, [role='tab'], [role='radio'], [role='switch']):not(p > *) {
   min-width: 44px !important;
 }
 

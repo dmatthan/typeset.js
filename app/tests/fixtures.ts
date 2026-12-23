@@ -100,7 +100,7 @@ export async function openSample(p: Page) {
 }
 
 /** The reader told that it fills the window, as typeset.js tells it when a reader expands the
- *  book: × Close, no arrows at the sides; the text set for it. */
+ *  book: × Close, no arrows; the text set for it. */
 export async function fillWindow(p: Page) {
   await p.evaluate(() => {
     const { reader, ui } = (window as any).__typeset;
@@ -109,7 +109,7 @@ export async function fillWindow(p: Page) {
     return reader.settingsChanged('layout');
   });
   await laidOut(p);
-  expect(await p.evaluate(() => (window as any).__typeset.reader.M.arrows)).toBe(0);
+  await expect(p.locator('.arrow')).toHaveCount(0);
 }
 
 /** The page loaded again: the same book, as its reader comes back to it. */
