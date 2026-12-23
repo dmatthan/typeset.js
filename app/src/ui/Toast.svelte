@@ -3,7 +3,7 @@
   import { ui } from '../state.svelte';
 </script>
 
-<div class="toast lift r12" class:show={ui.toastOn} role="status" aria-live="polite">{ui.toast}</div>
+<div class={['toast lift r12', { show: ui.toastOn }]} role="status" aria-live="polite">{ui.toast}</div>
 
 <style>
   .toast {

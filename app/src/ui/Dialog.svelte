@@ -67,7 +67,7 @@
   }
 </script>
 
-<div class="wrap" class:in={shown}>
+<div class={['wrap', { in: shown }]}>
   <div
     class="back"
     onpointerdown={() => (pressed = true)}
@@ -78,8 +78,7 @@
     aria-hidden="true"
   ></div>
   <div
-    class="dialog lift"
-    class:wide
+    class={['dialog lift', { wide }]}
     bind:this={dialog}
     role="dialog"
     aria-modal="true"

@@ -66,10 +66,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <div
-  class="lb"
-  class:shown
-  class:rich
-  class:reduced={reduceMotion()}
+  class={['lb', { shown, rich, reduced: reduceMotion() }]}
   role="dialog"
   aria-label={rich ? 'Figure' : alt || 'Image'}
   tabindex="-1"
