@@ -35,19 +35,23 @@ export function serveFrom(path) {
 const PROTOCOL = 1;
 
 // a book on the page: rounded corners and a 1 px border in the page's text colour, which
-// the page's own styles on the element override. Expanded (`expand`): the frame fixed over
-// the page's window, the page behind it not scrolling, the element keeping its place in the
-// page (removed, the page would reflow and the browser adjust its scroll), and the frame's
-// background the reader's paper. Over it, at the top and the foot, the strips Safari colours
+// the page's own styles on the element override. Expanded (`expand`): what holds the frame is
+// shown as a popover, in the browser's top layer, over everything and past any ancestor that
+// would confine a fixed box (a transform, a filter, `contain`); a browser without popovers has
+// it fixed, as high as it goes. The page behind does not scroll, the element keeps its place
+// there (removed, the page would reflow and the browser adjust its scroll), and the frame's
+// background is the reader's paper. Over it, at the top and the foot, the strips Safari colours
 // its bars from (`tint`): 6 px of each in the window, faint, not to be seen over a sheet or
 // a dimmed page
 const css = `
   :host { display: block; position: relative; width: min(100%, 500px); height: clamp(420px, 85vh, 650px); margin-inline: auto; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent); }
   :host([columns='2']) { width: min(100%, 1000px); }
   :host([columns='3']) { width: min(100%, 1500px); }
+  .holder { position: absolute; inset: 0; display: block; width: auto; height: auto; margin: 0; border: 0; padding: 0; overflow: visible; background: none; color: inherit; }
   iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
-  :host([full]) iframe { position: fixed; z-index: 2147483647; background: var(--paper, transparent); }
-  .edge { position: fixed; left: 0; right: 0; height: 16px; z-index: 2147483647; background: var(--paper); opacity: 0.12; pointer-events: none; }
+  :host([full]) .holder { position: fixed; z-index: 2147483647; }
+  :host([full]) iframe { background: var(--paper, transparent); }
+  .edge { position: fixed; left: 0; right: 0; height: 16px; background: var(--paper); opacity: 0.12; pointer-events: none; }
   .edge.top { top: -10px; }
   .edge.foot { bottom: -10px; }
   :host([open]:not([papered])) { visibility: hidden; }
@@ -89,7 +93,8 @@ class TypesetBook extends Base {
     super();
     const root = this.attachShadow({ mode: 'open' });
     // (a book far down the page costs its reader nothing until they come near it)
-    root.innerHTML = `<style>${css}</style><iframe loading="lazy" allow="fullscreen; clipboard-write"></iframe>`;
+    root.innerHTML = `<style>${css}</style><div class="holder" popover="manual"><iframe loading="lazy" allow="fullscreen; clipboard-write"></iframe></div>`;
+    this.holder = /** @type {HTMLElement} */ (root.querySelector('.holder'));
     this.frame = /** @type {HTMLIFrameElement} */ (root.querySelector('iframe'));
     this.ready = false;
     /** what the page has asked of the reader and not been answered yet, by number
@@ -266,6 +271,9 @@ class TypesetBook extends Base {
    *  @param {boolean} on */
   fill(on) {
     this.toggleAttribute('full', on);
+    // (the holder moves to the top layer, not the frame out of it: a frame moved loads again)
+    if (on) this.holder.showPopover?.();
+    else this.holder.hidePopover?.();
     const s = document.documentElement.style;
     if (on && this.held === undefined) {
       this.held = { overflow: s.overflow, x: scrollX, y: scrollY };

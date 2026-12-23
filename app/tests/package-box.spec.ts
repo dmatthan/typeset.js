@@ -4,7 +4,7 @@ import { hebrew } from './epub';
 import { devices, type Page } from '@playwright/test';
 import { expect, test } from './base';
 import { layout, still } from './audit';
-import { barUp, fullButton, hostPage, near, ready } from './page';
+import { barUp, fullButton, heardOf, hostPage, near, ready } from './page';
 
 /** A page of this site (or of another, at `origin`, with the package from OTHER) with `body` on
  *  it and the package's element script; what its book says is collected in `heard`. */
@@ -293,6 +293,32 @@ test("a book in a box: Expand fills the window, Full screen the screen; × Close
   await expect.poll(() => place(p)).toEqual(['window', 'box', 'window', 'box', 'window', 'box']);
 });
 
+for (const [what, style] of [
+  ['moved by a transform', 'transform: translateX(20px)'],
+  ['under a filter, faint and cut off', 'filter: grayscale(1); opacity: 0.9; overflow: hidden'],
+  ['contained, under a neighbour', 'contain: strict; height: 600px; position: relative; z-index: 0'],
+])
+  test(`a book in a part of the page ${what}: Expand fills the window all the same, over everything, the book not opened again`, async ({
+    page: p,
+  }) => {
+    await hostPage(
+      p,
+      `<div style="position: fixed; top: 0; left: 0; width: 80px; height: 80px; z-index: 2147483647; background: red">Chat</div>
+       <div style="width: 600px; margin: 100px; ${style}"><typeset-book src="/books/meditations.epub" style="height: 460px"></typeset-book></div>`,
+    );
+    await ready(p);
+    const box = () => p.locator('typeset-book iframe').boundingBox();
+    const was = await box();
+    await fullButton(p, 'Expand');
+    const window = p.viewportSize()!;
+    await expect.poll(box).toEqual({ x: 0, y: 0, ...window });
+    // (over a neighbour as high as any can be)
+    expect(await p.evaluate(() => document.elementFromPoint(40, 40)!.localName)).toBe('typeset-book');
+    await p.keyboard.press('Escape');
+    await expect.poll(box).toEqual(was);
+    expect(await heardOf(p, 'ready')).toHaveLength(1);
+  });
+
 /** What an iPhone's Safari would colour its bars from, at the window's top and foot, as WebKit
  *  finds it (LocalFrameView::fixedContainerEdges, which no test can see): the first fixed box
  *  4 px inside the edge that is across the window, over 10 px high but not the window's size
@@ -414,7 +440,7 @@ test.describe('a phone, whose frames have no full screen', () => {
         new MutationObserver(all => {
           for (const e of all.flatMap(m => [...m.addedNodes]))
             if ((e as Element).matches?.('.edge.top')) colours.push(getComputedStyle(e as Element).backgroundColor);
-        }).observe(b.shadowRoot!, { childList: true });
+        }).observe(b.shadowRoot!, { childList: true, subtree: true });
         return colours;
       });
       await p.setViewportSize(size);
