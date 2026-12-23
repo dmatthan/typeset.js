@@ -11,7 +11,7 @@ pub mod shape;
 mod table;
 
 pub use fill::{PLine, Params, SectionLayout, flag};
-pub use shape::{Family, Typeface, Typo};
+pub use shape::{Family, Typeface, Typo, ignorable};
 use typeset_model::{Book, Head, SectionKind};
 
 /// A chapter head's line height, as a factor of each line's size (app/src/styles/reader.css
