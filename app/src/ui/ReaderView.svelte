@@ -15,7 +15,6 @@
   import Progress from './Progress.svelte';
   import FindBar from './FindBar.svelte';
   import BookNote from './BookNote.svelte';
-  import SideNotes from './SideNotes.svelte';
   import Lightbox from './Lightbox.svelte';
   import ReaderDialogs from './ReaderDialogs.svelte';
   import Chip from './Chip.svelte';
@@ -233,7 +232,6 @@
       <div class="curtain r"></div>
       <Chip {reader} bind:this={chip} />
       {#if ui.bookNote && reader.book}<BookNote {reader} />{/if}
-      {#if (ui.sideNotes || ui.railed) && reader.book}<SideNotes {reader} />{/if}
     </div>
     {#if embedOpts.ui !== 'none'}<Progress {reader} shown={!away} bind:el={foot} />{/if}
     {#if embedOpts.ui === 'full'}<ReaderMenu {reader} {contents} {findBar} shown={!away} bind:el={more} />{/if}
@@ -284,8 +282,7 @@
   .look {
     display: contents;
   }
-  /* (over the notes' rail and its cards: its controls are the window's; under the contents,
-     the selection's menu and the dialogs) */
+  /* (under the contents, the selection's menu and the dialogs) */
   .bar {
     position: absolute;
     top: calc(env(safe-area-inset-top) + var(--pad, 0px));
@@ -316,13 +313,10 @@
     opacity: 0;
     pointer-events: none;
   }
-  /* (over the text, not the window, when the notes' rail is beside it: narrower by the
-     rail and moved by half of it, so it keeps to its column and off the way back; text,
-     it takes no presses) */
+  /* (text: it takes no presses) */
   .runhead {
-    translate: calc(var(--rail, 0px) / -2);
     justify-self: center;
-    max-width: calc(100% - var(--rail, 0px));
+    max-width: 100%;
     pointer-events: none;
   }
   .right {
@@ -402,7 +396,7 @@
   .ribbon.hid {
     opacity: 0;
   }
-  /* level with the middle of the text, 10 from the box's edge (and the notes' rail's) */
+  /* level with the middle of the text, 10 from the box's edge */
   .arrow {
     position: absolute;
     z-index: 4;
@@ -427,7 +421,7 @@
     left: 10px;
   }
   .arrow.right {
-    right: calc(var(--rail, 0px) + 10px);
+    right: 10px;
   }
   .arrow.small {
     top: calc(var(--y0) + var(--colH) / 2 - 22px);
@@ -439,7 +433,7 @@
     left: 2px;
   }
   .arrow.small.right {
-    right: calc(var(--rail, 0px) + 2px);
+    right: 2px;
   }
   .arrow:hover:not(:disabled) {
     color: var(--ink);

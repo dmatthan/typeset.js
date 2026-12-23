@@ -26,7 +26,6 @@
     label: string;
     icon: string;
     run: () => void;
-    checked?: boolean;
   }
   const items = $derived.by((): Item[] => [
     ...(features.contents
@@ -50,17 +49,6 @@
           },
         ]
       : []),
-    // (the rail needs room beside the text: not on a phone)
-    ...(features.highlights && !ui.phone
-      ? [
-          {
-            label: 'Notes beside the text',
-            icon: 'M5 5h14v10H10l-4 4v-4H5z',
-            run: () => reader.toggleNotes(),
-            checked: ui.rail,
-          },
-        ]
-      : []),
     ...(features.settings
       ? [
           {
@@ -77,7 +65,7 @@
     },
   ]);
 
-  const entries = () => [...(menu?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])];
+  const entries = () => [...(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
   // (focus moved without scrolling: on another site's page, the page itself would scroll)
   const focus = (el?: HTMLElement) => el?.focus({ preventScroll: true });
   function show() {
@@ -144,17 +132,9 @@
     <div class="menu lift r12" role="menu" aria-label="More" tabindex="-1" bind:this={menu} onkeydown={keys}>
       <div class="items">
         {#each items as it (it.label)}
-          <button
-            role={it.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
-            aria-checked={it.checked}
-            tabindex="-1"
-            onclick={() => pick(it)}
-          >
+          <button role="menuitem" tabindex="-1" onclick={() => pick(it)}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d={it.icon} /></svg>
             <span>{it.label}</span>
-            {#if it.checked}<svg class="tick" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="m5 12.5 4.5 4.5L19 7" />
-              </svg>{/if}
           </button>
         {/each}
       </div>
@@ -176,8 +156,8 @@
 </div>
 
 <style>
-  /* (at the end of the foot, level with the page's number, and with the notes' rail at the
-     end of the text's own foot: .corner.end, reader.css; the button: .ibtn, tokens.css) */
+  /* (at the end of the foot, level with the page's number: .corner.end, reader.css; the
+     button: .ibtn, tokens.css) */
   .ibtn[aria-expanded='true'] {
     color: var(--ink);
     background: color-mix(in srgb, var(--ink) 6%, var(--surface));
@@ -245,9 +225,6 @@
   }
   .menu button span {
     flex: 1;
-  }
-  .menu .tick {
-    color: var(--accent);
   }
   :global(html:not(.touchui)) .menu button:hover,
   :global(html.keyed) .menu button:focus-visible {

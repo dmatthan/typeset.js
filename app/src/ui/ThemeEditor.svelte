@@ -35,8 +35,8 @@
   let installed = $state<string[]>([]);
   let fileInput = $state<HTMLInputElement>();
 
-  // svelte-ignore state_referenced_locally
   void loadPreviews();
+  // svelte-ignore state_referenced_locally
   void systemFamilies(reader.core).then(v => (installed = v));
   // the chosen face, loaded for the preview (installed ones come over as FontFaces)
   $effect(() => {

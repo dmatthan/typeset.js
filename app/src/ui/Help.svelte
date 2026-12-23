@@ -47,7 +47,6 @@
         ['M', 'Contents', 'contents'],
         ['B', 'Bookmark', 'highlights'],
         ['/ | Ctrl F', 'Find in the book', 'find'],
-        [';', 'Notes beside the text', 'highlights'],
         ['S', 'Type and appearance', 'settings'],
         ['C', 'Columns', 'settings'],
         ['F', embedded ? 'Expand, or full screen' : 'Full screen', 'fullscreen'],

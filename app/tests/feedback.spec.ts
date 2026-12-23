@@ -1,6 +1,6 @@
 /** Other readers' notes: sent, taken in, resolved, kept for their book, given out to the
  *  writer's files. */
-import { expect, laidOut, openSample, savedName, settled, test, toChapterOne } from './fixtures';
+import { expect, openSample, savedName, settled, test, toChapterOne } from './fixtures';
 import { inflateRawSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
 
@@ -77,9 +77,15 @@ test('a reader sends notes, the writer sees them in place: underlined, dotted, g
   await expect(p.locator(`.col[data-col="${col}"] .fb`).first()).toBeVisible();
   await expect(p.locator(`.col[data-col="${col}"] .nd.fd`)).toHaveCount(1);
   await expect(p.locator('.fmb').first()).toBeAttached();
-  await p.locator(`.col[data-col="${col}"] .nd.fd`).hover();
-  await expect(p.locator('.sn.theirs')).toContainText('Anna');
-  await expect(p.locator('.sn.theirs')).toContainText('This slowed me down');
+  // her note opens by its dot, or by the words it is on; to read, not to change
+  const note = p.getByRole('dialog', { name: 'Note from Anna' });
+  for (const on of ['.nd.fd', '.fb']) {
+    await p.locator(`.col[data-col="${col}"] ${on}`).first().click();
+    await expect(note).toContainText('This slowed me down');
+    await expect(note.getByRole('textbox')).toHaveCount(0);
+    await note.getByRole('button', { name: 'Done' }).click();
+    await expect(note).toHaveCount(0);
+  }
   // gathered on the highlights' Readers’ side; hiding her takes her notes off the page
   await p.mouse.move(5, 5);
   await p.keyboard.press('m');
@@ -176,7 +182,7 @@ test("another reader's notes dropped on the open book are taken in: said, beside
   await expect(p.locator('.fbl .grp')).toContainText('Anna');
 });
 
-test("a reader's note resolved: it leaves the page and the rail, kept settled among the readers' notes, and comes back reopened", async ({
+test("a reader's note resolved: it leaves the page, kept settled among the readers' notes, and comes back reopened", async ({
   page: p,
 }) => {
   await openSample(p);
@@ -209,27 +215,21 @@ test("a reader's note resolved: it leaves the page and the rail, kept settled am
     await r.receiveNotes(JSON.stringify(f));
     return b.key as string;
   });
-  // (its column, found again whenever the text is set again)
-  const toNote = async () => {
-    await p.evaluate(key => {
-      const r = (window as any).__typeset.reader;
-      r.jump(r.strip.resolve({ key, off: 10 }));
-    }, at);
-    await settled(p);
-  };
-  await toNote();
+  await p.evaluate(key => {
+    const r = (window as any).__typeset.reader;
+    r.jump(r.strip.resolve({ key, off: 10 }));
+  }, at);
+  await settled(p);
   await expect(p.locator('.col .fb').first()).toBeVisible();
-  // the rail: her card, with when she wrote it, and Resolve
-  await p.keyboard.press(';');
-  await laidOut(p);
-  await toNote();
-  const card = p.locator('.sn.theirs');
+  // her note, with when she wrote it, and Resolve
+  await p.locator('.col .nd.fd').click();
+  const card = p.getByRole('dialog', { name: 'Note from Anna' });
   await expect(card).toContainText('Is this needed?');
   await expect(card).toContainText('Yesterday');
   await card.getByRole('button', { name: 'Resolve' }).click();
   // (said where it went)
   await expect(p.locator('.toast.show')).toContainText('Resolved');
-  // off the page: no underline, no dot, no card
+  // off the page: no underline, no dot
   await expect(card).toHaveCount(0);
   await expect(p.locator('.col .fb')).toHaveCount(0);
   await expect(p.locator('.col .nd.fd')).toHaveCount(0);

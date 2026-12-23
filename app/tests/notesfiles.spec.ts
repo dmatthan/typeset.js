@@ -141,10 +141,10 @@ test('a notes file that is damaged or hostile is refused with a reason, or shown
     r.jump(r.strip.resolve({ key: r.book.sections[3].blocks.find((x: any) => x.t.length > 120).key, off: 0 }));
   });
   await settled(p);
-  await p.keyboard.press(';');
-  await expect(p.locator('.sn.theirs').first()).toContainText('<script>window.__pwned=2</script>');
+  await p.locator('.col .nd.fd').first().click();
+  await expect(p.locator('.dialog')).toContainText('<script>window.__pwned=2</script>');
   expect(await p.evaluate(() => (window as any).__pwned)).toBeUndefined();
-  expect(await p.locator('.sn img, .sn script, .sn b').count()).toBe(0);
+  expect(await p.locator('.dialog img, .dialog script, .dialog b').count()).toBe(0);
 });
 
 test('one’s own notes edited on another device: the newer edit is kept', async ({ page: p }) => {

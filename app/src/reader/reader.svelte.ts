@@ -7,7 +7,7 @@ import type { BookData, Core } from '../core/types';
 import { flushKV, kv, readAgain } from '../core/kv';
 import { nearest } from '../core/book';
 import { embedded, embedMoved, embedOpts } from '../core/embed';
-import { metrics, insets, RAIL, type Metrics } from './geometry';
+import { metrics, insets, type Metrics } from './geometry';
 import { Strip, parseLayout, type Anchor } from './strip';
 import { columnHTML, leafHTML, chapName } from './render';
 import { Surface } from './surface';
@@ -131,7 +131,6 @@ export class Reader {
   constructor(core: Core) {
     this.core = core;
     this.images = new BookImages(core, () => this.book);
-    ui.rail = kv.get<boolean>('rail', false);
   }
 
   /* ---------- mounting ---------- */
@@ -285,9 +284,6 @@ export class Reader {
     ui.colsReduced = M.reduced;
     ui.phone = M.phone;
     ui.arrows = M.arrows;
-    ui.railed = this.railed();
-    // the notes' rail beside the text: what is about the text (its head, its page) centres on the text
-    reader.style.setProperty('--rail', (ui.railed ? this.stage.clientWidth - M.W : 0) + 'px');
   }
 
   /** The window resizing: the page as it is, kept in the middle of it (set again once it
@@ -295,7 +291,7 @@ export class Reader {
   private recentre() {
     const M = this.M;
     if (!M || !this.strip) return;
-    const W = this.stage.clientWidth - (ui.railed ? RAIL : 0),
+    const W = this.stage.clientWidth,
       cx = Math.round(W / 2),
       x0 = Math.round(cx - M.focusW / 2);
     if (x0 === M.x0 && W === M.W) return;
@@ -377,21 +373,15 @@ export class Reader {
     await this.finder.run();
   }
 
-  /** The notes' rail is beside the text: asked for, and room for it (never on a phone). */
-  railed(): boolean {
-    return ui.rail && !!this.stage && this.stage.clientWidth - RAIL >= 640;
-  }
-
-  /** The geometry for the stage as it is (less the rail, which takes one column's place). */
+  /** The geometry for the stage as it is. */
   measure(size?: number, look = this.appearance.look) {
-    const rail = this.railed();
     return metrics(
-      this.stage.clientWidth - (rail ? RAIL : 0),
+      this.stage.clientWidth,
       this.stage.clientHeight,
       this.appearance.lookGeom(look),
       insets(),
       size,
-      rail ? 1 : settings.layout,
+      settings.layout,
     );
   }
 
@@ -638,9 +628,7 @@ export class Reader {
   /** Every frame the track moves. */
   private frame(p: number, v: number, glided = false) {
     if (!this.strip) return;
-    // what stands by a line goes with it: pinned notes, a book's note at its marker, a
-    // selection and its menu
-    if (ui.sideNotes) ui.sideNotes = null;
+    // what stands by a line goes with it: a book's note at its marker, a selection and its menu
     if (ui.bookNote) ui.bookNote = null;
     if (ui.chip) ui.chip = null;
     unselect(this.stage);
@@ -729,47 +717,5 @@ export class Reader {
     this.motion.jump(this.cur);
     this.surface.reset(this.cur);
     this.arrive(this.cur);
-  }
-
-  /* ---------- notes beside the text ---------- */
-  /** The column of every note with a card beside its line (one's own written notes, and
-   *  readers' on the page), in order (two on one page, twice): the notes' rail counts them
-   *  and goes from one page with notes to the next. */
-  noteCols(): number[] {
-    const strip = this.strip;
-    if (!strip) return [];
-    const at = [
-      ...(this.ownNotes?.list ?? [])
-        .filter(a => a.note && !a.lost)
-        .map(a => ({ key: a.ranges[0].key, off: a.ranges[0].s })),
-      ...(this.readersNotes?.writtenAt() ?? []),
-    ];
-    return at.map(a => strip.resolve(a)).sort((a, b) => a - b);
-  }
-  /** The notes beside the text: in their rail where there is room for it (the text then
-   *  in one column beside it; kept for the next time), else those in view over their
-   *  columns. */
-  toggleNotes() {
-    if (this.stage && this.stage.clientWidth - RAIL >= 640) {
-      ui.rail = !ui.rail;
-      kv.set('rail', ui.rail);
-      ui.sideNotes = null;
-      ui.chip = null;
-      void this.settingsChanged('layout');
-      return;
-    }
-    if (ui.sideNotes?.pinned) {
-      ui.sideNotes = null;
-      return;
-    }
-    const ids: string[] = [];
-    for (const col of this.focusCols())
-      for (const d of this.surface.columnEl(col)?.querySelectorAll<HTMLElement>('.nd') ?? []) ids.push(d.dataset.a!);
-    if (!ids.length) {
-      toast('No notes on this page.');
-      return;
-    }
-    ui.chip = null;
-    ui.sideNotes = { ids, pinned: true };
   }
 }
