@@ -118,7 +118,11 @@
   let told = embedOpts.place;
   function placed() {
     ui.place = document.fullscreenElement ? 'screen' : told;
-    ui.boxed = ui.place === 'box' && parent !== window;
+    const boxed = ui.place === 'box' && parent !== window;
+    if (boxed !== ui.boxed) {
+      ui.boxed = boxed;
+      reader.placeChanged();
+    }
     document.documentElement.classList.toggle('boxed', ui.boxed);
   }
   placed();
