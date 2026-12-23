@@ -231,7 +231,8 @@
         {const on = $derived((side === 'right') !== ui.rtl)}
         {const name = $derived(on ? 'Next page' : 'Previous page')}
         <button
-          class="arrow {side} {ui.arrows}"
+          class="arrow {side}"
+          style:width="{ui.arrows}px"
           onclick={() => reader.step(on ? 1 : -1, 1)}
           disabled={on ? ui.page + ui.cols - 1 >= ui.pages : ui.page <= 1}
           aria-label={name}
@@ -370,48 +371,43 @@
   .ribbon.hid {
     opacity: 0;
   }
-  /* level with the middle of the text, 10 from the box's edge */
+  /* level with the middle of the text, over the paper at its side, its ink in the middle of
+     what the curtain leaves bare (geometry.ts) */
   .arrow {
     position: absolute;
     z-index: 4;
-    top: calc(var(--y0) + var(--colH) / 2 - 20px);
-    width: 40px;
-    height: 40px;
+    top: calc(var(--y0) + var(--colH) / 2);
+    height: min(88px, var(--colH));
+    translate: 0 -50%;
     padding: 0;
     appearance: none;
     border: 0;
-    border-radius: 20px;
+    border-radius: 12px;
     background: none;
     display: grid;
     place-items: center;
     color: var(--ink-3);
     cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
     transition:
       color var(--quick),
-      background-color var(--quick),
       opacity var(--quick);
   }
   .arrow.left {
-    left: 10px;
+    left: 0;
+    padding-right: var(--fade);
   }
   .arrow.right {
-    right: 10px;
+    right: 0;
+    padding-left: var(--fade);
   }
-  .arrow.small {
-    top: calc(var(--y0) + var(--colH) / 2 - 22px);
-    width: 24px;
-    height: 44px;
-    border-radius: 12px;
-  }
-  .arrow.small.left {
-    left: 2px;
-  }
-  .arrow.small.right {
-    right: 2px;
-  }
-  .arrow:hover:not(:disabled) {
+  /* (its ink alone answers the hand; the keyboard's ring inside it, not cut by the box) */
+  :global(html:not(.touchui)) .arrow:hover:not(:disabled),
+  .arrow:active:not(:disabled) {
     color: var(--ink);
-    background: var(--hover);
+  }
+  .arrow:focus-visible {
+    outline-offset: -3px;
   }
   .arrow:disabled {
     opacity: 0.35;

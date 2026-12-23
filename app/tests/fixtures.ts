@@ -109,7 +109,7 @@ export async function fillWindow(p: Page) {
     return reader.settingsChanged('layout');
   });
   await laidOut(p);
-  expect(await p.evaluate(() => (window as any).__typeset.reader.M.arrows)).toBeNull();
+  expect(await p.evaluate(() => (window as any).__typeset.reader.M.arrows)).toBe(0);
 }
 
 /** The page loaded again: the same book, as its reader comes back to it. */

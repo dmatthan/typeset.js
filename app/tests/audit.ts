@@ -108,7 +108,9 @@ export async function layout(p: Page | Frame, roots: string[], touch: boolean, c
         // (a switch or a swatch in a row that is its label: the row is what a finger presses)
         const lab = (el as HTMLInputElement).labels?.[0] ?? el.closest('label');
         const full = (lab && lab.contains(el) ? lab : el).getBoundingClientRect();
-        if (touch && Math.min(full.width, full.height) < 43.5 && el.parentElement?.tagName !== 'P')
+        // (an arrow keeps to the paper beside the text: a finger beside it turns the page too)
+        const small = el.matches('.arrow') ? full.height : Math.min(full.width, full.height);
+        if (touch && small < 43.5 && el.parentElement?.tagName !== 'P')
           out.push(`too small to touch: ${name(el)} (${Math.round(full.width)}×${Math.round(full.height)})`);
       }
       for (let i = 0; i < boxes.length; i++)
