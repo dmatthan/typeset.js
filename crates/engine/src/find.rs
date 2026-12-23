@@ -3,8 +3,9 @@
 //! UTF-16 offsets the reader uses. A query is folded the same way, so "naive" finds
 //! "naïve", "dont" does not find "don't" but "don't" finds "don’t", and so on.
 
+use rustc_hash::FxHashMap;
+use std::cell::RefCell;
 use typeset_model::{Book, within_word};
-use unicode_normalization::char::decompose_compatible;
 
 struct FoldedBlock {
     sec: u32,
@@ -57,16 +58,20 @@ fn fold(c: char, out: &mut String) {
                 out.push(' ')
             }
         }
-        c => decompose_compatible(c, |d| {
-            // drop the marks a decomposition leaves (accents, cedillas, …)
-            if !matches!(d, '\u{300}'..='\u{36f}' | '\u{1ab0}'..='\u{1aff}' | '\u{1dc0}'..='\u{1dff}' | '\u{20d0}'..='\u{20ff}' | '\u{fe20}'..='\u{fe2f}')
-            {
-                for l in d.to_lowercase() {
-                    out.push(l);
-                }
-            }
-        }),
+        c if c.is_ascii() => out.push(c.to_ascii_lowercase()),
+        // (each worked out once: a book has a few hundred at most, again and again)
+        c => PLAIN.with_borrow_mut(|known| out.push_str(known.entry(c).or_insert_with(|| plain(c)))),
     }
+}
+
+thread_local! {
+    static PLAIN: RefCell<FxHashMap<char, String>> = RefCell::default();
+}
+
+/// A character in lower case, without the marks its parts have (accents, cedillas, …).
+fn plain(c: char) -> String {
+    let letter = |d: &char| !matches!(d, '\u{300}'..='\u{36f}' | '\u{1ab0}'..='\u{1aff}' | '\u{1dc0}'..='\u{1dff}' | '\u{20d0}'..='\u{20ff}' | '\u{fe20}'..='\u{fe2f}');
+    crate::letters::apart(c).chars().filter(letter).flat_map(char::to_lowercase).collect()
 }
 
 pub(crate) fn fold_str(s: &str) -> String {

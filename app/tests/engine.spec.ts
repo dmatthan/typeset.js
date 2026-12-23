@@ -32,3 +32,22 @@ test('every word is measured at its own width, however many a book has', async (
   ).flat();
   expect(all.filter((_, i) => together[i] !== apart[i])).toEqual([]);
 });
+
+test('find takes letters apart as the browser does: accents, ligatures, width and case', async () => {
+  const { initSync, Engine } = await import('../src/core/pkg/typeset_wasm.js');
+  initSync({ module: file('app/src/core/pkg/typeset_wasm_bg.wasm') });
+  const engine = new Engine();
+  const text = 'A naïve ﬁne Çédille.\n\nἘν ἀρχῇ ἦν ὁ λόγος.\n\nＷｉｄｅ and 한글, Straße.';
+  const id = engine.import(new TextEncoder().encode(text), 'a.txt');
+  // [found, the phrase itself, then (section, block, start, end, near) for each]
+  const found = (q: string) => {
+    const hits = [...engine.find(id, q, 10)!];
+    return { times: hits[0], block: hits[3], at: hits.slice(4, 6) };
+  };
+  expect(found('naive')).toEqual({ times: 1, block: 0, at: [2, 7] });
+  expect(found('fine cedille')).toEqual({ times: 1, block: 0, at: [8, 19] });
+  expect(found('ἀρχη')).toEqual({ times: 1, block: 1, at: [3, 7] });
+  expect(found('WIDE')).toEqual({ times: 1, block: 2, at: [0, 4] });
+  expect(found('한글')).toEqual({ times: 1, block: 2, at: [9, 11] });
+  expect(found('strasse')).toEqual({ times: 1, block: 2, at: [13, 19] });
+});

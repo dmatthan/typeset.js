@@ -8,7 +8,7 @@ license.workspace = true
 [dependencies]
 serde_json.workspace = true
 typeset-engine = { version = "0.1.0", path = "../engine" }
-wasm-bindgen = "=0.2.129"
+wasm-bindgen.workspace = true
 
 [lib]
 crate-type = ["cdylib"]

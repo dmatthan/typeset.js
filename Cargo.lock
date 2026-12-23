@@ -791,6 +791,7 @@ dependencies = [
  "typeset-model",
  "typeset-press",
  "unicode-normalization",
+ "wasm-bindgen",
  "zip",
 ]
 
