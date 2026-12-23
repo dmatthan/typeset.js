@@ -48,6 +48,7 @@ Changes since 0.3.0. Earlier changes are in the commit history.
 - **reader:** Draw only with the faces the lines were measured in (#245)
 - **package:** Let Safari's bars follow the book's paper (#249)
 - **repo:** Measure a first visit with the browser's cache on (#264)
+- **ui:** Turn by the line's keys the way the pages run, in Safari too (#269)
 
 ### Performance
 
