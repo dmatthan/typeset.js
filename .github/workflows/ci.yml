@@ -1,10 +1,9 @@
 # Every push and pull request, in jobs that run side by side: the fast gate (scripts/lint.sh)
 # and what a page with typeset.js downloads; the crates' tests; the browser tests by suite
-# (the reader in Chromium; the site, and the package on an ordinary one; the reader in
-# Firefox), the longest shared between machines. `check` passes
+# (the reader in Chromium, in Firefox and in Safari's engine; the site, and the package on an
+# ordinary one), the longest shared between machines. `check` passes
 # once all of them have: it is the check the branch protection requires, so the jobs can
-# change without changing the rule. Safari's engine, and the suites with the CPU slowed, run
-# nightly (nightly.yml).
+# change without changing the rule. The suites with the CPU slowed run nightly (nightly.yml).
 name: CI
 
 on:
@@ -58,6 +57,8 @@ jobs:
           - { suite: site, browser: chromium, projects: "--project=site --project=package" }
           - { suite: firefox 1 of 2, browser: firefox, projects: "--project=firefox --shard=1/2" }
           - { suite: firefox 2 of 2, browser: firefox, projects: "--project=firefox --shard=2/2" }
+          - { suite: webkit 1 of 2, browser: webkit, projects: "--project=webkit --shard=1/2" }
+          - { suite: webkit 2 of 2, browser: webkit, projects: "--project=webkit --shard=2/2" }
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
