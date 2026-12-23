@@ -27,6 +27,7 @@
     "@playwright/test": "^1.66.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
     "dependency-cruiser": "^18.9.1",
     "eslint": "^10.17.0",
     "eslint-plugin-svelte": "^3.24.1",

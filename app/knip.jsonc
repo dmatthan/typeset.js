@@ -13,7 +13,9 @@
     // the copy check, run from the repository's root (scripts/lint.sh)
     "jscpd",
     // Prettier's Svelte plugin, named by path in the repository's .prettierrc.json
-    "prettier-plugin-svelte"
+    "prettier-plugin-svelte",
+    // the package's types as a React site uses them (tsconfig.react.json)
+    "@types/react"
   ],
   "ignoreExportsUsedInFile": true,
   "rules": {

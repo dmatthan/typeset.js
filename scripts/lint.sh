@@ -44,6 +44,7 @@ if touched '^(packages|app|site)/'; then
   # no promise left unhandled, no function past 30 branches (app/eslint.config.js)
   step "the reader and what ships: defects (ESLint)";          quiet npm --prefix app run -s lint
   step "typeset.js: its types, as a site uses them";    quiet npx --prefix app tsc --noEmit --strict --skipLibCheck --target es2022 --lib es2022,dom --module esnext --moduleResolution bundler packages/typeset.js/types.check.ts
+  step "typeset.js: its types in React";                quiet npx --prefix app tsc -p app/tsconfig.react.json
   # the package's elements and the site's scripts (scripts/shipped.mjs)
   step "what ships as written: types";                  quiet npx --prefix app tsc -p app/tsconfig.published.json
 fi

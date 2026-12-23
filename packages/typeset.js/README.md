@@ -74,33 +74,26 @@ import { serveFrom } from 'typeset.js';
 serveFrom(import.meta.env.BASE_URL + 'typeset/');
 ```
 
-**Next.js.** Use the element in a client component, and listen through a ref: React does not
-attach `on…` handlers to an element the server rendered. With a `basePath`, call
+**React and Next.js.** Import `typeset.js/react`: the same package, with the elements known to
+TypeScript's JSX. In Next.js, use them in a client component, and listen through a ref: React
+does not attach `on…` handlers to an element the server rendered. With a `basePath`, call
 `serveFrom('/base/typeset/')` beside the import, and give `src` the base too.
 
 ```tsx
 'use client';
 import { useEffect, useRef } from 'react';
-import 'typeset.js';
-import type { TypesetBook } from 'typeset.js';
-
-declare module 'react' {
-  namespace JSX {
-    interface IntrinsicElements {
-      'typeset-book': React.HTMLAttributes<TypesetBook> & { ref?: React.Ref<TypesetBook>; [attribute: string]: unknown };
-    }
-  }
-}
+import type { TypesetBook, TypesetBookEvents } from 'typeset.js/react';
+import 'typeset.js/react';
 
 export default function Book() {
   const book = useRef<TypesetBook>(null);
   useEffect(() => {
     const el = book.current;
-    const moved = (e: Event) => console.log((e as CustomEvent<{ at: number }>).detail.at);
+    const moved = (e: TypesetBookEvents['typeset-progress']) => console.log(e.detail.at);
     el?.addEventListener('typeset-progress', moved);
     return () => el?.removeEventListener('typeset-progress', moved);
   }, []);
-  return <typeset-book ref={book} src="/books/book.epub" remember="" />;
+  return <typeset-book ref={book} src="/books/book.epub" remember />;
 }
 ```
 
