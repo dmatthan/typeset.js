@@ -93,6 +93,12 @@ def source(name):
     return path
 
 
+def opened(path):
+    """A face to be cut and saved. fontTools packs its tables itself: it would leave that to
+    HarfBuzz where uharfbuzz is installed, and the bytes would be another machine's."""
+    return TTFont(path, recalcTimestamp=False, cfg={'fontTools.ttLib.tables.otBase:USE_HARFBUZZ_REPACKER': False})
+
+
 # What the reader's text asks for: what a browser and harfrust apply unasked, and what
 # reader.css and the press turn on (old-style figures, small capitals). `frac` and its two
 # are unasked too, around a fraction slash (U+2044).
@@ -169,7 +175,7 @@ def cut(src, dst, cps, part=None):
     opts.legacy_kern = True
     opts.symbol_cmap = True
     # (the source's timestamp kept, so the same input makes the same bytes)
-    f = TTFont(src, recalcTimestamp=False)
+    f = opened(src)
     s = subset.Subsetter(opts)
     s.populate(unicodes=cps)
     s.subset(f)
@@ -186,7 +192,7 @@ def widths(path):
 
 def preview(name, text):
     """A face cut to these characters, at the size the cards are set in."""
-    f = TTFont(source(name), recalcTimestamp=False)
+    f = opened(source(name))
     if 'fvar' in f:
         # (the weight stays, which a reader changes, and the axes a theme sets)
         size = {'opsz': 21, 'wdth': 100, 'YTLC': 500}
