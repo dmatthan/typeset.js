@@ -1,4 +1,4 @@
-/* volumen.page: the page and the privacy page. Fonts are the reader's, from this site. Light
+/* volumen.page: its pages. Fonts are the reader's, from this site. Light
    and dark follow the device. */
 @font-face {
   font-family: 'Literata';
@@ -545,7 +545,7 @@ dl code {
   color: var(--ink);
 }
 
-/* the privacy page */
+/* the guide and the privacy page */
 .prose {
   max-width: 680px;
   padding-top: 39px;
@@ -568,4 +568,25 @@ dl code {
   margin-bottom: 26px;
   font-style: italic;
   color: var(--ink3);
+}
+.prose b {
+  font-weight: 600;
+  color: var(--ink);
+}
+/* (all of a line seen, clear of the button that copies it) */
+.prose .code {
+  margin: 0 0 26px;
+  padding-right: 76px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.wrong {
+  margin: 0;
+}
+.wrong dt {
+  font-weight: 600;
+}
+.wrong dd {
+  margin: 0 0 13px;
+  color: var(--ink2);
 }
