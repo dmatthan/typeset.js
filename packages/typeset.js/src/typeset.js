@@ -70,12 +70,20 @@
 //   named shows its EPUB's own, read from the file as its tile comes into view (a few
 //   small range requests; a host that does not take them sends the file whole, read
 //   only up to 4 MB). Its remember, ui, off and all that says how a book is set are each
-//   book's.
+//   book's. What a book tells comes from it, and "book" is the one open.
 
 // (imported on a server too, where a framework renders the page first: nothing is shown or
 // defined there, and the browser's own import does both)
 const inBrowser = 'HTMLElement' in globalThis;
 const Base = inBrowser ? HTMLElement : /** @type {typeof HTMLElement} */ (class {});
+/** An element tells its page: `composed`, so that a book opened inside another element (a shelf)
+ *  is heard outside it. False if the page cancelled it.
+ *  @param {HTMLElement} el
+ *  @param {string} type
+ *  @param {object} [detail]
+ *  @param {boolean} [cancelable] */
+const tell = (el, type, detail = {}, cancelable = false) =>
+  el.dispatchEvent(new CustomEvent('typeset-' + type, { detail, bubbles: true, composed: true, cancelable }));
 
 // (named apart: a bundler takes `new URL('…', import.meta.url)` with a literal for a file of
 // its own to copy, and the reader is not one)
@@ -204,9 +212,7 @@ class TypesetBook extends Base {
         this.ready = true;
         if (this.place === 'window') this.send({ type: 'place', place: 'window' });
       }
-      const go = this.dispatchEvent(
-        new CustomEvent('typeset-' + type, { detail, bubbles: true, cancelable: type === 'back' }),
-      );
+      const go = tell(this, type, detail, type === 'back');
       // the reader's Back, with no address named: where the reader came from, unless the page
       // goes its own way
       if (type === 'back' && go) history.back();
@@ -315,7 +321,7 @@ class TypesetBook extends Base {
   /** The reader and the page told where the book is now. */
   told() {
     if (this.ready) this.send({ type: 'place', place: this.place });
-    this.dispatchEvent(new CustomEvent('typeset-place', { detail: { place: this.place }, bubbles: true }));
+    tell(this, 'place', { place: this.place });
   }
 
   /** The page's window filled with the frame, the page behind held still; and given back as
@@ -485,7 +491,7 @@ class TypesetBook extends Base {
     const at = new URL('.', reader).pathname;
     const message = `There is no reader at ${at} on this site. Put it there with “npx typeset.js”, or say where it is with serveFrom().`;
     console.error('typeset.js: ' + message);
-    this.dispatchEvent(new CustomEvent('typeset-error', { detail: { message }, bubbles: true }));
+    tell(this, 'error', { message });
     this.collapse();
   }
 }
@@ -522,9 +528,13 @@ function behind(el) {
   return painted(getComputedStyle(document.documentElement).backgroundColor) || '#ffffff';
 }
 
-/** An EPUB's cover, as an object URL, or null (cover.js, fetched when a cover is first shown).
- *  @param {string} src */
-const epubCover = async src => (await import('./cover.js')).epubCover(src);
+/** An EPUB's cover, as an object URL, or null (cover.js, fetched when a cover is first shown);
+ *  who asked for it lets it go.
+ *  @param {string} src
+ *  @returns {Promise<string | null>} */
+const epubCover = src => import('./cover.js').then(c => c.epubCover(src)).catch(() => null);
+/** @param {Promise<string | null> | undefined} cover */
+const letGo = cover => void cover?.then(url => url && URL.revokeObjectURL(url));
 
 /** A book on a shelf, as the list names it.
  *  @typedef {{ title?: string, author?: string, src: string, cover?: string }} Book */
@@ -560,6 +570,16 @@ class TypesetLibrary extends Base {
     this.books = Array.isArray(books) ? books : (books.books ?? []);
     this.shelf();
   }
+  disconnectedCallback() {
+    this.covers.forEach(letGo);
+    this.covers.clear();
+  }
+
+  /** the <typeset-book> open in it
+   *  @returns {TypesetBook | null} */
+  get book() {
+    return this.root.querySelector('typeset-book');
+  }
 
   shelf() {
     const r = this.root;
@@ -573,11 +593,7 @@ class TypesetLibrary extends Base {
           // (a tile is observed with its book: below)
           const c = /** @type {HTMLElement & { book: Book }} */ (target);
           const src = new URL(c.book.src, document.baseURI).href;
-          if (!this.covers.has(src))
-            this.covers.set(
-              src,
-              epubCover(src).catch(() => null),
-            );
+          if (!this.covers.has(src)) this.covers.set(src, epubCover(src));
           void this.covers.get(src)?.then(u => {
             if (u) {
               c.style.backgroundImage = `url("${u}")`;
@@ -670,6 +686,9 @@ class TypesetOpen extends Base {
     /** the book while it is open, and how to close it
      *  @type {{ book: TypesetBook, close: () => void } | null} */
     this.opened = null;
+    /** its EPUB's own cover
+     *  @type {Promise<string | null> | undefined} */
+    this.cover = undefined;
     this.root = this.attachShadow({ mode: 'open' });
     this.root.innerHTML = `<style>
       :host { display: inline-block; }
@@ -715,21 +734,24 @@ class TypesetOpen extends Base {
     c.textContent = title ?? '';
     const own = this.getAttribute('cover');
     if (own) c.style.backgroundImage = `url("${new URL(own, document.baseURI).href.replace(/"/g, '%22')}")`;
-    else if (src && /\.epub([?#]|$)/i.test(src))
-      epubCover(new URL(src, document.baseURI).href).then(
-        u => {
-          if (u) {
-            c.style.backgroundImage = `url("${u}")`;
-            c.textContent = '';
-          }
-        },
-        () => {},
-      );
+    else if (src && /\.epub([?#]|$)/i.test(src)) {
+      const read = (this.cover = epubCover(new URL(src, document.baseURI).href));
+      void read.then(u => {
+        if (!u || this.cover !== read) return;
+        c.style.backgroundImage = `url("${u}")`;
+        c.textContent = '';
+      });
+    }
     if (this.children.length && !this.querySelector('button, a[href], input, [tabindex]')) {
       this.tabIndex = 0;
       this.setAttribute('role', 'button');
       if (!this.hasAttribute('aria-label')) this.setAttribute('aria-label', title ? `Read ${title}` : 'Read the book');
     }
+  }
+
+  disconnectedCallback() {
+    letGo(this.cover);
+    this.cover = undefined;
   }
 
   open() {
@@ -741,9 +763,9 @@ class TypesetOpen extends Base {
     attrs.src = new URL(/** @type {string} */ (attrs.src), document.baseURI).href;
     this.opened = open(attrs, () => {
       this.opened = null;
-      this.dispatchEvent(new CustomEvent('typeset-close', { bubbles: true }));
+      tell(this, 'close');
     });
-    this.dispatchEvent(new CustomEvent('typeset-open', { bubbles: true, detail: { book: this.opened.book } }));
+    tell(this, 'open', { book: this.opened.book });
   }
 }
 

@@ -21,7 +21,7 @@ updates:
     commit-message: { prefix: "build(deps)" }
     labels: [kind/deps]
   - package-ecosystem: github-actions
-    directory: /
+    directories: [/, "/.github/actions/*"]
     schedule: { interval: weekly }
     groups: { actions: { update-types: [minor, patch] } }
     commit-message: { prefix: "build(deps)" }

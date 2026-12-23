@@ -93,10 +93,10 @@ export interface TypesetBookEvents {
   'typeset-highlights': CustomEvent<{ highlights: Highlight[] }>;
   /** One the reader presses. */
   'typeset-press': CustomEvent<Highlight>;
-  'typeset-end': CustomEvent<undefined>;
+  'typeset-end': CustomEvent<Record<string, never>>;
   'typeset-error': CustomEvent<{ message: string }>;
   /** The reader's Back, with `back` and no address: cancel it to go the page's own way. */
-  'typeset-back': CustomEvent<undefined>;
+  'typeset-back': CustomEvent<Record<string, never>>;
   /** Where the book is: in its box on the page, or filling the page's window. */
   'typeset-place': CustomEvent<{ place: 'box' | 'window' }>;
 }
@@ -163,8 +163,12 @@ export interface TypesetOpen extends HTMLElement {
   open(): void;
 }
 
-/** <typeset-library>: a shelf from a list of books, each opened in place. */
-export type TypesetLibrary = HTMLElement;
+/** <typeset-library>: a shelf from a list of books, each opened in place. What the open book
+ *  tells is heard on it. */
+export interface TypesetLibrary extends HTMLElement {
+  /** The <typeset-book> open in it. */
+  readonly book: TypesetBook | null;
+}
 
 /** A book over the whole window; closing it (×, Escape or the browser's Back) removes it
  *  and restores the page. */
