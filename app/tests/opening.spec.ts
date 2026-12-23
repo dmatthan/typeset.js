@@ -17,7 +17,8 @@ async function leftThenSlow(p: Page) {
     await going;
     await r.continue();
   });
-  await p.reload();
+  // (not till it has loaded: Firefox holds a page's load for the faces it is fetching)
+  await p.reload({ waitUntil: 'commit' });
   // the book is open but not a line of it set
   await p.waitForFunction(() => {
     const { reader, ui } = (window as any).__typeset ?? {};
