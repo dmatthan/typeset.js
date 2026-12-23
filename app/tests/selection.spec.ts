@@ -55,48 +55,6 @@ test('a double click selects the word under it; V then H highlights a paragraph'
   await expect(p.locator(`.col[data-col="${k}"] mark.hl`).first()).toBeVisible();
 });
 
-test('in a book sent by link, the chip offers reactions for its writer; 5 to 8 give one, again takes it off', async ({
-  page: p,
-}) => {
-  await openSample(p);
-  // without a link: no reactions
-  await toChapterOne(p);
-  const k = await cur(p);
-  const hold = async (n: number) => {
-    const box = (await p.locator(`.col[data-col="${k}"] .ln[data-b]`).nth(n).boundingBox())!;
-    const y = box.y + box.height / 2;
-    await p.mouse.move(box.x + 20, y);
-    await p.mouse.down();
-    await p.mouse.move(box.x + 200, y, { steps: 6 });
-    await p.mouse.up();
-    await expect(p.locator('.chip-pop')).toBeVisible();
-  };
-  await hold(3);
-  await expect(p.locator('.chip-pop .reacts')).toHaveCount(0);
-  await p.keyboard.press('Escape');
-  // as if it came by link
-  await p.evaluate(() => {
-    const v = (window as any).__typeset;
-    v.kv.set('joined.' + v.reader.book.id, { id: 'x', key: 'y' });
-  });
-  await hold(5);
-  await expect(p.locator('.chip-pop .reacts').getByRole('button')).toHaveCount(4);
-  // (said who they are for: the writer who sent the book)
-  await expect(p.locator('.chip-pop .reacts')).toContainText('For the writer');
-  await p.keyboard.press('6');
-  await expect(p.locator('.toast')).toContainText('Confused here');
-  expect(await p.evaluate(() => (window as any).__typeset.reader.ownNotes.list.map((a: any) => a.react))).toEqual([
-    'confused',
-  ]);
-  // its highlight's chip shows it chosen; the same key again takes it off
-  await p.locator(`.col[data-col="${k}"] mark.hl`).first().click();
-  await expect(p.locator('.chip-pop .reacts [aria-pressed="true"]')).toHaveText(/Confused/);
-  await p.keyboard.press('6');
-  expect(
-    await p.evaluate(() => (window as any).__typeset.reader.ownNotes.list.map((a: any) => a.react ?? null)),
-  ).toEqual([null]);
-});
-
 test('a mouse selects as in any document: the menu above, 2 highlights it, across columns too', async ({ page: p }) => {
   await openSample(p);
   await toChapterOne(p);

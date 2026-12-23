@@ -32,11 +32,7 @@ export const shell = {
     else await document.documentElement.requestFullscreen?.().catch(() => {});
   },
   /** Offers text as a file to save. */
-  saveText(name: string, text: string, ext: 'md' | 'json' | 'vnotes' = 'md') {
+  saveText(name: string, text: string, ext: 'md' | 'json' = 'md') {
     download(new Blob([text], { type: ext === 'md' ? 'text/markdown' : 'application/json' }), name);
-  },
-  /** Offers bytes as a file to save (a sealed book). */
-  saveBytes(name: string, bytes: Uint8Array) {
-    download(new Blob([bytes as BlobPart], { type: 'application/octet-stream' }), name);
   },
 };

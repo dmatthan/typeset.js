@@ -31,7 +31,7 @@ function anchorAt(book: BookData, key: string, off: number): NoteAnchor | null {
 
 type Place = { key?: string; off?: number };
 
-/** A place and marked paragraphs in `old` (an earlier reading or draft of a book), found
+/** A place and marked paragraphs in `old` (a book as it was before), found
  *  again by their words in the book now kept as `to`; those not found are left out. */
 export async function placeAgain(
   core: Core,

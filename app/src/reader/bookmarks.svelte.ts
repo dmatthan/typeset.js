@@ -1,9 +1,8 @@
 /** Pages the reader marked to come back to. A bookmark is where its page begins (a block
- *  and an offset: an anchor that survives any relayout, another size or another device),
+ *  and an offset: an anchor that survives any relayout or size),
  *  the page's opening words and the words either side of them (to find it again, as a
  *  highlight is found, on another version of the book; and to say which page it is), and
- *  when. Kept per book (`bm.<id>`, bookstate.ts); they go with
- *  one's own notes (feedback.ts) and come back with them (restore.ts), never to a writer. */
+ *  when. Kept per book (`bm.<id>`). */
 import { kv } from '../core/kv';
 import type { BookData, Core, NoteAnchor } from '../core/types';
 import { CTX } from './annotations';

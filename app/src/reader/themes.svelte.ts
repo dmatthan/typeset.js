@@ -51,7 +51,7 @@ export interface Theme {
   size: number;
   type: TypeSpec;
   options: Options;
-  /** null: the app's own paper (Original). */
+  /** null: the reader's own paper (Original). */
   light: Palette | null;
   dark: Palette | null;
 }
@@ -132,7 +132,7 @@ export const BUILTIN: Theme[] = [
   },
 ];
 
-/** The app's own palette (the default theme's: `tokens.css`, which CSS keeps), as colours
+/** The reader's own palette (the default theme's: `tokens.css`, which CSS keeps), as colours
  *  for what needs one written down: a theme exported or begun from the default, a book on a
  *  page's own paper. The two are held to agree (tests/look.spec.ts). */
 export const STOCK = {
@@ -183,7 +183,7 @@ export function typeFor(family: string): TypeSpec {
 
 /** What a theme's palette gives the interface on its page: a surface for what lies on it
  *  (a menu, a card, a panel; `dialog`, a dialog), the paper a step lighter (by day toward
- *  white, by night toward the ink, as the app's own are), and a ground a step darker for
+ *  white, by night toward the ink, as the reader's own are), and a ground a step darker for
  *  what sits beside it (the contents); and the quieter inks, `ink2` for
  *  what is secondary, `ink3` for what is quietest (the running head, the page's number),
  *  set toward the paper but never below 4.5:1 (WCAG AA) on the paper or any of these:
@@ -357,7 +357,7 @@ export interface Resolved {
   bold: number;
   axes: [string, number][];
   synthSc: boolean;
-  /** Colours for the current appearance; null keeps the app's own paper. */
+  /** Colours for the current appearance; null keeps the reader's own paper. */
   palette: Palette | null;
 }
 
@@ -583,7 +583,7 @@ export function parseTheme(text: string): { theme: Theme; notes: string[] } | { 
   return { theme, notes };
 }
 
-/** A brief another AI can follow to design a theme this app imports as it is. */
+/** A brief another AI can follow to design a theme the reader imports as it is. */
 export function aiBrief(): string {
   const fonts = bundledFamilies().join(', ');
   return `Design a reading theme for an e-book reader. Reply with one JSON object and nothing else, in exactly this format:

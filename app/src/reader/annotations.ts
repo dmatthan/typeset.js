@@ -1,41 +1,24 @@
-/** One's own highlights and notes on a book: kept, found again when the text has moved, and
- *  the reactions a manuscript's reader gives a passage. */
+/** One's own highlights and notes on a book: kept, and found again when the text has moved. */
 import type { BookData, Core, NoteAnchor } from '../core/types';
 import { kv } from '../core/kv';
 import { readingOrder, shareOf, type KeyIndex } from '../core/book';
 
-/** One-tap reactions a reader of a manuscript gives a passage, in the order of their
- *  keys in the chip (5 to 8). */
-export const REACTIONS = ['loved', 'confused', 'slow', 'typo'] as const;
-export type Reaction = (typeof REACTIONS)[number];
-export const REACTION_LABEL: Record<Reaction, string> = {
-  loved: 'Loved this',
-  confused: 'Confused here',
-  slow: 'Slow here',
-  typo: 'A typo',
-};
-export const isReaction = (r: unknown): r is Reaction => REACTIONS.includes(r as Reaction);
-
 /** A highlight (optionally with a note) over a passage: one range in each block it covers,
- *  in reading order, and one note, colour and reaction for all of it. Offsets are UTF-16
+ *  in reading order, and one note and colour for all of it. Offsets are UTF-16
  *  into each block's text; each range's quote and its context let it find its text again
- *  if the book is re-imported and the blocks shift. */
+ *  if the book has changed and the blocks shift. */
 export interface Annotation {
   id: string;
   /** At least one; `pos` in each: how far through the book it is (0–1), to help place it
-   *  on a later draft. */
+   *  in a changed book. */
   ranges: NoteAnchor[];
   /** 1–4: the theme's highlight colours. */
   color: number;
   note: string;
   created: number;
   updated: number;
-  /** Its words were reworded since: what they were. */
-  was?: string;
   /** Not found in this version of the book: kept, but not drawn or listed. */
   lost?: boolean;
-  /** A reaction, with or without a note. */
-  react?: Reaction;
 }
 
 /** A highlight's part in one block, as the page draws it: its dot at the first part, its
@@ -54,8 +37,7 @@ export interface Piece {
  *  verse is, as ` / `). */
 export const quoteOf = (a: Annotation) => a.ranges.map(r => r.quote.replace(/\n/g, ' / ')).join('\n\n');
 
-/** A highlight saved before one could run over blocks (`ann.<id>` on a device, in a backup,
- *  carried to a new draft) had one range at its top: read as its one range. */
+/** A highlight saved before one could run over blocks (`ann.<id>`) had one range at its top: read as its one range. */
 function normal(a: Annotation & Partial<NoteAnchor>): Annotation {
   if (a.ranges?.length) return a;
   const { key, s, e, quote, prefix, suffix, pos, ...rest } = a;
@@ -128,21 +110,16 @@ export class Annotations {
         pos: r.pos,
       })),
     );
-    // (each highlight's words before any of its ranges moved: kept, if one was reworded)
-    const before = new Map(off.map(({ a }) => [a, quoteOf(a)]));
-    const gone = new Set<NoteAnchor>(),
-      changed = new Set<Annotation>();
-    off.forEach(({ a, r }, i) => {
+    const gone = new Set<NoteAnchor>();
+    off.forEach(({ r }, i) => {
       const p = placed[i];
       if (!p || p.how === 'lost' || !this.block(p.key)) {
         gone.add(r);
         return;
       }
-      if (p.how === 'changed') changed.add(a);
       Object.assign(r, this.range(p.key, p.s, p.e), { pos: r.pos });
     });
     for (const a of new Set(off.map(x => x.a))) {
-      if (changed.has(a) && !a.was) a.was = before.get(a);
       const kept = a.ranges.filter(r => !gone.has(r));
       a.lost = !kept.length;
       if (kept.length) a.ranges = kept.sort((x, y) => this.at(x) - this.at(y));
@@ -180,36 +157,10 @@ export class Annotations {
     return this.byKey.get(key);
   }
 
-  /** Adds annotations not here yet (by id), as they came: `place` then finds their
-   *  words. One here already takes the other's note, colour and reaction if that was edited later
-   *  (the same notes from another device). Returns the ones added, and how many were
-   *  brought up to date. */
-  merge(add: Annotation[]): Annotation[] & { updated?: number } {
-    const have = new Map(this.list.map(a => [a.id, a]));
-    const fresh: Annotation[] & { updated?: number } = [];
-    let updated = 0;
-    for (const a of add.map(normal)) {
-      const mine = have.get(a.id);
-      if (!mine) {
-        fresh.push(a);
-        continue;
-      }
-      const differs = a.note !== mine.note || a.color !== mine.color || a.react !== mine.react;
-      if ((a.updated || 0) > (mine.updated || 0) && differs) {
-        Object.assign(mine, { note: a.note, color: a.color, react: a.react, updated: a.updated });
-        updated++;
-      }
-    }
-    if (fresh.length) this.list.push(...fresh);
-    if (fresh.length || updated) this.save();
-    fresh.updated = updated;
-    return fresh;
-  }
-
   /** A highlight over `spans` (one stretch of each block a selection covers, in reading
    *  order), each taken to whole words. It absorbs every highlight it overlaps in any of
    *  them: their ranges join its own, their notes its note (a blank line apart), and it
-   *  keeps the earliest one's id (so another device's copy of that one is this one). */
+   *  keeps the earliest one's id. */
   add(spans: { key: string; s: number; e: number }[], color = 1, note = ''): Annotation | null {
     const word = (c: string | undefined) => !!c && /[\p{L}\p{N}’'-]/u.test(c);
     const got: { key: string; s: number; e: number }[] = [];
@@ -245,14 +196,13 @@ export class Annotations {
       note: [...new Set(notes)].join('\n\n'),
       created: earliest?.created ?? now,
       updated: now,
-      react: earliest?.react,
     };
     this.list.push(a);
     this.save();
     return a;
   }
 
-  update(id: string, patch: Partial<Pick<Annotation, 'color' | 'note' | 'react'>>) {
+  update(id: string, patch: Partial<Pick<Annotation, 'color' | 'note'>>) {
     const a = this.list.find(x => x.id === id);
     if (!a) return;
     Object.assign(a, patch, { updated: Date.now() });

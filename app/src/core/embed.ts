@@ -20,8 +20,6 @@ import { stale, type BookData, type Core } from './types';
 import { kv } from './kv';
 import { visited } from './db';
 
-export const embedded = typeof location !== 'undefined' && /(^|\/)embed(\.html)?$/.test(location.pathname);
-
 /** The messages' version: raised when their meaning changes, so the two sides can tell. */
 export const PROTOCOL = 1;
 
@@ -112,10 +110,9 @@ export function embedOptions(hash: string): EmbedOptions {
   };
 }
 
-/** The app is not embedded: everything on, no page to answer to. */
-const APP: EmbedOptions = { src: null, remember: false, ui: 'full', features: ALL, host: null };
-export const embedOpts = embedded ? embedOptions(location.hash) : APP;
-/** What the reader offers here: everything in the app, what the page allows in a frame. */
+/** What the page asked for, from the address (none where there is no page: the unit tests). */
+export const embedOpts = embedOptions(globalThis.location?.hash ?? '');
+/** What the reader offers here: what the page allows. */
 export const features = embedOpts.features;
 
 /** Tells the page around the frame (only it: its origin, as it named it). */
@@ -123,7 +120,7 @@ export function tellPage(
   type: 'ready' | 'progress' | 'end' | 'error' | 'back' | 'expand' | 'close' | 'paper',
   detail: Record<string, unknown> = {},
 ) {
-  if (!embedded || window.parent === window || !embedOpts.host) return;
+  if (window.parent === window || !embedOpts.host) return;
   window.parent.postMessage({ typeset: PROTOCOL, type, ...detail }, embedOpts.host);
 }
 
@@ -132,7 +129,6 @@ export function tellPage(
  *  Opened as a page of its own: where the reader came from. Otherwise none: inline, the
  *  page around the book is the way back. */
 export function wayBack(): { href: string } | { go: () => void } | null {
-  if (!embedded) return null;
   if (embedOpts.back && embedOpts.back !== 'history') return { href: embedOpts.back };
   // (with no page around it to ask, its own history)
   if (embedOpts.back === 'history') return { go: () => (window.parent === window ? history.back() : tellPage('back')) };
@@ -150,7 +146,7 @@ export type Command =
 /** Listens for the page's commands: from the frame's own parent and its named origin only,
  *  in this version of the messages. */
 export function onCommand(run: (c: Command) => void) {
-  if (!embedded || !embedOpts.host) return;
+  if (!embedOpts.host) return;
   addEventListener('message', e => {
     if (e.source !== window.parent || e.origin !== embedOpts.host) return;
     const d = e.data;
@@ -169,7 +165,6 @@ let told = -1,
   ended = false,
   tellT = 0;
 export function embedMoved(at: number, end: boolean) {
-  if (!embedded) return;
   clearTimeout(tellT);
   tellT = window.setTimeout(() => {
     // (fine enough to tell one page of the longest book from the next)
@@ -209,7 +204,7 @@ export async function embeddedBook(core: Core): Promise<{ id: string; old?: Book
     (r.headers.get('last-modified') ? `${r.headers.get('last-modified')}/${r.headers.get('content-length')}` : '');
   const memo = 'embed.' + src + (chapters ? `#${chapters.join('-')}` : '');
   const known = kv.get<{ id: string; tag: string } | null>(memo, null);
-  const before = await core.library();
+  const before = await core.kept();
   const had = before.find(e => e.id === known?.id);
   if (tag && known?.tag === tag && had && !stale(had)) {
     r.body?.cancel().catch(() => {});

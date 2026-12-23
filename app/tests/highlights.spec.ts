@@ -1,10 +1,8 @@
 import { type Page } from '@playwright/test';
 import { comeBack, expect, openSample, settled, test } from './fixtures';
 
-// A highlight is one thing however many paragraphs it runs over: one note, one colour, one
-// reaction, made and changed and removed as one; and so it travels, in the notes file
-// (its first paragraph at the top, as a reader before this knew a note, and every
-// paragraph in `anchors`).
+// A highlight is one thing however many paragraphs it runs over: one note, one colour, made
+// and changed and removed as one; and so it is exported.
 
 const cur = (p: Page) => p.evaluate(() => (window as any).__typeset.reader.cur as number);
 const mine = (p: Page) =>

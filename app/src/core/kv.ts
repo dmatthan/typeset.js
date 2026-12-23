@@ -16,9 +16,9 @@ interface Backend {
   now?(suffix: string): Change[];
 }
 
-/** What is made of entries (highlights, marks, readers' notes, settings), where two tabs
+/** What is made of entries (highlights, bookmarks, marks, settings), where two tabs
  *  may each have changed some. Everything else is one value: the last written stays. */
-const ENTRIES = /^((ann|bm|marks|seen|fb|fbst)\..*|collections|settings|themes|themeOpts|inbox\.seen)$/;
+const ENTRIES = /^((ann|bm|marks|seen)\..*|settings|themes|themeOpts)$/;
 
 /** Each key as this tab last read or wrote it. Another tab may have written since: a
  *  write puts what this tab changed on what is there, not its own copy in its place. */
@@ -94,13 +94,9 @@ const memory: Backend = {
 };
 
 let backend: Backend = local;
-let onfail = () => {};
-let failing = false;
 
-/** `onfail` is told when something could not be written (a browser's storage is full, or
- *  off), once until everything is again: it is held here, and tried with every write. */
-export async function initKV(opts: { memory?: boolean; onfail?: () => void } = {}) {
-  onfail = opts.onfail ?? onfail;
+/** Reads what is stored (`memory`: nothing is, nor will be). */
+export async function initKV(opts: { memory?: boolean } = {}) {
   backend = opts.memory ? memory : local;
   const rows = await backend.load().catch(() => [] as [string, string][]);
   for (const [k, v] of rows) mem.set(k, v);
@@ -114,6 +110,8 @@ export async function initKV(opts: { memory?: boolean; onfail?: () => void } = {
   });
 }
 
+/** Writes what has changed. What could not be written (a browser's storage is full, or off)
+ *  is held here, and tried with every write. */
 export async function flushKV(): Promise<void> {
   clearTimeout(flushT);
   if (!dirty.size) return;
@@ -121,8 +119,6 @@ export async function flushKV(): Promise<void> {
   dirty.clear();
   const left = await backend.put(changes).catch(() => changes);
   for (const [k, v] of left) if (!dirty.has(k)) dirty.set(k, v);
-  if (left.length && !failing) onfail();
-  failing = left.length > 0;
 }
 
 /** What is kept about a book, read again: another tab may have changed it. Only while

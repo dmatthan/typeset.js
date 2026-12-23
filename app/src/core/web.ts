@@ -1,41 +1,16 @@
-/** The engine in a browser tab: its WASM build in a Web Worker, started when first needed;
- *  the library, its covers and images read from IndexedDB without it. */
-import type { BookData, Core, LayoutParams, LibEntry, WorkerOps } from './types';
+/** The engine in a browser tab: WebAssembly in a Web Worker, started when first needed; the
+ *  list of the books kept, and their images, are read from IndexedDB without it. */
+import type { BookData, Core, Kept, LayoutParams, WorkerOps } from './types';
 import * as db from './db';
 
-/** How long the engine stays with no book open before it is ended (its memory, and the
- *  layouts it keeps, given back). */
-const IDLE_MS = 5 * 60_000;
-
-/** The engine in a Web Worker (WASM), started when it is first needed; the library, its
- *  covers and images are read from IndexedDB here and need no engine. */
 export function webCore(): Core & {
   faultForTest(overflow?: boolean): Promise<void>;
   memory(): Promise<{ wasm: number }>;
-  idle(ms?: number): void;
-  running(): boolean;
 } {
   let n = 0;
   type Call = { op: string; args: unknown[]; once: boolean; res: (v: any) => void; rej: (e: Error) => void };
   const pending = new Map<number, Call>();
   let w: Worker | null = null;
-  /** With no book open, the engine ends at a set time: calls meanwhile (a library search,
-   *  the offline cache's question every 30 s) neither cancel nor delay it; opening a
-   *  book does. */
-  let idleT = 0,
-    idleAt = 0;
-  const endIdle = () => {
-    clearTimeout(idleT);
-    if (!idleAt || !w) return;
-    const left = idleAt - Date.now();
-    if (left > 0 || pending.size) {
-      idleT = window.setTimeout(endIdle, Math.max(left, 1000));
-      return;
-    }
-    w.terminate();
-    w = null;
-    idleAt = 0;
-  };
   /** A fault in the engine leaves its instance unusable: the worker is replaced, and the
    *  calls it had not answered go to the new one (except those whose bytes were handed
    *  over, which cannot be sent twice). Books, fonts and patterns load again as asked. */
@@ -75,10 +50,6 @@ export function webCore(): Core & {
   }
   // an operation of the worker's, its arguments and result as WorkerOps says
   const call = <K extends keyof WorkerOps>(op: K, args: Parameters<WorkerOps[K]>, transfer: Transferable[] = []) => {
-    if (op === 'open') {
-      idleAt = 0;
-      clearTimeout(idleT);
-    }
     return new Promise<Awaited<ReturnType<WorkerOps[K]>>>((res, rej) => {
       const id = ++n;
       pending.set(id, { op, args, once: transfer.length > 0, res, rej });
@@ -90,17 +61,11 @@ export function webCore(): Core & {
    *  stored: reading a large file grows a WebAssembly memory, which never shrinks, and
    *  the reading engine's stays small; a fault while importing ends only that worker. */
   let importing: Promise<unknown> = Promise.resolve();
-  const importIn = (
-    bytes: Uint8Array,
-    name: string,
-    sample: boolean,
-    again?: LibEntry,
-    chapters?: [number, number],
-  ) => {
+  const importFile: Core['importFile'] = (...args) => {
     const run = importing
       .then(
         () =>
-          new Promise<LibEntry>((res, rej) => {
+          new Promise<Kept>((res, rej) => {
             const iw = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
             const end = () => iw.terminate();
             iw.onmessage = e => {
@@ -112,14 +77,11 @@ export function webCore(): Core & {
               end();
               rej(new Error(`The reader’s engine stopped (${ev.message || 'it could not start'}).`));
             };
-            const args: Parameters<WorkerOps['importFile']> = [bytes, name, sample, chapters];
-            iw.postMessage({ n: 0, op: 'importFile', args }, [bytes.buffer]);
+            iw.postMessage({ n: 0, op: 'importFile', args }, [args[0].buffer]);
           }),
       )
-      .then(async read => {
-        // (a book read again keeps its date and its place among the samples)
-        const entry = again ? { ...read, added: again.added, sample: again.sample } : read;
-        await db.changeList(lib => [...lib.filter(e => e.id !== entry.id), entry]);
+      .then(async entry => {
+        await db.changeList(list => [...list.filter(e => e.id !== entry.id), entry]);
         // (a book imported again is read again: the engine's copy is the old one)
         if (w) await call('forget', [entry.id]);
         return entry;
@@ -129,14 +91,7 @@ export function webCore(): Core & {
   };
 
   return {
-    importFile: (bytes, name, chapters) => importIn(bytes, name, false, undefined, chapters),
-    source: id => db.source(id),
-    reimport: async id => {
-      const src = await db.source(id);
-      const old = (await db.library()).find(e => e.id === id);
-      if (!src || !old) throw new Error('its file was not kept');
-      return importIn(src.bytes, src.name, !!old.sample, old);
-    },
+    importFile,
     open: async id => JSON.parse(await call('open', [id])) as BookData,
     layout: (id, sections, p: LayoutParams) => call('layout', [id, sections, p]),
     remove: async id => {
@@ -144,34 +99,18 @@ export function webCore(): Core & {
       if (w) await call('forget', [id]);
     },
     find: (id, query, limit) => call('find', [id, query, limit]),
-    searchLibrary: query => call('searchLibrary', [query]),
-    fetched: async () => (w ? call('fetched', []) : []),
     place: (id, anchors) => call('place', [id, anchors]),
     fontNeeds: (id, family) => call('fontNeeds', [id, family]),
-    library: db.library,
-    cover: db.cover,
-    setCover: db.setCover,
+    kept: db.kept,
     imageURL: async (id, idx) => {
       const v = await db.image(id, idx);
       return v ? URL.createObjectURL(new Blob([v.bytes], { type: v.mime })) : '';
     },
     probe: (p, texts) => call('probe', [p, texts]),
     setImageSizes: (id, sizes) => call('setImageSizes', [id, sizes.flat()]),
-    epubOf: (bytes, name, from, to) => call('epubOf', [bytes, name, from, to]),
-    annotateDocx: async (docx, notes) => {
-      const r = await call('annotateDocx', [docx, JSON.stringify(notes)]);
-      return { bytes: r.bytes, ...JSON.parse(r.report) };
-    },
     imageBytes: async (id, idx) => (await db.image(id, idx))?.bytes ?? new ArrayBuffer(0),
     loadFamily: name => call('loadFamily', [name]),
     faultForTest: (overflow = false) => call('faultForTest', [overflow]),
     memory: async () => (w ? call('memory', []) : { wasm: 0 }),
-    /** No book is open: the engine ends after a while unless asked for something. */
-    idle: (ms: number = IDLE_MS) => {
-      idleAt = Date.now() + ms;
-      clearTimeout(idleT);
-      idleT = window.setTimeout(endIdle, ms);
-    },
-    running: () => !!w,
   };
 }

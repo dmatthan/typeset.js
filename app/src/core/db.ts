@@ -1,12 +1,12 @@
-// The web build's library in IndexedDB, read and written by the page (the library, its
-// covers and images: nothing there needs the engine) and by the engine's workers (books
-// as they are imported and opened).
-import type { LibEntry } from './types';
+// The books kept in this browser, in IndexedDB, read and written by the page (their list and
+// their images: nothing there needs the engine) and by the engine's workers (books as they
+// are imported and opened).
+import type { Kept } from './types';
 
 let dbp: Promise<IDBDatabase> | null = null;
 function db(): Promise<IDBDatabase> {
   return (dbp ??= new Promise((res, rej) => {
-    // (4: each book's file kept, `sources`, to be read again by a later importer)
+    // (`covers` and `sources`: kept by versions before 0.5, and removed with their books)
     const q = indexedDB.open('typeset', 4);
     q.onupgradeneeded = () => {
       const d = q.result;
@@ -34,8 +34,8 @@ export async function tx<T>(
   });
 }
 
-export async function library(): Promise<LibEntry[]> {
-  return (await tx<LibEntry[] | undefined>('meta', 'readonly', s => s.get('library'))) || [];
+export async function kept(): Promise<Kept[]> {
+  return (await tx<Kept[] | undefined>('meta', 'readonly', s => s.get('library'))) || [];
 }
 
 /** Changes to what `meta` holds under `key`: read and written in one transaction, so that
@@ -47,35 +47,21 @@ async function change<T>(key: string, f: (was: T | undefined) => T): Promise<voi
     return q;
   });
 }
-/** Changes to the library's list. */
-export const changeList = (f: (lib: LibEntry[]) => LibEntry[]) => change<LibEntry[]>('library', lib => f(lib ?? []));
-
-export async function cover(id: string): Promise<ArrayBuffer> {
-  const c = await tx<Uint8Array | undefined>('covers', 'readonly', s => s.get(id));
-  return c ? c.slice().buffer : new ArrayBuffer(0);
-}
-
-export async function setCover(id: string, bytes: ArrayBuffer) {
-  await tx('covers', 'readwrite', s => s.put(new Uint8Array(bytes), id));
-}
+/** Changes to the list of the books kept. */
+export const changeList = (f: (list: Kept[]) => Kept[]) => change<Kept[]>('library', list => f(list ?? []));
 
 export async function image(id: string, idx: number) {
   const v = await tx<{ mime: string; bytes: Uint8Array } | undefined>('images', 'readonly', s => s.get(`${id}/${idx}`));
   return v ? { mime: v.mime, bytes: v.bytes.slice().buffer } : null;
 }
 
-/** A book's file as added, and its name (which tells its kind). */
-export async function source(id: string) {
-  return (await tx<{ name: string; bytes: Uint8Array } | undefined>('sources', 'readonly', s => s.get(id))) ?? null;
-}
-
-/** A book and everything kept with it: its model, cover, images, file, its place in the list. */
+/** A book and everything kept with it: its model, its images, its place in the list. */
 export async function removeBook(id: string) {
   await tx('books', 'readwrite', s => s.delete(id));
   await tx('sources', 'readwrite', s => s.delete(id));
   await tx('covers', 'readwrite', s => s.delete(id));
   await tx('images', 'readwrite', s => s.delete(IDBKeyRange.bound(`${id}/`, `${id}/￿`)));
-  await changeList(lib => lib.filter(e => e.id !== id));
+  await changeList(list => list.filter(e => e.id !== id));
 }
 
 /** How long a book opened where its reader is not remembered stays (a page read again the
@@ -85,7 +71,7 @@ const PASSING = 86_400_000;
 /** A book opened in another site's page: kept for good if its reader is remembered there
  *  (`keep`) or it was here before, else gone some time after its last opening, when
  *  another book opens. */
-export async function visited(id: string, keep: boolean, before: LibEntry[]) {
+export async function visited(id: string, keep: boolean, before: Kept[]) {
   const now = Date.now(),
     here = before.some(e => e.id === id);
   let old: string[] = [];

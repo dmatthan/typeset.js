@@ -1,20 +1,12 @@
-/** The web build's engine, in a Web Worker: the WASM engine, asked by message. Books'
- *  bytes live in IndexedDB here, so the page never holds or parses a whole book. */
+/** The engine, in a Web Worker: WebAssembly, asked by message. Books' bytes live in
+ *  IndexedDB, so the page never holds or parses a whole book. */
 /// <reference lib="webworker" />
-import init, {
-  Engine,
-  LibrarySearch,
-  catchPanics,
-  lastPanic,
-  importerVersion,
-  annotateDocx,
-  epubOf,
-} from './pkg/typeset_wasm.js';
+import init, { Engine, catchPanics, lastPanic, importerVersion } from './pkg/typeset_wasm.js';
 import wasmUrl from './pkg/typeset_wasm_bg.wasm?url';
-import type { BookHits, FamilyLoad, LayoutParams, LibEntry, NoteAnchor, Summary, WorkerOps } from './types';
+import type { FamilyLoad, Kept, LayoutParams, NoteAnchor, WorkerOps } from './types';
 import { bundledFiles } from './fonts';
 import { at } from './root';
-import { tx, library } from './db';
+import { tx } from './db';
 
 let eng: Engine;
 let wasm: { memory: WebAssembly.Memory };
@@ -23,9 +15,6 @@ const ready = (async () => {
   catchPanics();
   eng = new Engine();
 })();
-
-/** Files this worker fetched (for the service worker to keep: start.ts). */
-const fetched = new Set<string>();
 
 /** Bundled families are fetched the first time a layout asks for them; one that does not
  *  come fails that layout, and the next asks again. */
@@ -38,14 +27,12 @@ function family(name: string): Promise<void> {
     p = (async () => {
       await ready;
       const bufs = await Promise.all(
-        files.map(f => {
-          const u = at('fonts/' + f.file);
-          fetched.add(u);
-          return fetch(u, { cache: 'force-cache' }).then(x => {
+        files.map(f =>
+          fetch(at('fonts/' + f.file), { cache: 'force-cache' }).then(x => {
             if (!x.ok) throw new Error(String(x.status));
             return x.arrayBuffer();
-          });
-        }),
+          }),
+        ),
       ).catch(() => {
         throw new Error(`the typeface ${name.replace('~ext', '')} could not be fetched`);
       });
@@ -64,7 +51,6 @@ function patterns(id: string): Promise<void> {
   if (!code) return Promise.resolve();
   let p = hyph.get(code);
   if (!p) {
-    fetched.add(at(`hyph/${code}.bin`));
     p = fetch(at(`hyph/${code}.bin`), { cache: 'force-cache' })
       .then(r => {
         if (!r.ok) throw new Error(String(r.status));
@@ -112,22 +98,18 @@ async function ensure(id: string) {
   await ready;
   if (eng.has(id)) return;
   const blob = await tx<Uint8Array | undefined>('books', 'readonly', s => s.get(id));
-  if (!blob) throw new Error('This book is no longer in the library.');
+  if (!blob) throw new Error('This book is no longer kept in this browser.');
   eng.restore(blob);
 }
 
 const ops = {
   /** Reads a file and stores the book (in a worker of its own, ended afterwards: see
-   *  web.ts); the library's list is the reading worker's (`addEntry`). */
-  async importFile(bytes: Uint8Array, name: string, sample = false, chapters?: [number, number]): Promise<LibEntry> {
+   *  web.ts); the list of the books kept is the page's. */
+  async importFile(bytes: Uint8Array, name: string, chapters?: [number, number]): Promise<Kept> {
     await ready;
     // (an extract of some chapters, for a page: typeset.js)
     const id = chapters ? eng.import_chapters(bytes, name, chapters[0], chapters[1]) : eng.import(bytes, name);
     await tx('books', 'readwrite', s => s.put(eng.save(id)!, id));
-    // its file, to be read again by a later importer (an extract is made again instead)
-    if (!chapters) await tx('sources', 'readwrite', s => s.put({ name, bytes }, id));
-    const cover = eng.cover(id);
-    if (cover) await tx('covers', 'readwrite', s => s.put(cover, id));
     // (a book read again: the images of its earlier reading go)
     await tx('images', 'readwrite', s => s.delete(IDBKeyRange.bound(`${id}/`, `${id}/\uffff`)));
     for (let i = 0, n = eng.imageCount(id); i < n; i++) {
@@ -135,14 +117,7 @@ const ops = {
         mime = eng.imageMime(id, i);
       if (bytes && mime) await tx('images', 'readwrite', s => s.put({ mime, bytes }, `${id}/${i}`));
     }
-    return {
-      id,
-      ...(JSON.parse(eng.summary(id)!) as Summary),
-      added: Date.now(),
-      sample,
-      importer: importerVersion(),
-      source: !chapters,
-    } satisfies LibEntry;
+    return { id, importer: importerVersion() };
   },
   async open(id: string) {
     await ensure(id);
@@ -158,9 +133,8 @@ const ops = {
   async loadFamily(name: string): Promise<FamilyLoad> {
     await family(name);
     const info = eng.familyInfo(name);
-    if (!info) throw new Error(`${name} is not available in the web build.`);
-    const i = JSON.parse(info);
-    return { bundled: true, smcp: i.smcp, italic: i.italic, files: [] };
+    if (!info) throw new Error(`${name} is not a face the reader has.`);
+    return { smcp: JSON.parse(info).smcp };
   },
   async find(id: string, query: string, limit: number) {
     await ensure(id);
@@ -176,33 +150,12 @@ const ops = {
     await ensure(id);
     return JSON.parse(eng.place(id, JSON.stringify(anchors)));
   },
-  /** Library search: every saved book in turn. */
-  async searchLibrary(query: string): Promise<BookHits[]> {
-    await ready;
-    const search = new LibrarySearch(query, 3);
-    for (const e of await library()) {
-      const blob = await tx<Uint8Array | undefined>('books', 'readonly', s => s.get(e.id));
-      if (blob) search.add(blob);
-    }
-    return JSON.parse(search.finish());
-  },
   /** Sizes the reader measured for rich blocks: in the engine, and kept with the book. */
   async setImageSizes(id: string, flat: number[]) {
     await ensure(id);
     if (eng.setImageSizes(id, new Uint32Array(flat))) await tx('books', 'readwrite', s => s.put(eng.save(id)!, id));
   },
-  /** Readers' notes as Word comments in a Word file (crates/ingest/src/annotate.rs). */
-  async annotateDocx(docx: Uint8Array, notes: string) {
-    await ready;
-    const a = annotateDocx(docx, notes);
-    return { bytes: a.bytes, report: a.report };
-  },
-  /** Chapters of a file as an EPUB of their own (crates/ingest/src/write.rs). */
-  async epubOf(bytes: Uint8Array, name: string, from: number, to: number) {
-    await ready;
-    return epubOf(bytes, name, from, to);
-  },
-  /** A book removed from the library, or imported again: the engine's copy goes. */
+  /** A book removed, or imported again: the engine's copy goes. */
   async forget(id: string) {
     await ready;
     if (eng.has(id)) eng.forget(id);
@@ -226,9 +179,6 @@ const ops = {
       : undefined;
     if (!fault) throw new Error('This engine has no test hooks: TYPESET_TEST_HOOKS=1 scripts/build-wasm.sh');
     fault(overflow);
-  },
-  async fetched() {
-    return [...fetched];
   },
 } satisfies WorkerOps;
 
