@@ -292,6 +292,26 @@ test("a book in a box: Expand fills the window, Full screen the screen; × Close
   await expect.poll(() => place(p)).toEqual(['window', 'box', 'window', 'box', 'window', 'box']);
 });
 
+/** What an iPhone's Safari would colour its bars from, at the window's top and foot, as WebKit
+ *  finds it (LocalFrameView::fixedContainerEdges, which no test can see): the first fixed box
+ *  4 px inside the edge that is across the window, over 10 px high but not the window's size
+ *  (one that size keeps the colour first read), and drawn at a tenth of its ink or more. */
+const bars = (p: Page) =>
+  p.evaluate(() =>
+    [4, innerHeight - 4].map(y => {
+      const root = document.querySelector('typeset-book')?.shadowRoot;
+      const at = [...(root?.querySelectorAll<HTMLElement>('*') ?? [])].reverse().find(e => {
+        const s = getComputedStyle(e),
+          r = e.getBoundingClientRect();
+        return s.position === 'fixed' && +s.opacity >= 0.1 && r.top <= y && r.bottom > y;
+      });
+      if (!at) return null;
+      const { width, height } = at.getBoundingClientRect();
+      if (width < innerWidth || height <= 10 || height > innerHeight / 2) return `${width} by ${height}`;
+      return getComputedStyle(at).backgroundColor;
+    }),
+  );
+
 test.describe('a phone, whose frames have no full screen', () => {
   test.use(phone);
   test("Expand fills the window, edge to edge in the reader's paper; no Full screen past it; × Close gives the page back as it was", async ({
@@ -311,9 +331,9 @@ test.describe('a phone, whose frames have no full screen', () => {
     // the reader laid out for the whole window, as the app is
     const vp = p.viewportSize()!;
     await expect.poll(() => f.locator('html').evaluate(() => innerHeight)).toBe(vp.height);
-    // edge to edge in the reader's paper: the frame filling the window painted with it (Safari
-    // takes its bars' colour from a fixed element across the top and the foot), and the
-    // page's theme-color (other browsers' bars), the page's own given back after
+    // edge to edge in the reader's paper: the frame filling the window painted with it, the
+    // strips Safari takes its bars' colour from, and the page's theme-color (other browsers'
+    // bars), the page's own given back after
     // (the paper as the reader paints it around its own page, in its own theme-color: a
     // plain colour, where its token is written in oklch)
     const paper = (await f.locator('meta[name="theme-color"]').getAttribute('content'))!;
@@ -324,10 +344,9 @@ test.describe('a phone, whose frames have no full screen', () => {
       ]);
     await expect
       .poll(async () => {
-        const [bg, meta] = await edges();
-        return near(bg!, paper) && near(meta!, paper);
+        return [...(await edges()), ...(await bars(p))].map(c => near(c!, paper));
       })
-      .toBe(true);
+      .toEqual([true, true, true, true]);
     // the most a phone has: no Full screen past it
     await barUp(p, true);
     await expect(f.getByRole('button', { name: 'Full screen', exact: true })).toHaveCount(0);
@@ -338,6 +357,7 @@ test.describe('a phone, whose frames have no full screen', () => {
       120,
     ]);
     expect((await edges())[1]).toBe('#ffffff');
+    expect(await bars(p)).toEqual([null, null]);
     expect(await p.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe(
       'rgb(255, 255, 255)',
     );
@@ -347,7 +367,7 @@ test.describe('a phone, whose frames have no full screen', () => {
     page: p,
   }) => {
     // (Safari takes its bars' colour from the page's background, or from a fixed element as
-    // it is shown, and not again: so nothing of the book shows before its paper is known)
+    // it is shown: so nothing of the book shows before its paper is known)
     await hostPage(
       p,
       '<style>html { background: #ffffff }</style><typeset-open src="/books/meditations.epub"><button id="go">Read</button></typeset-open><p style="height: 1400px">After.</p>',
@@ -371,9 +391,18 @@ test.describe('a phone, whose frames have no full screen', () => {
     await expect.poll(async () => near(await root(), await paper())).toBe(true);
     // another theme while open: the page's background follows
     const was = await paper();
+    // (and its bars: Safari looks at its edges again as a fixed element comes or goes)
+    const strips = await book.evaluateHandle(b => [...b.shadowRoot!.querySelectorAll('.edge')]);
+    expect(await strips.evaluate(s => s.length)).toBe(2);
     await book.evaluate(b => (b as any).setTheme('slate'));
     await expect.poll(paper).not.toBe(was);
-    await expect.poll(async () => near(await root(), await paper())).toBe(true);
+    await expect
+      .poll(async () => {
+        const now = await paper();
+        return [await root(), ...(await bars(p))].map(c => near(c!, now));
+      })
+      .toEqual([true, true, true]);
+    expect(await strips.evaluate(s => s.some(e => e.isConnected))).toBe(false);
     await barUp(p, true);
     await f.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(book).toHaveCount(0);

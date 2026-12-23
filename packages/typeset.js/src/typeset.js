@@ -73,12 +73,16 @@ const PROTOCOL = 1;
 // the page's own styles on the element override. Expanded (`expand`): the frame fixed over
 // the page's window, the page behind it not scrolling, the element keeping its place in the
 // page (removed, the page would reflow and the browser adjust its scroll), and the frame's
-// background the reader's paper (Safari colours its bars from a fixed element at the top
-// and bottom)
+// background the reader's paper. Over it, at the top and the foot, the strips Safari colours
+// its bars from (`tint`): 6 px of each in the window, faint, not to be seen over a sheet or
+// a dimmed page
 const css = `
   :host { display: block; position: relative; width: 100%; height: 70vh; min-height: 420px; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent); }
   iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
   :host([full]) iframe { position: fixed; z-index: 2147483647; background: var(--paper, transparent); }
+  .edge { position: fixed; left: 0; right: 0; height: 16px; z-index: 2147483647; background: var(--paper); opacity: 0.12; pointer-events: none; }
+  .edge.top { top: -10px; }
+  .edge.foot { bottom: -10px; }
   :host([open]:not([papered])) { visibility: hidden; }
   :host([open]) { background: var(--paper, transparent); position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important; min-height: 0 !important; margin: 0 !important; border-radius: 0 !important; box-shadow: none !important; z-index: 2147483647 !important; }
 `;
@@ -131,6 +135,9 @@ class TypesetBook extends Base {
     /** while the book fills the window: the page's theme-colors and background, as they were
      *  @type {{ metas: [HTMLMetaElement, string | null][], root: string } | null} */
     this.tinted = null;
+    /** while the book fills the window: the strips at its edges (`tint`)
+     *  @type {HTMLElement[]} */
+    this.strips = [];
     /** while the frame fills the window: the page's overflow and scroll, as they were
      *  @type {{ overflow: string, x: number, y: number } | undefined} */
     this.held = undefined;
@@ -210,6 +217,7 @@ class TypesetBook extends Base {
       }
       document.documentElement.style.backgroundColor = this.tinted.root;
       this.tinted = null;
+      this.edged([]);
     }
     // (closed before it had its step: none to take back)
     if (leaving) leaving.delete(this);
@@ -220,7 +228,7 @@ class TypesetBook extends Base {
 
   /** The reader's paper, as it says it (and again with each theme): the frame painted with
    *  it; a book over the page shown from then, never before (Safari takes its bars' colour
-   *  from a fixed element as it is shown, not again), and the reader focused.
+   *  from a fixed element as it is shown), and the reader focused.
    *  @param {string} paper */
   papered(paper) {
     this.tone = paper;
@@ -232,12 +240,28 @@ class TypesetBook extends Base {
     this.tint();
   }
 
-  /** While the book fills the window, the page's edges in its paper: its background (what
-   *  Safari colours its bars from) and its theme-color (other browsers'). */
+  /** While the book fills the window, the page's edges in its paper: its theme-color (what
+   *  most browsers colour their bars from), its background, and for Safari on an iPhone a
+   *  strip at each edge. Safari takes a bar's colour from the fixed box it finds 4 px inside
+   *  the edge, whatever its opacity from a tenth up (WebKit `fixedContainerEdges`), but once
+   *  only from one the window's size, as the frame is; and it looks again as a fixed box
+   *  comes or goes: so each paper has new strips, and none are left once the book is back in
+   *  its box, or their colour would stay. */
   tint() {
     if (!this.tinted || !this.tone) return;
     for (const [m] of this.tinted.metas) m.content = this.tone;
     document.documentElement.style.backgroundColor = this.tone;
+    this.edged(['top', 'foot']);
+  }
+  /** @param {string[]} sides */
+  edged(sides) {
+    for (const strip of this.strips) strip.remove();
+    this.strips = sides.map(side => {
+      const strip = document.createElement('div');
+      strip.className = `edge ${side}`;
+      this.frame.after(strip);
+      return strip;
+    });
   }
 
   /** The reader and the page told where the book is now. */
