@@ -6,6 +6,7 @@ import wasmUrl from './pkg/typeset_wasm_bg.wasm?url';
 import type { FamilyLoad, Kept, LayoutParams, NoteAnchor, WorkerOps } from './types';
 import { bundledFiles } from './fonts';
 import { at } from './root';
+import { ruler } from './ruler';
 import { tx } from './db';
 
 let eng: Engine;
@@ -14,6 +15,7 @@ const ready = (async () => {
   wasm = await init({ module_or_path: wasmUrl });
   catchPanics();
   eng = new Engine();
+  eng.setRuler(ruler);
 })();
 
 /** Bundled families are fetched the first time a layout asks for them; one that does not

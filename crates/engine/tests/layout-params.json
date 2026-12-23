@@ -9,6 +9,7 @@
   "round": false,
   "appUnits": false,
   "font": ["Literata"],
+  "sans": false,
   "wght": 400,
   "bold": 650,
   "ls": 0,

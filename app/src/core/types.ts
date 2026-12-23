@@ -117,6 +117,8 @@ export interface LayoutParams {
   appUnits: boolean;
   /** Families in fallback order. */
   font: string[];
+  /** The page's own fallback after them is a sans, not a serif. */
+  sans: boolean;
   /** Weights of body text and bold. */
   wght: number;
   bold: number;

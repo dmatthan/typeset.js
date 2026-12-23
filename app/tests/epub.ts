@@ -12,6 +12,23 @@ export const hebrew = () =>
     'page-progression-direction="rtl"',
   );
 
+/** A story in Arabic, whose letters join, a line at a time in no two paragraphs alike. */
+export const arabic = () => {
+  const words =
+    'كان في قديم الزمان تاجر يسافر بين المدن يحمل الكتب من بلد إلى بلد وكان يقرأ في الطريق كل ليلة فإذا وصل إلى مدينة جديدة حكى لأهلها ما قرأ'.split(
+      ' ',
+    );
+  const said = (n: number) => Array.from({ length: 40 + (n % 17) }, (_, i) => words[(i * 7 + n * 11) % words.length]);
+  return epubOf(
+    'حكاية',
+    '<dc:language>ar</dc:language>',
+    [1, 2, 3].map(
+      i => `<h1>${i}</h1>` + Array.from({ length: 40 }, (_, n) => `<p>${said(i * 40 + n).join(' ')}.</p>`).join(''),
+    ),
+    'page-progression-direction="rtl"',
+  );
+};
+
 /** An EPUB of these pages (each its body), its metadata and what its spine says as given: a
  *  zip, its files stored. */
 export function epubOf(title: string, meta: string, pages: string[], spine = ''): Buffer {

@@ -7,6 +7,7 @@
 use harfrust::{Direction, Feature, Font, Language, Script, ShapeOptions, ShapePlan, ShaperFont, Tag};
 use read_fonts::TableProvider;
 use rustc_hash::FxHashMap;
+use std::rc::Rc;
 use std::sync::Arc;
 use typeset_model::style;
 
@@ -119,10 +120,20 @@ impl Family {
     }
 }
 
+/// Measures text none of a theme's faces has (Hebrew, Arabic, Thai): a browser draws it in a
+/// face of the reader's own device, whose widths only the browser knows.
+pub trait Ruler {
+    /// The width in px of `text`, set at `px` and `wght` in the device's serif or sans; none
+    /// where it cannot be measured.
+    fn width(&self, text: &str, px: f32, wght: f32, italic: bool, sans: bool) -> Option<f32>;
+}
+
 /// The families a theme sets type in, in fallback order.
 #[derive(Clone)]
 pub struct Typeface {
     pub families: Vec<Arc<Family>>,
+    /// For what none of them has; without one it is measured as the first one's missing glyph.
+    pub ruler: Option<Rc<dyn Ruler>>,
 }
 
 impl Typeface {
@@ -135,7 +146,11 @@ impl Typeface {
         if families.is_empty() || families[0].files.is_empty() {
             return None;
         }
-        Some(Typeface { families })
+        Some(Typeface { families, ruler: None })
+    }
+
+    pub fn with_ruler(self, ruler: Option<Rc<dyn Ruler>>) -> Typeface {
+        Typeface { ruler, ..self }
     }
 }
 
@@ -150,6 +165,8 @@ pub struct Typo {
     /// Letter spacing added after every character, and extra space per word space, px.
     pub ls: f32,
     pub ws: f32,
+    /// The device's face for what the theme's have not got is a sans, not a serif.
+    pub sans: bool,
     /// Further axis settings (tag, value); a zero tag is unused.
     pub axes: [(u32, f32); 4],
     /// Glyph advances and kerning are rounded to whole px, as text renderers without
@@ -172,11 +189,26 @@ impl Typo {
             bold: BOLD_WGHT,
             ls: 0.0,
             ws: 0.0,
+            sans: false,
             axes: [(0, 0.0); 4],
             round,
             app_units: false,
             space_kern: 0,
         }
+    }
+
+    /// The size and weight text of these style bits is drawn at.
+    fn drawn(&self, bits: u8) -> (f32, f32) {
+        let mut px = self.size;
+        if bits & I_SCRIPT != 0 {
+            px *= SCRIPT_SCALE;
+        }
+        let mut w = if bits & I_BOLD != 0 { self.bold } else { self.wght };
+        if bits & I_SYNTH_SC != 0 {
+            px *= SC_SCALE;
+            w += SC_WGHT;
+        }
+        (px, w)
     }
 }
 
@@ -270,6 +302,8 @@ fn style_bits(st: u8, synth_sc: bool) -> u8 {
 /// The "family" of full-width characters none of the theme's faces has: browsers set them
 /// in a system CJK font, and every such font sets them on a square of one em.
 const SYSTEM_WIDE: u8 = 255;
+/// The "family" of any other character they lack, where there is a `Ruler` for it.
+const DEVICE: u8 = 254;
 
 /// East Asian wide and full-width characters: ideographs, kana, Hangul, their punctuation.
 fn wide(c: char) -> bool {
@@ -343,15 +377,7 @@ impl Measurer {
     fn inst(&mut self, fam: u8, bits: u8) -> &Inst {
         let (tf, typo, lang) = (&self.tf, &self.typo, &self.lang);
         self.insts.entry((fam, bits)).or_insert_with(|| {
-            let mut px = typo.size;
-            if bits & I_SCRIPT != 0 {
-                px *= SCRIPT_SCALE;
-            }
-            let mut w = if bits & I_BOLD != 0 { typo.bold } else { typo.wght };
-            if bits & I_SYNTH_SC != 0 {
-                px *= SC_SCALE;
-                w += SC_WGHT;
-            }
+            let (mut px, w) = typo.drawn(bits);
             let family = &tf.families[fam as usize];
             let file =
                 family.pick(bits & I_ITALIC != 0, w).or_else(|| family.files.first()).expect("a family with no files");
@@ -398,6 +424,7 @@ impl Measurer {
             Some(i) => i as u8,
             // no face has it: a full-width character goes to the system's CJK font
             None if wide(c) => SYSTEM_WIDE,
+            None if self.tf.ruler.is_some() => DEVICE,
             None => 0,
         };
         self.cover.insert((italic, c), f);
@@ -477,14 +504,18 @@ impl Measurer {
 
     /// Width and cluster count of one run in one family.
     fn shape(&mut self, text: &str, fam: u8, bits: u8, st: u8) -> (f32, usize) {
+        let fam = if fam == DEVICE {
+            let (px, w) = self.typo.drawn(bits);
+            let ruler = self.tf.ruler.as_ref();
+            match ruler.and_then(|r| r.width(text, px, w, bits & I_ITALIC != 0, self.typo.sans)) {
+                Some(w) => return (w, text.chars().count()),
+                None => 0,
+            }
+        } else {
+            fam
+        };
         if fam == SYSTEM_WIDE {
-            let mut px = self.typo.size;
-            if bits & I_SCRIPT != 0 {
-                px *= SCRIPT_SCALE;
-            }
-            if bits & I_SYNTH_SC != 0 {
-                px *= SC_SCALE;
-            }
+            let (px, _) = self.typo.drawn(bits);
             let em = if self.round {
                 px.round()
             } else if self.typo.app_units {
@@ -631,6 +662,35 @@ mod tests {
                 && k1.space_kern('T', 0, 0, 'A', 0) < -0.4
         );
         assert_eq!(l.space_kern('T', 0, 0, 'A', 0), 0.0);
+    }
+
+    #[test]
+    fn what_no_face_has_is_measured_on_the_device_a_word_at_a_time() {
+        /// Ten px a letter, half as much again when bold; and what it was asked.
+        #[derive(Default)]
+        struct Tens(std::cell::RefCell<Vec<String>>, bool);
+        impl Ruler for Tens {
+            fn width(&self, text: &str, px: f32, wght: f32, italic: bool, sans: bool) -> Option<f32> {
+                self.0.borrow_mut().push(format!("{text} {px} {wght} {italic} {sans}"));
+                (!self.1).then(|| text.chars().count() as f32 * if wght > 500.0 { 15.0 } else { 10.0 })
+            }
+        }
+        let tf = Typeface::new(vec![fam(&["Literata.ttf"])]).unwrap();
+        let on = |r: Rc<Tens>| Measurer::new(&tf.clone().with_ruler(Some(r)), Typo::plain(20.0, false), "he");
+        let mut plain = Measurer::new(&tf, Typo::plain(20.0, false), "he");
+        let ruler = Rc::new(Tens::default());
+        let mut m = on(ruler.clone());
+        assert_eq!((m.width("שלום", 0), m.width("שלום", 0), m.width("שלום", style::BOLD)), (40.0, 40.0, 60.0));
+        assert_eq!(m.width("של", style::ITALIC | style::SUP), 20.0);
+        assert_eq!(*ruler.0.borrow(), ["שלום 20 400 false false", "שלום 20 650 false false", "של 14 400 true false"]);
+        // (what the theme's face has is measured in it, beside the rest too)
+        assert_eq!(m.width("office", 0), plain.width("office", 0));
+        assert!((m.width("של12", 0) - 20.0 - plain.width("12", 0)).abs() < 0.01);
+        // the spacing is added as to any letters
+        let spaced = Typo { ls: 1.0, ..Typo::plain(20.0, false) };
+        assert_eq!(Measurer::new(&tf.clone().with_ruler(Some(ruler)), spaced, "he").width("של", 0), 22.0);
+        // one that cannot say: as without any
+        assert_eq!(on(Rc::new(Tens(Default::default(), true))).width("שלום", 0), plain.width("שלום", 0));
     }
 
     #[test]

@@ -1,5 +1,6 @@
 /** The text as set: every line in its box, chapters' heads, margins, leading, right to left. */
 import { type Page } from '@playwright/test';
+import { arabic, hebrew } from './epub';
 import { cur, expect, fillWindow, laidOut, openFile, openSample, settled, test, toChapterOne } from './fixtures';
 
 test("however small the box (a sidebar on someone's blog), the text keeps margins and ends inside it", async ({
@@ -115,10 +116,29 @@ async function fitAll(p: Page) {
       worst,
       corrected: v.fitStats.fixed,
       squeezed: v.fitStats.squeezed,
+      most: v.fitStats.maxPx,
       font: getComputedStyle(document.querySelector('.ln')!).fontFamily,
     };
   });
 }
+
+// (the browser sets these in a face of the device's own, whose widths the press asks it for:
+// taken for a missing glyph's, nearly every line was too long, and closed up until its words ran together)
+for (const [script, book] of Object.entries({ Hebrew: hebrew, Arabic: arabic }))
+  for (const id of ['book', 'clear'])
+    test(`lines in letters no bundled face has fit as any others: ${script}, the ${id} theme`, async ({ page: p }) => {
+      await p.setViewportSize({ width: 420, height: 700 });
+      await openFile(p, { name: 'b.epub', buffer: book() });
+      await p.evaluate(t => {
+        (window as any).__typeset.settings.theme = t;
+      }, id);
+      const r = await fitAll(p);
+      expect(r.lines).toBeGreaterThan(300);
+      expect(r.over, JSON.stringify(r)).toBe(0);
+      expect(r.squeezed, JSON.stringify(r)).toBe(0);
+      // (Firefox sets a word up to a tenth of a px from what its canvas says: over a line, a px)
+      expect(r.most, JSON.stringify(r)).toBeLessThanOrEqual(2);
+    });
 
 for (const id of ['book', 'slate', 'linen', 'clear', 'warm', 'open']) {
   test(`every line fits in the ${id} theme`, async ({ page: p }) => {
