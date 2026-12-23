@@ -10,12 +10,14 @@
  *  side to the other's origin only:
  *    frame → page   ready { title, chapters, contents }   progress { at: 0…1, page, pages,
  *                   section, chapter, title }   end   error { message }
+ *                   select { text, section, chapter, title } (what the reader selects)
+ *                   highlights { highlights } (as they change)
  *                   answer { id, value } or { id, error } (to an ask)
  *                   back (the reader's Back, where the page asked for one with no address)
  *                   expand (the page fills its window with the book)   close (its box again)
  *                   paper { paper } (the reader's, for the page's edges)
  *    page → frame   goto { chapter } | goto { section } | goto { at } | goto { result }
- *                   ask { id, what: 'find', query } (reader/asked.ts)   theme { theme: id or typeset-theme/1 }
+ *                   goto { highlight }   ask { id, what, … } (reader/asked.ts)   theme { theme: id or typeset-theme/1 }
  *                   place { place } (where the book is now: box or window)
  *  The page names its origin in the address (`host`); without it the frame says nothing
  *  and takes no commands. */
@@ -161,7 +163,8 @@ export const features = embedOpts.features;
 
 /** Tells the page around the frame (only it: its origin, as it named it). */
 export function tellPage(
-  type: 'ready' | 'progress' | 'answer' | 'end' | 'error' | 'back' | 'expand' | 'close' | 'paper',
+  type:
+    'ready' | 'progress' | 'answer' | 'select' | 'highlights' | 'end' | 'error' | 'back' | 'expand' | 'close' | 'paper',
   detail: Record<string, unknown> = {},
 ) {
   if (window.parent === window || !embedOpts.host) return;
@@ -182,7 +185,7 @@ export function wayBack(): { href: string } | { go: () => void } | null {
 
 /** What the page may ask of the reader. */
 export type Command =
-  | { type: 'goto'; chapter?: number; section?: number; result?: number; at?: number }
+  | { type: 'goto'; chapter?: number; section?: number; result?: number; highlight?: string; at?: number }
   | { type: 'ask'; id: number; what: string; detail: Record<string, unknown> }
   | { type: 'turn'; by: 1 | -1 }
   | { type: 'theme'; theme: unknown }
@@ -202,9 +205,10 @@ export function onCommand(run: (c: Command) => void) {
       (counted(d.chapter) ||
         counted(d.section) ||
         counted(d.result) ||
+        typeof d.highlight === 'string' ||
         (typeof d.at === 'number' && d.at >= 0 && d.at <= 1))
     )
-      run({ type: 'goto', chapter: d.chapter, section: d.section, result: d.result, at: d.at });
+      run({ type: 'goto', chapter: d.chapter, section: d.section, result: d.result, highlight: d.highlight, at: d.at });
     else if (d.type === 'ask' && counted(d.id) && typeof d.what === 'string')
       run({ type: 'ask', id: d.id, what: d.what, detail: d });
     else if (d.type === 'turn' && (d.by === 1 || d.by === -1)) run({ type: 'turn', by: d.by });

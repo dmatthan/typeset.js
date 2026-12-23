@@ -43,7 +43,11 @@
 // (an entry of the contents) or goTo({ at }) (0 to 1, as "typeset-progress" says it);
 // await find(words), its matches marked in the book, gives { total, results } (at most the
 // first 1000: each its number, goTo({ result }), its words, match, with those before and
-// after, and its section, chapter and title), and find('') puts the marks away; setTheme(name, or a
+// after, and its section, chapter and title), and find('') puts the marks away. await
+// highlight({ color, note }) highlights what the reader has selected ("typeset-select",
+// detail.text, '' when it goes; yellow, green, blue or pink), highlights() lists them,
+// changeHighlight(id, { color, note }) and removeHighlight(id) as they say, goTo({ highlight })
+// goes to one ("typeset-highlights", detail.highlights, whoever changes them); setTheme(name, or a
 // theme as the reader exports one: { format: "typeset-theme/1", … }).
 //
 // <typeset-open src="/books/sample.epub">…</typeset-open>: what it holds (the page's own
@@ -190,7 +194,7 @@ class TypesetBook extends Base {
         this.papered(detail.paper);
         return;
       }
-      if (!['ready', 'progress', 'end', 'error', 'back'].includes(type)) return;
+      if (!['ready', 'progress', 'end', 'error', 'back', 'select', 'highlights'].includes(type)) return;
       if (type === 'ready') {
         this.ready = true;
         if (this.place === 'window') this.send({ type: 'place', place: 'window' });
@@ -335,9 +339,9 @@ class TypesetBook extends Base {
   }
 
   /** Goes to a chapter ({ chapter: 3 }, counted from 1), an entry of the contents
-   *  ({ section: 1 }, as they number them), a match last found ({ result: 1 }) or a place
-   *  ({ at: 0.5 }).
-   *  @param {{ chapter: number } | { section: number } | { result: number } | { at: number }} where */
+   *  ({ section: 1 }, as they number them), a match last found ({ result: 1 }), a highlight
+   *  ({ highlight: id }) or a place ({ at: 0.5 }).
+   *  @param {{ chapter: number } | { section: number } | { result: number } | { highlight: string } | { at: number }} where */
   goTo(where) {
     this.send({ type: 'goto', ...where });
   }
@@ -348,6 +352,27 @@ class TypesetBook extends Base {
    *  @returns {Promise<{ total: number, results: object[] }>} */
   find(query) {
     return this.ask('find', { query: String(query) });
+  }
+
+  /** The reader's highlights, in the book's order. */
+  highlights() {
+    return this.ask('highlights');
+  }
+  /** What the reader has selected, highlighted: the highlight, or null when nothing is.
+   *  @param {{ color?: string, note?: string }} [as] */
+  highlight(as) {
+    return this.ask('highlight', as);
+  }
+  /** A highlight in another colour, or with another note: as it is then, or null when there is
+   *  none such.
+   *  @param {string} highlight
+   *  @param {{ color?: string, note?: string }} as */
+  changeHighlight(highlight, as) {
+    return this.ask('change', { ...as, highlight });
+  }
+  /** @param {string} highlight */
+  async removeHighlight(highlight) {
+    await this.ask('remove', { highlight });
   }
 
   /** A theme by name, or one made in the reader (its exported JSON, as an object).

@@ -27,6 +27,9 @@ export function partOf(book: BookData, sec: number): Part {
   return all[sec];
 }
 
+/** Not in any part of the book. */
+export const NOWHERE = { section: null, chapter: null, title: null };
+
 /** Where the reader is, `cols` in view: how far through the book (by the last, so that a
  *  spread that ends it is the end), the first one's page, from 1, and the part of the book
  *  it is in (none on the title page and after the text). */
@@ -37,8 +40,6 @@ export function whereabouts(strip: Strip, cols: number[]) {
     at: strip.frac(cols[cols.length - 1]),
     page: cols[0] + 1,
     pages: strip.N,
-    section: part?.section ?? null,
-    chapter: part?.chapter ?? null,
-    title: part?.title ?? null,
+    ...(part ?? NOWHERE),
   };
 }
