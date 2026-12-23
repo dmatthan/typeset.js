@@ -152,6 +152,8 @@ impl Pictures {
 pub(super) struct Spacing {
     /// The bottom margin of the last block that has one to give, in the text's em.
     below: f32,
+    /// The top margin of a list begun, until its first text is set under it.
+    begun: f32,
     /// The text of the paragraphs set at each leading (a hundredth, 0 for none or the
     /// browser's own), in bytes.
     leadings: HashMap<u32, usize>,
@@ -163,10 +165,18 @@ impl Spacing {
         self.below = below;
     }
 
+    /// A list begun, with the margin above it; and ended, with the one below.
+    pub(super) fn begin(&mut self, above: f32) {
+        self.begun = self.begun.max(above);
+    }
+    pub(super) fn end(&mut self, below: f32) {
+        self.below = self.below.max(below);
+    }
+
     /// The space above a paragraph (`Setting::above`): its top margin and the bottom one
     /// before it meet, as a browser's do.
-    pub(super) fn above(&self, top: f32) -> f32 {
-        top.max(self.below)
+    pub(super) fn above(&mut self, top: f32) -> f32 {
+        top.max(self.below).max(std::mem::take(&mut self.begun))
     }
 
     pub(super) fn count(&mut self, leading: f32, bytes: usize) {

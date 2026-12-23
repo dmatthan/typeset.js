@@ -338,16 +338,13 @@ fn set_paras(
             Kind::P | Kind::Q | Kind::Li => {
                 // (a paragraph its book sets ragged apart from a justified text stays so)
                 let justify = p.justify && !b.set.is_some_and(|s| s.ragged);
-                let mut above = 0;
+                // (its space above in whole rows: half a row or more is one)
+                let above = b.set.map_or(0, |s| (s.above * em / p.lh).round() as u32);
                 let (x1, x2, f) = match (b.kind, b.set) {
                     (Kind::Q, _) => (EM_QUOTE * em, EM_QUOTE * em, flag::QUOTE),
                     (Kind::Li, _) => (hung, hung, flag::BULLET),
-                    // a paragraph as its book sets it: its indent, and its space above in
-                    // whole rows (half a row or more is one)
-                    (_, Some(s)) => {
-                        above = (s.above * em / p.lh).round() as u32;
-                        (s.indent * em, 0.0, 0)
-                    }
+                    // a paragraph as its book sets it
+                    (_, Some(s)) => (s.indent * em, 0.0, 0),
                     // the house's: indented unless it follows a head, a break or the start
                     _ => (if no_indent { 0.0 } else { EM_INDENT * em }, 0.0, 0),
                 };

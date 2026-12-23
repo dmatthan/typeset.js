@@ -299,7 +299,8 @@ impl Extractor {
                 _ => Kind::P,
             };
             if self.push(kind, b).is_some() {
-                self.listed(ctx);
+                self.listed(ctx, 0.0);
+                self.spacing.leave(0.0);
             }
         }
         for (img, node) in self.pictures.waited() {
@@ -467,21 +468,28 @@ impl Extractor {
         if !has_block_child {
             return self.text(e, name, ctx);
         }
-        let list = matches!(name, "ol" | "ul");
-        if list {
-            self.lists.begin(&e);
+        if !matches!(name, "ol" | "ul") {
+            self.walk(e, ctx);
+            return self.flush_para(ctx);
         }
+        // (a browser's own margins: an em around a list, none around one in another)
+        let (p, own) = (css::of(&e), if ctx.item.is_some() { 0.0 } else { 1.0 });
+        self.lists.begin(&e);
+        self.spacing.begin(p.margin_top.unwrap_or(own));
         self.walk(e, ctx);
         self.flush_para(ctx);
-        if list {
-            self.lists.end();
-        }
+        self.lists.end();
+        self.spacing.end(p.margin_bottom.unwrap_or(own));
     }
 
-    /// The block just pushed, in its place in the list it is in, if it is in one.
-    fn listed(&mut self, ctx: Ctx) {
+    /// The block just pushed, in its place in the list it is in, if it is in one, and the space
+    /// above it (`top`, its own margin).
+    fn listed(&mut self, ctx: Ctx, top: f32) {
         if let Some(depth) = ctx.item {
-            self.last().item = Some(self.lists.place(depth));
+            let (item, above) = (self.lists.place(depth), self.spacing.above(top));
+            let block = self.last();
+            block.item = Some(item);
+            block.set = Some(typeset_model::Setting { indent: 0.0, above, ragged: false });
         }
     }
 
@@ -552,8 +560,9 @@ impl Extractor {
             self.setting(e, &p);
         }
         if pushed {
-            self.listed(ctx);
-            self.spacing.leave(p.margin_bottom.unwrap_or(if name == "p" { 1.0 } else { 0.0 }));
+            let own = if name == "p" { 1.0 } else { 0.0 };
+            self.listed(ctx, p.margin_top.unwrap_or(own));
+            self.spacing.leave(p.margin_bottom.unwrap_or(own));
         }
         self.flush_para(ctx);
     }

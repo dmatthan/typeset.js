@@ -1,5 +1,6 @@
 /** What a book holds beside its text: notes, pictures, rich blocks, links; Word and plain
  *  text; the page as a screen reader hears it. */
+import { epubOf } from './epub';
 import { comeBack, cur, expect, firstCol, openFile, openSample, settled, test, toChapterOne, turn } from './fixtures';
 
 test('plain-text import', async ({ page: p }) => {
@@ -315,3 +316,39 @@ test('rich blocks are measured where nothing runs or fetches, never in the page'
   expect(r.added).toEqual(['IFRAME']);
   expect(r.left).toBe(0);
 });
+
+for (const [lang, dir] of [
+  ['en', 'ltr'],
+  ['he', 'rtl'],
+] as const)
+  test(`a list's marks hang before its items, inside the column, and are said (${dir})`, async ({ page: p }) => {
+    const long = (
+      lang === 'he' ? 'בראשית ברא אלהים את השמים ואת הארץ ' : 'An item that runs on to a second line. '
+    ).repeat(5);
+    const body =
+      `<h1>1</h1><p>${long}</p><ol start="99"><li>${long}</li>` +
+      `<li>${long}<ul><li>${long}</li></ul><p>${long}</p></li></ol>`;
+    const spine = dir === 'rtl' ? 'page-progression-direction="rtl"' : '';
+    await openFile(p, { name: 'l.epub', buffer: epubOf('L', `<dc:language>${lang}</dc:language>`, [body], spine) });
+    await turn(p, ' ');
+    const marks = await p.locator('.col .ln:has(.bul)').evaluateAll((ls, rtl) => {
+      // (as distances from the edge the text begins at, whichever that is)
+      const col = ls[0].closest('.col')!.getBoundingClientRect();
+      const from = (r: DOMRect) =>
+        rtl ? [col.right - r.right, col.right - r.left] : [r.left - col.left, r.right - col.left];
+      return ls.map(l => {
+        const mark = l.querySelector('.bul')!;
+        const [a, b] = from(mark.getBoundingClientRect());
+        return { said: mark.textContent, from: a, to: b, text: from(l.getBoundingClientRect())[0] };
+      });
+    }, dir === 'rtl');
+    expect(marks.map(m => m.said)).toEqual(['99.', '100.', '•']);
+    for (const m of marks) {
+      expect(m.from).toBeGreaterThan(-0.5);
+      expect(m.text - m.to).toBeGreaterThan(3);
+    }
+    expect(marks[1].text).toBeCloseTo(marks[0].text, 1);
+    expect(marks[2].text).toBeGreaterThan(marks[1].text + 15);
+    const heard = await p.locator('.spoken p').allTextContents();
+    expect(heard.slice(-4).map(t => t.split(' ')[0])).toEqual(['99.', '100.', '•', long.split(' ')[0]]);
+  });
