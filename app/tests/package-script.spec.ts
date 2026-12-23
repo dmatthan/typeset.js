@@ -124,6 +124,8 @@ test('a place kept as a CFI is come back to, whatever the type; a stretch by its
   // opened there, in larger type
   await show(p, `ui="none" size="5" start="${cfi}"`);
   await expect.poll(async () => (await lines()).join('')).toContain(first.slice(0, 12));
+  // (told a moment after it is drawn)
+  await expect.poll(() => where(p)).toBeTruthy();
   // a stretch, and what is no place in it, said to the page's author
   const stretch = cfi.replace(/(\/\d+):\d+\)$/, ',$1:0,$1:9)');
   await call(p, 'goTo', { at: 0 });
