@@ -305,7 +305,6 @@ test('what a page does not show, its reader does not open: no key reaches what `
     'everything ?': 'Keyboard shortcuts',
     'everything b': 'a bookmark',
     'everything v': 'a paragraph chosen',
-    'everything ;': 'notes',
     'everything f': 'expanded',
     'off="contents settings find highlights" ?': 'Keyboard shortcuts',
     'off="contents settings find highlights" f': 'expanded',

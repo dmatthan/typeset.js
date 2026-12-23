@@ -210,7 +210,9 @@ for (const { size, use, axe, books } of SIZES)
       await check('highlights', ['.contents']);
       await esc('.contents');
 
-      // type and appearance, its Style page, a theme being made
+      // type and appearance, its Style page, a theme being made (once the bar, back as the
+      // note closed, has gone: the foot's numbers fade with it)
+      await expect(p.locator('.bar')).toHaveClass(/away/);
       await p.keyboard.press('s');
       await expect(p.locator('.panel')).toBeVisible();
       await check('settings', ['.panel']);
