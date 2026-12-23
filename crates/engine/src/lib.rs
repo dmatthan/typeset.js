@@ -209,14 +209,9 @@ impl Engine {
         // each family followed by its extension, if loaded: the page picks between a bundled
         // face's two files by unicode-range, which is this order (fonts.css)
         let mut chain: Vec<String> = Vec::new();
+        // (a fallback face may have come with its extension alone: `font_needs`)
         for f in font {
-            if self.has_family(f) {
-                chain.push(f.clone());
-                let ext = format!("{f}~ext");
-                if self.has_family(&ext) {
-                    chain.push(ext);
-                }
-            }
+            chain.extend([f.clone(), format!("{f}~ext")].into_iter().filter(|f| self.has_family(f)));
         }
         if chain.is_empty() {
             chain.push(DEFAULT_FAMILY.to_string());
@@ -310,8 +305,9 @@ impl Engine {
 
     /// What a book needs beyond its theme's face, which must be loaded (with its extension,
     /// if the book wants one): its characters that face lacks, each once (the fallback faces
-    /// are fetched only for these), and whether it has preformatted text (the monospaced
-    /// face). JSON `{ "fallback": "…", "pre": bool }`.
+    /// are fetched only for these); whether any is among the core characters (else the
+    /// fallbacks' extensions alone have them); and whether it has preformatted text (the
+    /// monospaced face). JSON `{ "fallback": "…", "core": bool, "pre": bool }`.
     pub fn font_needs(&self, id: &str, family: &str) -> Option<String> {
         let b = self.books.get(id)?;
         let fams: Vec<&Arc<Family>> =
@@ -323,7 +319,7 @@ impl Engine {
                 if seen.len() < 2000
                     && !c.is_control()
                     && !c.is_whitespace()
-                    && !matches!(c, '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{2060}' | '\u{feff}')
+                    && !typeset_press::ignorable(c)
                     && seen.insert(c)
                     && !fams.iter().any(|f| f.covers(c))
                 {
@@ -332,7 +328,8 @@ impl Engine {
             }
         });
         let pre = b.sections.iter().any(|s| s.blocks.iter().any(|x| x.kind == typeset_model::Kind::Pre));
-        serde_json::to_string(&serde_json::json!({ "fallback": fallback, "pre": pre })).ok()
+        let core = fallback.chars().any(in_core);
+        serde_json::to_string(&serde_json::json!({ "fallback": fallback, "core": core, "pre": pre })).ok()
     }
 
     /// The book has characters beyond the bundled fonts' core files: their extensions
@@ -418,18 +415,17 @@ fn core_ranges() -> &'static [(u32, u32)] {
     })
 }
 
-/// A book's characters that no core file has (controls aside), each once, at most 4,000.
+fn in_core(c: char) -> bool {
+    core_ranges().iter().any(|&(a, z)| (a..=z).contains(&(c as u32)))
+}
+
+/// A book's characters that no core file has (what is never drawn aside), each once, at most 4,000.
 fn beyond_core(b: &Book) -> String {
-    let r = core_ranges();
     let mut seen = rustc_hash::FxHashSet::default();
     let mut out = String::new();
     b.each_text(|t| {
         for c in t.chars() {
-            if seen.len() < 4000
-                && !c.is_control()
-                && !r.iter().any(|&(a, z)| (a..=z).contains(&(c as u32)))
-                && seen.insert(c)
-            {
+            if seen.len() < 4000 && !c.is_control() && !typeset_press::ignorable(c) && !in_core(c) && seen.insert(c) {
                 out.push(c);
             }
         }

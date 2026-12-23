@@ -4,22 +4,43 @@
 // proportional share).
 //
 //   npm --prefix app run build
-//   (cd app && npx vite preview --port 4173)     # in another terminal: the build on :4173
 //   node bench/budgets.mjs [chromium|webkit]
 //
-// Linux only (memory is read from /proc). URL=… measures a build served elsewhere (DIST=dir:
-// the folder it was built to, for the files' sizes); PHONE=1 a phone's screen and
+// Linux only (memory is read from /proc). DIST=dir measures a reader in another folder (a
+// published version's, unpacked: package/reader); PHONE=1 a phone's screen and
 // touch, CPU=4 a slowed processor; FILES=1 lists what the first visit fetched.
-import { chromium, webkit, devices, server, linux, SAMPLE } from './needs.mjs';
+import { chromium, webkit, devices, need, linux, SAMPLE } from './needs.mjs';
+import { createServer } from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { readFileSync, readdirSync } from 'node:fs';
 import { brotliCompressSync, constants } from 'node:zlib';
 linux();
 const eng = process.argv[2] === 'webkit' ? webkit : chromium;
-const URL0 = process.env.URL || 'http://localhost:4173/';
-await server(
-  URL0,
-  process.env.URL ? 'serve the build there' : 'build the reader and serve it: (cd app && npx vite preview --port 4173)',
-);
+const DIST = path.resolve(process.env.DIST || fileURLToPath(new URL('../packages/typeset.js/reader', import.meta.url)));
+const read = file => readFileSync(file === '/books/sample.epub' ? SAMPLE : path.join(DIST, file));
+try {
+  read('/embed.html');
+} catch {
+  need(`a built reader in ${DIST}: npm --prefix app run build`);
+}
+// served as a plain host serves files (kept ten minutes, as GitHub Pages has them): with the
+// browser's cache at work, so that what the page and the engine both ask for comes once
+// (Playwright answering a request itself would turn the cache off)
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm' };
+const host = createServer((q, r) => {
+  const file = path.normalize(decodeURIComponent(q.url.split('?')[0]));
+  let body;
+  try {
+    body = read(file);
+  } catch {
+    return r.writeHead(404).end();
+  }
+  const type = TYPES[path.extname(file)] ?? 'application/octet-stream';
+  r.writeHead(200, { 'content-type': type, 'cache-control': 'max-age=600', etag: `"${file}"` }).end(body);
+});
+await new Promise(ready => host.listen(0, ready));
+const URL0 = `http://localhost:${host.address().port}/`;
 function pss() {
   const kids = new Map();
   for (const d of readdirSync('/proc')) {
@@ -50,8 +71,7 @@ const p = await ctx.newPage();
 if (process.env.CPU && eng === chromium)
   await (await ctx.newCDPSession(p)).send('Emulation.setCPUThrottlingRate', { rate: +process.env.CPU });
 // each file the network carried (not the HTTP cache), its size, and its
-// size as a host would send it (brotli; an EPUB gains little), from the build's copy
-const DIST = new URL((process.env.DIST || 'packages/typeset.js/reader') + '/', new URL('..', import.meta.url));
+// size as a host would send it (brotli; an EPUB gains little)
 let bytes = 0,
   br = 0;
 const files = [];
@@ -62,23 +82,17 @@ ctx.on('requestfinished', async q => {
     const r = await q.response();
     const wire = (await q.sizes()).responseBodySize;
     if (!r || r.status() !== 200 || wire <= 0) return;
-    const path = new URL(q.url()).pathname;
-    let body;
-    try {
-      body = readFileSync(new URL('.' + path, DIST));
-    } catch {
-      body = await r.body();
-    }
+    const file = new URL(q.url()).pathname,
+      body = read(file);
     bytes += body.length;
     const c = brotliCompressSync(body, { params: { [constants.BROTLI_PARAM_QUALITY]: 9 } }).length;
     br += Math.min(c, body.length);
-    files.push([path, Math.round(body.length / 1024), Math.round(Math.min(c, body.length) / 1024)]);
+    files.push([file, Math.round(body.length / 1024), Math.round(Math.min(c, body.length) / 1024)]);
   } catch {}
 });
 const base = pss();
 const t0 = Date.now();
 const text = p.locator('.col .ln').first();
-await p.route('**/books/sample.epub', r => r.fulfill({ path: SAMPLE, headers: { etag: 'sample' } }));
 await p.goto(`${URL0}embed.html#src=${encodeURIComponent('/books/sample.epub')}&rem=1`);
 await text.waitFor();
 const firstMs = Date.now() - t0;
@@ -163,3 +177,4 @@ console.log(
   }),
 );
 await b.close();
+host.close();

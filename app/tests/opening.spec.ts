@@ -1,7 +1,19 @@
 /** A book opening, and what the reader does meanwhile: leave it, change the page, open
  *  another. Where they were in it is never lost. */
 import { type Page } from '@playwright/test';
-import { comeBack, cur, expect, laidOutWhole, openSample, settled, test, toChapterOne, turn } from './fixtures';
+import { basename } from 'node:path';
+import {
+  comeBack,
+  cur,
+  expect,
+  laidOutWhole,
+  openFile,
+  openSample,
+  settled,
+  test,
+  toChapterOne,
+  turn,
+} from './fixtures';
 
 /** The sample left some way in, then come back to with the engine kept from setting a line:
  *  the typeface it measures by is held until `go`. */
@@ -93,4 +105,12 @@ test('a typeface that did not come is said, and comes the next time it is chosen
     return [w('Newsreader, monospace'), w('monospace')];
   });
   expect(widths[0]).not.toBe(widths[1]);
+});
+
+test('a letter the theme’s face lacks brings only the part of another face that has it', async ({ page: p }) => {
+  // (the site's sample: its notes each end in an arrow back, which Literata has not got)
+  const fetched = new Set<string>();
+  p.on('request', r => void fetched.add(basename(new URL(r.url()).pathname)));
+  await openFile(p, '../site/public/sample.epub');
+  expect([...fetched].filter(f => /^Inter.*ttf$/.test(f)).sort()).toEqual(['Inter-Italic.ext.ttf', 'Inter.ext.ttf']);
 });

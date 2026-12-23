@@ -67,7 +67,8 @@ function patterns(id: string): Promise<void> {
 
 /** The faces a layout of book `id` draws with: the theme's first face (with its extension
  *  if the book goes beyond the core characters); the rest of the chain, and Literata last,
- *  only if the book has characters the first face lacks; JetBrains Mono only for
+ *  only if the book has characters the first face lacks, and of each only the part that may
+ *  have them (its core, its extension); JetBrains Mono only for
  *  preformatted text. Without a book (calibrating), the first face alone. */
 async function families(names: string[], id?: string) {
   // (what a book needs is read from all its text: once per book and chain, not for every
@@ -84,12 +85,12 @@ async function families(names: string[], id?: string) {
 const faced = new Map<string, Promise<void>>();
 async function facesOf(names: string[], id?: string) {
   const ext = !!id && eng.extWanted(id);
-  const load = (n: string) => Promise.all([family(n), ext ? family(n + '~ext') : null]);
+  const load = (n: string, core = true) => Promise.all([core && family(n), ext && family(n + '~ext')]);
   await load(names[0] ?? 'Literata');
   if (!id) return;
   const needs = JSON.parse(eng.fontNeeds(id, names[0] ?? 'Literata') ?? '{"fallback":"","pre":false}');
   await Promise.all([
-    ...(needs.fallback ? [...names.slice(1), 'Literata'].map(load) : []),
+    ...(needs.fallback ? [...names.slice(1), 'Literata'].map(n => load(n, needs.core)) : []),
     needs.pre ? load('JetBrains Mono') : null,
   ]);
 }

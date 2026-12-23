@@ -4,7 +4,7 @@
 //! are placed on the second. The revision knows where each note belongs; a note put on
 //! the wrong words is the failure that matters.
 use typeset_engine::anchor::{Anchor, Anchorer, How, pos_of};
-use typeset_model::Book;
+use typeset_model::{Block, Book};
 
 fn book(name: &str) -> Book {
     let p = format!("{}/../../bench/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
@@ -129,6 +129,24 @@ fn revise(v1: &Book, seed: u64) -> (Book, Vec<Vec<(Fate, u64)>>, Vec<Vec<std::co
     (v2, keys, touched)
 }
 
+/// A note on bytes `at` of a block, as the reader makes one: its words, and the 32
+/// characters either side of them.
+fn note_on(b: &Book, blk: &Block, at: std::ops::Range<usize>) -> Anchor {
+    let t = &blk.text;
+    let u16 = |b: usize| t[..b].encode_utf16().count() as u32;
+    let ps = t[..at.start].char_indices().rev().nth(31).map(|(i, _)| i).unwrap_or(0);
+    let pe = t[at.end..].char_indices().nth(32).map(|(i, _)| at.end + i).unwrap_or(t.len());
+    Anchor {
+        key: format!("{:016x}", blk.key),
+        s: u16(at.start),
+        e: u16(at.end),
+        quote: t[at.clone()].into(),
+        prefix: t[ps..at.start].into(),
+        suffix: t[at.end..pe].into(),
+        pos: pos_of(b, blk.key),
+    }
+}
+
 /// Notes on the first draft: in every fifth paragraph of ten words or more, a run of 1,
 /// 3, 6 or 12 words.
 fn notes(v1: &Book) -> Vec<(usize, usize, Anchor, std::ops::Range<usize>)> {
@@ -159,25 +177,8 @@ fn notes(v1: &Book) -> Vec<(usize, usize, Anchor, std::ops::Range<usize>)> {
             let k = [1, 3, 6, 12][(n / 5) % 4].min(words.len() - 2);
             let w0 = (n * 7) % (words.len() - k);
             let (bs, be) = (words[w0].0, words[w0 + k - 1].1);
-            let t = &blk.text;
-            let u16 = |b: usize| t[..b].encode_utf16().count() as u32;
-            let ps = t[..bs].char_indices().rev().nth(31).map(|(i, _)| i).unwrap_or(0);
-            let pe = t[be..].char_indices().nth(32).map(|(i, _)| be + i).unwrap_or(t.len());
             let span = words[w0].2..words[w0 + k - 1].2 + 1;
-            out.push((
-                si,
-                bi,
-                Anchor {
-                    key: format!("{:016x}", blk.key),
-                    s: u16(bs),
-                    e: u16(be),
-                    quote: t[bs..be].to_string(),
-                    prefix: t[ps..bs].to_string(),
-                    suffix: t[be..pe].to_string(),
-                    pos: pos_of(v1, blk.key),
-                },
-                span,
-            ));
+            out.push((si, bi, note_on(v1, blk, bs..be), span));
         }
     }
     out
@@ -438,21 +439,7 @@ fn a_short_note_on_common_words_finds_its_own_occurrence() {
             while let Some(i) = t[from..].find(phrase) {
                 let bs = from + i;
                 let be = bs + phrase.len();
-                let u16 = |b: usize| t[..b].encode_utf16().count() as u32;
-                let ps = t[..bs].char_indices().rev().nth(31).map(|(i, _)| i).unwrap_or(0);
-                let pe = t[be..].char_indices().nth(32).map(|(i, _)| be + i).unwrap_or(t.len());
-                found.push((
-                    blk.key,
-                    Anchor {
-                        key: format!("{:016x}", blk.key),
-                        s: u16(bs),
-                        e: u16(be),
-                        quote: phrase.into(),
-                        prefix: t[ps..bs].into(),
-                        suffix: t[be..pe].into(),
-                        pos: pos_of(&v1, blk.key),
-                    },
-                ));
+                found.push((blk.key, note_on(&v1, blk, bs..be)));
                 from = be;
             }
         }
