@@ -75,6 +75,8 @@ test('filling the window, the wheel turns the book; back in its box it scrolls t
   const wide = await page(p);
   await p.mouse.wheel(0, 120);
   await expect.poll(() => page(p)).toBe(wide + 1);
+  // (the bar gone by itself, so that it is the pointer that brings it back)
+  await expect(p.frameLocator('typeset-book iframe').locator('.bar')).toHaveClass(/away/);
   await fullButton(p, 'Close');
   await expect.poll(() => scrolled(p)).toBe(500);
   await expect.poll(async () => (await place(p))[1]).toBe(pages);
