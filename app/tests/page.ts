@@ -13,7 +13,7 @@ export async function hostPage(p: Page, body: string, origin = '') {
       contentType: 'text/html',
       body: `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <script type="module" src="${elements}"></script>${body}
-    <script>window.heard = []; for (const t of ['ready', 'progress', 'end', 'error', 'back', 'place']) addEventListener('typeset-' + t, e => heard.push([t, e.detail]));</script>`,
+    <script>window.heard = []; for (const t of ['ready', 'progress', 'end', 'error', 'back', 'place', 'highlights', 'press']) addEventListener('typeset-' + t, e => heard.push([t, e.detail]));</script>`,
     }),
   );
   await p.goto(url);

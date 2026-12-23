@@ -139,9 +139,16 @@
   document.addEventListener('fullscreenchange', placed);
   // svelte-ignore state_referenced_locally
   const asked = new Asked(reader);
+  let heard = '';
   // (their count of changes, 0 until the first)
   $effect(() => {
-    if (ui.annVersion) void asked.highlights().then(highlights => tellPage('highlights', { highlights }));
+    if (!ui.annVersion) return;
+    void asked.highlights().then(highlights => {
+      // (told once: a page that gives them back as it hears of them would never be done)
+      const now = JSON.stringify(highlights);
+      if (now !== heard) tellPage('highlights', { highlights });
+      heard = now;
+    });
   });
   onCommand(c => void command(c));
   async function command(c: Command) {
