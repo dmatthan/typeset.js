@@ -196,6 +196,13 @@ fn chapters(paras: Vec<Para>, chap: Option<u8>, file: u64, images: &[Image]) -> 
         blocks: Vec::new(),
         head: None,
     };
+    // headings all in capitals are the manuscript's style, and are set in title case; one among
+    // others that are not ("FAQ") is as the writer meant it
+    let titles = paras.iter().filter_map(|p| match p {
+        Para::Heading(l, b) if Some(*l) == chap => Some(b.text()),
+        _ => None,
+    });
+    let capitals = titles.clone().count() > 1 && !titles.into_iter().any(|t| t.contains(char::is_lowercase));
     let mut sections: Vec<Section> = Vec::new();
     let (mut places, mut named) = (HashMap::new(), Vec::new());
     for p in paras {
@@ -209,7 +216,11 @@ fn chapters(paras: Vec<Para>, chap: Option<u8>, file: u64, images: &[Image]) -> 
             let (t, _) = b.clone().finish();
             let h = heads::parse(&t);
             let n = sections.iter().filter(|s| s.kind == SectionKind::Chapter).count() + 1;
-            let (label, title) = if h.label.is_empty() { (String::new(), heads::tidy(&t)) } else { (h.label, h.title) };
+            let (label, title) = match (h.label.is_empty(), capitals) {
+                (false, _) => (h.label, h.title),
+                (true, true) => (String::new(), heads::tidy(&t)),
+                (true, false) => (String::new(), t),
+            };
             let num = if h.num.is_empty() { n.to_string() } else { h.num };
             sections.push(section(SectionKind::Chapter, label, num, title));
             continue;

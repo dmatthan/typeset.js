@@ -26,21 +26,22 @@ use walk::{Picture, Walk};
 
 type Zip<'a> = zip::ZipArchive<std::io::Cursor<&'a [u8]>>;
 
-/// A file of the archive (none if it unpacks to more than `limit` bytes).
-fn bytes(z: &mut Zip, path: &str, limit: u64) -> Option<Vec<u8>> {
+/// A file of the archive, of at most `limit` bytes; or why it cannot be read.
+fn bytes(z: &mut Zip, path: &str, limit: u64) -> Result<Vec<u8>, &'static str> {
     let mut out = Vec::new();
-    z.by_name(path).ok()?.take(limit + 1).read_to_end(&mut out).ok()?;
-    (out.len() as u64 <= limit).then_some(out)
+    let file = z.by_name(path).map_err(|_| crate::DAMAGED)?;
+    file.take(limit + 1).read_to_end(&mut out).map_err(|_| crate::DAMAGED)?;
+    if out.len() as u64 <= limit { Ok(out) } else { Err(crate::TOO_LARGE) }
 }
 
-fn read(z: &mut Zip, path: &str) -> Option<String> {
-    String::from_utf8(bytes(z, path, crate::TEXT_LIMIT)?).ok()
+fn read(z: &mut Zip, path: &str) -> Result<String, &'static str> {
+    String::from_utf8(bytes(z, path, crate::TEXT_LIMIT)?).map_err(|_| crate::DAMAGED)
 }
 
 /// What the ids in a part's text stand for: an address outside the file, or a file in it.
 fn relations(z: &mut Zip, part: &str) -> HashMap<String, String> {
     let mut out = HashMap::new();
-    let Some(xml) = read(z, &format!("word/_rels/{part}.rels")) else { return out };
+    let Ok(xml) = read(z, &format!("word/_rels/{part}.rels")) else { return out };
     let mut r = Reader::from_str(&xml);
     loop {
         match r.read_event() {
@@ -60,9 +61,10 @@ fn relations(z: &mut Zip, part: &str) -> HashMap<String, String> {
 pub fn parse(source: &[u8], name: &str) -> Result<crate::Book, Error> {
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(source))
         .map_err(|_| Error::Unreadable("it is not a Word document"))?;
-    let none =
-        if z.index_for_name("word/document.xml").is_some() { crate::TOO_LARGE } else { "it is not a Word document" };
-    let body = read(&mut z, "word/document.xml").ok_or(Error::Unreadable(none))?;
+    if z.index_for_name("word/document.xml").is_none() {
+        return Err(Error::Unreadable("it is not a Word document"));
+    }
+    let body = read(&mut z, "word/document.xml").map_err(Error::Unreadable)?;
     let (styles, lang) = read(&mut z, "word/styles.xml").map(|x| styles::styles(&x)).unwrap_or_default();
     let lists = read(&mut z, "word/numbering.xml").map(|x| numbering::Numbering::read(&x)).unwrap_or_default();
     let mut walk = Walk { styles: &styles, lists, refs: Vec::new(), pictures: Vec::new() };
@@ -70,7 +72,7 @@ pub fn parse(source: &[u8], name: &str) -> Result<crate::Book, Error> {
     let images = load(&mut z, std::mem::take(&mut walk.pictures), &mut paras);
     let notes = notes(&mut z, &mut walk);
     let mut meta = Meta { lang: lang.split('-').next().unwrap_or("").to_string(), ..Meta::default() };
-    if let Some(core) = read(&mut z, "docProps/core.xml") {
+    if let Ok(core) = read(&mut z, "docProps/core.xml") {
         properties(&core, &mut meta);
     }
     assemble(source, name, Doc { meta, paras, notes, images })
@@ -82,7 +84,7 @@ fn notes(z: &mut Zip, walk: &mut Walk) -> Vec<(String, TextBuilder)> {
     let refs = walk.refs.clone();
     let mut notes: Vec<(String, TextBuilder)> = (1..=refs.len()).map(|i| (i.to_string(), TextBuilder::new())).collect();
     for (endnote, part) in [(false, "footnotes.xml"), (true, "endnotes.xml")] {
-        let Some(xml) = read(z, &format!("word/{part}")) else { continue };
+        let Ok(xml) = read(z, &format!("word/{part}")) else { continue };
         for (id, paras) in walk.part(&xml, &relations(z, part)).notes {
             let Some(i) = refs.iter().position(|(e, r)| *e == endnote && *r == id) else { continue };
             let note = &mut notes[i].1;
@@ -111,7 +113,7 @@ fn load(z: &mut Zip, met: Vec<Picture>, paras: &mut Vec<Para>) -> Vec<Image> {
     let at: Vec<Option<u32>> = met
         .into_iter()
         .map(|p| {
-            let bytes = bytes(z, &p.path, pictures::LIMIT as u64)?;
+            let bytes = bytes(z, &p.path, pictures::LIMIT as u64).ok()?;
             let (mime, w, h) = pictures::measured(&bytes)?;
             // (as wide as the text draws it, in its own proportions)
             let width = p.width.filter(|w| *w > 0.0).unwrap_or(w);

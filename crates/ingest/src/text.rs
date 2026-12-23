@@ -49,9 +49,8 @@ fn cp1252(c: u8) -> char {
 }
 
 pub fn parse(bytes: &[u8], name: &str) -> Result<crate::Book, Error> {
-    let raw = decode(bytes).ok_or(Error::Unreadable(
-        "it is not a book or a text in a form read here (EPUB, Word, Markdown or plain text)",
-    ))?;
+    let raw = decode(bytes)
+        .ok_or(Error::Unreadable("it is not a book in a supported format (EPUB, Word, Markdown or plain text)"))?;
     let raw = raw.replace("\r\n", "\n").replace('\r', "\n");
     let (meta, text) = header(&raw, name);
     let paras = paragraphs(text);
@@ -243,18 +242,16 @@ fn push_marked(b: &mut TextBuilder, s: &str) {
 
 pub fn smart_quotes(s: &str) -> String {
     let s = s.replace("--", "—");
-    let cs: Vec<char> = s.chars().collect();
     let mut out = String::with_capacity(s.len() + 8);
-    for (i, &c) in cs.iter().enumerate() {
-        let prev = if i > 0 { cs[i - 1] } else { ' ' };
-        let open = prev.is_whitespace() || matches!(prev, '(' | '[' | '{' | '—' | '“' | '‘');
-        match c {
-            '"' => out.push(if open { '“' } else { '”' }),
-            '\'' => {
-                out.push(if open && !prev.is_alphanumeric() && prev != '“' || prev == '“' { '‘' } else { '’' })
-            }
-            _ => out.push(c),
-        }
+    for c in s.chars() {
+        let open = out.chars().last().is_none_or(|p| p.is_whitespace() || "([{—“‘".contains(p));
+        out.push(match c {
+            '"' if open => '“',
+            '"' => '”',
+            '\'' if open => '‘',
+            '\'' => '’',
+            _ => c,
+        });
     }
     out
 }
@@ -266,6 +263,8 @@ mod tests {
     #[test]
     fn quotes() {
         assert_eq!(smart_quotes(r#"He said "it's 'fine' -- really""#), "He said “it’s ‘fine’ — really”");
+        assert_eq!(smart_quotes(r#"'"Stop!" he said,' she said."#), "‘“Stop!” he said,’ she said.");
+        assert_eq!(smart_quotes(r#""'Stop!' he said," she said."#), "“‘Stop!’ he said,” she said.");
     }
 
     #[test]
