@@ -1,7 +1,7 @@
 /** The engine in a browser tab: WebAssembly in a Web Worker, started when first needed; the
- *  list of the books kept, and their images, are read from IndexedDB without it. */
-import type { BookData, Core, Kept, LayoutParams, WorkerOps } from './types';
-import * as db from './db';
+ *  books are the page's (books.ts), which gives the engine those it asks for. */
+import type { BookData, Core, LayoutParams, WorkerOps } from './types';
+import * as books from './books';
 
 export function webCore(): Core & {
   faultForTest(overflow?: boolean): Promise<void>;
@@ -20,6 +20,15 @@ export function webCore(): Core & {
     me.onmessage = e => {
       const p = pending.get(e.data.n);
       if (!p) return;
+      // (a book it does not have, being new or started again: given, and asked again)
+      if (e.data.lacks) {
+        const again = () => w?.postMessage({ n: e.data.n, op: p.op, args: p.args });
+        give(e.data.lacks).then(again, err => {
+          pending.delete(e.data.n);
+          p.rej(err);
+        });
+        return;
+      }
       pending.delete(e.data.n);
       e.data.ok ? p.res(e.data.value) : p.rej(new Error(e.data.error));
       if (e.data.fatal) {
@@ -57,45 +66,74 @@ export function webCore(): Core & {
     });
   };
 
-  /** Imports run one at a time, each in a worker of its own, ended once the book is
-   *  stored: reading a large file grows a WebAssembly memory, which never shrinks, and
+  /** Hands a book to the engine: what is asked of it next waits its turn there. */
+  const give = async (id: string) => call('take', [await books.saved(id)]);
+
+  /** Imports run one at a time, each in a worker of its own, ended once it has given the
+   *  book: reading a large file grows a WebAssembly memory, which never shrinks, and
    *  the reading engine's stays small; a fault while importing ends only that worker. */
   let importing: Promise<unknown> = Promise.resolve();
-  const importFile: Core['importFile'] = (...args) => {
-    const run = importing
-      .then(
-        () =>
-          new Promise<Kept>((res, rej) => {
-            const iw = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
-            const end = () => iw.terminate();
-            iw.onmessage = e => {
-              end();
-              e.data.ok ? res(e.data.value) : rej(new Error(e.data.error));
-            };
-            iw.onerror = ev => {
-              ev.preventDefault();
-              end();
-              rej(new Error(`The reader’s engine stopped (${ev.message || 'it could not start'}).`));
-            };
-            iw.postMessage({ n: 0, op: 'importFile', args }, [args[0].buffer]);
-          }),
-      )
-      .then(async entry => {
-        await db.changeList(list => [...list.filter(e => e.id !== entry.id), entry]);
-        // (a book imported again is read again: the engine's copy is the old one)
-        if (w) await call('forget', [entry.id]);
-        return entry;
+  let started: Worker | null = null;
+  const start = () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+  const expectFile = () => {
+    started ??= start();
+  };
+  /** The book last read, until it is opened: the engine that read it gives its content, while
+   *  the one that will lay it out takes it in. */
+  let fresh: { id: string; json: Promise<string> } | null = null;
+  const importFile: Core['importFile'] = async (...args) => {
+    const before = importing;
+    let done = () => {};
+    importing = new Promise<void>(r => (done = r));
+    await before;
+    const iw = started ?? start();
+    started = null;
+    const asked: ((e: MessageEvent) => void)[] = [];
+    const stopped: ((e: Error) => void)[] = [];
+    iw.onmessage = e => asked[e.data.n](e);
+    iw.onerror = ev => {
+      ev.preventDefault();
+      for (const no of stopped) no(new Error(`The reader’s engine stopped (${ev.message || 'it could not start'}).`));
+    };
+    const ask = <K extends 'read' | 'open'>(op: K, args: Parameters<WorkerOps[K]>, transfer: Transferable[] = []) =>
+      new Promise<Awaited<ReturnType<WorkerOps[K]>>>((res, rej) => {
+        const n = asked.push(e => (e.data.ok ? res(e.data.value) : rej(new Error(e.data.error)))) - 1;
+        stopped.push(rej);
+        iw.postMessage({ n, op, args }, transfer);
       });
-    importing = run.catch(() => {});
-    return run;
+    const end = () => {
+      iw.terminate();
+      done();
+    };
+    try {
+      const read = await ask('read', args, [args[0].buffer]);
+      const { id } = read.kept;
+      const stored = books.hold(read);
+      stored.catch(() => {});
+      const json = ask('open', [id]).finally(end);
+      json.catch(() => {});
+      fresh = { id, json };
+      // (in place of the engine's own copy, where the book was read before; one it cannot take
+      // is asked for again, and what is wrong said then)
+      call('take', [read.saved]).catch(() => {});
+      return { id, stored };
+    } catch (e) {
+      end();
+      throw e;
+    }
   };
 
   return {
+    expectFile,
     importFile,
-    open: async id => JSON.parse(await call('open', [id])) as BookData,
+    open: async id => {
+      const read = fresh?.id === id ? fresh.json : call('open', [id]);
+      fresh = null;
+      return JSON.parse(await read) as BookData;
+    },
     layout: (id, sections, p: LayoutParams) => call('layout', [id, sections, p]),
     remove: async id => {
-      await db.removeBook(id);
+      await books.remove(id);
       if (w) await call('forget', [id]);
     },
     find: (id, query, limit) => call('find', [id, query, limit]),
@@ -103,14 +141,18 @@ export function webCore(): Core & {
     cfis: (id, of) => call('cfis', [id, of]),
     findCfi: (id, cfi) => call('findCfi', [id, cfi]),
     fontNeeds: (id, family) => call('fontNeeds', [id, family]),
-    kept: db.kept,
+    kept: books.kept,
     imageURL: async (id, idx) => {
-      const v = await db.image(id, idx);
-      return v ? URL.createObjectURL(new Blob([v.bytes], { type: v.mime })) : '';
+      const v = await books.image(id, idx);
+      return v ? URL.createObjectURL(new Blob([v.bytes as BlobPart], { type: v.mime })) : '';
     },
     probe: (p, texts) => call('probe', [p, texts]),
-    setImageSizes: (id, sizes) => call('setImageSizes', [id, sizes.flat()]),
-    imageBytes: async (id, idx) => (await db.image(id, idx))?.bytes ?? new ArrayBuffer(0),
+    setImageSizes: async (id, sizes) => {
+      const now = await call('setImageSizes', [id, sizes.flat()]);
+      // (not waited for, nor missed where nothing is stored: measured again the next time)
+      books.save(id, now).catch(() => {});
+    },
+    imageBytes: async (id, idx) => (await books.image(id, idx))?.bytes ?? new Uint8Array(0),
     loadFamily: name => call('loadFamily', [name]),
     faultForTest: (overflow = false) => call('faultForTest', [overflow]),
     memory: async () => (w ? call('memory', []) : { wasm: 0 }),
