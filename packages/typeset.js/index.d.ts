@@ -17,7 +17,8 @@ export interface BookOptions {
   start?: 'text' | number | `epubcfi(${string})`;
   theme?: Exclude<Theme, object>;
   /** The type, in steps from the theme's own size: -6 to 6. This and the five below are where
-   *  the reader starts from: they may change them, and their change stays. */
+   *  the reader starts from: they may change them, and their change stays (on later visits, with
+   *  `remember`). */
   size?: number;
   /** -10 to 10, wider as it grows. */
   margins?: number;
@@ -32,7 +33,7 @@ export interface BookOptions {
   paper?: string;
   endHref?: string;
   endLabel?: string;
-  /** Keep the reader's place, highlights and bookmarks in the browser. */
+  /** Keep the reader's place, highlights, bookmarks and settings in the browser. */
   remember?: boolean;
   /** The reader's own interface; what it does not show, no key opens (`minimal`, `none`: turning
    *  pages and following links alone). */

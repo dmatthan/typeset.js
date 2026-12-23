@@ -19,7 +19,8 @@ doing one thing, and the line between them is kept:
   importing only from those below it (`app/.dependency-cruiser.mjs` holds it so;
   `npm --prefix app run graph` draws them):
   - `core/`: the platform: the engine behind one interface (`Core`), storage, the
-    browser.
+    browser. The page alone stores; an engine keeps nothing, and asks the page for a book it
+    does not have, so a browser that refuses storage still reads.
   - `reader/`: reading: laying a book out, putting it on the page, moving it, marking it;
     and what the page around it is told (`told.ts`) and may ask (`asked.ts`).
   - `ui/`: the components: they show and ask; what they do lives in `reader/` and `core/`.
@@ -81,10 +82,8 @@ Every file opens by saying what it is. The list, in their own words:
 
 ## Keeping it so
 
-`scripts/lint.sh` refuses: an import against the layers, a file over 800 lines, copied
-code, unused code, a type error (the package's types among them, as a site uses them), a
-promise left unhandled or a function more tangled than 30 branches (ESLint,
-`app/eslint.config.js`), a module that does not say what it is, and a fact kept on two
-sides that differs between them: the importer's version, a chapter head's leading (the press
-and the CSS), the bundled fonts (`scripts/rules.mjs`, `scripts/fonts.mjs`). A test of the
-package holds it to the reader alone: every file one the reader loads or a licence.
+`scripts/lint.sh` holds the layers and the size of files and functions
+([CONTRIBUTING](CONTRIBUTING.md#checks) lists what it checks), and that a fact kept on two sides
+is the same on both: the importer's version, a chapter head's leading (the press and the CSS),
+the bundled fonts (`scripts/rules.mjs`, `scripts/fonts.mjs`). A test of the package holds it to
+the reader alone: every file one the reader loads or a licence.

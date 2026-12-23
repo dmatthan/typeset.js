@@ -13,7 +13,8 @@ scripts/setup.sh
 
 It installs the pinned Rust toolchain and wasm-bindgen CLI, cargo-machete, the npm packages,
 the engine built for the browser, Playwright's browsers and the pre-commit hook, and says
-what else is wanted: Python 3 for the package's browser tests.
+what else is wanted: Python 3 for the package's browser tests, and binaryen's `wasm-opt` for the
+engine's released size.
 
 ## Flow
 
@@ -64,7 +65,7 @@ skips; locally, `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
 ```sh
 scripts/lint.sh            # the fast checks, as the commit hook runs them
 scripts/check.sh           # lint, crates, browser tests, the press (CI also runs Firefox and WebKit, and fuzzes the importers)
-npm --prefix app test      # the browser tests alone
+npm --prefix app test      # the browser tests alone, in Chromium (run test:firefox, run test:webkit: the others)
 npm --prefix app run test:unit   # the unit tests alone (in the fast checks too)
 cargo test                 # the crates alone
 ```
@@ -77,10 +78,11 @@ the pull request's `check` passes when all of them have. Every night CI also run
 `scripts/check.sh --slow`, gives the importers ten times as many damaged files, makes the
 generated files again (below), and opens an issue when any of it fails.
 
-What the checks enforce: formatting, layers that import one way (dependency-cruiser), files
-under 800 lines, functions under 30 branches (TypeScript, by ESLint) and 100 lines (Rust),
+What the checks enforce: formatting, layers that import one way (dependency-cruiser), files of
+at most 800 lines, functions of at most 30 branches (TypeScript, by ESLint) and 100 lines (Rust),
 no promise left unhandled (ESLint), every module opening with what it is, no copied or
-unused code, no type error, no clippy warning, the package's download size. A failing
+unused code, no type error, no clippy warning; and, in CI, the package's download size
+(here: `npm --prefix app run build && node scripts/sizes.mjs`). A failing
 check is fixed, not skipped: never commit with `--no-verify`.
 
 The press's layout is recorded for four books at two settings (`crates/engine/tests/baselines/`):
@@ -123,9 +125,9 @@ script is given one of your own. Setup installs Chromium and Firefox; WebKit, fo
 | `node bench/memory.mjs [chromium\|webkit] [book]` | memory per process over a reading session | dev server; Linux |
 | `node bench/memory-infra.mjs` | where a Chromium renderer's memory goes | dev server |
 | `node bench/budgets.mjs [chromium\|webkit]` | first visit, frames, memory: the reader as built | the reader built (`npm --prefix app run build`); Linux |
-| `node bench/shots.mjs outdir` | pictures: the type panel, a search | dev server |
+| `node bench/shots.mjs outdir [panel,find]` | pictures: the type panel, a search | dev server |
 | `node bench/content-shots.mjs outdir` | pictures: an image, the lightbox, a note | dev server |
-| `node bench/phone-shots.mjs outdir` | pictures: every surface on an emulated phone | dev server |
+| `node bench/phone-shots.mjs outdir [webkit\|chromium] [device] [light\|dark]` | pictures: every surface on an emulated phone | dev server |
 | `node bench/wasm-import.mjs [rounds] [file...]` | imports with the browser's engine, on damaged copies too | the engine built (`scripts/build-wasm.sh`) |
 
 ## Finding your way
@@ -138,8 +140,3 @@ script is given one of your own. Setup installs Chromium and Firefox; WebKit, fo
   [mermaid.live](https://mermaid.live), GitHub in a `mermaid` code block): nothing to
   install.
 - `cargo tree -e normal --workspace`: the crates and what they depend on.
-
-## Security
-
-Report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md), not in an
-issue.

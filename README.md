@@ -41,11 +41,12 @@ attributes, events and methods, and serving it from your own site.
 Rust as `rust-toolchain.toml` pins it (rustup installs it on first use), Node as
 `.node-version` says (mise reads it), and `wasm-bindgen-cli` at the version in `Cargo.lock`
 (`scripts/build-wasm.sh` names it, and the install command, if another is installed).
+Binaryen's `wasm-opt` makes the engine its released size; without it the build works, larger.
 
 ```sh
 scripts/build-wasm.sh                 # engine → app/src/core/pkg (TYPESET_TEST_HOOKS=1: for the browser tests)
 npm --prefix app install
-npm --prefix app run dev              # http://localhost:5193/embed.html#src=/@fs/<a book's full path>
+npm --prefix app run dev              # http://localhost:5193/embed.html#src=/@fs/<full path of a book in this folder>
 npm --prefix app run build            # the package's reader → packages/typeset.js/reader
 scripts/site.sh                       # volumen.page → site/dist
 cargo test                            # crates
@@ -77,11 +78,6 @@ that the tag names the version and that CI passed on its commit
 `scripts/deploy.sh [domain]` builds volumen.page and puts it on Cloudflare as static files.
 `site/dist` can be served by any other host the same way; `site/public/_headers` and
 `_redirects` say what headers and redirects it expects.
-
-## Examples
-
-`examples/` has a chapter on a blog (with a button that opens the whole book) and a
-library from a list, as a site would serve them.
 
 ## Contributing
 
