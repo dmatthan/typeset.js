@@ -481,6 +481,13 @@ impl Book {
 pub fn words(s: &str) -> usize {
     let (mut n, mut word, mut han, mut sea) = (0usize, false, 0usize, 0usize);
     for c in s.chars() {
+        // (nearly every character: before the first writing without spaces)
+        if c < '\u{0E00}' {
+            let space = c.is_whitespace();
+            n += usize::from(!space && !word);
+            word = !space;
+            continue;
+        }
         match unspaced(c) {
             1 => han += 1,
             2 => sea += 1,
