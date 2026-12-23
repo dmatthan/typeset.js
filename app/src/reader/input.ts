@@ -209,6 +209,9 @@ export class ReaderInput {
   private highlightMenu(t: EventTarget | null, x: number, finger: boolean): boolean {
     const mark = (t as Element | null)?.closest?.('mark.hl:not(.h5):not(.h6)') as HTMLElement | null;
     if (!mark) return false;
+    this.r.onPress?.(mark.dataset.a!);
+    // (where the reader has no menu for it, the page may have one of its own)
+    if (!features.highlights) return true;
     const stage = this.r.stage,
       r = stage.getBoundingClientRect(),
       col = mark.closest('.col') ?? stage;

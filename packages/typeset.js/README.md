@@ -185,6 +185,7 @@ A book far down a page is fetched only as it is scrolled near, and `typeset-read
 | `typeset-end` | |
 | `typeset-select` | what the reader selects: `text` (empty when nothing is any more), and its `section`, `chapter`, `title` and `cfi` |
 | `typeset-highlights` | `highlights`, all of them, whenever one is made, changed or removed, by the page or in the reader |
+| `typeset-press` | a highlight the reader presses |
 | `typeset-error` | `message`: why the book could not be opened, or that no reader is served where it was looked for |
 | `typeset-back` | the reader's Back, with `back` and no address: cancel it to go your own way |
 | `typeset-place` | `place`: where the book is now, `box` (in its place on the page) or `window` (filling the page's window) |
@@ -208,10 +209,22 @@ and gives `{ total, results }`: of the first 1000, each its number `result`
 
 `await book.highlight({ color: 'green', note: '…' })` highlights what is selected (`yellow`,
 `green`, `blue` or `pink`) and gives the highlight: its name `highlight`, `text`, `note`,
-`color`, `section`, `chapter`, `title` and `cfi`; `null` when nothing is selected. `book.highlights()`
+`color`, `section`, `chapter`, `title`, `cfi` and a few words `before` and `after`; `null` when nothing is selected. `book.highlights()`
 lists them, `book.changeHighlight(name, { color, note })` and `book.removeHighlight(name)`
 do as they say, and `book.goTo({ highlight: name })` goes to one. They are kept in the browser
 with `remember`, otherwise until the page is left.
+
+To keep them yourself, save the list each time `typeset-highlights` gives it, and when the
+book is next ready, `await book.setHighlights(list)`: the book then has these and no others.
+Each goes where its `cfi` leads, or where its words are found if the book has changed or has
+no CFIs. One whose words are gone stays in the list, its `section` `null`, so that saving the
+list loses nothing. What `find` found can be highlighted too:
+`{ ...result, text: result.match }`.
+
+```js
+book.addEventListener('typeset-highlights', e => save(e.detail.highlights));
+book.addEventListener('typeset-ready', async () => book.setHighlights(await load()));
+```
 
 In its box, a finger or a mouse wheel moving up or down over the book scrolls the page
 around it, as over anything else there; the book turns by its arrows, a tap at its edges, a

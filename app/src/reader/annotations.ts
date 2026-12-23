@@ -35,7 +35,7 @@ export interface Piece {
 
 /** A highlight's words: each block's a blank line apart (a line broken within a block, as
  *  verse is, as ` / `). */
-export const quoteOf = (a: Annotation) => a.ranges.map(r => r.quote.replace(/\n/g, ' / ')).join('\n\n');
+export const quoteOf = (a: Pick<Annotation, 'ranges'>) => a.ranges.map(r => r.quote.replace(/\n/g, ' / ')).join('\n\n');
 
 /** A highlight saved before one could run over blocks (`ann.<id>`) had one range at its top: read as its one range. */
 function normal(a: Annotation & Partial<NoteAnchor>): Annotation {
@@ -45,6 +45,13 @@ function normal(a: Annotation & Partial<NoteAnchor>): Annotation {
     ...rest,
     ranges: [{ key: key!, s: s!, e: e!, quote: quote!, prefix: prefix ?? '', suffix: suffix ?? '', pos }],
   };
+}
+
+/** A stretch of a block's text. */
+export interface Stretch {
+  key: string;
+  s: number;
+  e: number;
 }
 
 /** Characters of context kept either side of a highlight, to find it again. */
@@ -69,7 +76,7 @@ export class Annotations {
   }
 
   /** A range over [s, e) of a block, with its words and their context. */
-  private range(key: string, s: number, e: number): NoteAnchor {
+  range(key: string, s: number, e: number): NoteAnchor {
     const t = this.block(key)!.t;
     return {
       key,
@@ -160,10 +167,10 @@ export class Annotations {
   /** A highlight over `spans` (one stretch of each block a selection covers, in reading
    *  order), each taken to whole words. It absorbs every highlight it overlaps in any of
    *  them: their ranges join its own, their notes its note (a blank line apart), and it
-   *  keeps the earliest one's id. */
-  add(spans: { key: string; s: number; e: number }[], color = 1, note = ''): Annotation | null {
+   *  keeps the earliest one's id (`was`: the one it is, if it was kept before). */
+  add(spans: Stretch[], color = 1, note = '', was?: Annotation): Annotation | null {
     const word = (c: string | undefined) => !!c && /[\p{L}\p{N}’'-]/u.test(c);
-    const got: { key: string; s: number; e: number }[] = [];
+    const got: Stretch[] = [];
     for (let { key, s, e } of spans) {
       const b = this.block(key);
       if (!b || e <= s) continue;
@@ -185,7 +192,7 @@ export class Annotations {
         else got.push({ key: r.key, s: r.s, e: r.e });
       }
     got.sort((x, y) => this.at(x) - this.at(y));
-    const earliest = [...over].sort((x, y) => x.created - y.created)[0];
+    const earliest = [...over, ...(was ? [was] : [])].sort((x, y) => x.created - y.created)[0];
     const notes = [note, ...over.map(o => o.note)].filter(Boolean);
     this.list = this.list.filter(a => !over.includes(a));
     const now = Date.now();
@@ -200,6 +207,23 @@ export class Annotations {
     this.list.push(a);
     this.save();
     return a;
+  }
+
+  /** These and no others, each found as `place` finds the reader's own. */
+  async set(core: Core, all: Annotation[]) {
+    const had = this.list;
+    this.list = all;
+    try {
+      await this.place(core);
+    } catch (e) {
+      this.list = had;
+      throw e;
+    }
+    // (one made elsewhere may overlap another, as none made here does)
+    const placed = this.list.filter(a => !a.lost);
+    this.list = this.list.filter(a => a.lost);
+    for (const a of placed) this.add(a.ranges, a.color, a.note, a);
+    this.save();
   }
 
   update(id: string, patch: Partial<Pick<Annotation, 'color' | 'note'>>) {

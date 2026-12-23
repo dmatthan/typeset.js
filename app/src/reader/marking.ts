@@ -42,6 +42,12 @@ export class Marking {
     ui.annVersion++;
   }
 
+  /** Re-renders every visible column after all of the highlights changed. */
+  refreshAll() {
+    for (const [col] of this.r.surface.rendered()) this.r.surface.refresh(col);
+    ui.annVersion++;
+  }
+
   /** Highlights a selection: one highlight, however many blocks it covers. Returns it. */
   highlight(sel: Sel, color = 1, note = ''): string | null {
     const book = this.r.book!,
