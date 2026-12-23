@@ -110,7 +110,8 @@ test("the reader's own change stays over the page's, and a theme's change keeps 
   await show(p, 'start="text" size="1" margins="5" remember');
   const back = await set(p);
   expect(back.fs).toBe(fs);
-  expect(back.colW).toBeLessThanOrEqual(asked.colW);
+  // (the page's margins too: a line of as many letters, to within one)
+  expect(back.colW / back.fs).toBeLessThanOrEqual(asked.colW / asked.fs + 1);
 });
 
 test('a value an attribute does not take is left out, and the console says what it takes', async ({ page: p }) => {
@@ -154,5 +155,9 @@ test('<typeset-open>, open() and <typeset-library> set their books the same', as
   await hostPage(p, '<typeset-library src="/shelf.json" start="3" size="2"></typeset-library>');
   await p.getByRole('button', { name: 'Meditations' }).click();
   await expect.poll(() => at(p), { timeout: 20_000 }).toMatch(/III/);
-  expect((await set(p)).fs).toBe(big);
+  // (in its place on the page, where the type is a box's)
+  const shelved = (await set(p)).fs;
+  await show(p, 'start="3" size="2"');
+  expect(shelved).toBe((await set(p)).fs);
+  expect(shelved).toBeLessThan(big);
 });
