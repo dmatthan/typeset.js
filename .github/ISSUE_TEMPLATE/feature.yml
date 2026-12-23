@@ -1,12 +1,12 @@
 name: Feature
-description: Propose new behaviour.
+description: Propose a new feature or a change in behaviour.
 labels: ["kind/feature"]
 body:
   - type: textarea
     id: problem
     attributes:
       label: Problem
-      description: What cannot be done now, and for whom.
+      description: What cannot be done at present, and who needs it.
     validations:
       required: true
   - type: textarea

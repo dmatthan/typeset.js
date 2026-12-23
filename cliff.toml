@@ -1,8 +1,8 @@
-# Release notes and CHANGELOG.md from the commit history (git-cliff): the squash-merged
-# pull request titles, in the convention CONTRIBUTING.md describes, grouped by type; a
-# release with none in the convention is left out.
-#   npx git-cliff@2 --tag v0.5.0 -o CHANGELOG.md   the release commit's changelog
-#   npx git-cliff@2 --latest --strip all          one release's notes
+# git-cliff configuration: CHANGELOG.md and the release notes, generated from the titles of the
+# squash-merged pull requests (see CONTRIBUTING.md) and grouped by type. A release without such
+# titles is omitted.
+#   npx git-cliff@2 --tag vX.Y.Z -o CHANGELOG.md   the changelog, for a release commit
+#   npx git-cliff@2 --latest --strip all          the notes of the latest release
 
 [changelog]
 header = "# Changelog\n\nChanges since 0.3.0. Earlier changes are in the commit history.\n"
@@ -29,6 +29,6 @@ commit_parsers = [
   { message = "^(build|ci)", group = "<!-- 7 -->Build and CI" },
   { message = "^chore\\(repo\\): release", skip = true },
   { message = "^chore", group = "<!-- 8 -->Other" },
-  # (anything else: not in the convention, so not in the notes)
+  # commits that do not follow the convention are omitted
   { message = ".*", skip = true },
 ]

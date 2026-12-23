@@ -1,5 +1,5 @@
-# Commits the changelog and the release notes leave out (git-cliff): changes, after 0.4.0, only to
-# the desktop app, the reading app and the sharing service, which 0.5.0 no longer has.
+# Commits that git-cliff omits from the changelog and release notes: changes after 0.4.0 to the
+# desktop app, the reading app and the sharing service, which were removed in 0.5.0.
 5e4783a5e4432a60265a0486394b5a399d63ff6c
 a90a91299b2e1f48711e597a03558ec0d70495d6
 ee63ff6470ce570eab384a1a133fb47388478ff8

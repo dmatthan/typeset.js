@@ -2,35 +2,37 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A chapter from a book</title>
-<!-- typeset.js on this site, in /typeset/ (npx typeset.js public/typeset, or a release's typeset.js.zip) -->
+<!-- The reader's folder, served at /typeset/. Create it with `npx typeset.js public/typeset`, or
+     unzip typeset.js.zip from a release. -->
 <script type="module" src="/typeset/typeset.js"></script>
 
-<!-- the site's own look: a column to read in, light or dark as the reader's device is -->
+<!-- The page's styles, with light and dark colours. -->
 <style>
   :root { color-scheme: light dark; }
   body { max-width: 44rem; margin: 0 auto; padding: 2.5rem 1rem 4rem; font: 17px/1.6 system-ui, sans-serif; background: #fff; color: #1d1d1f; }
   h1 { margin: 0 0 .4rem; font-size: 2rem; line-height: 1.2; }
   p { margin: 0 0 1.5rem; color: #555; }
-  /* the book's box: as wide as the column, as tall as the window allows (without this, a
-     page's shape in the middle of it) */
+  /* The size of the book: the width of the column, and most of the window's height. The default is
+     500 by 650 pixels at most, centred. */
   typeset-book { width: 100%; height: min(80vh, 46rem); }
   @media (prefers-color-scheme: dark) { body { background: #161616; color: #ececec; } p { color: #aaa; } }
 </style>
 
 <h1>A chapter from a book</h1>
-<p>The third book of the Meditations, set as the book sets it.</p>
+<p>The third book of the Meditations, embedded in this page.</p>
 
-<!-- one chapter of the book, in the site's own box, in Linen's face on the page's own
-     paper; at its end, a way on -->
+<!-- One chapter of the book, in the Linen theme, on the page's background colour, with a link after
+     the last page. -->
 <typeset-book id="book" src="/books/meditations.epub" chapters="3" theme="linen" paper="page"
   end-href="/shop" end-label="Buy the book"></typeset-book>
 
-<!-- the whole book, over the window, from the site's own button -->
+<!-- A button that opens the whole book over the window. -->
 <p><typeset-open src="/books/meditations.epub" title="Meditations"><button>Read the whole book</button></typeset-open></p>
 
 <script>
-  // what the reader says (for a page that wants to know): open, where it is, the end, or
-  // why it could not open the book. Once ready, the page may move it: book.goTo({ chapter: 1 })
+  // Events from the reader: the book is open, the page in view changed, the last page was reached,
+  // or the book could not be opened. After typeset-ready, scripts can call methods such as
+  // book.goTo({ chapter: 1 }).
   window.heard = [];
   const book = document.getElementById('book');
   book.addEventListener('typeset-ready', e => heard.push(['ready', e.detail.chapters]));

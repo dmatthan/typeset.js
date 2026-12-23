@@ -1,16 +1,17 @@
-// `import 'typeset.js/react'` is `import 'typeset.js'`, and the elements known to JSX with it
-// (React and Next.js).
+// `typeset.js/react`: the same exports as `typeset.js`, with JSX types for the elements (React and
+// Next.js).
 import type { HTMLAttributes, RefAttributes } from 'react';
 import type { BookOptions, TypesetBook, TypesetLibrary, TypesetOpen } from './index.js';
 
 export * from './index.js';
 
-/** A name as HTML has it: `lineSpacing`, `line-spacing`. */
+/** Converts an option's name to the attribute's: `lineSpacing` to `line-spacing`. */
 type Written<S extends string> = S extends `${infer A}${infer Rest}`
   ? `${A extends Lowercase<A> ? A : `-${Lowercase<A>}`}${Written<Rest>}`
   : S;
-// (names React has not: inside its module, below, its own come first)
-/** What `open()` takes, as the elements' attributes: all but a file. */
+// These types must not share a name with one of React's: inside the module declaration below,
+// React's own would be used.
+/** The options of `open()` as attributes, with `src` as a URL only. */
 type BookAttributes = { src: string } & {
   [K in keyof Omit<BookOptions, 'src' | 'name'> as Written<K>]: BookOptions[K];
 };

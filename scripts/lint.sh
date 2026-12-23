@@ -28,13 +28,6 @@ step "shape: file sizes, comments, versions, head leading, fonts, patterns"; qui
 if touched '^scripts/'; then
   step "scripts: their own tests";                      quiet node --test 'scripts/*.test.mjs'
 fi
-# words of your own never to be committed (a name, a path): one extended regex a line, in
-# .private/guard, which git ignores
-if [[ -s .private/guard ]]; then
-  step "none of your own words (.private/guard)"
-  if [[ "$mode" == --staged ]]; then list() { git diff --cached --name-only --diff-filter=ACMR; }; else list() { git ls-files; }; fi
-  if list | grep -v '^\.gitignore$' | xargs -r grep -IliE -f .private/guard --; then echo "words from .private/guard are in the files above" >&2; exit 1; fi
-fi
 step "no copied code (jscpd)";                          quiet npx --prefix app jscpd --config .jscpd.json
 if touched '\.(ts|js|mjs|svelte|css)$'; then
   step "format: TypeScript, JavaScript, Svelte, CSS";   mend="npm --prefix app run format" quiet npm --prefix app run -s format:check

@@ -1,5 +1,5 @@
-# Prettier formats the code: TypeScript, JavaScript, Svelte and CSS. Prose, data, HTML
-# (whose inline whitespace is meaning) and generated or vendored files keep their own form.
+# Prettier formats TypeScript, JavaScript, Svelte and CSS. Markdown, data files, HTML (where inline
+# whitespace is significant) and generated or vendored files are excluded.
 *.md
 *.json
 *.jsonc
