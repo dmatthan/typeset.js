@@ -238,12 +238,6 @@ html.touchui,
 .lift.r12::after {
   border-image-source: url('/ui/shadow-12.png');
 }
-/* small things (covers) cast a smaller shadow: less to draw on every scroll repaint
-   (200 covers: 18 ms frames with the large one, 16 ms with this; WebKitGTK, measured) */
-.lift.small::after {
-  inset: -24px;
-  border-image: url('/ui/shadow-cover.png') 96 / 32px;
-}
 body {
   color: var(--ink);
   font: 400 var(--t-m) / 1.45 var(--f-ui);

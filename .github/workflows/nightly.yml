@@ -39,7 +39,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with: { wasm-opt: "true" }
-      - run: npm --prefix app ci && npm --prefix service ci
+      - run: npm --prefix app ci
       - uses: ./.github/actions/browsers
         with: { browser: chromium }
       - run: scripts/check.sh --slow

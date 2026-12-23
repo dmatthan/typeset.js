@@ -1,21 +1,11 @@
 /** The reader's shared state: what is on the screen (the view, the dialog, the contents,
  *  the chip and cards over the page), and the toast. The reader and the interface's parts
- *  read and set it; the app keeps its own beside it (`volumen/state.svelte.ts`). */
+ *  read and set it. */
 import type { Arrows } from './reader/geometry';
 import type { Sel } from './reader/selection';
 
-/** The dialogs, by id: the reader's own here. A shell may show dialogs of its own in the same
- *  place, one at a time, whoever's it is: it adds their ids to this (the app's, in
- *  `volumen/state.svelte.ts`). */
-export interface Dialogs {
-  settings: true;
-  theme: true;
-  help: true;
-  note: true;
-  link: true;
-}
-/** Which dialog is open: its id, or null for none. */
-export type DialogId = null | keyof Dialogs;
+/** Which dialog is open, or null for none: one at a time. */
+export type DialogId = null | 'settings' | 'theme' | 'help' | 'note' | 'link';
 
 /** Reactive state the chrome reads. */
 export const ui = $state({

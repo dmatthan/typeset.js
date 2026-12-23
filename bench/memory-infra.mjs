@@ -5,7 +5,7 @@
 //
 // Needs the dev server (npm --prefix app run dev), or another build at URL=…; DEPTH=n
 // goes n levels into the allocators (2).
-import { chromium, DEV, server } from './needs.mjs';
+import { chromium, DEV, read, server } from './needs.mjs';
 const URL0 = process.env.URL || DEV;
 await server(URL0, process.env.URL ? 'serve the build there' : undefined);
 const b = await chromium.launch({ args: ['--enable-memory-infra'] });
@@ -52,19 +52,8 @@ async function dump(label) {
   }
 }
 
-await p.goto(URL0);
-await p.evaluate(() => localStorage.clear());
-await p.goto(URL0);
-await p.locator('.book[data-id]').first().waitFor();
-await dump('library');
-await p.locator('.book[data-id]').first().click();
-await p.waitForFunction(() => {
-  const r = window.__typeset?.reader;
-  return r
-    ? r.reading && r.strip && r.strip.layouts.size === r.book.sections.length
-    : !!document.querySelector('.col .ln');
-});
-await p.waitForTimeout(1500);
+await read(p, undefined, URL0);
+await dump('opened');
 for (let i = 0; i < 60; i++) {
   await p.keyboard.press('ArrowRight');
   await p.waitForTimeout(60);

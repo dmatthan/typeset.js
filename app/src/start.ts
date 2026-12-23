@@ -6,7 +6,6 @@ import './styles/reader.css';
 import { makeCore } from './core';
 import type { Core } from './core/types';
 import { initKV } from './core/kv';
-import { at, PACKAGE } from './core/root';
 import { embedded, embedOpts } from './core/embed';
 import { toast } from './state.svelte';
 import { watchTouch, noPageZoom, followKeyboard } from './ui/touch';
@@ -41,20 +40,5 @@ export async function start(shell: () => Promise<{ default: Component<{ core: Co
     p.textContent = `The reader could not start (${(e as Error)?.message || e}). Reloading the page usually helps.`;
     document.getElementById('app')!.append(p);
     throw e;
-  }
-
-  // the web build works offline once visited (sw.js); never in development
-  // (not the package's: a service worker would take a part of someone else's site)
-  if (import.meta.env.PROD && !PACKAGE && 'serviceWorker' in navigator) {
-    navigator.serviceWorker.register(at('sw.js')).catch(() => {});
-    // tell it what was fetched before it was in charge; and again now and then, as books
-    // open (it keeps only what it lacks)
-    const keep = async () => {
-      const reg = await navigator.serviceWorker.ready;
-      const urls = [...performance.getEntriesByType('resource').map(e => e.name), ...((await core?.fetched?.()) ?? [])];
-      reg.active?.postMessage({ keep: urls });
-    };
-    void keep();
-    setInterval(() => void keep(), 30000);
   }
 }

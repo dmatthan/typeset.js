@@ -5,20 +5,13 @@
 //
 // Needs the dev server (npm --prefix app run dev). NOSTRIPS=1, STYLE=css or REMOVE=selector
 // change the page first; TREE=1 prints every layer.
-import { chromium, DEV, server } from './needs.mjs';
+import { chromium, read, server } from './needs.mjs';
 const [W, H, dpr] = [+(process.argv[2] || 1440), +(process.argv[3] || 900), +(process.argv[4] || 1)];
 await server();
 const b = await chromium.launch();
 const p = await b.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: dpr });
 const cdp = await p.context().newCDPSession(p);
-await p.goto(DEV);
-await p.evaluate(() => localStorage.clear());
-await p.goto(DEV);
-await p.locator('.book[data-id]').first().click();
-await p.waitForFunction(() => {
-  const r = window.__typeset.reader;
-  return r.reading && r.strip && r.strip.layouts.size === r.book.sections.length;
-});
+await read(p);
 for (let i = 0; i < 20; i++) {
   await p.keyboard.press('ArrowRight');
   await p.waitForTimeout(80);

@@ -1,8 +1,7 @@
 # How it is built
 
-typeset.js is the engine and the reader; Volumen (volumen.page, the sharing
-service) is built on it, in the same repository. Three parts, each doing one thing, and the
-line between them is kept:
+typeset.js is an engine and a reader, put on a page by three elements. Three parts, each
+doing one thing, and the line between them is kept:
 
 - **`crates/` (Rust)** reads books and sets their text.
   - `ingest`: EPUB, Word, Markdown and plain text, made into the model; and out again: a
@@ -21,22 +20,14 @@ line between them is kept:
     browser.
   - `reader/`: reading: laying a book out, putting it on the page, moving it, marking it.
   - `ui/`: the components: they show and ask; what they do lives in `reader/` and `core/`.
-  - `volumen/`: the app built around the reader (the library, books by link, sharing,
-    drafts, backups), in the same three layers: `volumen/core/`, `volumen/reader/`,
-    `volumen/ui/`, with its own state beside the reader's (`volumen/state.svelte.ts`,
-    `state.svelte.ts`). Only the app imports it; everything outside it is the reader the
-    package ships, and runs without it.
-  - Two shells around the reader: `volumen/ui/App.svelte` (Volumen) and `ui/Embed.svelte`
-    (typeset.js: one book on another site's page). The reader knows neither: what the app
-    adds to it (sending one's notes, readers' notes to the writer's files, the library's
-    copy of each book's notebook and place) it sets as the reader's hooks (`reader.on…`),
-    and what has no hook the reader does not offer. Each has its own page: `index.html`
-    (`main.ts`) and `embed.html` (`embed.ts`, the site's /embed and the package's reader
-    alike, with its content security policy).
-- **Around them**: `packages/typeset.js/` (the npm package: the elements other sites use,
-  in `src/typeset.js`, which put the reader in a frame on the page; their types; `npx
-  typeset.js`, which puts the reader in a site's own folder), `service/` (Volumen's
-  sharing service: one Cloudflare Worker, sealed bytes only).
+  - The reader's page is `embed.html` (`embed.ts`, `ui/Embed.svelte`): one book, read in a
+    frame on another page, with its own content security policy. What the page and the
+    frame say to each other is `core/embed.ts`.
+- **`packages/typeset.js/`** is the npm package: the elements (`src/typeset.js`), which put
+  the reader in a frame on the page; their types; `npx typeset.js`, which puts the built
+  reader in a site's own folder.
+
+`site/` is volumen.page: static pages, with the package's reader beside them.
 
 ## A book's way to the screen
 
@@ -79,11 +70,10 @@ Every file opens by saying what it is. The list, in their own words:
 
 ## Keeping it so
 
-`scripts/lint.sh` refuses: an import against the layers (the reader's into `volumen/`
-among them), a file over 800 lines, copied code, unused code, a type error (the package's
-types among them, as a site uses them), a promise left unhandled or a function more
-tangled than 30 branches (ESLint, `app/eslint.config.js`), a module that does not say what
-it is, and a fact kept on two sides that differs between them: the importer's version, a
-chapter head's leading (the press and the CSS), the bundled fonts (`scripts/rules.mjs`,
-`scripts/fonts.mjs`). A test of the package holds it to the reader alone: every file one
-the reader loads or a licence.
+`scripts/lint.sh` refuses: an import against the layers, a file over 800 lines, copied
+code, unused code, a type error (the package's types among them, as a site uses them), a
+promise left unhandled or a function more tangled than 30 branches (ESLint,
+`app/eslint.config.js`), a module that does not say what it is, and a fact kept on two
+sides that differs between them: the importer's version, a chapter head's leading (the press
+and the CSS), the bundled fonts (`scripts/rules.mjs`, `scripts/fonts.mjs`). A test of the
+package holds it to the reader alone: every file one the reader loads or a licence.

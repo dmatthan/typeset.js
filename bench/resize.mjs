@@ -5,26 +5,14 @@
 //   node bench/resize.mjs [chromium|webkit] [book.epub]
 //
 // Needs the dev server (npm --prefix app run dev). Without a book, the sample.
-import { chromium, webkit, DEV, server, book } from './needs.mjs';
+import { chromium, webkit, read, server, book } from './needs.mjs';
 import path from 'node:path';
 const eng = process.argv[2] === 'webkit' ? webkit : chromium;
-const file = process.argv[3] && book(process.argv[3]);
+const file = process.argv[3] ? book(process.argv[3]) : undefined;
 await server();
 const b = await eng.launch();
 const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
-await p.goto(DEV);
-await p.evaluate(() => localStorage.clear());
-await p.goto(DEV);
-await p.locator('.book[data-id]').first().waitFor();
-if (file) {
-  await p.setInputFiles('input[type=file]', file);
-  await p.waitForFunction(() => document.querySelectorAll('.book[data-id]').length >= 2, null, { timeout: 60000 });
-}
-await p.locator('.book[data-id]').first().click();
-await p.waitForFunction(() => {
-  const r = window.__typeset.reader;
-  return r.reading && r.strip && r.strip.layouts.size === r.book.sections.length;
-});
+await read(p, file);
 await p.evaluate(() => {
   const r = window.__typeset.reader;
   r.jump(Math.floor(r.strip.N * 0.4));

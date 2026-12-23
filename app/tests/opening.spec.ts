@@ -1,7 +1,6 @@
 /** A book opening, and what the reader does meanwhile: leave it, change the page, open
  *  another. Where they were in it is never lost. */
 import { type Page } from '@playwright/test';
-import * as app from './app';
 import { comeBack, cur, expect, laidOutWhole, openSample, settled, test, toChapterOne, turn } from './fixtures';
 
 /** The sample left some way in, then come back to with the engine kept from setting a line:
@@ -64,35 +63,6 @@ test('the page changed while a book opens: it opens at its place, as the page wa
     return { col: r.strip.resolve(pos), now: r.cur };
   }, pos);
   expect(now).toBe(col);
-});
-
-test('a book that fails to open late leaves the one opened since alone', async ({ page: p }) => {
-  await app.openSample(p);
-  await p.keyboard.press('q');
-  const id = (await p.locator('.book[data-id]').first().getAttribute('data-id'))!;
-  await p.evaluate(id => {
-    const w = window as any,
-      { reader } = w.__typeset,
-      open = reader.core.open;
-    reader.core.open = (which: string) =>
-      which === 'gone' ? new Promise((_, no) => (w.fail = () => no(new Error('it is not there')))) : open(which);
-    void reader.open('gone');
-    void reader.open(id);
-  }, id);
-  await laidOutWhole(p);
-  await p.evaluate(() => (window as any).fail());
-  await p.waitForTimeout(100);
-  await expect(p.locator('.toast', { hasText: 'Couldn’t open' })).toHaveCount(0);
-  expect(await p.evaluate(() => (window as any).__typeset.ui.view)).toBe('reader');
-  // one that fails with nothing opened since: said, and the library as it was
-  await p.keyboard.press('q');
-  await p.evaluate(() => {
-    void (window as any).__typeset.reader.open('gone');
-    (window as any).fail();
-  });
-  await expect(p.locator('.toast')).toContainText('Couldn’t open the book: it is not there');
-  await expect(p.locator('.shelf')).toBeVisible();
-  await expect(p.locator('.busy')).toHaveCount(0);
 });
 
 test('a typeface that did not come is said, and comes the next time it is chosen', async ({ page: p }) => {

@@ -1,5 +1,5 @@
 {
-  "path": ["app/src", "crates", "service/src", "packages/typeset.js/src", "app/sw.js", "app/site"],
+  "path": ["app/src", "crates", "packages/typeset.js/src", "site/public"],
   "format": ["typescript", "svelte", "rust", "javascript"],
   "ignore": ["**/core/pkg/**", "**/target/**"],
   "minTokens": 70,

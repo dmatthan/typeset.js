@@ -2,7 +2,7 @@
 
 A malleable e-reader for any web page: EPUB, Word (`.docx`) and Markdown files are typeset into a reflowable reader view, accessible from your domain. Set custom flags and embed it any way you want. Enable what features you need. Supports highlights, bookmarks, Ctrl-F find and beautiful themes out of the box.
 
-This is the engine of [Volumen](https://volumen.page), for developers.
+See it at [volumen.page](https://volumen.page).
 
 ## Install
 
@@ -169,7 +169,7 @@ A book far down a page is fetched only as it is scrolled near, and `typeset-read
 | `typeset-place` | `place`: where the book is now, `box` (in its place on the page) or `window` (filling the page's window) |
 
 Once ready: `book.next()` and `book.prev()` turn the pages; `book.goTo({ chapter: 3 })`,
-`book.goTo({ at: 0.5 })` (a place as `typeset-progress` gives it); and `book.setTheme(theme)`, a theme's name or a theme as Volumen exports one
+`book.goTo({ at: 0.5 })` (a place as `typeset-progress` gives it); and `book.setTheme(theme)`, a theme's name or a theme as the reader exports one
 (`{ "format": "typeset-theme/1", … }`).
 
 In its box, a finger or a mouse wheel moving up or down over the book scrolls the page
@@ -250,7 +250,6 @@ What has no counterpart:
 ## Samples
 
 To publish a sample without the rest of the book, make an EPUB of those chapters only:
-[Volumen](https://volumen.page)'s Save as EPUB, or
 `cargo run -p typeset-ingest --example sample -- book.epub 1-3 sample.epub` in
 [the repository](https://github.com/dmatthan/typeset.js).
 

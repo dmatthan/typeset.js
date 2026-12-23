@@ -6,8 +6,6 @@
 //   - The bundled fonts are the same in every list of them (fonts.mjs).
 //   - The hyphenation patterns are the files their checksums name, one for each language
 //     the press offers (hyph.mjs).
-//   - The app's dialogs are named only in the app (app/src/volumen/): the reader offers
-//     what the app adds through hooks the app sets (dialogs.mjs).
 //   - No source file grows past 800 lines, the tests among them (a Rust file's own
 //     tests and a Svelte file's <style> not counted: a stylesheet is one declaration a
 //     line): a file that long is doing more than one job, and is split by job before it
@@ -17,7 +15,6 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { fontBreaches } from './fonts.mjs';
 import { hyphBreaches } from './hyph.mjs';
-import { dialogBreaches } from './dialogs.mjs';
 import { SHIPPED } from './shipped.mjs';
 import { join, relative } from 'node:path';
 
@@ -41,8 +38,6 @@ const sources = [
   ...files(join(root, 'app/tests'), ['.ts']),
   ...files(join(root, 'app/unit'), ['.ts']),
   ...files(join(root, 'crates'), ['.rs']),
-  ...files(join(root, 'service/src'), ['.ts']),
-  ...files(join(root, 'service/unit'), ['.ts']),
   ...SHIPPED.map(f => join(root, f)),
 ];
 for (const f of sources) {
@@ -53,7 +48,7 @@ for (const f of sources) {
   if (n > MAX_LINES) bad.push(`${relative(root, f)}: ${n} lines (at most ${MAX_LINES}: split it by job)`);
 }
 
-// one number in two languages: the importer's version, which the app compares saved books with
+// one number in two languages: the importer's version, which the reader compares saved books with
 const version = (f, re) => re.exec(readFileSync(join(root, f), 'utf8'))?.[1];
 const rust = version('crates/ingest/src/lib.rs', /pub const VERSION: u32 = (\d+);/);
 const ts = version('app/src/core/types.ts', /export const IMPORTER_VERSION = (\d+);/);
@@ -74,9 +69,6 @@ bad.push(...(await fontBreaches(root)));
 
 // the hyphenation patterns as generated (scripts/hyph.mjs)
 bad.push(...hyphBreaches(root));
-
-// the app's dialogs in the app alone (scripts/dialogs.mjs)
-bad.push(...dialogBreaches(root));
 
 for (const b of bad) console.error(b);
 process.exit(bad.length ? 1 : 0);

@@ -13,7 +13,6 @@ in a release, and credited in its advisory unless you prefer otherwise.
 ## Scope
 
 - The npm package `typeset.js` and its reader, as served by a site.
-- The sharing service (`service/`), deployed at volumen.page.
-- The web app at volumen.page.
+- The site at volumen.page.
 
 Supported versions: the latest release. Fixes are not backported.

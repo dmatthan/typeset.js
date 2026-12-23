@@ -1,6 +1,5 @@
 /** The engine in a browser tab: its WASM build in a Web Worker, started when first needed;
  *  the library, its covers and images read from IndexedDB without it. */
-import { at } from './root';
 import type { BookData, Core, LayoutParams, LibEntry, WorkerOps } from './types';
 import * as db from './db';
 
@@ -11,7 +10,6 @@ const IDLE_MS = 5 * 60_000;
 /** The engine in a Web Worker (WASM), started when it is first needed; the library, its
  *  covers and images are read from IndexedDB here and need no engine. */
 export function webCore(): Core & {
-  importSample(bytes: Uint8Array): Promise<LibEntry>;
   faultForTest(overflow?: boolean): Promise<void>;
   memory(): Promise<{ wasm: number }>;
   idle(ms?: number): void;
@@ -139,13 +137,6 @@ export function webCore(): Core & {
       if (!src || !old) throw new Error('its file was not kept');
       return importIn(src.bytes, src.name, !!old.sample, old);
     },
-    // (the sample is small, and the reading engine is starting anyway: one engine to
-    // compile on a first visit, not two)
-    importSample: async bytes => {
-      const entry = await call('importFile', [bytes, 'sample.epub', true], [bytes.buffer]);
-      await db.changeList(lib => [...lib.filter(e => e.id !== entry.id), entry]);
-      return entry;
-    },
     open: async id => JSON.parse(await call('open', [id])) as BookData,
     layout: (id, sections, p: LayoutParams) => call('layout', [id, sections, p]),
     remove: async id => {
@@ -183,11 +174,4 @@ export function webCore(): Core & {
     },
     running: () => !!w,
   };
-}
-
-/** Adds the sample book to an empty library (the first run). */
-export async function seedSample(core: ReturnType<typeof webCore>) {
-  if ((await core.library()).length) return;
-  const bytes = new Uint8Array(await (await fetch(at('sample.epub'))).arrayBuffer());
-  await core.importSample(bytes);
 }

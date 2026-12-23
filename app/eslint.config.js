@@ -3,9 +3,9 @@
 // import of types that loads its module, a function too tangled to follow. Only those:
 // Prettier owns the formatting, and the rules of taste are left out.
 //
-// It reads the app's TypeScript and its components' scripts, and the JavaScript that
-// ships as written (scripts/shipped.mjs: the package's elements, the service worker, the
-// site's script), each with the types of its own tsconfig. Its paths are the repository's,
+// It reads the reader's TypeScript and its components' scripts, and the JavaScript that
+// ships as written (scripts/shipped.mjs: the package's elements, the site's
+// scripts), each with the types of its own tsconfig. Its paths are the repository's,
 // as the shipped files are outside app/: it is run from the root with `--config` (as `npm
 // run lint` does), which makes the root its base.
 import { defineConfig } from 'eslint/config';

@@ -36,7 +36,7 @@ type(scope): summary
 
 - **type:** `feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `build`, `ci`, `chore`
 - **scope:** `model`, `ingest`, `press`, `engine`, `wasm`, `reader`, `ui`, `package`,
-  `service`, `site`, `deps`, `repo`
+  `site`, `deps`, `repo`
 - **summary:** imperative, lower case, no full stop, the whole title at most 72 characters
 
 A body, where one is needed, says what changed and why, wrapped at 72 characters. No
@@ -65,13 +65,12 @@ skips; locally, `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
 scripts/lint.sh            # the fast checks, as the commit hook runs them
 scripts/check.sh           # lint, crates, browser tests, the press (CI also runs Firefox, and fuzzes the importers)
 npm --prefix app test      # the browser tests alone
-npm --prefix app run test:unit && npm --prefix service test   # the unit tests alone (in the fast checks too)
+npm --prefix app run test:unit   # the unit tests alone (in the fast checks too)
 cargo test                 # the crates alone
 ```
 
-What a module does without a page (`app/src/core`, `app/src/reader`) and what the service
-answers are tested in Node, in under a second (`app/unit`, `service/unit`); what a reader
-sees and does, in a browser (`app/tests`).
+What a module does without a page (`app/src/core`, `app/src/reader`) is tested in Node, in
+under a second (`app/unit`); what a reader sees and does, in a browser (`app/tests`).
 
 CI runs the fast checks, the crates' tests and each browser suite as jobs side by side;
 the pull request's `check` passes when all of them have. Every night CI also runs the reader
@@ -109,7 +108,7 @@ Updating a font or the patterns is a change to the version pinned in its script.
 
 The scripts in `bench/` measure what the tests only bound: speed, memory, fidelity, and
 pictures to look at. None runs in CI; each opens with what it measures and how it is run.
-After `scripts/setup.sh` (Playwright and its browsers are the app's own), most need only
+After `scripts/setup.sh` (Playwright is `app/`'s own), most need only
 the dev server, `npm --prefix app run dev`, in another terminal; each stops at once and
 says what it needs if something is missing. Books come from `bench/fixtures` unless a
 script is given one of your own. Setup installs Chromium and Firefox; WebKit, for a
@@ -123,7 +122,7 @@ script is given one of your own. Setup installs Chromium and Firefox; WebKit, fo
 | `node bench/layers.mjs [w h dpr]` | the compositor's layers while reading | dev server |
 | `node bench/memory.mjs [chromium\|webkit] [book]` | memory per process over a reading session | dev server; Linux |
 | `node bench/memory-infra.mjs` | where a Chromium renderer's memory goes | dev server |
-| `node bench/budgets.mjs [chromium\|webkit]` | first visit, opening, frames, memory: the production build | a build served at :4173 (its header); Linux |
+| `node bench/budgets.mjs [chromium\|webkit]` | first visit, frames, memory: the reader as built | a build served at :4173 (its header); Linux |
 | `node bench/shots.mjs outdir` | pictures: the type panel, a search | dev server |
 | `node bench/content-shots.mjs outdir` | pictures: an image, the lightbox, a note | dev server |
 | `node bench/phone-shots.mjs outdir` | pictures: every surface on an emulated phone | dev server |
@@ -132,8 +131,8 @@ script is given one of your own. Setup installs Chromium and Firefox; WebKit, fo
 ## Finding your way
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): how the parts fit.
-- `node scripts/map.mjs`: every module of the app, in its own first line.
-- `npm --prefix app run graph`: the app's modules and what each imports, type imports
+- `node scripts/map.mjs`: every module of the reader, in its own first line.
+- `npm --prefix app run graph`: the reader's modules and what each imports, type imports
   included, as Mermaid: `app/graph/modules.mmd`, and `app/graph/layers.mmd` with a box
   for each layer. Any Mermaid viewer draws them (an editor's preview,
   [mermaid.live](https://mermaid.live), GitHub in a `mermaid` code block): nothing to

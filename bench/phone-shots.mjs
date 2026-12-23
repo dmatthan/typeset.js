@@ -1,12 +1,12 @@
-// Every surface on an emulated phone, as screenshots: the library, its menu, the reader, its
-// bar, settings, Style, help, a note, sending, the contents and the highlights.
+// Every surface on an emulated phone, as screenshots: the reader, its bar,
+// settings, Style, help, a note, the contents and the highlights.
 //
 //   node bench/phone-shots.mjs outdir [webkit|chromium] [device] [light|dark]
 //
 // Needs the dev server (npm --prefix app run dev). The device is one of Playwright's
 // (iPhone 15 Pro). WebKit is not among the browsers scripts/setup.sh installs:
 // npx --prefix app playwright install webkit.
-import { webkit, chromium, devices, DEV, server, outdir, need } from './needs.mjs';
+import { webkit, chromium, devices, read, server, outdir, need } from './needs.mjs';
 const out = outdir(process.argv[2], 'node bench/phone-shots.mjs outdir [webkit|chromium] [device] [light|dark]'),
   eng = process.argv[3] === 'chromium' ? chromium : webkit;
 const device = process.argv[4] || 'iPhone 15 Pro';
@@ -22,29 +22,7 @@ const shot = async n => {
   await p.screenshot({ path: `${out}/${n}.png` });
 };
 const V = (f, a) => p.evaluate(f, a);
-await p.goto(DEV);
-await V(() => localStorage.clear());
-await p.goto(DEV);
-await p.locator('.book[data-id]').first().waitFor();
-await shot('01-library');
-const ov = await V(() => ({
-  sw: document.documentElement.scrollWidth,
-  cw: innerWidth,
-  bodyW: document.body.scrollWidth,
-}));
-console.log('overflow', JSON.stringify(ov));
-await p
-  .locator('.more')
-  .first()
-  .tap()
-  .catch(e => console.log('more', e.message));
-await shot('02-more');
-await p.goto(DEV);
-await p.locator('.book[data-id]').first().tap();
-await p.waitForFunction(() => {
-  const r = window.__typeset.reader;
-  return r.strip && r.strip.layouts.size === r.book.sections.length;
-});
+await read(p);
 await V(() => window.__typeset.reader.jump(10));
 await p.waitForTimeout(800);
 await shot('04-reader');

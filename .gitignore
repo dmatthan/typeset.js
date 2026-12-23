@@ -1,7 +1,7 @@
 # builds
 target/
 node_modules
-app/dist*/
+site/dist/
 app/package-site/
 app/graph/
 packages/typeset.js/reader/
@@ -9,14 +9,6 @@ packages/typeset.js/LICENSE
 app/src/core/pkg/
 test-results/
 __pycache__/
-
-# the sharing service, run or deployed from here
-service/.wrangler/
-service/.dev.vars
-service/.origin
-service/wrangler.local.jsonc
-service/deploy.env
-service/worker-configuration.d.ts
 
 # the maintainer's own: notes, test books, font sources (a git repository of its own,
 # linked in below where the code expects them)

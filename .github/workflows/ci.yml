@@ -1,7 +1,7 @@
 # Every push and pull request, in jobs that run side by side: the fast gate (scripts/lint.sh)
 # and what a page with typeset.js downloads; the crates' tests; the browser tests by suite
-# (the app in Chromium; its production build, the sharing service and the package on an
-# ordinary site; the app in Firefox), the longest shared between machines. `check` passes
+# (the reader in Chromium; the site, and the package on an ordinary one; the reader in
+# Firefox), the longest shared between machines. `check` passes
 # once all of them have: it is the check the branch protection requires, so the jobs can
 # change without changing the rule. Safari's engine, and the suites with the CPU slowed, run
 # nightly (nightly.yml).
@@ -30,9 +30,9 @@ jobs:
       - uses: ./.github/actions/setup
         with: { wasm-opt: "true" }
       - run: scripts/build-wasm.sh
-      - run: npm --prefix app ci && npm --prefix service ci
+      - run: npm --prefix app ci
       - run: scripts/lint.sh
-      - run: (cd app && TYPESET_PACKAGE=1 npx vite build --logLevel warn) && node scripts/sizes.mjs
+      - run: (cd app && npx vite build --logLevel warn) && node scripts/sizes.mjs
 
   rust:
     runs-on: ubuntu-24.04
@@ -52,10 +52,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { suite: app 1 of 3, browser: chromium, projects: "--project=chromium --shard=1/3" }
-          - { suite: app 2 of 3, browser: chromium, projects: "--project=chromium --shard=2/3" }
-          - { suite: app 3 of 3, browser: chromium, projects: "--project=chromium --shard=3/3" }
-          - { suite: site, browser: chromium, projects: "--project=build --project=service --project=package", service: true }
+          - { suite: reader 1 of 3, browser: chromium, projects: "--project=chromium --shard=1/3" }
+          - { suite: reader 2 of 3, browser: chromium, projects: "--project=chromium --shard=2/3" }
+          - { suite: reader 3 of 3, browser: chromium, projects: "--project=chromium --shard=3/3" }
+          - { suite: site, browser: chromium, projects: "--project=site --project=package" }
           - { suite: firefox 1 of 2, browser: firefox, projects: "--project=firefox --shard=1/2" }
           - { suite: firefox 2 of 2, browser: firefox, projects: "--project=firefox --shard=2/2" }
     steps:
@@ -65,8 +65,6 @@ jobs:
       # (with the hook the tests make the engine fail by)
       - run: TYPESET_TEST_HOOKS=1 scripts/build-wasm.sh
       - run: npm --prefix app ci
-      - if: matrix.service
-        run: npm --prefix service ci
       - uses: ./.github/actions/browsers
         with: { browser: "${{ matrix.browser }}" }
       - run: (cd app && npx playwright test ${{ matrix.projects }})
