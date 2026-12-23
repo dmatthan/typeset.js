@@ -44,6 +44,8 @@ type(scope): summary
   stop, the whole title at most 72 characters
 - **a change that breaks a site's page** has a `!` before the colon: `feat(package)!: …`
 
+The changelog and a release's notes are made of the `feat`, `fix` and `perf` titles (`cliff.toml`).
+
 Examples: `fix(press): break web addresses after slashes`,
 `refactor(reader): move bookmarks into their own module`.
 

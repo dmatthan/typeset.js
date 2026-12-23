@@ -38,7 +38,7 @@ SvelteKit) may import it as it is.
 
 Without npm, unpack `typeset.js.zip` from a
 [release](https://github.com/dmatthan/typeset.js/releases) where your site is served from: it
-holds the folder, `typeset`.
+holds the folder, `typeset`. The [guide](https://volumen.page/guide) goes through it step by step.
 
 The package has its types: the elements' (`document.querySelector('typeset-book')` is a
 `TypesetBook`), their events' details, and what `open()` takes.

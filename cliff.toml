@@ -1,17 +1,21 @@
 # Release notes and CHANGELOG.md from the commit history (git-cliff): the squash-merged
-# pull request titles, in the convention CONTRIBUTING.md describes, grouped by type; a
-# release with none in the convention is left out.
+# pull request titles, in the convention CONTRIBUTING.md describes, grouped by type. Only what a
+# site with the package, or its readers, would notice: a release with none of that is left out.
 #   npx git-cliff@2 --tag v0.5.0 -o CHANGELOG.md   the release commit's changelog
 #   npx git-cliff@2 --latest --strip all          one release's notes
 
 [changelog]
-header = "# Changelog\n\nChanges since 0.3.0. Earlier changes are in the commit history.\n"
+header = "# Changelog\n\nWhat a release changes for a site with typeset.js, and for its readers. The rest is in the commit\nhistory."
 body = """
-{% if commits %}{% if version %}## {{ version | trim_start_matches(pat="v") }} ({{ timestamp | date(format="%Y-%m-%d") }}){% else %}## Unreleased{% endif %}
+{% if commits %}
+{% if version %}## {{ version | trim_start_matches(pat="v") }} ({{ timestamp | date(format="%Y-%m-%d") }}){% else %}## Unreleased{% endif %}
 {% for group, commits in commits | group_by(attribute="group") %}
 ### {{ group | striptags | trim }}
 {% for commit in commits %}
-- {% if commit.scope %}**{{ commit.scope }}:** {% endif %}{{ commit.message | upper_first }}{% endfor %}
+- {% if commit.scope %}**{{ commit.scope }}{% if commit.breaking %}, breaking{% endif %}:** {% endif %}\
+{# (a file's or a package's name keeps its letters) #}\
+{% if commit.message is matching("^[^ ]+[./]") %}{{ commit.message }}{% else %}{{ commit.message | upper_first }}{% endif %}\
+{% endfor %}
 {% endfor %}{% endif %}"""
 trim = false
 
@@ -20,15 +24,9 @@ conventional_commits = true
 filter_unconventional = true
 tag_pattern = "^v[0-9]"
 commit_parsers = [
+  { message = "^\\w+\\(repo\\)", skip = true },
   { message = "^feat", group = "<!-- 1 -->Features" },
   { message = "^fix", group = "<!-- 2 -->Fixes" },
   { message = "^perf", group = "<!-- 3 -->Performance" },
-  { message = "^refactor", group = "<!-- 4 -->Structure" },
-  { message = "^docs", group = "<!-- 5 -->Documentation" },
-  { message = "^test", group = "<!-- 6 -->Tests" },
-  { message = "^(build|ci)", group = "<!-- 7 -->Build and CI" },
-  { message = "^chore\\(repo\\): release", skip = true },
-  { message = "^chore", group = "<!-- 8 -->Other" },
-  # (anything else: not in the convention, so not in the notes)
   { message = ".*", skip = true },
 ]

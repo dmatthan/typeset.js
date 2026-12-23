@@ -17,7 +17,8 @@ npm install typeset.js && npx typeset.js public/typeset
 The package's [README](packages/typeset.js) is the reference: the elements, their
 attributes, events and methods, and serving it from your own site.
 
-[volumen.page](https://volumen.page) shows it at work.
+[volumen.page](https://volumen.page) shows it at work, and has a
+[guide](https://volumen.page/guide) for those who don't write code.
 
 ## Layout
 
