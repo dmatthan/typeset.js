@@ -83,26 +83,22 @@
     const M = reader.M;
     return M ? Array.from({ length: M.N }, (_, i) => slot(M, i) + M.colW / 2) : [];
   });
-  // the arrows stand at the ends of the line, which gives them room there between the corners'
-  // buttons (44 px each, 12 in): a press on one is never the line's, and as the line comes and
-  // goes they stay where they are. None in a box too narrow for the three
-  const CORNER = 56,
+  // the arrows stand at the ends of a capsule, the line between them: with the bar it shows as
+  // the corners' buttons do, on their surface, as tall and level with them, so that the foot is
+  // one row (a circle, the capsule, a circle); while reading, only the arrows and the numbers.
+  // It lies clear of the corners (a button 12 px in and 44 wide, 8 between), and nothing in it
+  // moves as it comes and goes. None in a box too narrow for the three
+  const CLEAR = 64,
     ARROW = 44;
-  const room = $derived.by(() => {
+  const capsule = $derived.by(() => {
     ui.layoutVersion;
     const W = reader.M?.W ?? 0;
-    return embedOpts.features.arrows && ui.place === 'box' && W >= 280
-      ? { W, line: Math.min(200, W - 2 * (CORNER + ARROW)) }
-      : null;
-  });
-  const arrows = $derived.by(() => {
-    if (!room || !mids.length) return [];
-    const out = (room.line + ARROW) / 2,
-      side = CORNER + ARROW / 2;
-    return [
-      ['left', Math.max(side, Math.min(...mids) - out)],
-      ['right', Math.min(room.W - side, Math.max(...mids) + out)],
-    ] as const;
+    if (!embedOpts.features.arrows || ui.place !== 'box' || W < 280 || !mids.length) return null;
+    // (about the numbers, outside every column's)
+    const first = Math.min(...mids),
+      spread = Math.max(...mids) - first;
+    const width = Math.min(W - 2 * CLEAR, spread + 300);
+    return { mid: first + spread / 2, width, line: width - 2 * (ARROW + 4) };
   });
 </script>
 
@@ -112,11 +108,31 @@
     {#each mids as x, i}{#if page + i <= pages}<span class="pn" style:left="{x}px" aria-hidden="true">
           {page + i}
         </span>{/if}{/each}
+    {#if capsule}
+      <div class="capsule" style:left="{capsule.mid}px" style:width="{capsule.width}px">
+        <!-- (a page at a time, as an arrow key) -->
+        {#each ['left', 'right'] as side (side)}
+          {const on = $derived((side === 'right') !== ui.rtl)}
+          {const name = $derived(on ? 'Next page' : 'Previous page')}
+          <button
+            class={['arrow', side, { gone: dragging }]}
+            onclick={() => reader.step(on ? 1 : -1, 1)}
+            disabled={on ? page + ui.cols - 1 >= pages : page <= 1}
+            aria-label={name}
+            title="{name} ({side === 'left' ? '←' : '→'})"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d={side === 'left' ? 'M14.5 6l-6 6 6 6' : 'M9.5 6l6 6-6 6'} />
+            </svg>
+          </button>
+        {/each}
+      </div>
+    {/if}
     <!-- (the line in the grip, the hand's room around it: a press on either is the grip's) -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       class="grip"
-      style:width={room && `${room.line}px`}
+      style:width={capsule && `${capsule.line}px`}
       onpointerdown={down}
       onpointermove={move}
       onpointerup={up}
@@ -145,24 +161,7 @@
         }}
       />
     </div>
-    <!-- (a page at a time, as an arrow key) -->
-    {#each arrows as [side, x] (side)}
-      {const on = $derived((side === 'right') !== ui.rtl)}
-      {const name = $derived(on ? 'Next page' : 'Previous page')}
-      <button
-        class={['arrow', { gone: dragging }]}
-        style:left="{x}px"
-        onclick={() => reader.step(on ? 1 : -1, 1)}
-        disabled={on ? page + ui.cols - 1 >= pages : page <= 1}
-        aria-label={name}
-        title="{name} ({side === 'left' ? '←' : '→'})"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d={side === 'left' ? 'M14.5 6l-6 6 6 6' : 'M9.5 6l6 6-6 6'} />
-        </svg>
-      </button>
-    {/each}
-    <p class="where">
+    <p class="where" style:max-width={capsule && `${capsule.width - 28}px`}>
       {first === last ? first : `${first}–${last}`} of {pages}{dragging && where ? ` · ${where}` : ''}
     </p>
   {/if}
@@ -175,7 +174,8 @@
     left: 0;
     right: 0;
     bottom: env(safe-area-inset-bottom);
-    height: var(--foot, 52px);
+    /* (in a box on a page the corners' buttons keep off its edges, `--pad`: level with them) */
+    height: max(var(--foot, 52px), min(2 * (var(--pad, 0px) + 26px), var(--foot, 52px) + var(--pad, 0px)));
     z-index: 4;
     pointer-events: none;
     font: 500 13px/1 var(--f-ui);
@@ -196,17 +196,35 @@
   .pn {
     translate: -50% -50%;
   }
-  /* (its ink alone answers the hand) */
-  .arrow {
+  .capsule {
     position: absolute;
     top: 50%;
     translate: -50% -50%;
-    width: 44px;
+    height: 40px;
+    border-radius: 22px;
+    transition:
+      background-color var(--calm) ease,
+      box-shadow var(--calm) ease;
+  }
+  :global(.touchui) .capsule {
     height: 44px;
+  }
+  .shown .capsule {
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--rule);
+    pointer-events: auto;
+  }
+  /* (its ink alone answers the hand; the hand's room is more than is drawn: above and below,
+     and while reading out to the corner, whose button is away) */
+  .arrow {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 44px;
     padding: 0;
     appearance: none;
     border: 0;
-    border-radius: 12px;
+    border-radius: 22px;
     background: none;
     display: grid;
     place-items: center;
@@ -215,8 +233,33 @@
     pointer-events: auto;
     -webkit-tap-highlight-color: transparent;
     transition:
-      color var(--quick),
+      color var(--calm),
       opacity var(--quick);
+  }
+  /* (the line's label takes in the chapter's name as it is dragged) */
+  .arrow.gone {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .arrow.left {
+    left: 0;
+  }
+  .arrow.right {
+    right: 0;
+  }
+  .arrow::after {
+    content: '';
+    position: absolute;
+    inset: -12px 0;
+  }
+  .progress:not(.shown) .arrow.left::after {
+    left: -64px;
+  }
+  .progress:not(.shown) .arrow.right::after {
+    right: -64px;
+  }
+  .shown .arrow {
+    color: var(--ink-2);
   }
   :global(html:not(.touchui)) .arrow:hover:not(:disabled),
   .arrow:active:not(:disabled) {
@@ -229,14 +272,9 @@
     opacity: 0.35;
     cursor: default;
   }
-  /* (the line's label takes in the chapter's name as it is dragged) */
-  .arrow.gone {
-    opacity: 0;
-    pointer-events: none;
-  }
   .arrow svg {
-    width: 18px;
-    height: 18px;
+    width: 20px;
+    height: 20px;
     stroke: currentColor;
     fill: none;
     stroke-width: var(--stroke);
@@ -246,7 +284,7 @@
   /* with the bar: the line takes the numbers' place, and the number steps down below it,
      becoming "N of Total" on the way (both move down together, the one fading into the other) */
   .shown .pn {
-    translate: -50% calc(-50% + 10px);
+    translate: -50% calc(-50% + 8px);
   }
   .where {
     left: 50%;
@@ -265,7 +303,7 @@
      presses are the grip's, over the line and the band's height, for a finger) */
   input {
     left: 0;
-    translate: 0 calc(-50% - 6px);
+    translate: 0 calc(-50% - 8px);
     width: 100%;
     height: 16px;
     margin: 0;
@@ -309,7 +347,7 @@
     visibility: visible;
   }
   .shown .where {
-    translate: -50% calc(-50% + 10px);
+    translate: -50% calc(-50% + 8px);
   }
   /* the line: a hairline, read up to where the reader is; the handle only while held, hovered or focused */
   input::-webkit-slider-runnable-track {
