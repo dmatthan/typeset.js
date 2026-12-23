@@ -160,8 +160,14 @@ fn document(src: &str) -> Html {
     doc
 }
 
+/// Whether an element is called `name`, with a namespace's prefix or without: `<opf:item>` is
+/// an `item`, as XML has it.
+fn named(e: &ElementRef, name: &str) -> bool {
+    e.value().name().rsplit(':').next().is_some_and(|n| n.eq_ignore_ascii_case(name))
+}
+
 fn elements<'a>(doc: &'a Html, name: &'a str) -> impl Iterator<Item = ElementRef<'a>> + 'a {
-    doc.root_element().descendent_elements().filter(move |e| e.value().name().eq_ignore_ascii_case(name))
+    doc.root_element().descendent_elements().filter(move |e| named(e, name))
 }
 
 /// Whether a shop's DRM locks the book: its encryption.xml enciphers more than fonts
@@ -173,9 +179,7 @@ fn locked(z: &mut Zip) -> bool {
     }
     let Some(enc) = z.text("META-INF/encryption.xml") else { return false };
     let d = document(&enc);
-    let named =
-        |e: &ElementRef, n: &str| e.value().name().rsplit(':').next().is_some_and(|l| l.eq_ignore_ascii_case(n));
-    d.root_element().descendent_elements().filter(|e| named(e, "encrypteddata")).any(|e| {
+    elements(&d, "encrypteddata").any(|e| {
         let alg = e
             .descendent_elements()
             .find(|m| named(m, "encryptionmethod"))

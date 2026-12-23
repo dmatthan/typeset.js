@@ -1,5 +1,6 @@
 /** The repository's example pages (examples/): a chapter on a blog, a library on a page. */
 import { expect, test } from './base';
+import { zipOf } from './epub';
 
 /* typeset.js: the reader alone, put in a folder of an ordinary site
  * (served here by Python's http.server, nothing of ours), placed on its pages by
@@ -124,6 +125,28 @@ test("a shelf reads an EPUB's cover by ranges, not the whole book, where the hos
   const shelf = p.locator('typeset-library');
   await expect(shelf.locator('.c.own')).toHaveCount(1);
   expect(whole).toEqual([]);
+});
+
+test('a cover is found in a package file that writes its elements with a prefix', async ({ page: p }) => {
+  const epub = zipOf([
+    [
+      'META-INF/container.xml',
+      '<c:container xmlns:c="urn:oasis:names:tc:opendocument:xmlns:container"><c:rootfiles><c:rootfile full-path="b.opf"/></c:rootfiles></c:container>',
+    ],
+    [
+      'b.opf',
+      `<opf:package xmlns:opf="http://www.idpf.org/2007/opf"><opf:metadata><opf:meta name="cover" content="c"/></opf:metadata>
+       <opf:manifest><opf:item id="c" href="front.svg" media-type="image/svg+xml"/></opf:manifest></opf:package>`,
+    ],
+    ['front.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>'],
+  ]);
+  await p.route('**/books/prefixed.epub', r => r.fulfill({ body: epub }));
+  await p.goto('/library/');
+  const url = await p.evaluate(async () => {
+    const from = '/typeset/cover.js';
+    return (await import(from)).epubCover('/books/prefixed.epub');
+  });
+  expect(url).toMatch(/^blob:/);
 });
 
 /** A page of this site (or of another, at `origin`, with the package from OTHER) with `body` on

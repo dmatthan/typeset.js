@@ -1,7 +1,7 @@
 //! An EPUB's package file: its metadata, its manifest, its spine, its table of contents
 //! (EPUB 3's nav, else NCX).
 
-use super::{TocEntry, Zip, document, elements, expand_self_closing, resolve, split_href, text_of};
+use super::{TocEntry, Zip, document, elements, expand_self_closing, named, resolve, split_href, text_of};
 use scraper::{ElementRef, Html};
 use std::collections::{HashMap, HashSet};
 use typeset_model::{Meta, Source};
@@ -18,10 +18,10 @@ pub(super) struct Item {
 pub(super) fn meta(opf: &Html) -> Meta {
     let meta_of = |n: &str| elements(opf, n).map(text_of).find(|t| !t.is_empty()).unwrap_or_default();
     let mut meta = Meta {
-        title: meta_of("dc:title"),
-        author: meta_of("dc:creator"),
-        year: meta_of("dc:date").chars().take(4).collect(),
-        lang: meta_of("dc:language"),
+        title: meta_of("title"),
+        author: meta_of("creator"),
+        year: meta_of("date").chars().take(4).collect(),
+        lang: meta_of("language"),
         subtitle: String::new(),
     };
     if meta.lang.is_empty() {
@@ -43,8 +43,10 @@ pub(super) fn meta(opf: &Html) -> Meta {
 /// `fixed-layout`). One page set so in a book that flows is read as the rest.
 pub(super) fn fixed(opf: &Html) -> bool {
     elements(opf, "meta").any(|e| {
-        // (a `meta` is empty in HTML, as which this is parsed: what it holds comes after it)
-        let says = |v: &str| e.next_sibling().and_then(|n| n.value().as_text()).is_some_and(|t| t.trim() == v);
+        // (a `meta` is empty in HTML, as which this is parsed: what it holds comes after it;
+        // with a prefix it is no element of HTML's, and holds it)
+        let text = e.first_child().or(e.next_sibling());
+        let says = |v: &str| text.and_then(|n| n.value().as_text()).is_some_and(|t| t.trim() == v);
         (e.attr("property") == Some("rendition:layout") && says("pre-paginated"))
             || (e.attr("name") == Some("fixed-layout") && e.attr("content") == Some("true"))
     })
@@ -129,7 +131,7 @@ fn nav(z: &mut Zip, manifest: &HashMap<String, Item>) -> Vec<TocEntry> {
             .find(|n| n.attr("epub:type").or_else(|| n.attr("type")).unwrap_or("").contains("toc"))
             .or(navs.first());
         if let Some(n) = toc_nav {
-            for a in n.descendent_elements().filter(|e| e.value().name() == "a") {
+            for a in n.descendent_elements().filter(|e| named(e, "a")) {
                 if let Some(href) = a.attr("href") {
                     let (f, frag) = split_href(href);
                     toc.push(TocEntry { file: resolve(&nav.href, f), frag, label: text_of(a) });
@@ -154,10 +156,8 @@ fn ncx(z: &mut Zip, opf: &Html, manifest: &HashMap<String, Item>) -> Vec<TocEntr
     {
         let d = document(&expand_self_closing(&src));
         for np in elements(&d, "navpoint") {
-            let label = np.descendent_elements().find(|e| e.value().name() == "text").map(text_of).unwrap_or_default();
-            if let Some(src) =
-                np.descendent_elements().find(|e| e.value().name() == "content").and_then(|e| e.attr("src"))
-            {
+            let label = np.descendent_elements().find(|e| named(e, "text")).map(text_of).unwrap_or_default();
+            if let Some(src) = np.descendent_elements().find(|e| named(e, "content")).and_then(|e| e.attr("src")) {
                 let (f, frag) = split_href(src);
                 toc.push(TocEntry { file: resolve(&p, f), frag, label });
             }

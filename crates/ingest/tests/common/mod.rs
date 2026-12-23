@@ -103,10 +103,9 @@ fn changed(epub: &[u8], name: &str, change: impl Fn(Vec<u8>) -> Vec<u8>) -> Vec<
             std::io::Read::read_to_end(&mut f, &mut b).unwrap();
             (f.name().unwrap().into_owned(), b)
         })
-        .filter(|(n, _)| n != "mimetype" && n != "META-INF/container.xml")
         .map(|(n, b)| if n == name { (n, change(b)) } else { (n, b) })
         .collect();
-    zipped("content.opf", &files)
+    archive(&files.iter().map(|(n, b)| (n.as_str(), b.as_slice())).collect::<Vec<_>>())
 }
 
 /// A Word file of this body, its title and author as written in its properties.
