@@ -268,7 +268,7 @@ const reading = open({ src: '/books/book.epub', chapters: '3' }, () => console.l
 
 A shelf from a JSON list, `[{ "title", "author", "src", "cover" }]`; each book opens in
 place. Without `cover`, an EPUB's own cover is read from the file with range requests. Its `remember`, `start`,
-`theme`, `ui`, `off`, and `size` to `appearance` go to each book it opens. What that book
+`theme`, `paper`, `ui`, `off`, and `size` to `appearance` go to each book it opens. What that book
 tells is heard on the library, and `library.book` is the `<typeset-book>`, while one is open.
 
 ## What is read

@@ -585,7 +585,7 @@ class TypesetLibrary extends Base {
     const book = document.createElement('typeset-book');
     book.setAttribute('src', new URL(b.src, document.baseURI).href);
     book.setAttribute('title', b.title ?? 'A book');
-    for (const k of ['remember', ...SETTING])
+    for (const k of ['paper', 'remember', ...SETTING])
       if (this.hasAttribute(k)) book.setAttribute(k, this.getAttribute(k) || '');
     r.append(book);
     /** @type {HTMLButtonElement} */ (r.querySelector('.back')).onclick = () => this.shelf();

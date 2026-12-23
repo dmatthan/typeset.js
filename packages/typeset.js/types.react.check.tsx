@@ -19,7 +19,9 @@ export function Page() {
       <typeset-open src="/a.epub" cover="/a.jpg" onClick={() => open({ src: '/a.epub' })}>
         <button>Read</button>
       </typeset-open>
-      <typeset-library src="/books.json" ui="minimal" />
+      <typeset-library src="/books.json" ui="minimal" paper="page" />
+      {/* @ts-expect-error: which chapters is for one book to say */}
+      <typeset-library src="/books.json" chapters="3" />
       {/* @ts-expect-error: a book has an address */}
       <typeset-book />
       {/* @ts-expect-error: as HTML has it, line-spacing */}

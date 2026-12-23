@@ -26,7 +26,14 @@ b?.addEventListener('typeset-select', e => e.detail.text && void b.highlight({ c
 // @ts-expect-error: not a colour it has
 void b?.highlight({ color: 'red' });
 void b?.find('virtue').then(({ results }) => b.goTo({ result: results[0].result }));
-document.querySelector('typeset-open')?.open();
+// each element's own events, those of the book it opens, and the browser's
+const opener = document.querySelector('typeset-open');
+opener?.addEventListener('typeset-open', e => e.detail.book.next());
+opener?.addEventListener('typeset-close', () => {});
+opener?.open();
+const shelf = document.querySelector('typeset-library');
+shelf?.addEventListener('typeset-progress', e => console.log(shelf.book === null, e.detail.at.toFixed(2)));
+shelf?.addEventListener('click', e => console.log(e.clientX));
 close();
 // @ts-expect-error: a book needs its address
 open({ chapters: '2' });

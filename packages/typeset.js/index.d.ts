@@ -102,6 +102,23 @@ export interface TypesetBookEvents {
   'typeset-place': CustomEvent<{ place: 'box' | 'window' }>;
 }
 
+export interface TypesetOpenEvents {
+  /** The book is over the window: the <typeset-book> whose own events tell of it. */
+  'typeset-open': CustomEvent<{ book: TypesetBook }>;
+  'typeset-close': CustomEvent<Record<string, never>>;
+}
+
+/** `addEventListener`, and its opposite, on an element that has events of its own beside the
+ *  browser's. */
+interface Listen<Element, Events, Options> {
+  <K extends keyof (Events & HTMLElementEventMap)>(
+    type: K,
+    listener: (this: Element, e: (Events & HTMLElementEventMap)[K]) => void,
+    options?: boolean | Options,
+  ): void;
+  (type: string, listener: EventListenerOrEventListenerObject, options?: boolean | Options): void;
+}
+
 /** <typeset-book>: a book in its place on the page: a page's shape, unless the page's CSS
  *  sizes it. */
 export interface TypesetBook extends HTMLElement {
@@ -135,26 +152,8 @@ export interface TypesetBook extends HTMLElement {
    *  them as they are then. One without a name (`highlight`) is given one. */
   setHighlights(highlights: (Partial<Highlight> & ({ text: string } | { cfi: string }))[]): Promise<Highlight[]>;
   setTheme(theme: Theme): void;
-  addEventListener<K extends keyof TypesetBookEvents>(
-    type: K,
-    listener: (this: TypesetBook, e: TypesetBookEvents[K]) => void,
-    options?: boolean | AddEventListenerOptions,
-  ): void;
-  addEventListener(
-    type: string,
-    listener: EventListenerOrEventListenerObject,
-    options?: boolean | AddEventListenerOptions,
-  ): void;
-  removeEventListener<K extends keyof TypesetBookEvents>(
-    type: K,
-    listener: (this: TypesetBook, e: TypesetBookEvents[K]) => void,
-    options?: boolean | EventListenerOptions,
-  ): void;
-  removeEventListener(
-    type: string,
-    listener: EventListenerOrEventListenerObject,
-    options?: boolean | EventListenerOptions,
-  ): void;
+  addEventListener: Listen<TypesetBook, TypesetBookEvents, AddEventListenerOptions>;
+  removeEventListener: Listen<TypesetBook, TypesetBookEvents, EventListenerOptions>;
 }
 
 /** <typeset-open>: what it holds (or the book's cover) opens the book over the window. */
@@ -162,6 +161,8 @@ export interface TypesetOpen extends HTMLElement {
   /** The <typeset-book> it opened, while open. */
   readonly book: TypesetBook | null;
   open(): void;
+  addEventListener: Listen<TypesetOpen, TypesetOpenEvents, AddEventListenerOptions>;
+  removeEventListener: Listen<TypesetOpen, TypesetOpenEvents, EventListenerOptions>;
 }
 
 /** <typeset-library>: a shelf from a list of books, each opened in place. What the open book
@@ -169,6 +170,8 @@ export interface TypesetOpen extends HTMLElement {
 export interface TypesetLibrary extends HTMLElement {
   /** The <typeset-book> open in it. */
   readonly book: TypesetBook | null;
+  addEventListener: Listen<TypesetLibrary, TypesetBookEvents, AddEventListenerOptions>;
+  removeEventListener: Listen<TypesetLibrary, TypesetBookEvents, EventListenerOptions>;
 }
 
 /** A book over the whole window; closing it (×, Escape or the browser's Back) removes it
