@@ -83,6 +83,39 @@ test('a library on a page: a shelf from a list, each book opened in place', asyn
   await expect(shelf.getByRole('button', { name: /Meditations/ })).toBeVisible();
 });
 
+test("a shelf's book is heard by the page, and its covers go with it", async ({ page: p }) => {
+  await p.goto('/library/');
+  await p.evaluate(() =>
+    document.addEventListener('typeset-ready', e => {
+      const shelf = e.target as any;
+      Object.assign(window, { heard: [shelf.localName, shelf.book.localName, (e as CustomEvent).detail.title] });
+    }),
+  );
+  const shelf = p.locator('typeset-library');
+  const cover = await shelf
+    .locator('.c.own')
+    .evaluate(c => /url\("(.*)"\)/.exec((c as HTMLElement).style.backgroundImage)![1]);
+  const there = () =>
+    p.evaluate(
+      url =>
+        fetch(url).then(
+          () => true,
+          () => false,
+        ),
+      cover,
+    );
+  expect(await there()).toBe(true);
+  await shelf.getByRole('button', { name: /Tables and Figures/ }).click();
+  await expect
+    .poll(() => p.evaluate(() => (window as any).heard), { timeout: 30000 })
+    .toEqual(['typeset-library', 'typeset-book', 'Tables and Figures']);
+  // (a shelf moved on the page has its covers still)
+  await shelf.evaluate(s => document.body.append(s));
+  await expect(shelf.locator('.c.own')).toHaveCount(1);
+  await shelf.evaluate(s => s.remove());
+  await expect.poll(there).toBe(false);
+});
+
 test("the shelf's books ring as the reader's controls do, 2px out, by the keyboard", async ({ page: p }) => {
   await p.goto('/library/');
   const book = p.locator('typeset-library').getByRole('button', { name: /Meditations/ });
