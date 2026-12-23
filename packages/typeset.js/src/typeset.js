@@ -145,6 +145,12 @@ class TypesetBook extends Base {
      *  @type {(() => void) | null} */
     this.closing = null;
     this.onPop = () => this.collapse(true);
+    // the window at another size (a phone turned): its edges tinted anew once it has settled
+    this.turning = 0;
+    this.onTurn = () => {
+      clearTimeout(this.turning);
+      this.turning = setTimeout(() => this.tint(), 400);
+    };
     // what is sent only from the reader's own frame and origin, in this version, is heard
     /** @param {MessageEvent} e */
     this.onMessage = e => {
@@ -192,6 +198,7 @@ class TypesetBook extends Base {
     }
     this.tinted = { metas, root: document.documentElement.style.backgroundColor };
     this.tint();
+    addEventListener('resize', this.onTurn);
     if (leaving) leaving.add(this);
     else this.step();
     this.told();
@@ -217,6 +224,8 @@ class TypesetBook extends Base {
       }
       document.documentElement.style.backgroundColor = this.tinted.root;
       this.tinted = null;
+      removeEventListener('resize', this.onTurn);
+      clearTimeout(this.turning);
       this.edged([]);
     }
     // (closed before it had its step: none to take back)
@@ -245,8 +254,9 @@ class TypesetBook extends Base {
    *  strip at each edge. Safari takes a bar's colour from the fixed box it finds 4 px inside
    *  the edge, whatever its opacity from a tenth up (WebKit `fixedContainerEdges`), but once
    *  only from one the window's size, as the frame is; and it looks again as a fixed box
-   *  comes or goes: so each paper has new strips, and none are left once the book is back in
-   *  its box, or their colour would stay. */
+   *  comes or goes: so each paper has new strips, a phone turned on its side or back too
+   *  (`onTurn`), and none are left once the book is back in its box, or their colour would
+   *  stay. */
   tint() {
     if (!this.tinted || !this.tone) return;
     for (const [m] of this.tinted.metas) m.content = this.tone;
