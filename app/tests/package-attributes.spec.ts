@@ -175,6 +175,7 @@ test('what the reader changed stays theirs as the page changes it; a command aft
   await frame(p).locator('.stage').focus();
   await p.keyboard.press('s');
   await frame(p).getByRole('button', { name: 'Larger type' }).click();
+  await frame(p).locator('.th', { hasText: 'Linen' }).click();
   await p.keyboard.press('Escape');
   const asked = await set(p);
   await p.evaluate(() => {
@@ -184,7 +185,7 @@ test('what the reader changed stays theirs as the page changes it; a command aft
   });
   await expect.poll(async () => (await set(p)).colW).toBeLessThan(asked.colW);
   expect((await set(p)).fs).toBe(asked.fs);
-  // (a theme set by the method is the page's too: another attribute leaves it)
+  // (a theme set by the method is shown over theirs, and another attribute leaves it)
   await p.evaluate(() => (document.querySelector('typeset-book') as any).setTheme('slate'));
   await expect.poll(async () => (await set(p)).paper).not.toBe(asked.paper);
   const slate = await set(p);

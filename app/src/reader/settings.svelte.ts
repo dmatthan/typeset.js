@@ -40,15 +40,17 @@ const DEFAULTS: Settings = {
 
 /** Settings are stored as the changes from DEFAULTS, so "reset" is deleting them; a
  *  setting that no longer exists is left behind as they load. */
-const changed = () =>
-  Object.fromEntries(Object.entries(kv.get<Partial<Settings>>('settings', {})).filter(([k]) => k in DEFAULTS));
+const changed = (): Partial<Settings> =>
+  Object.fromEntries(Object.entries(kv.get('settings', {})).filter(([k]) => k in DEFAULTS));
 export const settings: Settings = $state({ ...DEFAULTS, ...changed() });
 
-/** Other defaults (the page around the book has it set so: hosted.ts): what the reader has not
- *  changed follows them. */
-export function startFrom(defaults: Partial<Settings>) {
+/** Other defaults (the page around the book has it set so: hosted.ts): of those that are not what
+ *  they were, what the reader has not changed follows. */
+export function startFrom(defaults: Omit<Settings, 'motion'>) {
+  const theirs = changed();
+  for (const k of Object.keys(defaults) as (keyof typeof defaults)[])
+    if (defaults[k] !== DEFAULTS[k]) (settings as any)[k] = theirs[k] ?? defaults[k];
   Object.assign(DEFAULTS, defaults);
-  Object.assign(settings, { ...DEFAULTS, ...changed() });
 }
 
 export function save() {

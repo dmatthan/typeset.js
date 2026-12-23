@@ -252,8 +252,9 @@ export const themes = $state({
   user: kv.get<Theme[]>('themes', []),
   opts: kv.get<Record<string, Partial<Options>>>('themeOpts', {}),
   /** What a page around an embedded reader chose, for the visit, never kept (hosted.ts): its
-   *  options, whatever the theme, its paper over one theme (by night or by day, as the paper reads), and a theme it made,
-   *  standing in the default's place. Layers on the themes, not themes of their own. */
+   *  paper over one theme (by night or by day, as the paper reads), a theme it made, standing in
+   *  the default's place, and its options, whatever the theme. Layers on the themes, not themes
+   *  of their own. */
   paper: null as { of: string; dark: boolean; palette: Palette } | null,
   mine: null as Theme | null,
   asked: {} as Partial<Options>,
