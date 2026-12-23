@@ -1,5 +1,5 @@
 /** The reader inside another site's page: `<folder>/embed.html#src=<address of a book>&…`
- *  (volumen.page/embed, or the package's own), in a frame that typeset.js makes. One book,
+ *  (in the package's folder on that site), in a frame that typeset.js makes. One book,
  *  read in place: nothing added to the host page's history. The
  *  book comes from its own site, which must let other sites read it (CORS:
  *  `Access-Control-Allow-Origin`), and is imported again only when it changes. What the
@@ -17,7 +17,7 @@
  *                   expand (the page fills its window with the book)   close (its box again)
  *                   paper { paper } (the reader's, for the page's edges)
  *    page → frame   goto { chapter } | goto { section } | goto { at } | goto { result }
- *                   goto { highlight }   ask { id, what, … } (reader/asked.ts)   theme { theme: id or typeset-theme/1 }
+ *                   goto { highlight }   turn { by: 1 or -1 }   ask { id, what, … } (reader/asked.ts)   theme { theme: id or typeset-theme/1 }
  *                   place { place } (where the book is now: box or window)
  *  The page names its origin in the address (`host`); without it the frame says nothing
  *  and takes no commands. */
@@ -45,7 +45,7 @@ export interface Features {
   highlights: boolean;
   /** following the book's links out of it */
   links: boolean;
-  /** arrows beside the page's number, in its box on the page */
+  /** arrows at the foot, in its box on the page */
   arrows: boolean;
   /** the keys and gestures (?) */
   help: boolean;
@@ -208,7 +208,16 @@ export function onCommand(run: (c: Command) => void) {
         typeof d.highlight === 'string' ||
         (typeof d.at === 'number' && d.at >= 0 && d.at <= 1))
     )
-      run({ type: 'goto', chapter: d.chapter, section: d.section, result: d.result, highlight: d.highlight, at: d.at });
+      // (an entry of the contents, a match or a highlight, whole, is a place too: its chapter is
+      // null where it is in none)
+      run({
+        type: 'goto',
+        chapter: d.chapter ?? undefined,
+        section: d.section ?? undefined,
+        result: d.result,
+        highlight: d.highlight,
+        at: d.at,
+      });
     else if (d.type === 'ask' && counted(d.id) && typeof d.what === 'string')
       run({ type: 'ask', id: d.id, what: d.what, detail: d });
     else if (d.type === 'turn' && (d.by === 1 || d.by === -1)) run({ type: 'turn', by: d.by });

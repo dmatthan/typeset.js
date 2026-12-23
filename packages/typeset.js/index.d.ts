@@ -89,7 +89,8 @@ export interface TypesetBookEvents {
   'typeset-place': CustomEvent<{ place: 'box' | 'window' }>;
 }
 
-/** <typeset-book>: a book in the box the page gives it. */
+/** <typeset-book>: a book in its place on the page: a page's shape, unless the page's CSS
+ *  sizes it. */
 export interface TypesetBook extends HTMLElement {
   /** Once ready: turns to the next page (or the next two, side by side), or back. */
   next(): void;

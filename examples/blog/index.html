@@ -11,8 +11,9 @@
   body { max-width: 44rem; margin: 0 auto; padding: 2.5rem 1rem 4rem; font: 17px/1.6 system-ui, sans-serif; background: #fff; color: #1d1d1f; }
   h1 { margin: 0 0 .4rem; font-size: 2rem; line-height: 1.2; }
   p { margin: 0 0 1.5rem; color: #555; }
-  /* the book's box: as wide as the column, as tall as the window allows */
-  typeset-book { height: min(80vh, 46rem); }
+  /* the book's box: as wide as the column, as tall as the window allows (without this, a
+     page's shape in the middle of it) */
+  typeset-book { width: 100%; height: min(80vh, 46rem); }
   @media (prefers-color-scheme: dark) { body { background: #161616; color: #ececec; } p { color: #aaa; } }
 </style>
 
