@@ -211,6 +211,55 @@ test("on an author's page, a finger finds the arrows too", async ({ browser }, i
   await ctx.close();
 });
 
+test('each arrow is drawn in the middle of its button, in a wide box, a narrow one and on a phone', async ({
+  browser,
+}, info) => {
+  for (const [w, hasTouch] of [
+    [640, false],
+    [361, false],
+    [361, true],
+  ] as const) {
+    const ctx = await browser.newContext({ baseURL: info.project.use.baseURL, hasTouch });
+    const p = await ctx.newPage();
+    await hostPage(
+      p,
+      `<typeset-book src="/books/meditations.epub" style="height: 560px; width: ${w}px"></typeset-book>`,
+    );
+    await ready(p);
+    const arrows = p.frameLocator('typeset-book iframe').locator('.arrow');
+    await expect(arrows).toHaveCount(2);
+    const off = await arrows.evaluateAll(all =>
+      all.map(b => {
+        const [a, i] = [b, b.querySelector('svg')!].map(e => e.getBoundingClientRect());
+        return Math.abs(a.left + a.right - i.left - i.right) / 2;
+      }),
+    );
+    expect(Math.max(...off), `${w} wide${hasTouch ? ', touch' : ''}: ${off}`).toBeLessThanOrEqual(0.5);
+    await ctx.close();
+  }
+});
+
+test("the title page's title stands in the middle of its column, on one line where there is room", async ({
+  page: p,
+}) => {
+  await p.route('**/books/he.epub', r => r.fulfill({ body: hebrew(), contentType: 'application/epub+zip' }));
+  for (const src of ['meditations', 'he']) {
+    await hostPage(p, `<typeset-book src="/books/${src}.epub" style="height: 560px; width: 493px"></typeset-book>`);
+    await ready(p);
+    const title = p.frameLocator('typeset-book iframe').locator('.tl-title');
+    await expect(title).toBeVisible();
+    const { off, lines } = await title.evaluate(el => {
+      const words = document.createRange();
+      words.selectNodeContents(el);
+      const w = words.getBoundingClientRect(),
+        col = el.closest('.leaf')!.getBoundingClientRect();
+      return { off: Math.abs(w.left + w.right - col.left - col.right) / 2, lines: words.getClientRects().length };
+    });
+    expect(off, src).toBeLessThanOrEqual(0.5);
+    expect(lines, src).toBe(1);
+  }
+});
+
 test("in a box narrower than its menu (a sidebar), the selection's menu stays inside it", async ({ page: p }) => {
   await hostPage(p, '<typeset-book src="/books/meditations.epub" style="width: 170px; height: 520px"></typeset-book>');
   await ready(p);

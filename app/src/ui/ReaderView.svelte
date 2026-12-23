@@ -294,7 +294,7 @@
     max-width: 100%;
     pointer-events: none;
   }
-  .right {
+  .side.right {
     justify-content: flex-end;
   }
   /* a control at the top: a round button on the page's surface (.ibtn, tokens.css) */
