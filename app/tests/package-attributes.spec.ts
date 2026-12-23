@@ -224,7 +224,7 @@ test('a value an attribute does not take is left out, and the console says what 
   expect(said).toEqual([]);
   await show(
     p,
-    'start="text" size="huge" margins="40" line-spacing="0" columns="1.5" align="left" appearance="night" theme="sepia" ui="tiny"',
+    'start="text" size="huge" margins="40" line-spacing="0" columns="1.5" align="left" appearance="night" theme="sepia" ui="tiny" chapters="3,5" paper="parchment" off="arrow"',
   );
   expect(await set(p)).toEqual(plain);
   for (const k of [
@@ -236,6 +236,9 @@ test('a value an attribute does not take is left out, and the console says what 
     'appearance="night"',
     'theme="sepia"',
     'ui="tiny"',
+    'chapters="3,5"',
+    'paper="parchment"',
+    'off="arrow"',
   ])
     expect(
       said.filter(s => s.includes(k) && s.includes('it takes')),

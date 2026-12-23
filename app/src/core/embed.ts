@@ -107,8 +107,9 @@ const said = new Set<string>();
 export function embedOptions(hash: string): EmbedOptions {
   const q = new URLSearchParams(hash.replace(/^#/, ''));
   // a value as the page wrote it, read; one that means nothing is left out, and its author told
-  const read = <T>(name: string, expected: string, as: (v: string) => T | undefined): T | undefined => {
-    const v = q.get(name)?.trim();
+  // (`key`: the address's name for it, where that is shorter)
+  const read = <T>(name: string, expected: string, as: (v: string) => T | undefined, key = name): T | undefined => {
+    const v = q.get(key)?.trim();
     if (!v) return undefined;
     const got = as(v);
     const why = `typeset.js: ${name}="${v}" is left out: it takes ${expected}.`;
@@ -136,16 +137,20 @@ export function embedOptions(hash: string): EmbedOptions {
       return null;
     }
   };
-  const ch = /^(\d+)(?:-(\d+))?$/.exec(q.get('ch') ?? '');
-  const chapters: [number, number] | undefined = ch ? [+ch[1], +(ch[2] ?? ch[1])] : undefined;
+  const chapters = (v: string): [number, number] | undefined => {
+    const [, from, to = from] = /^([1-9]\d*)(?:-(\d+))?$/.exec(v) ?? [];
+    return +to >= +from ? [+from, +to] : undefined;
+  };
   const ui = oneOf<Chrome>('ui', 'full', 'minimal', 'none') ?? 'full';
-  const off = new Set((q.get('off') ?? '').split(/[\s,]+/));
-  const shown = (f: keyof Features) => (ui === 'full' || f === 'links') && !(OFF.includes(f) && off.has(f));
+  const off = (q.get('off') ?? '').split(/[\s,]+/).filter(Boolean);
+  const isOff = (f: string) => OFF.some(x => x === f);
+  if (!off.every(isOff)) read('off', `any of ${OFF.map(x => `"${x}"`).join(', ')}`, () => undefined);
+  const shown = (f: keyof Features) => (ui === 'full' || f === 'links') && !(isOff(f) && off.includes(f));
   const host = url(q.get('host'));
   return {
     src: url(q.get('src')),
     file: q.get('file') ?? undefined,
-    chapters: chapters && chapters[0] >= 1 && chapters[1] >= chapters[0] ? chapters : undefined,
+    chapters: read('chapters', 'a chapter\'s number, from 1, or two, as "1-3"', chapters, 'ch'),
     start: read('start', '"text", a chapter\'s number, from 1, or an EPUB CFI', v =>
       v === 'text' || v.startsWith('epubcfi(') ? v : /^[1-9]\d*$/.test(v) ? +v : undefined,
     ),
@@ -155,7 +160,9 @@ export function embedOptions(hash: string): EmbedOptions {
     // (only what the page named: the rest is the theme's)
     options: Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined)),
     theme: q.get('theme') ?? undefined,
-    paper: /^#[0-9a-f]{6}$/i.test(q.get('paper') ?? '') ? q.get('paper')! : undefined,
+    paper: read('paper', 'a colour that nothing shows through, or "page"', v =>
+      /^#[0-9a-f]{6}$/i.test(v) ? v : undefined,
+    ),
     back: q.get('back') === 'history' ? 'history' : (url(q.get('back')) ?? undefined),
     endHref: url(q.get('end')) ?? undefined,
     endLabel: q.get('endl')?.slice(0, 60) || undefined,
