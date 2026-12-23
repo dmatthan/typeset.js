@@ -32,8 +32,7 @@ async function dump(label) {
   for (const e of events) {
     const dumps = e.args?.dumps?.allocators;
     if (!dumps) continue;
-    const proc = e.args.dumps.process_totals ? e.pid : e.pid;
-    const row = (out[proc] ??= {});
+    const row = (out[e.pid] ??= {});
     for (const [name, d] of Object.entries(dumps)) {
       if (name.split('/').length > (process.env.DEPTH ? +process.env.DEPTH : 2)) continue;
       const sz = d.attrs?.effective_size?.value ?? d.attrs?.size?.value;

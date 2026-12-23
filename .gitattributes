@@ -1,0 +1,6 @@
+# text is kept with LF everywhere, on Windows too: what is generated is compared byte for byte
+* text=auto eol=lf
+assets/** -text
+
+# recorded output, folded in a diff
+crates/engine/tests/baselines/** linguist-generated

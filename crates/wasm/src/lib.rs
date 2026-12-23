@@ -184,11 +184,12 @@ impl Engine {
     }
 }
 
-/// Panics, or runs out of stack, for the tests of what the page does when the engine fails: in an engine built
-/// for the tests only (the `test-hooks` feature), never one that ships.
+/// Panics, or runs out of stack, for the tests of what the page does when the engine fails: in an
+/// engine built for the tests only (the `test-hooks` feature), never one that ships.
 #[cfg(feature = "test-hooks")]
 #[wasm_bindgen(js_name = faultForTest)]
 pub fn fault_for_test(overflow: bool) {
+    #[allow(unconditional_recursion)] // (to run out of stack is its purpose)
     fn deeper(n: u64) -> u64 {
         let here = std::hint::black_box([n; 64]);
         deeper(n + 1) + here[n as usize % 64]
