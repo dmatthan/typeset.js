@@ -76,11 +76,7 @@
     ui.dialog = null;
   }
 
-  let relayT = 0;
-  const relayout = () => {
-    clearTimeout(relayT);
-    relayT = window.setTimeout(() => void reader.settingsChanged(), 60);
-  };
+  const relayout = () => void reader.settingsChanged();
   // (a step from the theme's size, carried to every theme; none past either end of the scale)
   function setSize(d: number) {
     if (sizeOf(reader.appearance.look.size, settings.step + d) === sizeOf(reader.appearance.look.size)) return;

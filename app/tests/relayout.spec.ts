@@ -334,3 +334,71 @@ test('a change of type is not lost when the window is laid out again before it i
   });
   await expect.poll(bold).not.toBe(was);
 });
+
+/** The sizes the engine is asked for, one after another; with `held`, its first answer waits for
+ *  `window.__let`. */
+const sizesAsked = (p: Page, held = false) =>
+  p.evaluate(held => {
+    const w = window as any,
+      core = w.__typeset.reader.core,
+      layout = core.layout.bind(core);
+    w.__sizes = [];
+    let first = held ? new Promise(r => (w.__let = r)) : null;
+    core.layout = async (id: string, secs: number[], prm: { size: number }, files: unknown) => {
+      if (w.__sizes.at(-1) !== prm.size) w.__sizes.push(prm.size);
+      const wait = first;
+      first = null;
+      await wait;
+      return layout(id, secs, prm, files);
+    };
+  }, held);
+const step = (p: Page) =>
+  p.evaluate(() => {
+    const v = (window as any).__typeset;
+    v.settings.step += 1;
+    void v.reader.settingsChanged();
+  });
+const size = (p: Page) => p.evaluate(() => (window as any).__typeset.reader.M.fs as number);
+
+test('a press of the size control is answered at once: nothing waits for a timer', async ({ page: p }) => {
+  await openSample(p);
+  await p.keyboard.press('s');
+  await expect(p.getByRole('dialog')).toBeVisible();
+  const was = await size(p);
+  await p.evaluate(() => (window.setTimeout = (() => 0) as unknown as typeof setTimeout));
+  await p.keyboard.press('=');
+  await expect.poll(() => size(p)).toBeGreaterThan(was);
+});
+
+test('changes made while the text is being set for one wait for it, and go in together', async ({ page: p }) => {
+  await openSample(p);
+  await sizesAsked(p, true);
+  const was = await size(p);
+  for (let i = 0; i < 4; i++) await step(p);
+  await p.evaluate(() => (window as any).__let());
+  await p.evaluate(() => (window as any).__typeset.reader.whole);
+  await expect.poll(() => size(p)).toBeGreaterThan(was + 1);
+  // (the first, then the last of them: none between)
+  const asked = await p.evaluate(() => (window as any).__sizes as number[]);
+  expect(asked).toHaveLength(2);
+  expect(asked[1]).toBe(await size(p));
+});
+
+test('a typeface still on its way holds up no change made after', async ({ page: p }) => {
+  let fetched = () => {};
+  const asked = new Promise<void>(r => (fetched = r));
+  await p.route('**/fonts/Fraunces.ttf', () => fetched()); // (never answered)
+  await openSample(p);
+  const was = await size(p);
+  const choose = (theme: string) =>
+    p.evaluate(theme => {
+      const v = (window as any).__typeset;
+      v.settings.theme = theme;
+      void v.reader.settingsChanged();
+    }, theme);
+  await choose('warm');
+  await asked;
+  await choose('book');
+  await step(p);
+  await expect.poll(() => size(p)).toBeGreaterThan(was);
+});

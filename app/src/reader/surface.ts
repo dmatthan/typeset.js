@@ -218,7 +218,6 @@ export class Surface {
     for (const [c, el] of this.cols) el.style.left = `${across(M, c - this.base)}px`;
   }
 
-  /** Re-renders everything (after a relayout). */
   /** No columns: the page's and the record of them go together, and nothing is built at
    *  rest after (a book closing). */
   clear() {
@@ -228,6 +227,7 @@ export class Surface {
     this.cols.clear();
   }
 
+  /** Every column in view made again (after a relayout). */
   reset(pos: number) {
     this.clear();
     this.base = Math.round(pos);
