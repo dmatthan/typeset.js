@@ -2,6 +2,7 @@
  *  from the defaults. */
 import { embedOpts } from '../core/embed';
 import { kv } from '../core/kv';
+import { ui } from '../state.svelte';
 
 export type Appearance = 'auto' | 'light' | 'dark';
 /** Columns in focus: a number, or 'auto' for as many as fit. */
@@ -19,12 +20,12 @@ export interface Settings {
 /** The sizes the size control steps through. */
 export const SIZES = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 26, 28];
 /** The size the text is set at: the theme's own (a phone's: `Theme.size`), three steps up
- *  on a larger screen, then the reader's steps, within the scale. The screen is the
- *  device's (how far away it is read), not the window's: a book in a narrow box on a
- *  desktop's page is read from a desktop's distance. Only the layout asks (`metrics`,
+ *  where the book has a larger screen to itself, then the reader's steps, within the scale.
+ *  In its box on a page it is the theme's own on any screen, for one page or two (and
+ *  Safari gives a frame its own size as the screen's). Only the layout asks (`metrics`,
  *  which keeps it as `M.fs`). */
 export function sizeOf(themeSize: number, step = settings.step): number {
-  const larger = typeof screen !== 'undefined' && Math.min(screen.width, screen.height) >= 600 ? 3 : 0;
+  const larger = !ui.boxed && typeof screen !== 'undefined' && Math.min(screen.width, screen.height) >= 600 ? 3 : 0;
   const i = SIZES.findIndex(s => s >= themeSize);
   return SIZES[Math.max(0, Math.min(SIZES.length - 1, (i < 0 ? SIZES.length - 1 : i) + larger + step))];
 }

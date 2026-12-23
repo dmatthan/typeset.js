@@ -168,6 +168,9 @@ It has rounded corners and a 1 px border in the page's text colour: `border-radi
 | `ui` | the reader's own interface: `full` (the default: Back where asked for, a bookmark, Expand, and a menu with the contents, find, and type and theme; arrows at the foot), `minimal` (the title and page number only) or `none`. Keys follow what is shown: with `minimal` or `none` the book turns pages and follows links, nothing more |
 | `off` | features to turn off, any of `contents settings find highlights links arrows` (`highlights` includes bookmarks; `arrows` are the ones at the foot, in the book's box); their buttons, keys and Help entries are removed |
 
+In its box a book is set at its theme's own size, made for a phone and a page beside other
+text; over the window on a computer, three steps larger. `size` counts from either.
+
 How the book is set (`size` to `appearance`) is where a reader starts from: they may change it
 in the reader, and their change stays. A value an attribute does not take is left out, and the
 browser's console says what it takes.
