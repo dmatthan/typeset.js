@@ -18,6 +18,7 @@ book.addEventListener('typeset-ready', e => {
 });
 const b: TypesetBook | null = document.querySelector('typeset-book');
 b?.setTheme('linen');
+void b?.find('virtue').then(({ results }) => b.goTo({ result: results[0].result }));
 document.querySelector('typeset-open')?.open();
 close();
 // @ts-expect-error: a book needs its address

@@ -4,6 +4,7 @@
   import type { BookData, Core } from '../core/types';
   import { embedOpts, embeddedBook, onCommand, tellPage, type Command } from '../core/embed';
   import { kv } from '../core/kv';
+  import { Asked } from '../reader/asked';
   import { carryOwn, carryPlace } from '../reader/carry';
   import { settings } from '../reader/settings.svelte';
   import { onPaper, themeById, themes, parseTheme } from '../reader/themes.svelte';
@@ -122,6 +123,8 @@
   }
   placed();
   document.addEventListener('fullscreenchange', placed);
+  // svelte-ignore state_referenced_locally
+  const asked = new Asked(reader);
   onCommand(c => void command(c));
   async function command(c: Command) {
     if (c.type === 'place') {
@@ -140,6 +143,18 @@
     // (a theme is a face and its spacing as much as colours: the text is set again for it)
     if (c.type === 'theme') {
       if (useTheme(c.theme)) await reader.settingsChanged('layout');
+      return;
+    }
+    if (c.type === 'ask') {
+      const answer = await asked.answer(c.what, c.detail).then(
+        value => ({ value }),
+        (e: Error) => ({ error: e.message }),
+      );
+      tellPage('answer', { id: c.id, ...answer });
+      return;
+    }
+    if (c.result !== undefined) {
+      if (c.result >= 1 && c.result <= reader.finder.hits.length) reader.finder.go(c.result - 1);
       return;
     }
     // a chapter or an entry of the contents (counted from 1, as the page counts them), or a

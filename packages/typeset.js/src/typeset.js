@@ -40,7 +40,10 @@
 // "typeset-place" (detail.place: "box", or "window" when the reader's Expand fills the page's
 // window; Full screen past it is the browser's, × Close puts it back in one press).
 // Methods, once ready: next() and prev() turn the pages; goTo({ chapter }), goTo({ section })
-// (an entry of the contents) or goTo({ at }) (0 to 1, as "typeset-progress" says it); setTheme(name, or a
+// (an entry of the contents) or goTo({ at }) (0 to 1, as "typeset-progress" says it);
+// await find(words), its matches marked in the book, gives { total, results } (at most the
+// first 1000: each its number, goTo({ result }), its words, match, with those before and
+// after, and its section, chapter and title), and find('') puts the marks away; setTheme(name, or a
 // theme as the reader exports one: { format: "typeset-theme/1", … }).
 //
 // <typeset-open src="/books/sample.epub">…</typeset-open>: what it holds (the page's own
@@ -122,6 +125,9 @@ const SETTING = ['start', 'theme', 'size', 'margins', 'line-spacing', 'columns',
 /** What one book is opened with, in a box or over the window. */
 const BOOK = ['src', 'chapters', 'paper', 'end-href', 'end-label', 'remember', ...SETTING];
 
+/** What has been asked of any book's reader, so far. */
+let asks = 0;
+
 class TypesetBook extends Base {
   static observedAttributes = [...BOOK, 'back'];
 
@@ -132,6 +138,9 @@ class TypesetBook extends Base {
     root.innerHTML = `<style>${css}</style><iframe loading="lazy" allow="fullscreen; clipboard-write"></iframe>`;
     this.frame = /** @type {HTMLIFrameElement} */ (root.querySelector('iframe'));
     this.ready = false;
+    /** what the page has asked of the reader and not been answered yet, by number
+     *  @type {Map<number, { resolve: (value: any) => void, reject: (e: Error) => void }>} */
+    this.asked = new Map();
     // where the book is: in its box, or filling the page's window
     this.place = 'box';
     // the reader's paper, as it last said it (not `paper`, an attribute's name: a framework
@@ -170,6 +179,13 @@ class TypesetBook extends Base {
       // (the reader's asks of the page: bigger, out again, and its paper for the page's edges)
       if (type === 'expand') return this.expand();
       if (type === 'close') return this.collapse();
+      if (type === 'answer') {
+        const asked = this.asked.get(detail.id);
+        this.asked.delete(detail.id);
+        if (detail.error) asked?.reject(new Error(detail.error));
+        else asked?.resolve(detail.value);
+        return;
+      }
       if (type === 'paper') {
         this.papered(detail.paper);
         return;
@@ -319,16 +335,42 @@ class TypesetBook extends Base {
   }
 
   /** Goes to a chapter ({ chapter: 3 }, counted from 1), an entry of the contents
-   *  ({ section: 1 }, as they number them) or a place ({ at: 0.5 }).
-   *  @param {{ chapter: number } | { section: number } | { at: number }} where */
+   *  ({ section: 1 }, as they number them), a match last found ({ result: 1 }) or a place
+   *  ({ at: 0.5 }).
+   *  @param {{ chapter: number } | { section: number } | { result: number } | { at: number }} where */
   goTo(where) {
     this.send({ type: 'goto', ...where });
+  }
+
+  /** Finds words in the book, as its reader's Find does, and marks them there; none, and the
+   *  marks go.
+   *  @param {string} query
+   *  @returns {Promise<{ total: number, results: object[] }>} */
+  find(query) {
+    return this.ask('find', { query: String(query) });
   }
 
   /** A theme by name, or one made in the reader (its exported JSON, as an object).
    *  @param {string | { format: 'typeset-theme/1', [k: string]: unknown }} theme */
   setTheme(theme) {
     this.send({ type: 'theme', theme });
+  }
+
+  /** What the reader answers.
+   *  @param {string} what
+   *  @param {Record<string, unknown>} [detail]
+   *  @returns {Promise<any>} */
+  ask(what, detail) {
+    return new Promise((resolve, reject) => {
+      const id = ++asks;
+      this.send({ ...detail, type: 'ask', what, id });
+      this.asked.set(id, { resolve, reject });
+    });
+  }
+  /** What was asked of a reader that is there no more. */
+  unanswered() {
+    for (const { reject } of this.asked.values()) reject(new Error('The book was opened again, or taken away.'));
+    this.asked.clear();
   }
 
   /** @param {{ type: string, [k: string]: unknown }} command */
@@ -344,6 +386,7 @@ class TypesetBook extends Base {
   }
   disconnectedCallback() {
     removeEventListener('message', this.onMessage);
+    this.unanswered();
     if (this.place === 'window') {
       this.closing = null;
       this.collapse(true);
@@ -386,6 +429,7 @@ class TypesetBook extends Base {
     const url = `${reader.href}#${p.toString()}`;
     if (this.frame.src !== url) {
       this.ready = false;
+      this.unanswered();
       // (a new frame each time: one already open would not load an address new only after its
       // #, and going there would be a step in the page's history)
       const next = /** @type {HTMLIFrameElement} */ (this.frame.cloneNode());

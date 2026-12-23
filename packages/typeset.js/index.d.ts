@@ -51,6 +51,15 @@ export interface Part {
   title: string;
 }
 
+/** A match: its number among those found, from 1 (`goTo({ result })`), and its words with some
+ *  of those either side. */
+export interface Found extends Part {
+  result: number;
+  before: string;
+  match: string;
+  after: string;
+}
+
 export interface TypesetBookEvents {
   /** `chapters`: how many. */
   'typeset-ready': CustomEvent<{ title: string; chapters: number; contents: Part[] }>;
@@ -70,9 +79,12 @@ export interface TypesetBook extends HTMLElement {
   /** Once ready: turns to the next page (or the next two, side by side), or back. */
   next(): void;
   prev(): void;
-  /** Once ready: to a chapter (counted from 1), an entry of the contents, or a place (0 to 1, as
-   *  `typeset-progress` says it). */
-  goTo(where: { chapter: number } | { section: number } | { at: number }): void;
+  /** Once ready: to a chapter (counted from 1), an entry of the contents, a match last found, or a
+   *  place (0 to 1, as `typeset-progress` says it). */
+  goTo(where: { chapter: number } | { section: number } | { result: number } | { at: number }): void;
+  /** Once ready: finds words, as the reader's own Find does, and marks them in the book: how many
+   *  matches there are, and the first 1000. An empty query puts the marks away. */
+  find(query: string): Promise<{ total: number; results: Found[] }>;
   setTheme(theme: Theme): void;
   addEventListener<K extends keyof TypesetBookEvents>(
     type: K,
