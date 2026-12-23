@@ -13,6 +13,9 @@ export const ui = $state({
   title: '',
   /** The open book's pages turn from right to left (`BookData.rtl`). */
   rtl: false,
+  /** The open book's language, said wherever its words are shown: for a screen reader's voice,
+   *  and a face's forms for it, with which the press measured them. */
+  lang: 'en',
   /** Where the reader is: the chapter (the book's title in one without chapters), and the
    *  page (the first column in view) of how many. */
   runhead: '',

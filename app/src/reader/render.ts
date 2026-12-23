@@ -365,15 +365,15 @@ export function leafHTML(strip: Strip, it: Item): string {
       // an extract on someone else's page, with a way on (typeset.js: end-href)
       if (embedOpts.endHref)
         return `<section class="leaf colophon">
-        <p class="eyebrow">The end of this extract</p>
+        <p class="eyebrow" lang="en">The end of this extract</p>
         <p class="co-title">${esc(b.title)}</p>
-        <p class="co-way"><a class="btn primary" href="${esc(embedOpts.endHref)}" target="_top" rel="noopener">${esc(embedOpts.endLabel ?? 'Continue reading')}</a></p>
+        <p class="co-way"${embedOpts.endLabel ? '' : ' lang="en"'}><a class="btn primary" href="${esc(embedOpts.endHref)}" target="_top" rel="noopener">${esc(embedOpts.endLabel ?? 'Continue reading')}</a></p>
       </section>`;
       // the end of the book, as a scribe ended one: Finis, the work, its length
       return `<section class="leaf colophon">
-        <p class="co-finis">Finis</p>
+        <p class="co-finis" lang="la">Finis</p>
         <p class="co-title">${esc(b.title)}</p>
-        <p class="co-words">${b.words.toLocaleString('en-GB')} words</p>
+        <p class="co-words" lang="en">${b.words.toLocaleString('en-GB')} words</p>
       </section>`;
     default:
       return '';

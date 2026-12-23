@@ -249,7 +249,7 @@ export class Reader {
       // notes made on another version of the text find their words again; if the engine cannot,
       // they keep the places they had, and the book opens
       await Promise.all([this.ownNotes.place(this.core), this.bookmarks.place(this.core)]).catch(() => {});
-      Object.assign(ui, { title: book.title, rtl: book.rtl, open: true });
+      Object.assign(ui, { title: book.title, rtl: book.rtl, lang: book.lang, open: true });
       await new Promise(r => requestAnimationFrame(r));
       const look = this.appearance.wanted();
       await this.layoutFrom(

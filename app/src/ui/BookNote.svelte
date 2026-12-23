@@ -59,7 +59,7 @@
     <span class="lab">Note {note.label}</span>
     {#if home != null}<button onclick={goHome}>Go to note</button>{/if}
   </header>
-  <div class="body">{@html noteHTML(note.t, note.r)}</div>
+  <div class="body" lang={ui.lang}>{@html noteHTML(note.t, note.r)}</div>
 </div>
 
 <style>

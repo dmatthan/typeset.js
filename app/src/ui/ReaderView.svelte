@@ -205,7 +205,7 @@
             Back to page {reader.returnTo + 1}
           </button>
         {:else}
-          <div class="runhead">{ui.title}</div>
+          <div class="runhead" lang={ui.lang}>{ui.title}</div>
         {/if}
         <div class="side right">
           {#if features.highlights && bookmarkable}
@@ -232,8 +232,8 @@
       role="region"
       aria-label="Book text. Space turns the page, arrow keys move one column. Press ? for all keys."
     >
-      <div class="spoken" aria-live="polite"></div>
-      <div class="track" bind:this={track}></div>
+      <div class="spoken" lang={ui.lang} aria-live="polite"></div>
+      <div class="track" lang={ui.lang} bind:this={track}></div>
       <div class="curtain l"></div>
       <div class="curtain r"></div>
       <Chip {reader} bind:this={chip} />

@@ -1,6 +1,6 @@
 /** The text as set: every line in its box, chapters' heads, margins, leading, right to left. */
 import { type Page } from '@playwright/test';
-import { arabic, hebrew } from './epub';
+import { arabic, epubOf, hebrew } from './epub';
 import { cur, expect, fillWindow, laidOut, openFile, openSample, settled, test, toChapterOne } from './fixtures';
 
 test("however small the box (a sidebar on someone's blog), the text keeps margins and ends inside it", async ({
@@ -139,6 +139,27 @@ for (const [script, book] of Object.entries({ Hebrew: hebrew, Arabic: arabic }))
       // (Firefox sets a word up to a tenth of a px from what its canvas says: over a line, a px)
       expect(r.most, JSON.stringify(r)).toBeLessThanOrEqual(2);
     });
+
+// (Literata's own forms: a Turkish i that joins no f, a Catalan l·l set close)
+for (const [lang, words] of Object.entries({
+  tr: 'fikir filiz afiyet sefil fincan kafi zarafin fiyat hafif film',
+  ca: 'col·legi pel·lícula il·lusió intel·ligent excel·lent paral·lel cel·la',
+}))
+  test(`a book's words are drawn and said in its language, as they were measured: ${lang}`, async ({ page: p }) => {
+    const text = `<p>${(words + ' ').repeat(40)}</p>`.repeat(8);
+    const buffer = epubOf(
+      'T',
+      `<dc:language>${lang}</dc:language>`,
+      [1, 2].map(i => `<h1>${i}</h1>${text}`),
+    );
+    await openFile(p, { name: 'b.epub', buffer });
+    await expect(p.locator('.track')).toHaveAttribute('lang', lang);
+    await expect(p.locator('.spoken')).toHaveAttribute('lang', lang);
+    const r = await fitAll(p);
+    expect(r.lines).toBeGreaterThan(200);
+    expect(r.over, JSON.stringify(r)).toBe(0);
+    expect(r.corrected, JSON.stringify(r)).toBe(0);
+  });
 
 for (const id of ['book', 'slate', 'linen', 'clear', 'warm', 'open']) {
   test(`every line fits in the ${id} theme`, async ({ page: p }) => {

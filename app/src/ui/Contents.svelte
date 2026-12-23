@@ -102,7 +102,7 @@
             aria-current={c.current ? 'true' : undefined}
             onclick={() => contents.go(reader.strip!.secStart[c.sec])}
           >
-            <span class="t">{c.title}</span>
+            <span class="t" lang={ui.lang}>{c.title}</span>
             <span class="p">{c.page}</span>
           </button>
         {/each}
@@ -114,8 +114,8 @@
         {#each marked as b (b.id)}
           <div class="bmk">
             <button class="go" onclick={() => contents.go(b.col)}>
-              <span class="w"><span class="t">{b.where}</span><span class="p">{b.page}</span></span>
-              <span class="q">{b.quote}</span>
+              <span class="w"><span class="t" lang={ui.lang}>{b.where}</span><span class="p">{b.page}</span></span>
+              <span class="q" lang={ui.lang}>{b.quote}</span>
               <span class="d">{when(b.at)}</span>
             </button>
             <button
@@ -144,9 +144,9 @@
           <p class="empty">Nothing matches “{filter}”.</p>
         {/if}
         {#each shown as it, i (it.id)}
-          {#if i === 0 || shown[i - 1].sec !== it.sec}<h3>{it.where}</h3>{/if}
+          {#if i === 0 || shown[i - 1].sec !== it.sec}<h3 lang={ui.lang}>{it.where}</h3>{/if}
           <article class="item {it.kind} h{it.color}">
-            <button class="quote" onclick={() => go(it)}>{it.quote}</button>
+            <button class="quote" lang={ui.lang} onclick={() => go(it)}>{it.quote}</button>
             {#if it.note}<p class="note">{it.note}</p>{/if}
             <div class="acts">
               {#if it.kind === 'ann'}
