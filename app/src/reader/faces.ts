@@ -37,11 +37,11 @@ function characters(range: string): Set<number> {
   return all;
 }
 
+const UPRIGHT: Faces = [[0, '']];
 /** Waits until the browser has every file text of `faces` is drawn with in `look`, so nothing
  *  is drawn in a system font while one is on its way (WebKit measured an italic ʽ at 6.67 px
  *  for Inter's 5.16 that way); and gives them, for the engine to measure with. The theme's
  *  own upright face is always among them: the browser is calibrated by it. */
-const UPRIGHT: Faces = [[0, '']];
 export async function facesReady(look: Resolved, faces: Faces[]): Promise<FontFile[]> {
   const there = files();
   const all = filesFor(look, [UPRIGHT, ...faces].flat(), (file, c) => !!there.get(file)?.has.has(c));

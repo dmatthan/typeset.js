@@ -146,7 +146,7 @@
         {/if}
         {#each shown as it, i (it.id)}
           {#if i === 0 || shown[i - 1].sec !== it.sec}<h3 lang={ui.lang}>{it.where}</h3>{/if}
-          <article class="item h{it.color}">
+          <article class="item">
             <button class="quote" lang={ui.lang} onclick={() => go(it)}>{it.quote}</button>
             {#if it.note}<p class="note">{it.note}</p>{/if}
             <div class="acts">

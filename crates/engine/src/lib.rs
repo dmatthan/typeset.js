@@ -243,7 +243,7 @@ impl Engine {
         Ok(self.presses.get_mut(&chain).unwrap())
     }
 
-    /// Reads an EPUB or text file; returns the new book's id.
+    /// Reads a book's file, of any kind the importers know; returns the new book's id.
     pub fn import(&mut self, bytes: &[u8], name: &str) -> Result<String, String> {
         let book = typeset_ingest::any(bytes, name).map_err(|e| e.to_string())?;
         Ok(self.insert(book))

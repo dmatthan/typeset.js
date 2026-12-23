@@ -78,7 +78,7 @@ export class Reader {
   /* ---------- what the reader does, by job ---------- */
   /** The theme, its faces and calibration, and the page painted with them. */
   appearance = new Appearance(this);
-  /** Highlights, notes, marks and the notebook they make (marking.ts). */
+  /** Highlights, notes and the notebook they make (marking.ts). */
   marking = new Marking(this);
   /** Hears of a highlight pressed: the page's side (asked.ts). */
   onPress: ((id: string) => void) | null = null;
@@ -374,9 +374,8 @@ export class Reader {
     const strip = this.strip!,
       book = strip.book;
     // the rest, a few chapters a call, nearest first: the engine answers one call at a time,
-    // and a whole book is one long call (half a second on a desktop, seconds on a phone), so
-    // a change made meanwhile waited for all of it, and each change after it for another
-    // whole book; now it goes between two calls, and a superseded layout asks for no more.
+    // and a whole book in one is long (half a second on a desktop, seconds on a phone). A
+    // change made meanwhile goes between two calls, and a superseded layout asks for no more.
     // (One call asked ahead, so the engine is never idle while the page takes an answer.)
     const all = new Map(strip.layouts);
     const calls = nearest(book.sections.length, sec, REST);
@@ -534,8 +533,6 @@ export class Reader {
       this.shownCol = col;
       ui.runhead = this.headFor(col);
       ui.page = col + 1;
-      // the paper's tint changes only at rest: changing it in motion repainted the whole
-      // window (background, curtains) every few frames
     }
   }
 

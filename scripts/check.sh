@@ -10,7 +10,7 @@ step() { printf '\n== %s\n' "$*"; }
 step "cargo test";              cargo test -q
 step "wasm";                    TYPESET_TEST_HOOKS=1 scripts/build-wasm.sh >/dev/null
 step "lint (scripts/lint.sh)";   scripts/lint.sh
-# (the projects CI runs: the dev build, the site, the package)
+# (in Chromium: the dev build, the site, the package; CI runs Firefox and WebKit too)
 step "playwright";              (cd app && npm test -- --reporter=line)
 # the press's numbers on a long novel
 step "press: middlemarch.epub"; cargo run -q --release -p typeset-engine --example setbook -- bench/fixtures/middlemarch.epub 20 610 23 | tail -2

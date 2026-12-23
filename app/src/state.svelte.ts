@@ -27,7 +27,7 @@ export const ui = $state({
   toast: '',
   toastOn: false,
   busy: '',
-  /** Columns in focus right now, and whether the chosen layout had to give way. */
+  /** Columns in focus right now. */
   cols: 1,
   /** A phone-sized window: one column as a spread. */
   phone: false,
@@ -47,6 +47,7 @@ export const ui = $state({
   boxed: false,
   /** Bumps when a tap asks the reader's bar to show or hide (touch). */
   barToggle: 0,
+  /** Fewer columns than the reader chose, for want of room. */
   colsReduced: false,
   /** Bumps whenever the columns are composed again: a new measure, a setting, the whole
    *  book's layout arriving (column counts become exact). */

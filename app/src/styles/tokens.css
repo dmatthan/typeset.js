@@ -46,8 +46,7 @@
   --hl2: oklch(0.88 0.1 150 / 0.5);
   --hl3: oklch(0.86 0.08 240 / 0.5);
   --hl4: oklch(0.86 0.1 350 / 0.45);
-  /* the same colours opaque and stronger, where a highlight's colour is shown as a mark of
-     its own (a notebook's bars, a note card's edge, the chip's choices) */
+  /* the same colours opaque and stronger: a highlight's colour shown by itself, to choose */
   --hs1: oklch(0.8 0.15 92);
   --hs2: oklch(0.7 0.14 150);
   --hs3: oklch(0.66 0.13 245);
@@ -297,22 +296,6 @@ textarea:focus {
   padding: 0 1px;
 }
 
-/* a text field in a dialog or panel: one height, frame and face throughout (its width and
-   place are its own) */
-.field {
-  height: 44px;
-  box-sizing: border-box;
-  border: 1.5px solid var(--rule);
-  border-radius: var(--r-m);
-  background: var(--surface);
-  color: var(--ink);
-  font: 500 var(--t-m) / 1 var(--f-ui);
-  padding: 0 14px;
-  outline: none;
-}
-.field:focus {
-  border-color: var(--accent);
-}
 /* a round icon button on the page's surface: the reader's top bar, and its menu at the foot */
 .ibtn {
   appearance: none;

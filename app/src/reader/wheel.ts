@@ -10,8 +10,7 @@
  *  taken for a mouse a page an event. (The track does not follow a trackpad's swipe one to one:
  *  its momentum, thousands of pixels in a second, would carry it several columns a flick.)
  *
- *  Pure of the page: `feed` takes what the events say, `turn` is called with each turn,
- *  `kept` with the log of the gestures last seen (input.ts keeps it: `diag.input`). */
+ *  Pure of the page: `feed` takes what the events say, `turn` is called with each turn. */
 
 /** One wheel event, as far as this needs it: its delta along its main axis in px, the
  *  delta's unit as the event gave it (0 px, 1 lines, 2 pages), the engine's older
@@ -36,7 +35,6 @@ const FALLEN = 0.6,
 
 interface Gesture {
   mouse: boolean;
-  t0: number;
   last: number;
   /** A mouse's: notches turned so far, its notch `q`. A trackpad's: px since its swipe began. */
   acc: number;
@@ -46,7 +44,6 @@ interface Gesture {
   dir: number;
   peak: number;
   low: number;
-  log: [number, number][];
 }
 
 /** Whether an event begins a mouse wheel's gesture. It does when:
@@ -75,24 +72,14 @@ export class Wheel {
   private g: Gesture | null = null;
   /** The notch of the mouse last seen, px. */
   private notch = 0;
-  /** Recent gestures, kept for diagnosis (a real device's events, to tune by). */
-  readonly log: { kind: string; events: [number, number][] }[] = [];
 
-  constructor(
-    private turn: (d: 1 | -1) => void,
-    private kept: (log: Wheel['log']) => void = () => {},
-  ) {}
+  constructor(private turn: (d: 1 | -1) => void) {}
 
   feed(e: WheelInput) {
     const v = e.delta;
     if (!v) return;
     let g = this.g;
-    if (g && e.t - g.last > QUIET) {
-      this.keep(g);
-      g = null;
-    }
-    if (!g) g = this.g = this.begin(e);
-    if (g.log.length < 60) g.log.push([Math.round(e.t - g.t0), +v.toFixed(2)]);
+    if (!g || e.t - g.last > QUIET) g = this.g = this.begin(e);
     g.last = e.t;
     // a "mouse" whose events stop looking like a wheel's is a trackpad, whose page has turned
     if (g.mouse && e.mode === 0 && !notchy(v, g.q))
@@ -105,7 +92,7 @@ export class Wheel {
     const mouse = isMouse(e, this.notch),
       q = Math.abs(e.delta);
     if (mouse) this.notch = q;
-    return { mouse, t0: e.t, last: e.t, acc: 0, q, turned: false, dir: 0, peak: 0, low: Infinity, log: [] };
+    return { mouse, last: e.t, acc: 0, q, turned: false, dir: 0, peak: 0, low: Infinity };
   }
 
   /** A mouse: each notch a column, parts of one adding up (a turn at the half, so the wheel
@@ -138,11 +125,5 @@ export class Wheel {
     g.dir = Math.sign(g.acc);
     this.turn(g.dir as 1 | -1);
     Object.assign(g, { turned: true, peak: m, low: m });
-  }
-
-  private keep(g: Gesture) {
-    this.log.push({ kind: g.mouse ? 'mouse' : 'trackpad', events: g.log });
-    if (this.log.length > 30) this.log.shift();
-    this.kept(this.log);
   }
 }

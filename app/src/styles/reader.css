@@ -82,7 +82,7 @@ html.boxed body {
   height: var(--colH);
   will-change: transform;
 }
-/* no paint containment: marks and note dots sit in the gutter, outside the column */
+/* no paint containment: note dots sit in the gutter, outside the column */
 .col {
   position: absolute;
   top: 0;
@@ -92,7 +92,7 @@ html.boxed body {
 }
 /* The curtains: paper either side of the spread, so nothing beside it shows; the columns
    built ahead of a turn pass under them like pages under a frame. Each begins at the
-   middle of the gutter (its inner half is the column's, for its marks and note dots) and
+   middle of the gutter (its inner half is the column's, for its note dots) and
    fades to paper within the outer half, so a neighbour begins under paper: 10 px, as
    the narrowest gutter allows (a phone's 24: a fade ending where the neighbour's lines end
    let one edge pixel of a glyph through, by one level). Not a mask over the track: WebKitGTK re-composited a

@@ -277,19 +277,17 @@ const LINE_CLASSES: [number, string][] = [
   [Flag.Right, ' r'],
   [Flag.Center, ' c'],
   [Flag.Head, ' hd'],
-  [Flag.Cell, ' cell'],
 ];
 
-/** A line of text: its classes (its flags'; a signature in small caps, fill.rs; a marked
- *  paragraph's), where it sits, the size a smaller table is set at, the spacing a line the
- *  press shrank needs, and around it a reader's mark beside the paragraph and the dots of
- *  its notes. */
+/** A line of text: its classes (its flags'; a signature in small caps, fill.rs), where it
+ *  sits, the size a smaller table is set at, the spacing a line the press shrank needs, and
+ *  beside it the dots of its notes. */
 function textHTML({ flags, spaces, top, bi, b, x, avail, nat, s, e }: Line, { M, highlightsOf }: Draw): string {
   let cls = 'ln';
   for (const [bit, c] of LINE_CLASSES) if (flags & bit) cls += c;
   if (b.k === BlockKind.Sign) cls += ' sc2';
   const left = rtl(b) ? ((cls += ' rtl'), M.colW - x - avail) : x;
-  // an indented line knows its indent, so a mark's bar and wash start at the column's edge
+  // an indented line knows its indent, so the wash and bar of a paragraph picked start at the column's edge
   let style = `top:${top}px;left:${left.toFixed(2)}px;width:${avail.toFixed(2)}px${x > 0 ? `;--x:${x.toFixed(2)}px` : ''}`;
   // a table set smaller: its size, and optical sizes to match (as the press measures)
   const sized = flags & Flag.Sized ? spaces / 16 : 0;

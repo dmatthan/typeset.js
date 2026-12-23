@@ -31,10 +31,9 @@
   import { editor } from './editor.svelte';
   import { shell } from '../core/shell';
 
-  let { reader, page: startPage = 'main' }: { reader: Reader; page?: Page } = $props();
+  let { reader }: { reader: Reader } = $props();
   type Page = 'main' | 'style';
-  // svelte-ignore state_referenced_locally
-  let page = $state<Page>(startPage);
+  let page = $state<Page>('main');
   let panel: HTMLElement;
   const prev = document.activeElement as HTMLElement | null;
 
@@ -191,7 +190,7 @@
 
   const card = (t: Theme) => {
     const p = resolve(t, dark).palette;
-    return p ? `--pp:${p.paper};--pi:${p.ink};--pa:${p.accent}` : '';
+    return p ? `--pp:${p.paper};--pi:${p.ink}` : '';
   };
   const face = (t: Theme) => {
     const r = resolve(t, dark);

@@ -159,7 +159,7 @@ It has rounded corners and a 1 px border in the page's text colour: `border-radi
 | --- | --- |
 | `src` | the book: EPUB, Word (`.docx`), Markdown (an address ending in `.md` or `.markdown`) or plain text. An EPUB whose spine says `page-progression-direction="rtl"` turns from right to left |
 | `chapters` | only these: `3`, `1-3`. The book is then those alone: `start`, `goTo` and the events count from the first of them |
-| `start` | where the book opens: `text` (its first chapter, past the title page) a chapter's number, `2`, or a place, `epubcfi(…)`. A place kept with `remember` comes first |
+| `start` | where the book opens: `text` (its first chapter, past the title page), a chapter's number, `2`, or a place, `epubcfi(…)`. A place kept with `remember` comes first |
 | `theme` | `book` (the default), `slate`, `linen`, `clear`, `warm` or `open` |
 | `paper` | the paper the book is set on: a colour, or `page` (whatever is behind the element); a dark one reads dark. Without it, the theme's own |
 | `size` | the type, in steps from the theme's own size, as the reader's size buttons go: `-6` to `6` |
@@ -355,8 +355,8 @@ What has no counterpart:
   alignment, breaks), not applied.
 - **Scrolled flow.** There are only pages. A book in fixed layout is read with its pictures and
   words following one another.
-- **An `ArrayBuffer`, an unpacked book, or request headers.** A book is one file at an address
-  the reader's browser can fetch; on another site, one that allows it (CORS).
+- **An unpacked book.** A book is one file. One at an address on another site needs that site to
+  allow it (CORS).
 
 ## Samples
 

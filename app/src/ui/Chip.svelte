@@ -1,6 +1,9 @@
 <script module lang="ts">
   /** The menu for a selection or a highlight: its colours, a note, and (a highlight's)
    *  copy with the reference and remove; placed clear of what it is for. */
+  const GAP = 12,
+    EDGE = 10;
+  type Band = [number, number];
   /** Where the menu goes, in the stage's coordinates, kept inside it. A mouse's: above what
    *  it is for (below, under the bar's band), its middle over the selection's. A finger's
    *  selection has the system's menu beside it (Copy, Look Up), above it or below it as the
@@ -9,9 +12,6 @@
    *  is; below it, where the page's number is) is farther from the selection, in the middle
    *  across, over no text. The system's hugs the selection, so it is never there. A
    *  highlight a finger taps has its menu there too, the one place a phone's menu is. */
-  const GAP = 12,
-    EDGE = 10;
-  type Band = [number, number];
   function place(
     c: { x: number; y: number; b?: number; finger?: boolean },
     w: number,

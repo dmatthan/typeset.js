@@ -346,7 +346,7 @@ export class Motion {
     this.toward(target, T);
   }
 
-  /* ---------- direct manipulation (trackpad, drag) ---------- */
+  /* ---------- direct manipulation (a drag) ---------- */
   private directFrom = 0;
   directStart() {
     this.sync();
@@ -387,9 +387,7 @@ export class Motion {
     return (1 / (1 - Math.min(e, 0.599999) / 0.6) - 1) / 0.9;
   }
 
-  /** Fingers lifted: glide to a boundary in the direction of travel. `flicked` means the
-   *  system's momentum began, which says the hand threw the track: it goes on to the next
-   *  boundary that way. */
+  /** Fingers lifted: glide to a boundary in the direction of travel. */
   directEnd() {
     if (this.mode !== 'direct') return;
     // a hand that paused before letting go has no velocity left
