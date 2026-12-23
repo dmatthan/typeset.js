@@ -1,0 +1,30 @@
+# Which of its files each character of a bundled font is in (scripts/subset-fonts.py): the first
+# part here whose Unicode ranges have it, or `ext`, the rest of the font. A browser fetches a
+# file only for text that uses it.
+
+core    # <name>.ttf: what nearly every book uses
+0000-024F
+0259
+02B0-036F
+1E00-1EFF
+2000-206F
+20A0-20CF
+2100-215F
+2190-2199
+2212
+2215
+221E
+2260
+2264-2265
+25CA
+FB00-FB06
+FEFF
+FFFD
+
+sym     # <name>.sym.ttf: symbols, one of which (↩ after a note) many books have
+2070-2BFF
+1F000-1FBFF
+
+none    # in no file: characters for private use, which mean something else in every font
+E000-F8FF
+F0000-10FFFF

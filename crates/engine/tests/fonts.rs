@@ -1,7 +1,7 @@
 //! Which faces a book says it is set in, section by section, and that the files with those
 //! characters set it as every file there is would.
 use typeset_engine::faces::{Faces, beside, of_section};
-use typeset_engine::{Engine, Request};
+use typeset_engine::{Engine, PARTS, Request};
 use typeset_press::Family;
 
 const ITALIC: u8 = 1;
@@ -12,8 +12,9 @@ const REGULAR: u8 = 8;
 fn root(path: &str) -> Vec<u8> {
     std::fs::read(format!("{}/../../{path}", env!("CARGO_MANIFEST_DIR"))).unwrap()
 }
+const FONTS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/fonts");
 fn file(name: &str) -> Vec<u8> {
-    root(&format!("assets/fonts/{name}"))
+    std::fs::read(format!("{FONTS}/{name}")).unwrap()
 }
 
 /// The faces of each of a Markdown text's sections.
@@ -70,8 +71,13 @@ const FILES: [(&str, &str, bool); 6] = [
 fn all_files() -> Vec<(String, bool, Vec<u8>, Family)> {
     let mut out = Vec::new();
     for (family, name, italic) in FILES {
-        for (part, end) in [("", ".ttf"), ("~ext", ".ext.ttf")] {
-            let bytes = file(&format!("{name}{end}"));
+        for part in PARTS {
+            let path = format!("{name}{}.ttf", part.replace('~', "."));
+            // (a face has no file for a part it has no characters of)
+            if !std::fs::exists(format!("{FONTS}/{path}")).unwrap() {
+                continue;
+            }
+            let bytes = file(&path);
             out.push((format!("{family}{part}"), italic, bytes.clone(), Family::of(vec![bytes])));
         }
     }
@@ -85,7 +91,7 @@ fn chosen(faces: &[Faces], chain: &[&str], files: &[(String, bool, Vec<u8>, Fami
     for (face, letters) in faces.iter().chain([&upright]).flatten() {
         let from: Vec<usize> = chain
             .iter()
-            .flat_map(|f| [f.to_string(), format!("{f}~ext")])
+            .flat_map(|f| PARTS.map(|part| format!("{f}{part}")))
             .filter_map(|f| files.iter().position(|x| x.0 == f && x.1 == (face & ITALIC != 0)))
             .collect();
         if face & MONO == 0 {

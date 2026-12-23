@@ -120,8 +120,8 @@ test('a book opens with the faces its first page is set in; the rest come with t
     return { first: named(true), rest: named(false) };
   });
   expect(first).toEqual(['Literata.ttf']);
-  // (of Inter, only the part with the arrow, in the upright its arrows are in)
-  expect(rest).toEqual(['Inter.ext.ttf', 'Literata-Italic.ext.ttf', 'Literata-Italic.ttf']);
+  // (of Inter, only its symbols, in the upright the arrows are in)
+  expect(rest).toEqual(['Inter.sym.ttf', 'Literata-Italic.ext.ttf', 'Literata-Italic.ttf']);
 });
 
 test('Linen, whose face has a file for each weight, fetches those it sets and no others', async ({ page: p }) => {

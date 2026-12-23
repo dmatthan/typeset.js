@@ -126,6 +126,9 @@ impl Request {
 pub const DEFAULT_FAMILY: &str = "Literata";
 /// The face of preformatted text.
 pub const MONO_FAMILY: &str = "JetBrains Mono";
+/// What follows a family's name in that of each of its parts, a file each: its core, its
+/// symbols, the rest (app/src/core/fonts.ts).
+pub const PARTS: [&str; 3] = ["", "~sym", "~ext"];
 
 /// A book's sections as laid out for one request: another request's take their place.
 struct Layouts {
@@ -206,8 +209,8 @@ impl Engine {
         if !Arc::make_mut(fam).add(bytes) {
             return Err(format!("a font file for {family} could not be read"));
         }
-        // anything set with this family is stale (an extension changes every chain it joins)
-        if family.starts_with(MONO_FAMILY) || family.ends_with("~ext") {
+        // anything set with this family is stale (another part changes every chain it joins)
+        if family.starts_with(MONO_FAMILY) || family.contains('~') {
             self.presses.clear();
         } else {
             self.presses.retain(|k, _| !k.iter().any(|f| f == family));
@@ -222,23 +225,19 @@ impl Engine {
 
     /// The press for a request's typeface: its known families in order.
     fn press(&mut self, font: &[String]) -> Result<&mut Press, String> {
-        // each family followed by its extension, if loaded: the page picks between a bundled
-        // face's two files by unicode-range, which is this order (fonts.css)
-        let mut chain: Vec<String> = Vec::new();
-        // (a fallback face may have come with its extension alone: `faces`)
-        for f in font {
-            chain.extend([f.clone(), format!("{f}~ext")].into_iter().filter(|f| self.has_family(f)));
-        }
+        // each family with the parts of it that are loaded: the page picks between a bundled
+        // face's files by unicode-range, and no two have the same character (fonts.css)
+        // (a fallback face may have come with its symbols alone: `faces`)
+        let parts = |f: &str| PARTS.map(|part| format!("{f}{part}")).into_iter().filter(|f| self.has_family(f));
+        let mut chain: Vec<String> = font.iter().flat_map(|f| parts(f)).collect();
         if chain.is_empty() {
             chain.push(DEFAULT_FAMILY.to_string());
         }
         if !self.presses.contains_key(&chain) {
             let fams = chain.iter().filter_map(|f| self.families.get(f).cloned()).collect();
             let tf = Typeface::new(fams).ok_or("no fonts are loaded")?.with_ruler(self.ruler.clone());
-            let mono_ext = format!("{MONO_FAMILY}~ext");
-            let mono = self.families.get(MONO_FAMILY).filter(|f| !f.files.is_empty()).and_then(|f| {
-                Typeface::new([Some(f.clone()), self.families.get(&mono_ext).cloned()].into_iter().flatten().collect())
-            });
+            let mono = Typeface::new(parts(MONO_FAMILY).filter_map(|f| self.families.get(&f).cloned()).collect())
+                .filter(|_| self.has_family(MONO_FAMILY));
             self.presses.insert(chain.clone(), Press::new(tf).with_mono(mono));
         }
         Ok(self.presses.get_mut(&chain).unwrap())

@@ -29,7 +29,7 @@ function typeface(name: string, file: string): Promise<void> {
       const got = await fetch(at('fonts/' + file), { cache: 'force-cache' })
         .then(x => (x.ok ? x.arrayBuffer() : null))
         .catch(() => null);
-      if (!got) throw new Error(`the typeface ${name.replace('~ext', '')} could not be fetched`);
+      if (!got) throw new Error(`the typeface ${name.split('~')[0]} could not be fetched`);
       eng.addFont(name, new Uint8Array(got));
     })();
     p.catch(() => loading.delete(file));

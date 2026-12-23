@@ -686,11 +686,11 @@ mod tests {
 
     #[test]
     fn fallback_sets_missing_characters_in_the_next_family() {
-        // (bundled faces come as a core file and an extension, chained as the page picks
-        // between them: Cyrillic is in Literata's extension)
+        // (bundled faces come in parts, chained as the page picks between them: Cyrillic is
+        // in the last of Literata's)
         let tf = Typeface::new(vec![
             fam(&["Newsreader.ttf"]),
-            fam(&["Newsreader.ext.ttf"]),
+            fam(&["Newsreader.sym.ttf"]),
             fam(&["Literata.ttf"]),
             fam(&["Literata.ext.ttf"]),
         ])

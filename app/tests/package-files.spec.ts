@@ -22,7 +22,7 @@ test('the package holds the reader and nothing else: no build inputs', () => {
     /^embed\.html$/,
     /^(typeset|cover|steady)\.js$/,
     /^assets\/[\w-]+\.(js|css|wasm)$/,
-    /^fonts\/[\w-]+(\.ext)?\.ttf$/,
+    /^fonts\/[\w-]+(\.(sym|ext))?\.ttf$/,
     /^fonts\/[\w]+-OFL\.txt$/,
     /^hyph\/[\w-]+\.bin$/,
     /^hyph\/LICENSE-[\w-]+$/,
