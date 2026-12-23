@@ -8,7 +8,7 @@
 /** @type {WeakSet<HTMLElement>} */
 const known = new WeakSet();
 
-/** Watches a box, for as long as it is there.
+/** Watches a box, for as long as it is on its page.
  *  @param {HTMLElement} box */
 export function steady(box) {
   if (known.has(box)) return;
@@ -33,18 +33,31 @@ export function steady(box) {
     const h = `${own}px !important`;
     rule.textContent = on ? `:host(:not([open])) { height: ${h}; min-height: ${h}; max-height: ${h}; }` : '';
   };
-  const watch = new ResizeObserver(() => {
+  // (as the window is resized, before the page is drawn for it: the box is never seen at the
+  // height it is not to have)
+  const resized = () => {
+    if (!box.isConnected) {
+      removeEventListener('resize', resized);
+      watch.disconnect();
+      rule.remove();
+      clip.remove();
+      known.delete(box);
+      return;
+    }
     const w = document.documentElement.clientWidth,
       now = tall.offsetHeight;
-    // (taken off the page)
-    if (!now) return;
     if (w !== width || Math.abs(now - whole) > whole / 4) {
       keep(false);
       [width, whole] = [w, now];
     } else if (!kept && now !== vh && box.offsetHeight !== own) keep(true);
     vh = now;
     if (!kept) own = box.offsetHeight;
+  };
+  // (its height as the page changes it, the window as it was)
+  const watch = new ResizeObserver(() => {
+    if (!kept && tall.offsetHeight === vh) own = box.offsetHeight;
   });
-  watch.observe(tall);
+  resized();
+  addEventListener('resize', resized);
   watch.observe(box);
 }
