@@ -37,7 +37,8 @@ The import does nothing on a server, so a page rendered there first (Next.js, As
 SvelteKit) may import it as it is.
 
 Without npm, unpack `typeset.js.zip` from a
-[release](https://github.com/dmatthan/typeset.js/releases) into a folder of your site instead.
+[release](https://github.com/dmatthan/typeset.js/releases) where your site is served from: it
+holds the folder, `typeset`.
 
 The package has its types: the elements' (`document.querySelector('typeset-book')` is a
 `TypesetBook`), their events' details, and what `open()` takes.
@@ -65,7 +66,8 @@ book a reader opens is then less than half the download. (nginx, as it comes, co
 HTML: `gzip on; gzip_types application/wasm font/ttf text/javascript text/css;`)
 
 If the folder is not served, the page hears `typeset-error` and the console says where the
-reader was looked for.
+reader was looked for. The folder is shown in a frame, so if your site forbids framing for every
+page (`X-Frame-Options: DENY`, or `frame-ancestors 'none'`), let your own pages frame this one.
 
 **Vite.** Import the package in a script. For a site under a `base`, say so beside the import:
 
@@ -155,8 +157,8 @@ It has rounded corners and a 1 px border in the page's text colour: `border-radi
 
 | Attribute | |
 | --- | --- |
-| `src` | the book: EPUB, Word (`.docx`) or Markdown. An EPUB whose spine says `page-progression-direction="rtl"` turns from right to left |
-| `chapters` | only these: `3`, `1-3` |
+| `src` | the book: EPUB, Word (`.docx`), Markdown (an address ending in `.md` or `.markdown`) or plain text. An EPUB whose spine says `page-progression-direction="rtl"` turns from right to left |
+| `chapters` | only these: `3`, `1-3`. The book is then those alone: `start`, `goTo` and the events count from the first of them |
 | `start` | where the book opens: `text` (its first chapter, past the title page) a chapter's number, `2`, or a place, `epubcfi(…)`. A place kept with `remember` comes first |
 | `theme` | `book` (the default), `slate`, `linen`, `clear`, `warm` or `open` |
 | `paper` | the paper the book is set on: a colour, or `page` (whatever is behind the element); a dark one reads dark. Without it, the theme's own |
@@ -168,19 +170,21 @@ It has rounded corners and a 1 px border in the page's text colour: `border-radi
 | `appearance` | `light` or `dark`; without it, the system's |
 | `back` | a way back, shown as Back: an address (opened in the page's window), or with no value the page's own history. Without it, none (the page is the way back) |
 | `end-href`, `end-label` | a way on, on a card at the end |
-| `remember` | keep the reader's place, highlights and bookmarks in the browser, also when the book's file changes (off by default) |
+| `remember` | keep the reader's place, highlights, bookmarks and settings in the browser, also when the book's file changes (off by default) |
 | `ui` | the reader's own interface: `full` (the default: Back where asked for, a bookmark, Expand, and a menu with the contents, find, and type and theme; arrows at the foot), `minimal` (the title and page number only) or `none`. Keys follow what is shown: with `minimal` or `none` the book turns pages and follows links, nothing more |
-| `off` | features to turn off, any of `contents settings find highlights links arrows` (`highlights` includes bookmarks; `arrows` are the ones at the foot, in the book's box); their buttons, keys and Help entries are removed |
+| `off` | features to turn off, any of `contents settings find highlights links arrows` (`highlights` includes bookmarks; `arrows` are the ones at the foot, in the book's box); their buttons, keys and Help entries are removed. The methods below work all the same |
+| `title` | what a screen reader calls the frame: the book's title, say (`A book` by default) |
 
 In its box a book is set at its theme's own size, made for a phone and a page beside other
 text; over the window on a computer, three steps larger. `size` counts from either.
 
 How the book is set (`size` to `appearance`) is where a reader starts from: they may change it
-in the reader, and their change stays. A value an attribute does not take is left out, and the
-browser's console says what it takes.
+in the reader, and their change stays while the page is open, and for later visits with
+`remember`. A value one of these or `start` does not take is left out, and the browser's console
+says what it takes.
 
 An attribute changed later (`src` too) opens the book again with it, and `typeset-ready` comes
-again.
+again. Without `remember`, the reader's place and highlights go with the old one.
 
 A book far down a page is fetched only as it is scrolled near, and `typeset-ready` comes then
 (as an `<iframe loading="lazy">` does, by the browser's own distance).
@@ -250,20 +254,47 @@ goes back one step, and the browser's Back returns to the page.
 Its content (a button, an image, any element) opens the book over the whole window; a link
 (to the file, say, for a page without scripts) is followed only into a new tab. With no content it
 shows the book's cover: an EPUB's own, read from the file, or `cover="/cover.jpg"`; `title`
-labels it. It takes `<typeset-book>`'s attributes except `back`: × or the browser's Back
-closes the book and restores the page. It sends `typeset-open` and `typeset-close`; the
+labels it; `typeset-open::part(cover)` sizes it. It takes `<typeset-book>`'s attributes except
+`back`: × or the browser's Back closes the book and restores the page. (With `ui="minimal"` or
+`none` there is no ×: Escape, the browser's Back, or a button of your own with `close()`.) It sends `typeset-open` and `typeset-close`; the
 reader's events come from the `<typeset-book>` it opens (`element.book`).
 
 ```js
-const reading = open({ src: '/books/book.epub', chapters: '3' });   // reading.close()
+const reading = open({ src: '/books/book.epub', chapters: '3' }, () => console.log('closed'));
+// reading.book, reading.close()
 ```
 
 ### `<typeset-library>`
 
 A shelf from a JSON list, `[{ "title", "author", "src", "cover" }]`; each book opens in
-place. Without `cover`, an EPUB's own cover is read from the file with range requests. Its `remember`, `ui`, `off`
-and all that says where a book opens and how it is set go to each book it opens. What that book
+place. Without `cover`, an EPUB's own cover is read from the file with range requests. Its `remember`, `start`,
+`theme`, `ui`, `off`, and `size` to `appearance` go to each book it opens. What that book
 tells is heard on the library, and `library.book` is the `<typeset-book>`, while one is open.
+
+## What is read
+
+- **The text:** headings, emphasis, quotations, verse, notes (opened where they are called),
+  links, tables, numbered and nested lists, code in a block or a sentence, text struck through,
+  pictures, SVG and MathML. Of a Word file, no tables, pictures or links yet; of a Markdown file,
+  no pictures.
+- **A publisher's design:** what its styles mean for the structure (alignment, indents, breaks,
+  the space around things). The typeface, size and colours are the theme's.
+- **Hyphenation** in English, German, French, Spanish, Italian, Portuguese, Dutch, Swedish,
+  Danish, Norwegian, Finnish, Polish, Czech, Russian and Latin, by the language the book says it
+  is in; one that says none is taken for English.
+
+## What stays in the browser
+
+Nothing about a reader is sent anywhere. In their own browser, under the address the reader is
+served from:
+
+- **with `remember`:** the place, highlights, bookmarks and settings, and the book, until they
+  clear the site's data;
+- **without it:** the book alone, so that a page opened again is quick. It is removed when
+  another book is opened a day or more later.
+
+Where a browser refuses storage, the book opens all the same, and with `remember` the console says
+that nothing will be kept.
 
 ## Coming from epub.js
 

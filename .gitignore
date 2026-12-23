@@ -11,10 +11,7 @@ app/src/core/pkg/
 test-results/
 __pycache__/
 
-# the maintainer's own: notes, test books, font sources (a git repository of its own,
-# linked in below where the code expects them)
+# the maintainer's own notes (a git repository of its own, linked in below)
 .private/
 /CLAUDE.md
 /docs
-/corpus
-/assets-src

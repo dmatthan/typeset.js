@@ -6,7 +6,7 @@ description: The tag names the release version, and CI passed on the tagged comm
 runs:
   using: composite
   steps:
-    - name: The tag names the version every manifest carries
+    - name: The tag names the package's version
       shell: bash
       run: node scripts/version.mjs --tag "$GITHUB_REF_NAME"
     - name: CI passed on the tagged commit

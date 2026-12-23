@@ -10,7 +10,7 @@
  *   tap     a set (Space) or one column (arrows) on a minimum-jerk curve
  *   cruise  a held key or press: speed eases up to a calm cruise, then on release the
  *           track decelerates onto the next boundary ahead (worked out ahead: `Cruise`)
- *   direct  a trackpad or a drag moves the track 1:1; on release it settles on the column
+ *   direct  a drag moves the track 1:1; on release it settles on the column
  *           nearest where the hand let go (a flick: the next one that way)
  *
  * A move toward a target, and a cruise, are known when they start, so they are handed to

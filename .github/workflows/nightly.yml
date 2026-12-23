@@ -1,5 +1,5 @@
-# Every night, what is too slow for each pull request: every gate with the CPU slowed 4×
-# (scripts/check.sh --slow), where what depends on timing fails, the importers' fuzzing ten
+# Every night, what is too slow for each pull request: every gate, then the browser tests with
+# the CPU slowed 4× (scripts/check.sh --slow), where what depends on timing fails, the importers' fuzzing ten
 # times as long as CI's, and the generated files (fonts, hyphenation patterns, shadows) made
 # again from their pinned sources, which must give the committed bytes. A test that fails here
 # for a known reason is marked `test.fixme` with its issue. A failed night opens an issue, or

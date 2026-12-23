@@ -3,74 +3,11 @@
 //   <script type="module" src="/typeset/typeset.js"></script>
 //   <typeset-book src="/books/sample.epub"></typeset-book>
 //
-// The element is a page's shape by itself (500 by 650 px, less where there is less room; two
-// or three pages wide with columns="2" or "3"), in the middle of its column; the page's own
-// width, height and margin on it win, as on anything else. The reader runs in a frame
-// from the folder this file is in, the site's own (`npx typeset.js public/typeset` puts it
-// there); a copy of this file bundled into the site's own script is told where that
-// folder is served: serveFrom('/typeset/') (the package's entry, index.js, says so).
-//
-// <typeset-book> attributes:
-//   src        the book: EPUB, Word (.docx) or Markdown, by its address
-//   chapters   only these, as "3" or "1-3" (the book's chapters, counted from 1)
-//   start      where it opens: "text" (its first chapter, past the title page), a chapter's
-//              number, or an EPUB CFI; a place kept (remember) comes first
-//   theme      book (the default), slate, linen, clear, warm or open
-//   size       the type, in steps from the theme's own size: -6 to 6
-//   margins    -10 to 10, wider as it grows; line-spacing 1 to 2; columns 1, 2 or 3 (as many
-//              as fit, without it); align "justify" or "start"; appearance "light" or "dark"
-//              (the system's, without it). Each is where the reader starts from: they may
-//              change it, and their change stays
-//   paper      the paper the book is set on: a colour, or "page" (whatever is behind the
-//              element); the theme's ink is kept where it reads on it, and a dark paper
-//              reads dark. Without it, the theme's own paper
-//   back       a way back, shown as Back: an address (opened in this page's window), or
-//              with no value this page's own history ("typeset-back", which the page may
-//              cancel to go its own way). Without it, none: the page is the way back
-//   end-href   at the end, a way on ("Continue reading" by default: end-label)
-//   end-label
-//   remember   the reader's place and highlights kept in this browser (off by default)
-//   ui         how much of the reader's own interface shows: full (the default), minimal
-//              (the book's title above and the page's number below, alone) or none
-//   off        what the reader does not offer, any of: contents settings find highlights links arrows
-// One changed later opens the book again with it ("typeset-ready" comes again).
-// Events: "typeset-ready" (detail.title, detail.chapters, how many, and detail.contents: each
-// entry's section, from 1, its title, and its chapter's number if it is one),
-// "typeset-progress" (detail.at, 0 to 1; page and pages; section, chapter and title, as in the
-// contents; cfi, the first text in view), "typeset-end", "typeset-error" (detail.message), "typeset-back" (cancelable),
-// "typeset-place" (detail.place: "box", or "window" when the reader's Expand fills the page's
-// window; Full screen past it is the browser's, × Close puts it back in one press).
-// Methods, once ready: next() and prev() turn the pages; goTo({ chapter }), goTo({ section })
-// (an entry of the contents), goTo({ cfi }) (an EPUB's own way to name a place, as the events
-// give it) or goTo({ at }) (0 to 1, as "typeset-progress" says it);
-// await find(words), its matches marked in the book, gives { total, results } (at most the
-// first 1000: each its number, goTo({ result }), its words, match, with those before and
-// after, and its section, chapter and title), and find('') puts the marks away. await
-// highlight({ color, note }) highlights what the reader has selected ("typeset-select",
-// detail.text, '' when it goes; yellow, green, blue or pink), highlights() lists them,
-// changeHighlight(id, { color, note }) and removeHighlight(id) as they say, goTo({ highlight })
-// goes to one ("typeset-highlights", detail.highlights, whoever changes them; "typeset-press",
-// one the reader presses), setHighlights(list) puts back those the page kept; setTheme(name, or a
-// theme as the reader exports one: { format: "typeset-theme/1", … }).
-//
-// <typeset-open src="/books/sample.epub">…</typeset-open>: what it holds (the page's own
-//   button, a picture, any element) opens the book over the whole window; holding
-//   nothing, it shows the book's cover (an EPUB's own, read from the file; "cover" names
-//   another, "title" the book). The reader opens with × Close, which, as the browser's Back
-//   does, gives the page back as it was. Attributes as <typeset-book>'s, but back. Events:
-//   "typeset-open", "typeset-close"; the reader's own come from the <typeset-book> it
-//   opens (its "book", while open).
-// open({ src, chapters, theme, … }): the same from a page's own script (import it from
-//   this file); returns { book, close() }.
-// serveFrom(path): where the reader's folder is served, when this file is not in it;
-//   before any book is shown.
-//
-// <typeset-library src="/books.json">: a shelf from a list of books,
-//   [{ "title", "author", "src", "cover" }], each opened in place. A book with no cover
-//   named shows its EPUB's own, read from the file as its tile comes into view (a few
-//   small range requests; a host that does not take them sends the file whole, read
-//   only up to 4 MB). Its remember, ui, off and all that says how a book is set are each
-//   book's. What a book tells comes from it, and "book" is the one open.
+// The reader runs in a frame from the folder this file is in, the site's own (`npx typeset.js
+// public/typeset` puts it there); a copy of this file bundled into the site's own script is
+// told where that folder is served: serveFrom('/typeset/') (the package's entry, index.js,
+// says so). What the elements take, tell and do is in the package's README, and typed in
+// index.d.ts.
 
 // (imported on a server too, where a framework renders the page first: nothing is shown or
 // defined there, and the browser's own import does both)
