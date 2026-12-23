@@ -283,8 +283,8 @@ pub struct Measurer {
     cache: Vec<FxHashMap<Box<str>, f32>>,
     /// What a character and a space beside it are kerned by, in a style (`kern`).
     kerns: FxHashMap<(char, bool, u8), f32>,
-    /// Words as the breaker takes them (`brk::push_word`).
-    pub(crate) cut: crate::brk::Cut,
+    /// Words as the breaker takes them (`items::push_word`).
+    pub(crate) cut: crate::items::Cut,
     /// What measures code (`style::CODE`), once some is met.
     code: Option<Box<Measurer>>,
     buf: Option<harfrust::Buffer>,
