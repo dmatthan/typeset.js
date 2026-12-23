@@ -361,9 +361,9 @@ export class TypesetBook extends Base {
    *  nothing, so it is said here, and a page under a book opened over it is given back. */
   arrived() {
     if (reader.origin !== location.origin) return;
-    if (this.frame.contentDocument?.querySelector('script[src*="assets/embed-"]')) return;
+    if (this.frame.contentDocument?.documentElement.dataset.reader === '') return;
     const at = new URL('.', reader).pathname;
-    const message = `There is no reader at ${at} on this site. Put it there with “npx typeset.js”, or say where it is with serveFrom().`;
+    const message = `There is no reader at ${at} on this site, or not all of it. Put it there with “npx typeset.js”, or say where it is with serveFrom().`;
     console.error('typeset.js: ' + message);
     tell(this, 'error', { message });
     this.collapse();

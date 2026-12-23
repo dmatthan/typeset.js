@@ -5,7 +5,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readd
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { ready } from './page';
+import { heardOf, hostPage, ready } from './page';
 
 // (the pages as they come: an embed's storage is what the test of it checks; base.ts)
 test.use({ motion: null });
@@ -178,6 +178,26 @@ test("a reader's folder that is not served is said so, on the page and in the co
   // served, nothing is said
   await site('/typeset/', book);
   await expect.poll(heard).toEqual([['ready', expect.anything()]]);
+});
+
+test("a reader's folder with a part missing (an upload cut short) is told to the page, whichever part it is", async ({
+  page: p,
+}) => {
+  for (const [part, why] of [
+    [/assets\/embed-.*\.js/, 'There is no reader at /typeset/'],
+    [/assets\/Embed-.*\.js/, 'The reader could not start'],
+    [/assets\/Embed-.*\.css/, 'The reader could not start'],
+    [/assets\/worker-/, 'it could not start'],
+    [/\.wasm$/, 'Wasm'],
+    [/\/fonts\//, 'typeface'],
+  ] as const) {
+    await p.route(part, r => r.fulfill({ status: 404, body: 'Not found' }));
+    await hostPage(p, '<typeset-book src="/books/meditations.epub"></typeset-book>');
+    await expect
+      .poll(() => heardOf(p, 'error'), { message: String(part) })
+      .toEqual([{ message: expect.stringContaining(why) }]);
+    await p.unroute(part);
+  }
 });
 
 test('an attribute is an attribute to a framework too: set as a property, as React would where there is one, it is the same', async ({
