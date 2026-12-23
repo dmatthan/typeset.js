@@ -32,11 +32,10 @@ export interface NotesFile {
 }
 
 export function notesFile({ id, title, author }: BookData, notes: FileNote[]): NotesFile {
-  const m = me();
   return {
     format: FORMAT,
     book: { id, title, author },
-    from: { id: m.id, name: m.name },
+    from: me(),
     sent: Date.now(),
     notes,
   };

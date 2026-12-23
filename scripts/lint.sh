@@ -2,9 +2,8 @@
 # The fast gate: what keeps the code from drifting. Each check is quiet when it passes and
 # prints its whole report when it fails. Run by the pre-commit hook (scripts/hooks/pre-commit)
 # and by scripts/check.sh; scripts/setup.sh installs the hook and what the gate needs.
-#   scripts/lint.sh          everything (clippy over the whole workspace)
-#   scripts/lint.sh --staged only what the staged files touch (the hook: clippy over the
-#                            default members, which need no system libraries)
+#   scripts/lint.sh          everything
+#   scripts/lint.sh --staged only what the staged files touch (the hook)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mode="${1:-}"
@@ -52,6 +51,5 @@ if touched '(\.rs|Cargo\.toml|Cargo\.lock)$'; then
   step "rust: formatted";                               quiet cargo fmt --all -- --check
   cargo machete --version >/dev/null 2>&1 || { echo "cargo-machete is missing: run scripts/setup.sh" >&2; exit 1; }
   step "rust: no unused dependency (cargo-machete)";    quiet cargo machete
-  if [[ "$mode" == --staged ]]; then members=(); else members=(--workspace); fi
-  step "rust: clippy, warnings as errors";              quiet cargo clippy -q "${members[@]}" --all-targets -- -D warnings
+  step "rust: clippy, warnings as errors";              quiet cargo clippy -q --workspace --all-targets -- -D warnings
 fi

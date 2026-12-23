@@ -13,13 +13,9 @@ function newId(): string {
 
 export interface Me {
   id: string;
-  name: string;
 }
 export function me(): Me {
   let m = kv.get<Me | null>('me', null);
-  if (!m) {
-    m = { id: newId(), name: '' };
-    kv.set('me', m);
-  }
-  return m;
+  if (!m) kv.set('me', (m = { id: newId() }));
+  return { id: m.id };
 }

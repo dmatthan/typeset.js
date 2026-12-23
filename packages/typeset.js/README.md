@@ -150,6 +150,9 @@ typeset-book { width: 320px; height: 480px; }    /* a sidebar */
 typeset-book { margin-inline: 0; }               /* at the column's start, not its middle */
 ```
 
+(A stylesheet that clears every element's margin, as many resets do, clears this one too:
+`typeset-book { margin-inline: auto; }` puts it back in the middle.)
+
 It has rounded corners and a 1 px border in the page's text colour: `border-radius` and
 `box-shadow` change them.
 
@@ -284,7 +287,7 @@ What has no counterpart:
   page: its scripts never run, and its styles are read for what they mean (emphasis,
   alignment, breaks), not applied.
 - **Scrolled flow.** There are only pages. A book in fixed layout is read with its pictures and
-  words following one another ([#162](https://github.com/dmatthan/typeset.js/issues/162)).
+  words following one another.
 - **An `ArrayBuffer`, an unpacked book, or request headers.** A book is one file at an address
   the reader's browser can fetch; on another site, one that allows it (CORS).
 

@@ -372,7 +372,7 @@ impl Engine {
         Some(anchors.iter().map(|x| a.place(x)).collect())
     }
 
-    /// (exact, whole px, 1/60 px) widths of probe strings, for calibrating against the webview.
+    /// (exact, whole px, 1/60 px) widths of probe strings, for calibrating against the browser.
     pub fn probe(&mut self, r: &Request, texts: &[&str]) -> Result<Vec<(f32, f32, f32)>, String> {
         let typo = r.typo();
         Ok(self.press(&r.font)?.probe(&typo, texts))

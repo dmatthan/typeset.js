@@ -52,8 +52,8 @@ interface Gesture {
 
 /** Whether an event begins a mouse wheel's gesture: lines or pages (Firefox's wheel); the
  *  engine's wheelDelta in steps of 120, a notch (Chromium's and WebKit's), unless it is three
- *  times the delta (their trackpads' on a Mac); with none, a whole step of 50 px or more (a
- *  webview's: WebKitGTK's is 153), or the notch already known. (An engine's own wheelDelta
+ *  times the delta (their trackpads' on a Mac); with none, a whole step of 50 px or more
+ *  (WebKitGTK's is 153), or the notch already known. (An engine's own wheelDelta
  *  points against the delta and is not the delta itself: one that is, rounded, either way,
  *  was made from it, for an event a page made, and says nothing.) */
 function isMouse(e: WheelInput, known: number): boolean {
