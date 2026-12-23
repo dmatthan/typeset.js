@@ -106,7 +106,7 @@ test("a page's paper, or a theme of its own, is a layer for the visit, not anoth
   const f = p.frameLocator('typeset-book iframe');
   const paper = () => f.locator('.reader').evaluate(el => getComputedStyle(el).getPropertyValue('--paper').trim());
   await expect.poll(async () => near(await paper(), '#f3ece0')).toBe(true);
-  await f.locator('.stage').click({ position: { x: 5, y: 300 } });
+  await f.locator('.stage').click({ position: { x: 5, y: 120 } });
   await p.keyboard.press('s');
   const names = () => f.locator('.panel .th .nm').allInnerTexts();
   expect(await names()).toEqual(['Book', 'Slate', 'Linen', 'Clear', 'Warm', 'Open']);
@@ -242,7 +242,7 @@ test('what a page does not show, its reader does not open: no key reaches what `
       await p.evaluate(() => (document.querySelector('typeset-book') as any).goTo({ at: 0.03 }));
       await expect(fr.locator('.col .ln[data-b]').first()).toBeVisible();
       await still(fr);
-      await fr.locator('.stage').click({ position: { x: 5, y: 300 } });
+      await fr.locator('.stage').click({ position: { x: 5, y: 120 } });
       await p.keyboard.press(key);
       // (a key's work is done in the frame it reaches, at once; a moment for what it opens to show)
       await p.waitForTimeout(300);
