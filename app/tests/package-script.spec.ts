@@ -124,6 +124,8 @@ test('a place kept as a CFI is come back to, whatever the type; a stretch by its
   // opened there, in larger type
   await show(p, `ui="none" size="5" start="${cfi}"`);
   await expect.poll(async () => (await lines()).join('')).toContain(first.slice(0, 12));
+  // (told a moment after it is drawn)
+  await expect.poll(() => where(p)).toBeTruthy();
   // a stretch, and what is no place in it, said to the page's author
   const stretch = cfi.replace(/(\/\d+):\d+\)$/, ',$1:0,$1:9)');
   await call(p, 'goTo', { at: 0 });
@@ -173,7 +175,7 @@ test("highlights: what is selected is told, and highlighted, changed, listed, go
   const chosen = (await told('select')).at(-1);
   expect(chosen).toMatchObject({ section: at.section, chapter: 2, title: at.title });
   const made: any = await call(p, 'highlight', { color: 'green', note: 'Mine' });
-  expect(made).toEqual({ ...chosen, highlight: expect.any(String), text: chosen.text, color: 'green', note: 'Mine' });
+  expect(made).toMatchObject({ ...chosen, highlight: expect.any(String), color: 'green', note: 'Mine' });
   await expect(f.locator('.col mark.h2')).toHaveText(chosen.text);
   // the selection is over, and the page knows it, and of the highlight
   await expect.poll(() => told('select').then(a => a.at(-1)?.text)).toBe('');
@@ -200,4 +202,49 @@ test("highlights: what is selected is told, and highlighted, changed, listed, go
   await call(p, 'removeHighlight', made.highlight);
   expect(await call(p, 'highlights', undefined)).toEqual([]);
   await expect(f.locator('.col mark')).toHaveCount(0);
+});
+
+test('highlights the page kept are put back, by their CFIs or their words, and one pressed is told', async ({
+  page: p,
+}) => {
+  const opened = async (src: string, attrs: string) => {
+    await hostPage(p, `<typeset-book src="${src}" ui="none" ${attrs} style="height: 560px"></typeset-book>`);
+    await ready(p);
+  };
+  const marks = p.frameLocator('typeset-book iframe').locator('.col mark.hl');
+  await opened('/books/meditations.epub', '');
+  // as little as the words found, which are short
+  const found: any = await call(p, 'find', 'reverence');
+  const results = found.results.filter((r: any) => /^\W/.test(r.after));
+  await call(p, 'find', '');
+  const some = [
+    { ...results[1], text: results[1].match, note: 'Second' },
+    { ...results[0], text: results[0].match, color: 'blue' },
+  ];
+  const made: any = await call(p, 'setHighlights', some);
+  expect(made).toMatchObject([
+    { text: results[0].match, section: results[0].section, color: 'blue', note: '' },
+    { text: results[1].match, section: results[1].section, color: 'yellow', note: 'Second' },
+  ]);
+  expect(made[0].cfi).toMatch(/^epubcfi\(/);
+  // elsewhere, later: the same, whatever they are found by; and twice over is once
+  const gone = { highlight: 'gone', text: 'words this book has never had in it', note: 'Mine' };
+  await opened('/books/meditations.epub', 'size="4"');
+  const nowhere = { ...gone, section: null, cfi: null };
+  expect(await call(p, 'setHighlights', [gone, ...made])).toMatchObject([...made, nowhere]);
+  await expect.poll(() => heardOf(p, 'highlights').then(a => a.length)).toBe(1);
+  await call(p, 'setHighlights', [gone, ...made]);
+  const bare = made.map(({ highlight, cfi, color, note }: any) => ({ highlight, cfi, color, note }));
+  expect(await call(p, 'setHighlights', bare)).toEqual(made);
+  const worded = made.map(({ cfi: _, ...h }: any) => h);
+  expect(await call(p, 'setHighlights', worded)).toEqual(made);
+  // pressed, with no menu of the reader's own
+  await call(p, 'goTo', { highlight: made[0].highlight });
+  await expect(marks.first()).toBeInViewport();
+  await marks.first().click();
+  await expect.poll(() => heardOf(p, 'press')).toEqual([made[0]]);
+  await expect(p.frameLocator('typeset-book iframe').locator('.chip')).toHaveCount(0);
+  // none
+  expect(await call(p, 'setHighlights', [])).toEqual([]);
+  await expect(marks).toHaveCount(0);
 });

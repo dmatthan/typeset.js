@@ -49,7 +49,8 @@
 // highlight({ color, note }) highlights what the reader has selected ("typeset-select",
 // detail.text, '' when it goes; yellow, green, blue or pink), highlights() lists them,
 // changeHighlight(id, { color, note }) and removeHighlight(id) as they say, goTo({ highlight })
-// goes to one ("typeset-highlights", detail.highlights, whoever changes them); setTheme(name, or a
+// goes to one ("typeset-highlights", detail.highlights, whoever changes them; "typeset-press",
+// one the reader presses), setHighlights(list) puts back those the page kept; setTheme(name, or a
 // theme as the reader exports one: { format: "typeset-theme/1", … }).
 //
 // <typeset-open src="/books/sample.epub">…</typeset-open>: what it holds (the page's own
@@ -198,7 +199,7 @@ class TypesetBook extends Base {
         this.papered(detail.paper);
         return;
       }
-      if (!['ready', 'progress', 'end', 'error', 'back', 'select', 'highlights'].includes(type)) return;
+      if (!['ready', 'progress', 'end', 'error', 'back', 'select', 'highlights', 'press'].includes(type)) return;
       if (type === 'ready') {
         this.ready = true;
         if (this.place === 'window') this.send({ type: 'place', place: 'window' });
@@ -373,6 +374,12 @@ class TypesetBook extends Base {
    *  @param {{ color?: string, note?: string }} as */
   changeHighlight(highlight, as) {
     return this.ask('change', { ...as, highlight });
+  }
+  /** The book with these highlights and no others, as highlights() gave them (or as little as
+   *  { text } or { cfi }): all of them as they are then.
+   *  @param {object[]} highlights */
+  setHighlights(highlights) {
+    return this.ask('set', { highlights });
   }
   /** @param {string} highlight */
   async removeHighlight(highlight) {
