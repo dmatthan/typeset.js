@@ -9,9 +9,7 @@
  *  eye follows it there. The fade is the compositor's (opacity and a transform): it runs
  *  on however busy the page is. Where less motion is asked for there is none.
  *
- *  (It was first a hold over the page for the whole wait, the page's style changing under
- *  it: that froze a page half changed, and hid the page, and any press on it, for the
- *  wait. The page itself keeps its style until the new text comes now: nothing to hide.) */
+ *  Until the new text comes the page keeps its old style, and can be read and pressed. */
 import { setVars, type Vars } from './paint';
 import { reduceMotion } from './settings.svelte';
 

@@ -265,22 +265,6 @@ code {
   text-align: center;
   color: var(--ink-3);
 }
-.ln.mk {
-  background: var(--wash);
-  box-shadow:
-    calc(-6px - var(--x, 0px)) 0 0 var(--wash),
-    6px 0 0 var(--wash);
-}
-.ln.mk::before {
-  content: '';
-  position: absolute;
-  left: calc(-12px - var(--x, 0px));
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  border-radius: 2px;
-  background: var(--accent);
-}
 /* tables: cells are lines like any other, set ragged; rows are parted by a hairline */
 .trule {
   position: absolute;

@@ -148,7 +148,7 @@
 <svelte:window onpointermove={onMove} />
 
 <!-- the reader and all it shows (its menus, panels and dialogs), under the theme's colours
-     (reader.svelte.ts, paint); no box of its own -->
+     (appearance.ts sets them on it); no box of its own -->
 <div class="look">
   <section
     class="reader"

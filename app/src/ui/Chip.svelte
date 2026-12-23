@@ -176,7 +176,7 @@
 
 <style>
   /* the selection's menu beside it (where: `place`), on the surface every menu of the
-     reader's has (the theme's, softened: reader.svelte.ts) */
+     reader's has (the theme's paper, softened: appearance.ts) */
   .chip-pop {
     position: absolute;
     z-index: 27;

@@ -39,7 +39,7 @@ export const reading = (src: string) => `/embed.html#src=${encodeURIComponent(sr
 
 /** The reader at a book's address, afresh: from an empty page, since another address of the
  *  same page differs in its fragment only, which loads nothing. */
-export async function openAt(p: Page, src: string) {
+async function openAt(p: Page, src: string) {
   if (p.url() !== 'about:blank') await p.goto('about:blank');
   await p.goto(reading(src));
 }
@@ -128,7 +128,7 @@ export async function toChapterOne(p: Page) {
   await settled(p);
 }
 
-/** The whole book laid out again (a setting, the rail) and at rest. */
+/** The whole book laid out again (after a setting) and at rest. */
 export const laidOut = async (p: Page) => {
   await p.evaluate(() => (window as any).__typeset.reader.whole);
   await settled(p);

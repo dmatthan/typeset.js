@@ -146,32 +146,20 @@
         {/if}
         {#each shown as it, i (it.id)}
           {#if i === 0 || shown[i - 1].sec !== it.sec}<h3 lang={ui.lang}>{it.where}</h3>{/if}
-          <article class="item {it.kind} h{it.color}">
+          <article class="item h{it.color}">
             <button class="quote" lang={ui.lang} onclick={() => go(it)}>{it.quote}</button>
             {#if it.note}<p class="note">{it.note}</p>{/if}
             <div class="acts">
-              {#if it.kind === 'ann'}
-                <button onclick={() => editNote(it.id)}>{it.note ? 'Edit note' : 'Add note'}</button>
-                <button onclick={() => contents.copy(contents.citeEntry(it))}>Copy</button>
-                <button
-                  onclick={() => {
-                    reader.marking.unhighlight(it.id);
-                    contents.buildNotebook();
-                  }}
-                >
-                  Remove
-                </button>
-              {:else}
-                <button onclick={() => contents.copy(contents.cite(it.id))}>Copy</button>
-                <button
-                  onclick={() => {
-                    reader.marking.toggleMark(it.id);
-                    contents.buildNotebook();
-                  }}
-                >
-                  Unmark
-                </button>
-              {/if}
+              <button onclick={() => editNote(it.id)}>{it.note ? 'Edit note' : 'Add note'}</button>
+              <button onclick={() => contents.copy(contents.citeEntry(it))}>Copy</button>
+              <button
+                onclick={() => {
+                  reader.marking.unhighlight(it.id);
+                  contents.buildNotebook();
+                }}
+              >
+                Remove
+              </button>
             </div>
           </article>
         {/each}

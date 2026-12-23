@@ -7,9 +7,8 @@
  *  Which it is, is read from the events as each gesture begins (`isMouse`), leaning to the
  *  trackpad when unsure, and a "mouse" whose events stop looking like a wheel's is taken for
  *  a trackpad from there on: a mouse taken for a trackpad turns a little less, a trackpad
- *  taken for a mouse turned a page an event. (The trackpad once moved the track one to one
- *  and landed it: its momentum, thousands of pixels over a second and more, carried it
- *  several columns a flick.)
+ *  taken for a mouse a page an event. (The track does not follow a trackpad's swipe one to one:
+ *  its momentum, thousands of pixels in a second, would carry it several columns a flick.)
  *
  *  Pure of the page: `feed` takes what the events say, `turn` is called with each turn,
  *  `kept` with the log of the gestures last seen (input.ts keeps it: `diag.input`). */
@@ -50,12 +49,13 @@ interface Gesture {
   log: [number, number][];
 }
 
-/** Whether an event begins a mouse wheel's gesture: lines or pages (Firefox's wheel); the
- *  engine's wheelDelta in steps of 120, a notch (Chromium's and WebKit's), unless it is three
- *  times the delta (their trackpads' on a Mac); with none, a whole step of 50 px or more
- *  (WebKitGTK's is 153), or the notch already known. (An engine's own wheelDelta
- *  points against the delta and is not the delta itself: one that is, rounded, either way,
- *  was made from it, for an event a page made, and says nothing.) */
+/** Whether an event begins a mouse wheel's gesture. It does when:
+ *  - its delta is in lines or pages (Firefox);
+ *  - its `wheelDelta` is in steps of 120, a notch (Chromium, WebKit), and is not three times the
+ *    delta, as those give for a trackpad on a Mac;
+ *  - it has no `wheelDelta`, and its delta is a whole step of 50 px or more (WebKitGTK's is 153),
+ *    or the notch already known.
+ *  A `wheelDelta` equal to the delta, either way, says nothing: an event a page made has it so. */
 function isMouse(e: WheelInput, known: number): boolean {
   if (e.mode !== 0) return true;
   const m = Math.abs(e.delta);

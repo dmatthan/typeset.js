@@ -41,15 +41,16 @@ test("on an author's page, quiet arrows beside the page's number turn it; not in
   await p.evaluate(() => (document.querySelector('typeset-book') as any).goTo({ at: 1 }));
   await expect(next).toBeDisabled();
   await expect(prev).toBeEnabled();
+  const measure = () => f.locator('.reader').evaluate(el => getComputedStyle(el).getPropertyValue('--colW'));
+  const wide = await measure();
   // filling the window (and the screen past it), the reader as it is meant to be: none
   await fullButton(p, 'Expand');
   await expect(next).toHaveCount(0);
   await fullButton(p, 'Close');
   await expect(next).toBeVisible();
+  await expect.poll(measure).toBe(wide);
   // a narrower box has them too, the text as wide as without them; not one with no room for
   // them between its corners, nor where the page turned them off
-  const measure = () => f.locator('.reader').evaluate(el => getComputedStyle(el).getPropertyValue('--colW'));
-  const wide = await measure();
   for (const [w, shown, off] of [
     [560, 1, ''],
     [440, 1, ''],

@@ -1,8 +1,9 @@
-/** What two hands made of one thing, put together: a value as it was (`base`), as this tab
- *  has it (`mine`) and as another left it (`theirs`), each entry as whoever changed it left
- *  it, and as `mine` where both did. Entries are an object's fields, or a list's items
- *  by their `id` (or by themselves: a list of words); anything else is one value. One
- *  taken away goes, unless the other hand changed it. */
+/** Two tabs' changes to one stored value, put together: the value as it was (`base`), as this tab
+ *  has it (`mine`) and as the other left it (`theirs`).
+ *
+ *  Objects are merged by field, and lists by their items' `id` (or by the items themselves, in a
+ *  list of words); anything else is one value. What only one tab changed is as that tab left it;
+ *  what both changed, as `mine`. An entry one tab removed is gone, unless the other changed it. */
 export function merge(base: unknown, mine: unknown, theirs: unknown): unknown {
   if (same(mine, base) || same(mine, theirs)) return theirs;
   if (same(theirs, base)) return mine;

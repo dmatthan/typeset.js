@@ -14,34 +14,31 @@ pub mod write;
 
 pub use typeset_model::Book;
 
-/// What this importer makes of a file, as a number: raised whenever a book read again
-/// would come out differently, so books read by an earlier one are read again from their
-/// address. `IMPORTER_VERSION` in app/src/core/types.ts is the same
-/// (scripts/rules.mjs checks).
-/// 1: before the version was kept. 2: the publisher's styles (hidden text, styles,
-/// alignment), rich blocks (diagram tables, SVG, MathML). 3: apparatus by its semantics.
-/// 4: writing without spaces (Chinese, Japanese) counted fairly, so its short chapters
-/// are not taken for title pages; a book of pictures keeps its pages. 5: rich blocks keep
-/// only what draws (rich.rs's lists); links out of a book only to the web and mail
-/// (`typeset_model::outward`), and Markdown's kept. 6: a chapter's head as the book wrote
-/// it (`Section::head`: its lines, sizes and space; an `hgroup`'s subtitle among them, not
-/// in the text). 7: as the book sets it, its text's leading (`Book::leading`), each head
-/// line's place across the measure, a paragraph ragged apart from a justified text, and a
-/// rule drawn as its `hr` is (`Block::rule`). 8: what a block holds beside its words kept:
-/// pictures however framed and SVG files, drawings, formulas (in a sentence, set in it),
-/// all a figure is made of; text beside blocks with its style, links and breaks; readings
-/// (ruby) in parentheses; short sections, and those named like a contents list or the book,
-/// kept when they say something; notes kept together, in headings, in verse and out of the
-/// reading order; links to a heading to the text under it; chapters named inside their
-/// heading, older encodings, tables' tall cells; every page of a book laid out in pages;
-/// which way the pages turn (`Book::rtl`);
-/// Word's text boxes, hidden text and numbered characters, Markdown's tables, HTML and
-/// nested lists, headings with nothing under them as parts. 9: where the text stands in an
-/// EPUB's files (`Book::sources`); text struck through, and code in a sentence; Word's
-/// tables, pictures and links, its printed list of contents left out.
-pub const VERSION: u32 = 9;
 use std::io::Read;
 use typeset_model::{Block, Kind, Meta, Section, SectionKind};
+
+/// The importer's version: raised when a book read again would come out differently, so that books
+/// an earlier one read are read again from their address. `IMPORTER_VERSION` in
+/// app/src/core/types.ts is the same (scripts/rules.mjs checks).
+///
+/// 1. Before the version was kept.
+/// 2. The publisher's styles: hidden text, alignment. Rich blocks: tables drawn as diagrams, SVG,
+///    MathML.
+/// 3. A book's apparatus, known by its semantics.
+/// 4. Writing without spaces (Chinese, Japanese) counted fairly, so that its short chapters are
+///    not taken for title pages. A book of pictures keeps its pages.
+/// 5. Rich blocks keep only what draws (`rich.rs`). Links out of a book lead only to the web and
+///    mail (`typeset_model::outward`); Markdown's links are kept.
+/// 6. A chapter's head as the book wrote it (`Section::head`).
+/// 7. The book's own leading (`Book::leading`), the place of each line of a head, ragged paragraphs
+///    in a justified text, rules (`Block::rule`).
+/// 8. What a block holds beside its words: pictures however framed, SVG files, formulas in a
+///    sentence, ruby in parentheses. Notes kept together wherever they are printed, and short
+///    sections that say something. Older encodings. Which way the pages turn (`Book::rtl`). Word's
+///    text boxes, hidden text and numbered characters; Markdown's tables, HTML and nested lists.
+/// 9. Where the text stands in an EPUB's files (`Book::sources`). Text struck through, and code in a
+///    sentence. Word's tables, pictures and links.
+pub const VERSION: u32 = 9;
 
 #[derive(Debug)]
 pub enum Error {

@@ -173,12 +173,10 @@ function rtl(b: { t: string }): boolean {
 /** The optical size the press measures a size at (shape.rs `opsz`). */
 const opsz = (px: number) => Math.min(144, Math.max(6, px));
 
-/** What a column's lines are drawn with: the strip, the geometry, the marked paragraphs,
- *  a block's highlights and hits, the pictures' addresses. */
+/** What a column's lines are drawn with: the strip, the geometry, a block's highlights and hits, the pictures' addresses. */
 interface Draw {
   strip: Strip;
   M: Metrics;
-  markedKeys: Set<string>;
   highlightsOf?: (key: string) => Piece[] | undefined;
   imgSrc?: (i: number) => string;
 }
@@ -202,7 +200,6 @@ export function columnHTML(
   strip: Strip,
   col: number,
   M: Metrics,
-  markedKeys: Set<string>,
   highlightsOf?: (key: string) => Piece[] | undefined,
   imgSrc?: (i: number) => string,
 ): string {
@@ -214,7 +211,7 @@ export function columnHTML(
     html += headHTML(strip.book, it.sec, M, strip.layouts.get(it.sec)?.headRows ?? M.headRows);
   if (!L) return html;
   const { u, f } = L.sl,
-    d: Draw = { strip, M, markedKeys, highlightsOf, imgSrc };
+    d: Draw = { strip, M, highlightsOf, imgSrc };
   for (let j = L.from; j < L.to; j++) {
     const o = j * FIELDS,
       bi = u[o + F.block];
@@ -265,10 +262,10 @@ function imageHTML({ spaces, top, bi, b, x, avail, nat }: Line, { strip, M, imgS
 }
 
 /** Preformatted text: its spaces are its own (white-space: pre), sized by the press. */
-function preHTML({ spaces, top, bi, b, x, avail, s, e }: Line, { M, markedKeys, highlightsOf }: Draw): string {
+function preHTML({ spaces, top, bi, b, x, avail, s, e }: Line, { M, highlightsOf }: Draw): string {
   const anns = highlightsOf?.(b.key);
   return (
-    `<div class="ln pre${markedKeys.has(b.key) ? ' mk' : ''}" style="top:${top}px;left:${x.toFixed(2)}px;width:${avail.toFixed(2)}px;font-size:${spaces / 16}px" data-b="${bi}" data-s="${s}">${inline(b, s, e, anns)}</div>` +
+    `<div class="ln pre" style="top:${top}px;left:${x.toFixed(2)}px;width:${avail.toFixed(2)}px;font-size:${spaces / 16}px" data-b="${bi}" data-s="${s}">${inline(b, s, e, anns)}</div>` +
     noteDots(anns, s, e, top, M)
   );
 }
@@ -287,14 +284,10 @@ const LINE_CLASSES: [number, string][] = [
  *  paragraph's), where it sits, the size a smaller table is set at, the spacing a line the
  *  press shrank needs, and around it a reader's mark beside the paragraph and the dots of
  *  its notes. */
-function textHTML(
-  { flags, spaces, top, bi, b, x, avail, nat, s, e }: Line,
-  { M, markedKeys, highlightsOf }: Draw,
-): string {
+function textHTML({ flags, spaces, top, bi, b, x, avail, nat, s, e }: Line, { M, highlightsOf }: Draw): string {
   let cls = 'ln';
   for (const [bit, c] of LINE_CLASSES) if (flags & bit) cls += c;
   if (b.k === BlockKind.Sign) cls += ' sc2';
-  if (markedKeys.has(b.key)) cls += ' mk';
   const left = rtl(b) ? ((cls += ' rtl'), M.colW - x - avail) : x;
   // an indented line knows its indent, so a mark's bar and wash start at the column's edge
   let style = `top:${top}px;left:${left.toFixed(2)}px;width:${avail.toFixed(2)}px${x > 0 ? `;--x:${x.toFixed(2)}px` : ''}`;

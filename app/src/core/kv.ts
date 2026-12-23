@@ -1,4 +1,4 @@
-/** Small per-user state (settings, positions, marks, lines). Reads are synchronous from
+/** Small per-user state (settings, places, highlights, bookmarks). Reads are synchronous from
  *  memory; writes go to localStorage in batches. Call `initKV` before anything reads. */
 import { merge } from './merge';
 

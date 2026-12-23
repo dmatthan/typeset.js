@@ -13,9 +13,8 @@
  *
  *   A note here
  *
- * The quote is the blockquote above its comment (a marked paragraph's quote is its
- * opening words, kept in the comment: the blockquote shows the whole paragraph); the note
- * is what follows, up to the next quote or heading. Lines that Markdown would take for
+ * The quote is the blockquote above its comment, each of its paragraphs a blank line apart. The
+ * note is what follows, up to the next quote or heading. Lines that Markdown would take for
  * something else (a heading, a quote, a list) are escaped with a backslash. */
 import type { BookData } from '../core/types';
 import type { NoteEntry } from './notebook';
@@ -43,8 +42,7 @@ export function notesMarkdown(of: BookData, entries: NoteEntry[]): string {
       out.push(`## ${heading(where)}`, '');
     }
     const { note, quote, ...at } = e.file;
-    // (a highlight: all its words, each paragraph's a blank line apart)
-    const shown = e.kind === 'ann' ? passageOf(e.file) : e.quote.replace(/ \/ /g, '\n');
+    const shown = passageOf(e.file);
     out.push(...shown.split('\n').map(l => (l ? '> ' + esc(l) : '>')));
     out.push(comment('at', quote === shown ? at : { ...at, quote }), '');
     if (note) out.push(...note.split('\n').map(esc), '');

@@ -58,8 +58,8 @@
     press = null;
     dragging = false;
   };
-  /** Left goes on where the pages run from the right: Safari's slider, unlike others', takes
-   *  Left for less whichever way it runs. */
+  /** In a book whose pages run from right to left, the Left arrow goes on. Browsers' sliders do so
+   *  by themselves, except Safari's, where Left always means less. */
   function sideways(e: KeyboardEvent) {
     const way = { ArrowLeft: 1, ArrowRight: -1 }[e.key];
     if (!ui.rtl || !way || !line || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -84,13 +84,14 @@
     const M = reader.M;
     return M ? Array.from({ length: M.N }, (_, i) => slot(M, i) + M.colW / 2) : [];
   });
-  // the arrows stand at the ends of a capsule, the line between them: with the bar it shows as
-  // the corners' buttons do, on their surface, as tall and level with them, so that the foot is
-  // one row (a circle, the capsule, a circle); while reading, only the arrows and the numbers.
-  // It lies clear of the corners (a button 12 px in and 44 wide, 8 between), and nothing in it
-  // moves as it comes and goes. It is as long for two pages as for one, in the middle between
-  // their numbers and short of them: the arrows are never far apart. None in a box too narrow
-  // for the three
+  // The arrows stand at the two ends of a capsule, with the progress line between them.
+  // - With the bar, the capsule shows on the same surface as the corners' buttons, as tall and level
+  //   with them, so the foot is one row. While reading, only the arrows and page numbers show;
+  //   nothing moves between the two.
+  // - It lies clear of the corners' buttons (12 px in, 44 wide, 8 between), centred between the page
+  //   numbers and never reaching them. It is no longer for two pages than for one, so the arrows
+  //   are never far apart.
+  // - A box too narrow for all three has no capsule.
   const LONG = 300,
     CLEAR = 64,
     ARROW = 44;

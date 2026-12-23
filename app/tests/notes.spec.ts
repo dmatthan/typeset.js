@@ -69,8 +69,7 @@ test('notes find their words again when the text has moved; notes whose words ar
     const r = (window as any).__typeset.reader,
       blocks = r.book.sections.flatMap((s: any) => s.blocks);
     const other = blocks.find((x: any) => x.key !== b.key && x.t.length > 200).key;
-    // (kept as a highlight was before one could run over paragraphs, its one range at its
-    // top: as a device, a backup or a draft carried on may still have it)
+    // (kept as earlier versions kept a highlight, its one range at its top)
     const list = r.ownNotes.list.map(({ ranges: [x], ...a }: any) => ({
       ...a,
       ...x,

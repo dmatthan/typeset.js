@@ -111,7 +111,7 @@ for (const { size, use, axe, books } of SIZES)
       // a bookmark on this page, for the contents' list
       await p.keyboard.press('b');
 
-      // a selection's menu; a note written (in a dialog: the rail is not on yet)
+      // a selection's menu; a note written
       await selectWord(p, touch);
       // (the mouse has left the bar, which goes a moment later: not while the page is read)
       if (!touch) await expect(p.locator('.bar')).toHaveClass(/away/);

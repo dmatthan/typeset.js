@@ -5,7 +5,7 @@ import { ui } from '../state.svelte';
 /** A touch screen: key hints mean nothing there. One answer, the device's (`ui.touch`):
  *  the pointer coarse, or the screen touched; a narrow window, or a box on another site's
  *  page, still has the keyboard and mouse it had. The page marks itself `touchui` with it
- *  (tokens.css hides `kbd` and `.keys-only` then); what names a key asks this, and follows
+ *  (tokens.css hides `kbd` then); what names a key asks this, and follows
  *  it (a tablet with a keyboard is touched while Help shows its keys: Help turns to the
  *  gestures, never keys without their caps). */
 export function touchUI(): boolean {

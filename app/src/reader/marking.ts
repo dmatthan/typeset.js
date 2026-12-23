@@ -1,7 +1,5 @@
-/** What a reader marks on the book: highlights with their notes, marked paragraphs, and the
- *  notebook they make, in reading order. The reader holds the book and its annotations; this
+/** What a reader marks on the book: highlights with their notes, and the notebook they make, in reading order. The reader holds the book and its annotations; this
  *  changes them and redraws what shows them. */
-import { kv } from '../core/kv';
 import { ui } from '../state.svelte';
 import { notebookOf } from './notebook';
 import type { Reader } from './reader.svelte';
@@ -10,28 +8,10 @@ import { spans, selText, type Sel } from './selection';
 export class Marking {
   constructor(private r: Reader) {}
 
-  /* ---------- marks ---------- */
-  toggleMark(key: string) {
-    if (this.r.markedKeys.has(key)) this.r.markedKeys.delete(key);
-    else this.r.markedKeys.add(key);
-    this.paintMark(key);
-    kv.set('marks.' + this.r.book!.id, [...this.r.markedKeys]);
-  }
-
   /* ---------- the notebook ---------- */
   /** Everything added to this book, in reading order. */
   notebook() {
-    return notebookOf(this.r.book!, this.r.strip!.keyIndex, this.r.ownNotes?.list ?? [], this.r.markedKeys);
-  }
-  paintMark(key: string) {
-    const hit = this.r.strip?.keyIndex.get(key);
-    if (!hit) return;
-    const on = this.r.markedKeys.has(key);
-    for (const [col, el] of this.r.surface.rendered()) {
-      const it = this.r.strip!.itemAt(col);
-      if (!it || it.sec !== hit[0] || it.type !== 'sect') continue;
-      for (const ln of el.querySelectorAll(`.ln[data-b="${hit[1]}"]`)) ln.classList.toggle('mk', on);
-    }
+    return notebookOf(this.r.book!, this.r.strip!.keyIndex, this.r.ownNotes?.list ?? []);
   }
 
   /* ---------- highlights and notes ---------- */
