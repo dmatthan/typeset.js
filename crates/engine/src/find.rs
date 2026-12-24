@@ -1,7 +1,7 @@
-//! Find in book. The text is folded once per book (case, diacritics, quote and dash
-//! forms, ligatures, soft hyphens, runs of space), keeping a map back to the original
-//! UTF-16 offsets the reader uses. A query is folded the same way, so "naive" finds
-//! "naïve", "dont" does not find "don't" but "don't" finds "don’t", and so on.
+//! Search in a book. The text of a book is folded once: differences in case, diacritics, quotes,
+//! dashes, ligatures, soft hyphens and runs of spaces are removed. A map gives the UTF-16 offset in
+//! the original text for each byte. The query is folded in the same way, so "naive" finds "naïve"
+//! and "don't" finds "don’t", but "dont" does not find "don't".
 
 use rustc_hash::FxHashMap;
 use std::cell::RefCell;
@@ -11,8 +11,8 @@ struct FoldedBlock {
     sec: u32,
     block: u32,
     text: String,
-    /// For each byte of `text`, the UTF-16 offset in the block of the character it came
-    /// from; one more entry for the end.
+    /// For each byte of `text`, the UTF-16 offset in the block of the character it came from, and
+    /// one more entry for the end.
     map: Vec<u32>,
 }
 
@@ -20,7 +20,7 @@ pub struct Index {
     blocks: Vec<FoldedBlock>,
 }
 
-/// One match: a UTF-16 range in a block.
+/// A match: a UTF-16 range in a block.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hit {
     pub sec: u32,
@@ -31,13 +31,15 @@ pub struct Hit {
 
 pub struct Found {
     pub hits: Vec<Hit>,
-    /// Matches in the whole book (hits may be cut at the limit).
+    /// The number of matches in the whole book, or of paragraphs if the query was not found as a
+    /// phrase. `hits` has at most `limit` entries.
     pub total: u32,
-    /// The query's phrase was found (else the hits are paragraphs with all its words).
+    /// Whether the query was found as a phrase. If not, the hits are in paragraphs that have all
+    /// its words.
     pub phrase: bool,
 }
 
-/// Folds one character into `out`.
+/// Appends the folded form of a character to `out`.
 fn fold(c: char, out: &mut String) {
     match c {
         '\u{ad}' | '\u{200b}' | '\u{200c}' | '\u{200d}' | '\u{2060}' | '\u{feff}' => {}
@@ -57,7 +59,7 @@ fn fold(c: char, out: &mut String) {
             }
         }
         c if c.is_ascii() => out.push(c.to_ascii_lowercase()),
-        // (each worked out once: a book has a few hundred at most, again and again)
+        // Cached, because a book has a few hundred of these characters at most.
         c => PLAIN.with_borrow_mut(|known| out.push_str(known.entry(c).or_insert_with(|| plain(c)))),
     }
 }
@@ -66,7 +68,7 @@ thread_local! {
     static PLAIN: RefCell<FxHashMap<char, String>> = RefCell::default();
 }
 
-/// A character in lower case, without the marks its parts have (accents, cedillas, …).
+/// A character in lower case, without combining marks (accents, cedillas, …).
 fn plain(c: char) -> String {
     let letter = |d: &char| !matches!(d, '\u{300}'..='\u{36f}' | '\u{1ab0}'..='\u{1aff}' | '\u{1dc0}'..='\u{1dff}' | '\u{20d0}'..='\u{20ff}' | '\u{fe20}'..='\u{fe2f}');
     crate::letters::apart(c).chars().filter(letter).flat_map(char::to_lowercase).collect()
@@ -80,7 +82,7 @@ pub(crate) fn fold_str(s: &str) -> String {
     out.trim_end().to_string()
 }
 
-/// A block's text folded, with the map from each folded byte back to UTF-16 offsets.
+/// A block's folded text, and the map from its bytes to UTF-16 offsets in the block.
 pub(crate) fn fold_block(text: &str) -> (String, Vec<u32>) {
     let mut out = String::with_capacity(text.len());
     let mut map = Vec::with_capacity(text.len() + 1);
@@ -95,19 +97,19 @@ pub(crate) fn fold_block(text: &str) -> (String, Vec<u32>) {
     (out, map)
 }
 
-/// The UTF-16 range of `len` folded bytes from `i`. A character folded to several ("ﬁ" to "fi")
-/// is in it whole, if only part of it matched.
+/// The UTF-16 range of `len` folded bytes from `i`. A character that was folded to several ("ﬁ" to
+/// "fi") is in the range as a whole, even if only a part of it matched.
 fn range(map: &[u32], i: usize, len: usize) -> (u32, u32) {
     let last = i + len - 1;
     (map[i], map[last..].iter().copied().find(|&u| u > map[last]).unwrap_or(map[last]))
 }
 
-/// The phrase's matches in one folded block, as UTF-16 ranges.
+/// The matches of the phrase in a folded block, as UTF-16 ranges.
 fn phrase_in<'a>(text: &'a str, map: &'a [u32], q: &'a str) -> impl Iterator<Item = (u32, u32)> + 'a {
     word_starts(text, q).map(move |(i, _)| range(map, i, q.len()))
 }
 
-/// Every word's matches in one folded block, if it has them all (else none).
+/// The matches of all words in a folded block, or none if a word is missing.
 fn words_in(text: &str, map: &[u32], words: &[&str]) -> Vec<(u32, u32)> {
     let found: Vec<Vec<usize>> = words.iter().map(|w| word_starts(text, w).map(|(i, _)| i).collect()).collect();
     if found.iter().any(|f| f.is_empty()) {
@@ -149,7 +151,7 @@ impl Index {
         if out.total > 0 || words.len() < 2 {
             return out;
         }
-        // no phrase: the paragraphs that have every word
+        // The phrase was not found, so paragraphs with all the words are searched for.
         out.phrase = false;
         for fb in &self.blocks {
             let found = words_in(&fb.text, &fb.map, &words);
@@ -167,8 +169,9 @@ impl Index {
     }
 }
 
-/// Occurrences of `q` in `t` that begin a word (they may end inside one: "pain" finds
-/// "painful", not "Spain"); anywhere in writing that puts no spaces between its words.
+/// Occurrences of `q` in `t` that start at the beginning of a word. They may end inside one: "pain"
+/// finds "painful" but not "Spain". In scripts without spaces between words, a match may start
+/// anywhere.
 fn word_starts<'a>(t: &'a str, q: &'a str) -> impl Iterator<Item = (usize, &'a str)> + 'a {
     let first = q.chars().next();
     t.match_indices(q)
@@ -179,7 +182,7 @@ fn word_starts<'a>(t: &'a str, q: &'a str) -> impl Iterator<Item = (usize, &'a s
 mod tests {
     use super::*;
 
-    /// Part of a character written as one: all of it is marked.
+    /// A match on a part of a ligature marks the whole character.
     #[test]
     fn a_match_that_ends_within_a_ligature_takes_the_whole_of_it() {
         let hits = |text: &str, q: &str| {
@@ -192,7 +195,7 @@ mod tests {
         assert_eq!(hits("a day", "day"), [(2, 5)]);
     }
 
-    /// A book of one paragraph.
+    /// A book with one paragraph.
     fn book(text: &str) -> Book {
         let block = typeset_model::Block::new(1, typeset_model::Kind::P, text.into(), vec![]);
         let sec = typeset_model::Section {
@@ -234,12 +237,12 @@ mod tests {
         assert_eq!(s(&f.hits[1]), "Pain");
         assert_eq!(s(&ix.find("naive", 10).hits[0]), "naïve");
         assert_eq!(s(&ix.find("\"pain,\" he", 10).hits[0]), "“Pain,” he");
-        // no phrase: paragraphs with every word
+        // The phrase is not found, so the result is the paragraph with both words.
         let near = ix.find("said spain", 10);
         assert!(!near.phrase && near.total == 1 && near.hits.len() == 2);
     }
 
-    /// Writing with no spaces between words has no word starts to ask for.
+    /// In a script without spaces between words, a match may start at any letter.
     #[test]
     fn finds_inside_a_run_of_letters_where_words_are_not_spaced() {
         for (text, q, n) in [

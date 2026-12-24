@@ -14,7 +14,7 @@ wasm-bindgen.workspace = true
 crate-type = ["cdylib"]
 
 [features]
-# what only the browser tests use (faultForTest): scripts/build-wasm.sh with TYPESET_TEST_HOOKS=1
+# Adds `faultForTest` for the browser tests (scripts/build-wasm.sh with TYPESET_TEST_HOOKS=1).
 test-hooks = []
 
 [lints]
