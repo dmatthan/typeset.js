@@ -1,4 +1,4 @@
-import { type BrowserContext, type Download, type Page } from '@playwright/test';
+import type { BrowserContext, Download, Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';

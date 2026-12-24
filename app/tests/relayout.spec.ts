@@ -1,5 +1,5 @@
 /** The text set again (a size, a face, the window): the place kept, the change seen at once. */
-import { type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { expect, laidOut, laidOutWhole, openSample, settled, test, toChapterOne } from './fixtures';
 
 const anchor = (p: Page) =>

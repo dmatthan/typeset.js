@@ -1,14 +1,13 @@
-// What a reader's first visit downloads besides the book, brotli-compressed as a server sends
-// it, against two budgets: the code, all of it (scripts, styles, the engine), and with it what a
-// plain English book is set in: the first theme's upright and italic, and the patterns that
-// hyphenate it.
+// The download size of the reader, compressed with brotli, against two limits: one for the code
+// (the scripts, styles and engine), and one for a first visit to an English book, which adds the
+// default theme's fonts and the English hyphenation patterns. The book itself is not counted.
 //
 //   node scripts/sizes.mjs [dir]     default: packages/typeset.js/reader
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { brotliCompressSync, constants } from 'node:zlib';
 
-/** In KB. They only go down: over one, find what grew. */
+/** In KB. */
 const CODE = 865,
   FIRST_VISIT = 1275;
 const ENGLISH = ['fonts/Literata.ttf', 'fonts/Literata-Italic.ttf', 'hyph/en.bin'];
@@ -24,7 +23,7 @@ function* files(d) {
 }
 
 const kb = n => (n / 1024).toFixed(1).padStart(7) + ' KB';
-/** The size of these files as sent, each of them printed, the largest first. */
+/** Prints each file's size, largest first, and returns the compressed total. */
 function sent(names) {
   const rows = names.map(name => {
     const raw = readFileSync(join(dir, name));
@@ -35,13 +34,13 @@ function sent(names) {
     console.log(`${kb(br)} brotli ${kb(raw)} raw  ${name}`);
   return rows.reduce((n, [br]) => n + br, 0);
 }
-function held(what, size, budget) {
-  console.log(`${kb(size)} ${what}, the budget ${kb(budget * 1024)}`);
-  if (size <= budget * 1024) return;
-  console.error('over the budget: find what grew before raising it');
+function check(what, size, limit) {
+  console.log(`${kb(size)} ${what}, limit ${kb(limit * 1024)}`);
+  if (size <= limit * 1024) return;
+  console.error('Over the limit. Find what grew before raising it.');
   process.exitCode = 1;
 }
 
 const code = sent([...files(dir)]);
-held('of code', code, CODE);
-held('with an English book’s faces and patterns', code + sent(ENGLISH), FIRST_VISIT);
+check('of code', code, CODE);
+check('for a first visit', code + sent(ENGLISH), FIRST_VISIT);

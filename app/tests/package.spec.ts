@@ -1,5 +1,5 @@
 /** typeset.js on a page: what the page can ask of the reader, turn off and hear from it. */
-import { type Frame } from '@playwright/test';
+import type { Frame } from '@playwright/test';
 import { expect, test } from './base';
 import { still } from './audit';
 import { OTHER, barUp, heardOf, hostPage, kitSite, near, ready } from './page';

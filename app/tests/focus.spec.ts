@@ -1,4 +1,4 @@
-import { type Locator, type Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, fillWindow, openSample, test } from './fixtures';
 
 // The focus ring: drawn while the keyboard moves focus (Tab, or an arrow key that moved

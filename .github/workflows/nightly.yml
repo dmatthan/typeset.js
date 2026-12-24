@@ -1,9 +1,7 @@
-# Every night, what is too slow for each pull request: every gate, then the browser tests with
-# the CPU slowed 4× (scripts/check.sh --slow), where what depends on timing fails, the importers' fuzzing ten
-# times as long as CI's, and the generated files (fonts, hyphenation patterns, shadows) made
-# again from their pinned sources, which must give the committed bytes. A test that fails here
-# for a known reason is marked `test.fixme` with its issue. A failed night opens an issue, or
-# adds to the open one.
+# Checks that are too slow for every pull request: the browser tests with the CPU slowed 4×, which
+# finds tests that depend on timing; the importers on ten times as many damaged files as in CI; and
+# the generated files, which must come out identical to the committed ones. A failed run opens an
+# issue, or comments on the open one.
 name: Nightly
 
 on:
@@ -25,7 +23,8 @@ jobs:
       - run: npm --prefix app ci
       - uses: ./.github/actions/browsers
         with: { browser: chromium }
-      - run: scripts/check.sh --slow
+      - run: TYPESET_TEST_HOOKS=1 scripts/build-wasm.sh
+      - run: npm --prefix app run test:slow
       - if: failure()
         uses: actions/upload-artifact@v7
         with: { name: test-results-slow, path: app/test-results, retention-days: 14 }
@@ -51,7 +50,6 @@ jobs:
       - run: python scripts/subset-fonts.py > /dev/null
       - run: node scripts/hyph.mjs
       - run: python scripts/make-shadows.py
-      # (target/ holds the fetched sources and is ignored)
       - run: git status --porcelain && test -z "$(git status --porcelain)"
 
   report:

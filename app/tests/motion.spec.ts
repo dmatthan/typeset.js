@@ -1,4 +1,4 @@
-import { type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { expect, openSample, test } from './fixtures';
 import { createHash } from 'node:crypto';
 

@@ -1,6 +1,6 @@
 /** A book opening, and what the reader does meanwhile: leave it, change the page, open
  *  another. Where they were in it is never lost. */
-import { type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { epubOf } from './epub';
 import {
   comeBack,
