@@ -314,9 +314,9 @@ book.addEventListener('typeset-ready', async () => book.setHighlights(await load
 ```
 
 `setHighlights()` places each highlight by its `cfi`, or by its text if the book has changed or has
-no CFIs. A highlight whose text is no longer in the book stays in the list with `section` set to
-`null`, so that it is not lost when the list is saved again. To highlight a search result, pass
-`{ ...result, text: result.match }`.
+no CFIs. A short text that occurs more than once also needs `before` or `after`. A highlight whose
+text is not in the book stays in the list with `section` set to `null`, so that it is not lost when
+the list is saved again. To highlight a search result, pass `{ ...result, text: result.match }`.
 
 A new highlight that overlaps others is merged with them, including their notes.
 
