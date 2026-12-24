@@ -10,7 +10,7 @@ The crates are in `crates/`:
 
 | Crate | |
 | --- | --- |
-| `ingest` | Converts EPUB, Word, Markdown and plain text to the document model, and writes a book as an EPUB |
+| `ingest` | Converts EPUB, Word, Markdown and plain text to the document model |
 | `model` | The document model. A book is a list of sections, and a section a list of blocks. A block is plain text with style runs and a key, which is derived from its place in the source |
 | `press` | Shapes and measures the text, breaks paragraphs into lines (Knuth–Plass, with hanging punctuation), and fills columns with whole rows. The result is a table of lines, each with its position and the range of the block it shows |
 | `engine` | The interface to the other crates: layout, search, finding notes again in a changed text, and conversion to and from EPUB CFIs (`cfi.rs`) |

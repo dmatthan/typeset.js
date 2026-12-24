@@ -91,19 +91,22 @@ fn an_aside_that_is_no_note_is_part_of_the_text() {
 }
 
 #[test]
-fn a_note_in_a_chapters_heading_and_in_verse_opens() {
+fn a_note_in_a_chapters_heading_in_verse_and_in_a_table_opens() {
     let b = read(&[(
         "",
         format!(
             r##"<h1>Chapter One<a epub:type="noteref" href="#n1"><sup>1</sup></a></h1><p>{}</p>
             <div class="poem">A line of verse<br/>and one more<a epub:type="noteref" href="#n2">2</a><br/>— Its poet<a epub:type="noteref" href="#n3">3</a></div>
-            <aside epub:type="footnote" id="n1">On the name.</aside><aside epub:type="footnote" id="n2">On the line.</aside><aside epub:type="footnote" id="n3">On the poet.</aside>"##,
+            <table><tr><td>Ann</td><td>1800<a epub:type="noteref" href="#n4">4</a></td></tr></table>
+            <aside epub:type="footnote" id="n1">On the name.</aside><aside epub:type="footnote" id="n2">On the line.</aside>
+            <aside epub:type="footnote" id="n3">On the poet.</aside><aside epub:type="footnote" id="n4">Or 1801.</aside>"##,
             "Words of a chapter long enough to be one. ".repeat(5)
         ),
     )]);
     // (the marker is no part of the chapter's name)
     assert_eq!((&*b.sections[0].label, &*b.sections[0].title), ("Chapter One", ""));
-    assert_eq!(links(&b), [pair("1", "On the name."), pair("2", "On the line."), pair("3", "On the poet.")]);
+    let notes = [("1", "On the name."), ("2", "On the line."), ("3", "On the poet."), ("4", "Or 1801.")];
+    assert_eq!(links(&b), notes.map(|(marker, note)| pair(marker, note)));
 }
 
 #[test]

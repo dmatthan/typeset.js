@@ -402,6 +402,7 @@ fn declarations(decls: &str) -> Vec<String> {
     decls.split(';').filter_map(|d| d.split_once(':').and_then(|(k, v)| declaration(k, v))).collect()
 }
 
+/// Text as it is written in XML, without the characters that XML does not allow, such as a bell.
 fn esc(s: &str, attr: bool) -> String {
     let mut o = String::with_capacity(s.len());
     for c in s.chars() {
@@ -411,7 +412,7 @@ fn esc(s: &str, attr: bool) -> String {
             '>' => o.push_str("&gt;"),
             '"' if attr => o.push_str("&quot;"),
             '\u{a0}' => o.push_str("&#160;"),
-            _ if crate::in_xml(c) => o.push(c),
+            '\t' | '\n' | '\r' | ' '..='\u{fffd}' | '\u{10000}'.. => o.push(c),
             _ => {}
         }
     }
@@ -578,6 +579,11 @@ mod tests {
             ],
         );
         assert_eq!(css, ".br { border-right: 1px solid currentColor }\n");
+    }
+
+    #[test]
+    fn characters_that_xml_does_not_allow_are_left_out() {
+        assert_eq!(esc("a\u{7}b\u{c} & \u{fffe}\u{1f600}\n", false), "ab &amp; \u{1f600}\n");
     }
 
     #[test]

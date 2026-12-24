@@ -481,12 +481,8 @@ Not supported:
 ## Publishing a sample
 
 `chapters` limits what the reader shows, but the whole file can still be downloaded. To publish part
-of a book, make an EPUB of those chapters with the tool in [the
-repository](https://github.com/dmatthan/typeset.js):
-
-```sh
-cargo run -p typeset-ingest --example sample -- book.epub 1-3 sample.epub
-```
+of a book, make an EPUB of those chapters with an EPUB editor, such as
+[Sigil](https://sigil-ebook.com) or the one in [Calibre](https://calibre-ebook.com).
 
 ## License
 

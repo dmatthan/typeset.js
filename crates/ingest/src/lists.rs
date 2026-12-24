@@ -51,21 +51,6 @@ impl Numerals {
     }
 }
 
-/// The marker as HTML's `<ol type>` and an item's `value`, by which any reader writes it: figures,
-/// or letters (Roman numerals are written with letters too); none for another ("(a)", "1.2").
-pub(crate) fn counted(marker: &str) -> Option<(&'static str, i32)> {
-    let sign = marker.strip_suffix('.')?;
-    if let Ok(n) = sign.parse() {
-        return Some(("1", n));
-    }
-    let n = sign.to_lowercase().bytes().try_fold(0i32, |n, c| {
-        let c = c.is_ascii_lowercase().then(|| i32::from(c - b'a') + 1)?;
-        n.checked_mul(26)?.checked_add(c)
-    })?;
-    let of = |as_: Numerals, kind| (as_.write(n) == sign).then_some((kind, n));
-    of(Numerals::Letters, "a").or_else(|| of(Numerals::Capitals, "A"))
-}
-
 fn letters(mut n: i32) -> String {
     let mut out = Vec::new();
     while n > 0 {
@@ -109,6 +94,4 @@ fn numbers_in_a_lists_own_numerals() {
     assert_eq!(write(Numerals::Roman, &[1, 4, 9, 14, 40, 1999, 4000]), "I IV IX XIV XL MCMXCIX 4000");
     assert_eq!(write(Numerals::SmallRoman, &[8, 0, -2]), "viii 0 -2");
     assert_eq!(Marks::Number(Numerals::Capitals).of(3), "C.");
-    assert_eq!(["12.", "ab.", "C."].map(counted), [Some(("1", 12)), Some(("a", 28)), Some(("A", 3))]);
-    assert_eq!(["(a)", "1.2.", "•", ".", "Ab.", ""].map(counted), [None; 6]);
 }

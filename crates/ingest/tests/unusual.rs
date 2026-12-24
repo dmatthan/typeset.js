@@ -155,9 +155,6 @@ fn the_pages_turn_the_way_the_spine_says_but_for_a_book_set_down_the_page_and_ac
     // pages with them; a manga's pages, pictures, turn as it says)
     assert!(!book(rtl, "ja", "<p>吾輩は猫である。名前はまだ無い。Mr. K</p>").rtl);
     assert!(book(rtl, "ja", r#"<div><img src="p.png" alt=""/></div>"#).rtl);
-    // written out, it still says so
-    let b = book(rtl, "he", hebrew);
-    assert!(typeset_ingest::epub(&typeset_ingest::write::epub(&b).unwrap()).unwrap().rtl);
 }
 
 #[test]
