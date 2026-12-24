@@ -1,31 +1,30 @@
 #!/usr/bin/env python3
-"""Splits each bundled font into a few files, so a browser fetches only what a book uses (the
-engine and the page load the same files).
+"""Splits each bundled font into several files, so that a browser downloads only those that a book
+uses. The engine and the page load the same files.
 
     pip install -r scripts/requirements.txt && python3 scripts/subset-fonts.py
 
-Reads the fonts as published (fetched from SOURCES below, each checked against its
-checksum, kept in target/font-sources) and scripts/font-parts.txt, which says what is in each
-part. Writes assets/fonts/<name>.ttf (the core: Latin, punctuation), <name>.sym.ttf (symbols)
-and <name>.ext.ttf (everything else the font has), and app/src/styles/fonts.css: an
-@font-face for each, its unicode-range exact, so the browser picks a file per character as
-the engine's chain does ("Literata", "Literata~sym", "Literata~ext"). Checks that the files
-together map every character the original did, but for those left out, to glyphs of the same
-width.
+Downloads the published fonts (SOURCES) to target/font-sources and checks their checksums. Then
+writes:
 
-A variable face whose own design is its regular weight (LIGHTER) is cut there too: the file
-has the weights from regular up, `<name>-Light.ttf` those below, which no built-in theme
-asks for. A face is two half fonts at that weight already, so nothing is rounded: a file's
-outlines and widths are the published ones at every weight it has. Nor do the files keep
-what nothing asks for: the layout features outside FEATURES, vertical writing's tables.
+  assets/fonts/<name>.ttf       Latin letters and punctuation (the core)
+  assets/fonts/<name>.sym.ttf   symbols
+  assets/fonts/<name>.ext.ttf   the rest of the font
+  app/src/styles/fonts.css      an @font-face for each file, with its characters as unicode-range
+  app/src/styles/previews.css   small fonts for the theme settings (see `previews`)
 
-Also app/src/styles/previews.css, the faces a theme may be set in as Aa shows them before
-any is chosen: "<name> preview", each only the letters of "Aa" and of its own name, in the
-file itself (some 65 KB for all, where the faces are megabytes).
+scripts/font-parts.txt says which characters are in which part. The engine looks for a character in
+the same order, "Literata", "Literata~sym", "Literata~ext". The script checks that the files have
+every character of the published font, except those left out in font-parts.txt, at the same width.
 
-The output is the same bytes every time from the same sources and fontTools (each file
-keeps its source's timestamp, not the hour it was made): regenerating and finding no
-difference is the check that the committed fonts are these.
+The families in LIGHTER are also split by weight: <name>.ttf has the weights from 400 up, and
+<name>-Light.ttf those below, which no built-in theme uses. The default of their weight axis is 400,
+so the outlines and widths of both files are exactly the published ones.
+
+Layout features that are not in FEATURES and the tables for vertical text are left out.
+
+The same sources and version of fontTools always give identical files, as each keeps the timestamp
+of its source. The nightly run generates them again and compares them with the committed ones.
 """
 import base64, hashlib, io, os, sys, urllib.request, zipfile
 from fontTools.ttLib import TTFont
@@ -38,12 +37,12 @@ OUT = os.path.join(ROOT, 'assets/fonts')
 CSS = os.path.join(ROOT, 'app/src/styles/fonts.css')
 PREVIEWS = os.path.join(ROOT, 'app/src/styles/previews.css')
 
-# Where each face is published, at a fixed version: Google Fonts' repository at one commit
-# (the variable fonts, renamed here), SIL's release of Charis 7.000.
+# Where the fonts are published, at fixed versions: one commit of the Google Fonts repository, and
+# SIL's release 7.000 of Charis.
 GOOGLE = 'https://raw.githubusercontent.com/google/fonts/1179807583d55291a13604e30b6affd988d08bb4/ofl/'
 CHARIS = ('https://software.sil.org/downloads/r/charis/Charis-7.000.zip',
           'e3237b1303c5d31af8f59b1d1914886c5e873b77c71390e4742fb3bc1c187666')
-# file here: (where from, sha256)
+# the name of the file here: (its URL, its sha256)
 SOURCES = {
     'Literata': (GOOGLE + 'literata/Literata%5Bopsz,wght%5D.ttf', 'b41138c9373112f32abb589cc22e8674b06ed4048b0c513be922bdd26f274440'),
     'Literata-Italic': (GOOGLE + 'literata/Literata-Italic%5Bopsz,wght%5D.ttf', 'd483dfaeba9cbf4ce71d32a52ee65df82f7e35b15fff8d1011cdb242d1fcd465'),
@@ -71,12 +70,12 @@ def fetch(url, sha):
     with urllib.request.urlopen(url) as r:
         data = r.read()
     if hashlib.sha256(data).hexdigest() != sha:
-        sys.exit(f'{url}: not the bytes its checksum names')
+        sys.exit(f'{url}: the checksum is wrong')
     return data
 
 
 def source(name):
-    """The face as published: fetched once into target/font-sources, checked every time."""
+    """The path of the published font. It is downloaded once, and its checksum is checked every time."""
     path = os.path.join(SRC, name + '.ttf')
     url, sha = SOURCES[name]
     if not (os.path.exists(path) and hashlib.sha256(open(path, 'rb').read()).hexdigest() == sha):
@@ -87,28 +86,28 @@ def source(name):
         else:
             data = fetch(url, sha)
         if hashlib.sha256(data).hexdigest() != sha:
-            sys.exit(f'{name}: not the bytes its checksum names')
+            sys.exit(f'{name}: the checksum is wrong')
         open(path, 'wb').write(data)
     return path
 
 
 def opened(path):
-    """A face to be cut and saved. fontTools packs its tables itself: it would leave that to
-    HarfBuzz where uharfbuzz is installed, and the bytes would be another machine's."""
+    """Opens a font. If uharfbuzz is installed, fontTools would let HarfBuzz pack the tables, and the
+    file would differ from one written on a machine without it. That is turned off."""
     return TTFont(path, recalcTimestamp=False, cfg={'fontTools.ttLib.tables.otBase:USE_HARFBUZZ_REPACKER': False})
 
 
-# What the reader's text asks for: what a browser and harfrust apply unasked, and what
-# reader.css and the press turn on (old-style figures, small capitals). `frac` and its two
-# are unasked too, around a fraction slash (U+2044).
+# The layout features that are used: those that browsers and harfrust apply by default, and those that
+# reader.css and the press turn on (old-style figures and small capitals). `frac`, `numr` and `dnom`
+# are applied by default around a fraction slash (U+2044).
 FEATURES = ['ccmp', 'locl', 'rvrn', 'rlig', 'rclt', 'calt', 'clig', 'liga', 'curs', 'dist', 'kern', 'mark', 'mkmk',
             'abvm', 'blwm', 'frac', 'numr', 'dnom', 'onum', 'pnum', 'smcp', 'c2sc']
 UNUSED = ['VVAR', 'vhea', 'vmtx', 'VORG']
-# The families cut at their regular weight, 400 being where their own axis stands.
+# The families that are split at the weight 400, which is the default of their weight axis.
 LIGHTER = ('Literata', 'Inter', 'Newsreader')
 
-# family, file, weight (CSS), style — the same as app/src/core/fonts.ts (scripts/fonts.mjs
-# checks the CSS written from these against it)
+# family, file, CSS weight, style. app/src/core/fonts.ts has the same list, and scripts/fonts.mjs
+# compares it with the CSS written here.
 FACES = [
     (f, f + i + part, w, s) for f in LIGHTER for i, s in (('', 'normal'), ('-Italic', 'italic'))
     for part, w in (('', '400 1000'), ('-Light', '100 399'))
@@ -123,7 +122,7 @@ ENDS = ['core', 'sym', 'ext']
 
 
 def parts():
-    """Each part of a font and its ranges, in the order they are asked."""
+    """The parts of a font with their ranges, in the order in which a character is looked for."""
     out = {}
     for line in open(os.path.join(os.path.dirname(__file__), 'font-parts.txt')):
         line = line.split('#')[0].strip()
@@ -140,7 +139,7 @@ def part_of(c, ranges):
 
 
 def compact(cps):
-    """Code points as unicode-range text: runs joined."""
+    """Code points as the value of a CSS unicode-range."""
     cps = sorted(cps)
     out, i = [], 0
     while i < len(cps):
@@ -153,9 +152,8 @@ def compact(cps):
 
 
 def half(f, light):
-    """The weights of a face from its regular one up (or down, `light`). Its variations are
-    kept as they are published, those of the other half left out: fontTools' own would be
-    worked out again, and rounded."""
+    """The font with only the weights from 400 up, or down if `light`. The published variations of these
+    weights are put back afterwards, because fontTools computes them again and rounds them."""
     wght = next(a for a in f['fvar'].axes if a.axisTag == 'wght')
     assert wght.defaultValue == 400
     ours = lambda v: 'wght' not in v.axes or (v.axes['wght'][1] < 0) == light
@@ -171,14 +169,13 @@ def cut(src, dst, cps, part=None):
     opts = subset.Options()
     opts.layout_features = FEATURES
     opts.drop_tables += UNUSED
-    opts.hinting = True                # keep `prep`: FreeType autohints a font without it
+    opts.hinting = True                # keeps `prep`: without it FreeType hints the font itself
     opts.notdef_outline = True
     opts.name_IDs = ['*']
     opts.name_languages = ['*']
     opts.glyph_names = False
     opts.legacy_kern = True
     opts.symbol_cmap = True
-    # (the source's timestamp kept, so the same input makes the same bytes)
     f = opened(src)
     s = subset.Subsetter(opts)
     s.populate(unicodes=cps)
@@ -195,16 +192,16 @@ def widths(path):
 
 
 def preview(name, text):
-    """A face cut to these characters, at the size the cards are set in."""
+    """The font with only the characters of `text`, at the size of the previews, in base64."""
     f = opened(source(name))
     if 'fvar' in f:
-        # (the weight stays, which a reader changes, and the axes a theme sets)
+        # the weight and the axes that a theme sets stay variable, as the user can change them
         size = {'opsz': 21, 'wdth': 100, 'YTLC': 500}
         at = {a.axisTag: min(a.maxValue, max(a.minValue, size[a.axisTag])) for a in f['fvar'].axes if a.axisTag in size}
         f = instancer.instantiateVariableFont(f, at)
     opts = subset.Options()
     opts.layout_features = ['kern']
-    opts.hinting = True                # (as in `cut`)
+    opts.hinting = True                # as in `cut`
     opts.name_IDs = []
     s = subset.Subsetter(opts)
     s.populate(text=text)
@@ -215,14 +212,17 @@ def preview(name, text):
 
 
 def previews():
-    css = ['/* Generated by scripts/subset-fonts.py: do not edit. The faces a theme may be set in, as Aa',
-           '   shows them before one is chosen: the letters of "Aa" and of each one\'s name. */']
+    """Writes previews.css: for each family a font named "<family> preview", in the stylesheet itself,
+    with the letters of "Aa" and of the family's name. The theme settings show the families in them
+    without downloading the fonts. All together are about 65 KB."""
+    css = ['/* Generated by scripts/subset-fonts.py: do not edit. For each family, a font with only the',
+           '   letters of "Aa" and of its name, in which the theme settings show it. */']
     for fam, name, weight, style in FACES:
         if style == 'italic' or fam == 'JetBrains Mono' or name.endswith('-Light'):
             continue
-        # (the space too: the browser takes a line's height from the first face that has it)
+        # with a space, because a browser takes the line height from the first font that has one
         data = preview(name, 'Aa ' + (fam if weight != '500' and weight != '600' and weight != '700' else ''))
-        weight = '100 1000' if weight == '400 1000' else weight  # (whole: the letters are few)
+        weight = '100 1000' if weight == '400 1000' else weight  # previews are not split by weight
         css.append(f'@font-face {{ font-family: "{fam} preview"; src: url("data:font/ttf;base64,{data}") format("truetype"); font-weight: {weight}; }}')
     open(PREVIEWS, 'w').write('\n'.join(css) + '\n')
     print(f'previews: {os.path.getsize(PREVIEWS) // 1024} KB; wrote {os.path.relpath(PREVIEWS, ROOT)}')
@@ -230,9 +230,8 @@ def previews():
 
 def main():
     ranges = parts()
-    css = ['/* Generated by scripts/subset-fonts.py: do not edit. Each bundled face is a few files (its',
-           '   core, its symbols, the rest), by unicode-range, as the engine chains "Name", "Name~sym",',
-           '   "Name~ext". */']
+    css = ['/* Generated by scripts/subset-fonts.py: do not edit. The bundled fonts, each split by',
+           '   unicode-range into its core, its symbols and the rest (core/fonts.ts). */']
     total = dict.fromkeys(ENDS, 0)
     for fam, name, weight, style in FACES:
         src = source(name.removesuffix('-Light'))
@@ -247,7 +246,7 @@ def main():
             file = name + ('' if end == 'core' else f'.{end}') + '.ttf'
             path = os.path.join(OUT, file)
             cut(src, path, cps, part)
-            # the split loses nothing and changes no width
+            # the part has all its characters, at the published widths
             w = widths(path)
             assert set(w) == cps, file
             bad = [c for c in cps if w[c] != w0[c]]

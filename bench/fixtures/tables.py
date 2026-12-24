@@ -1,5 +1,7 @@
-"""Writes an EPUB of hard tables and preformatted text, for the fidelity checks:
-   python3 bench/fixtures/tables.py out.epub"""
+"""Writes an EPUB with wide tables, cells across several columns, and preformatted text.
+
+    python3 bench/fixtures/tables.py bench/fixtures/tables.epub
+"""
 import sys, zipfile
 
 words = ['Temperature', 'Pressure', 'Humidity', 'Visibility', 'Direction', 'Velocity', 'Precipitation', 'Barometer', 'Observations', 'Latitude']
@@ -41,7 +43,7 @@ with zipfile.ZipFile(out, 'w') as z:
     z.writestr('OEBPS/content.opf', f'''<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
 <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">typeset-fixture-tables</dc:identifier>
-<dc:title>Tables and Figures</dc:title><dc:creator>Volumen</dc:creator><dc:language>en</dc:language></metadata>
+<dc:title>Tables and Figures</dc:title><dc:creator>Ada Morrow</dc:creator><dc:language>en</dc:language></metadata>
 <manifest>{items}</manifest><spine>{spine}</spine></package>''')
     for i, (t, b) in enumerate(chapters):
         z.writestr(f'OEBPS/c{i}.xhtml', xhtml(t, b))

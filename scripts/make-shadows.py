@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""The shadows raised things cast (`.lift` in tokens.css), as 9-slice images: WebKitGTK
-re-blurs a CSS box-shadow on every frame anything near it repaints, an image costs nothing.
+"""Draws the shadows of panels and menus (`.lift` in tokens.css) as 9-slice images. They are images
+because WebKitGTK blurs a CSS box-shadow again in every frame in which something near it is repainted.
 
-    python3 scripts/make-shadows.py      (needs Pillow: scripts/requirements.txt)
+    python3 scripts/make-shadows.py      needs Pillow (scripts/requirements.txt)
 
-Each image is cut from a large rounded card rendered with its shadow, at 3x so it is sharp
-on a phone: its corners from the card's corners, its edges from the middle of the card's
-sides, so a slice never stretches a corner's curve. The shadow is left out wherever the
-card itself is (the card draws its own background), following the card's own corner
-radius: an image made for one radius leaves a wedge of shadow in the corners of a card
-with a larger one, so each radius in use has its own image.
+Each image is cut from a large rounded card drawn with its shadow, at three times the size, so that
+it is sharp on a phone. The corners of the image are the card's corners, and its edges are cut from
+the middle of the card's sides. The area of the card itself is transparent, because the card draws
+its own background. That area has the card's corner radius, so there is an image for each radius in
+use.
 
     shadow-16.png   panels and sheets (16 px corners)       border-image: … 192 / 64px, inset -48px
     shadow-12.png   cards, toasts, chips (12 px corners)    the same
@@ -24,7 +23,8 @@ INK = (12, 14, 22)
 
 
 def card_mask(w, h, radii, scale):
-    """The card's shape (tl, tr, br, bl radii, CSS px) as an antialiased mask at `scale`."""
+    """The card's shape as an antialiased mask at `scale`. `radii` are the corners' in CSS px: top left,
+    top right, bottom right, bottom left."""
     big = Image.new('L', (w * scale * AA, h * scale * AA), 0)
     d = ImageDraw.Draw(big)
     tl, tr, br, bl = (r * scale * AA for r in radii)
@@ -39,8 +39,9 @@ def card_mask(w, h, radii, scale):
 
 
 def shadow(name, radii, margin, inner, layers):
-    """`margin`: CSS px the shadow reaches outside the card; `inner`: CSS px of the card a
-    corner slice covers (at least its largest radius). `layers`: (offset y, blur σ, alpha)."""
+    """Writes the image `name`. The shadow reaches `margin` CSS px outside the card, and a corner slice
+    covers `inner` CSS px of the card, which is at least its largest radius. `layers` are the parts of
+    the shadow: vertical offset, blur (sigma) and opacity."""
     size = 360                                # the virtual card, CSS px
     full = size + 2 * margin
     mask = card_mask(size, size, radii, S)
@@ -49,9 +50,9 @@ def shadow(name, radii, margin, inner, layers):
         layer = Image.new('L', (full * S, full * S), 0)
         layer.paste(mask.point(lambda v: int(v * a)), (margin * S, (margin + dy) * S))
         layer = layer.filter(ImageFilter.GaussianBlur(sigma * S))
-        # two shadows together, as a renderer composites them (alpha over: a + b - ab)
+        # both shadows, one over the other: a + b - ab
         alpha = ImageChops.screen(alpha, layer)
-    # nothing where the card is: it draws itself there
+    # transparent where the card is
     hole = Image.new('L', (full * S, full * S), 0)
     hole.paste(mask, (margin * S, margin * S))
     alpha = Image.composite(Image.new('L', alpha.size, 0), alpha, hole)
@@ -74,7 +75,7 @@ def shadow(name, radii, margin, inner, layers):
     print(name, out.size, 'slice', c, 'px =', margin + inner, 'CSS px')
 
 
-# a close, crisp shadow under the edge, and a soft one further down
+# a sharp shadow close to the edge, and a soft one further down
 LAYERS = [(1, 1.0, 0.10), (12, 14, 0.20)]
 shadow('shadow-16.png', (16, 16, 16, 16), 48, 16, LAYERS)
 shadow('shadow-12.png', (12, 12, 12, 12), 48, 16, LAYERS)
