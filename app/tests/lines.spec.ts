@@ -272,7 +272,8 @@ for (const [family, weight] of [
     await openSample(p);
     await p.evaluate(
       async font => {
-        const { parseTheme, saveUserTheme } = await import('/src/reader/themes.svelte.ts' as string);
+        const { parseTheme } = await import('/src/reader/themefile.ts' as string);
+        const { saveUserTheme } = await import('/src/reader/themes.svelte.ts' as string);
         const { theme } = parseTheme(JSON.stringify({ format: 'typeset-theme/1', name: 'Pale', font }));
         saveUserTheme(theme);
         (window as any).__typeset.settings.theme = theme.id;

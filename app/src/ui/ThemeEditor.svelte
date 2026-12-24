@@ -8,19 +8,9 @@
   import type { Reader } from '../reader/reader.svelte';
   import { ui, toast } from '../state.svelte';
   import { settings, save, sizeOf } from '../reader/settings.svelte';
-  import {
-    FACES,
-    chainOf,
-    cssFamily,
-    saveUserTheme,
-    resetOptions,
-    parseTheme,
-    aiBrief,
-    onto,
-    nightOf,
-    typeFor,
-    STOCK,
-  } from '../reader/themes.svelte';
+  import { FACES, chainOf, cssFamily, saveUserTheme, resetOptions, typeFor } from '../reader/themes.svelte';
+  import { onto, nightOf, STOCK } from '../reader/palette';
+  import { parseTheme, aiBrief } from '../reader/themefile';
   import { editor } from './editor.svelte';
   import { loadPreviews, previewFamily } from './previews.svelte';
 

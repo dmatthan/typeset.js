@@ -9,7 +9,7 @@ test("the stock palette (what a theme file, a new theme or a page's paper takes 
   await openSample(p);
   const diff = await p.evaluate(async () => {
     // (the module as the dev server serves it to the page)
-    const at = '/src/reader/themes.svelte.ts';
+    const at = '/src/reader/palette.ts';
     const { STOCK, HIGHLIGHTS } = await import(/* @vite-ignore */ at);
     // (as painted: a browser may keep oklch() as it was written)
     const cx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
