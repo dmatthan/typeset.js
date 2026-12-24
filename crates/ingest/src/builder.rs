@@ -22,6 +22,7 @@ const SEEN: u8 = style::STRUCK | style::CODE;
 /// and collapsing whitespace the way HTML does.
 #[derive(Default, Clone)]
 pub(crate) struct TextBuilder {
+    /// The text so far. It never ends in a space, which is added with the word after it.
     text: String,
     runs: Vec<Run>,
     /// White space met since the last word, and the style it was in.
@@ -186,14 +187,6 @@ impl TextBuilder {
 
     /// The boundary between two table cells (a tab; see `Kind::Table`).
     pub fn cell(&mut self) {
-        while self.text.ends_with(' ') {
-            self.text.pop();
-        }
-        let len = self.text.len() as u32;
-        for r in self.runs.iter_mut() {
-            r.end = r.end.min(len);
-        }
-        self.runs.retain(|r| r.start < r.end);
         self.text.push('\t');
         self.pending_space = false;
         self.next = None;
@@ -201,14 +194,6 @@ impl TextBuilder {
 
     /// A hard line break (verse lines, <br>).
     pub fn newline(&mut self) {
-        while self.text.ends_with(' ') {
-            self.text.pop();
-            if let Some(r) = self.runs.last_mut()
-                && r.end as usize > self.text.len()
-            {
-                r.end = self.text.len() as u32;
-            }
-        }
         if !self.text.is_empty() && !self.text.ends_with(self.line()) {
             self.text.push(self.line());
         }
@@ -223,7 +208,7 @@ impl TextBuilder {
 
     pub fn end_link(&mut self) {
         if let Some((Some(s), payload)) = self.open_link.take() {
-            let e = self.text.trim_end_matches([' ', self.line()]).len() as u32;
+            let e = self.text.trim_end_matches(self.line()).len() as u32;
             if e > s {
                 self.links.push((s, e, payload));
             }
@@ -276,9 +261,7 @@ impl TextBuilder {
     }
 
     pub fn finish_with_links(mut self) -> (String, Vec<Run>, Vec<(u32, u32, String)>) {
-        while self.text.ends_with([' ', self.line()]) {
-            self.text.pop();
-        }
+        self.text.truncate(self.text.trim_end_matches(self.line()).len());
         let len = self.text.len() as u32;
         self.runs.retain_mut(|r| {
             r.end = r.end.min(len);
