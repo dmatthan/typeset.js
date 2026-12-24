@@ -147,9 +147,8 @@ export interface LayoutParams {
 }
 
 /** Where a note was: its block, UTF-16 offsets (`s` start, `e` end), the words and a
- *  little either side, and how far through the book (0–1), if known. Kept as it is
- *  in the browser (highlights, `ann.<id>`) and in what a reader exports (notesfile.ts
- *  `FileNote`), so its fields keep their names, `s` and `e` too. */
+ *  little either side, and how far through the book (0–1), if known. Highlights are kept in the
+ *  browser with these fields (`ann.<id>`). */
 export interface NoteAnchor {
   key: string;
   s: number;
