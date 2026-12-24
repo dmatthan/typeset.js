@@ -1,7 +1,7 @@
 <script lang="ts">
-  /** An image shown large. It grows from where it sits on the page to the middle of the
-   *  window over a darkened, vignetted page, and goes back the same way. Only transform and
-   *  opacity animate (the compositor's work); nothing is blurred live. */
+  /** An enlarged picture. It grows from its place on the page to the middle of the window, over a
+   *  darkened page, and shrinks back when it is closed. Only `transform` and `opacity` are
+   *  animated, which the browser does without repainting. */
   import { onMount } from 'svelte';
   import type { Reader } from '../reader/reader.svelte';
   import { ui } from '../state.svelte';
@@ -9,43 +9,48 @@
   import { RICH } from '../reader/rich';
 
   let { reader }: { reader: Reader } = $props();
-  const lb = $derived(ui.lightbox!);
+  const { i, rect } = ui.lightbox!;
   // svelte-ignore state_referenced_locally
-  const [iw, ih, alt, mime] = reader.book!.images[ui.lightbox!.i] ?? [1, 1, '', ''];
-  // a rich block (reader/rich.ts) is ink on transparent, shown on a card of paper; its
-  // description is all its text, not a caption
+  const [iw, ih, alt, mime] = reader.book.images[i] ?? [1, 1, '', ''];
+  // A rich block (reader/rich.ts) is dark ink on a transparent background, so it is shown on a card
+  // of paper. Its description is its whole text, which would be too long for a caption.
   const rich = mime === RICH;
   // svelte-ignore state_referenced_locally
-  const src = reader.images.src(ui.lightbox!.i);
+  const src = reader.images.src(i);
   let shown = $state(false);
   let leaving = $state(false);
 
-  const vw = window.innerWidth,
-    vh = window.innerHeight;
+  let vw = $state(innerWidth),
+    vh = $state(innerHeight);
   const capH = alt ? 56 : 0;
-  // fit the window, and never more than twice the image's own size
-  const k = Math.min((vw * 0.92) / iw, (vh * 0.88 - capH) / ih, 2);
-  const tw = iw * k,
-    th = ih * k,
-    tx = (vw - tw) / 2,
-    ty = (vh - capH - th) / 2;
-  const from = $derived(
-    `translate(${lb.rect.x - tx}px, ${lb.rect.y - ty}px) scale(${lb.rect.w / tw}, ${lb.rect.h / th})`,
-  );
+  // The scale fits the window, and is at most twice the image's own size.
+  const k = $derived(Math.min((vw * 0.92) / iw, (vh * 0.88 - capH) / ih, 2));
+  const tw = $derived(iw * k),
+    th = $derived(ih * k),
+    tx = $derived((vw - tw) / 2),
+    ty = $derived((vh - capH - th) / 2);
+  /** The figures on the page that show this image. */
+  const figures = () => [...document.querySelectorAll<HTMLElement>(`.col figure.img[data-i="${i}"]`)];
+  let at = $state.raw(rect);
+  const from = $derived(`translate(${at.x - tx}px, ${at.y - ty}px) scale(${at.width / tw}, ${at.height / th})`);
 
-  /** A press begun on the picture: only that puts it away (a touch screen's click for the
-   *  tap that opened it comes after, onto the picture, and must not close it again). */
+  /** Set by a press on the picture. A click closes it only after such a press: on a touch screen,
+   *  the click of the tap that opened the picture arrives when it is already shown. */
   let pressed = false;
   function close() {
     if (leaving) return;
     leaving = true;
+    // The text may have been laid out again since, if the window was resized.
+    at =
+      figures()
+        .map(f => f.getBoundingClientRect())
+        .find(r => r.right > 0 && r.left < vw) ?? at;
     shown = false;
     setTimeout(() => (ui.lightbox = null), reduceMotion() ? 0 : 280);
   }
-  // the image on the page steps aside while its large self is out, so it seems to lift
-  // out of the page and settle back into it
-  // svelte-ignore state_referenced_locally
-  const onPage = [...document.querySelectorAll<HTMLElement>(`.col figure.img[data-i="${ui.lightbox!.i}"]`)];
+  // The image on the page is hidden while the enlarged one is shown, so that it seems to move out
+  // of the page and back.
+  const onPage = figures();
   onMount(() => {
     for (const f of onPage) f.style.visibility = 'hidden';
     requestAnimationFrame(() => requestAnimationFrame(() => (shown = true)));
@@ -64,6 +69,8 @@
   });
 </script>
 
+<svelte:window bind:innerWidth={vw} bind:innerHeight={vh} />
+
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <div
   class={['lb', { shown, rich, reduced: reduceMotion() }]}
@@ -78,9 +85,11 @@
 >
   <div class="scrim"></div>
   {#if rich}<div class="card" style="left:{tx - 20}px;top:{ty - 20}px;width:{tw + 40}px;height:{th + 40}px"></div>{/if}
+  <!-- `data-i` is for a picture whose URL is not known yet (reader/images.ts). -->
   <img
     {src}
     {alt}
+    data-i={i}
     lang={ui.lang}
     style="left:{tx}px;top:{ty}px;width:{tw}px;height:{th}px;transform:{shown ? 'none' : from}"
   />
@@ -115,7 +124,7 @@
     box-shadow: 0 0 0 1px oklch(1 0 0 / 0.06);
     object-fit: contain;
     image-rendering: auto;
-    /* line art often comes on a transparent ground: give it its paper */
+    /* Line art is often transparent, so it gets the paper as its background. */
     background: var(--paper);
   }
   .cap {
@@ -141,8 +150,8 @@
   .reduced .cap {
     transition: none;
   }
-  /* a rich block is ink on transparent: shown on a card of the page's paper, its ink
-     turned light only where the paper is dark (as on the page: reader.css) */
+  /* The card behind a rich block. The block's dark ink is inverted on dark paper, as on the page
+     (reader.css). */
   .card {
     position: absolute;
     border-radius: var(--r-l);

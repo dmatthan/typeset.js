@@ -1,31 +1,24 @@
-//! The images an EPUB's text met: read, measured, and those too small to show left out.
+//! Reads the pictures that an EPUB's text shows.
 use super::*;
 use crate::pictures;
 
-/// Reads and measures the images the walk met. Ones that cannot be shown, or are mere
-/// icons (Gutenberg's "enlarge" buttons, ornaments under 24 px), lose their blocks.
-pub(super) fn load_images(
-    z: &mut Zip,
-    found: &[(String, String, f32)],
-    rich: &[String],
-    sections: &mut [Section],
-) -> Vec<typeset_model::Image> {
-    // only images whose blocks survived shaping (a dropped title page takes its art along)
+/// Reads and measures the pictures found in the text. The blocks of those that cannot be shown,
+/// or are under 24 px (icons and buttons), are removed.
+pub(super) fn load_images(z: &mut Zip, found: Vec<Picture>, sections: &mut [Section]) -> Vec<typeset_model::Image> {
+    // only those whose blocks are still in the book: a title page is left out with its pictures
     let used: HashSet<u32> = sections.iter().flat_map(|s| &s.blocks).filter_map(|b| b.image).collect();
     let mut out: Vec<typeset_model::Image> = Vec::new();
     let mut remap: Vec<Option<u32>> = Vec::with_capacity(found.len());
-    for (i, (path, alt, density)) in found.iter().enumerate() {
+    for (i, picture) in found.into_iter().enumerate() {
         let img = (|| {
             if !used.contains(&(i as u32)) {
                 return None;
             }
-            if let Some(n) = path.strip_prefix("rich:").and_then(|n| n.parse::<usize>().ok()) {
-                return Some(rich_image(alt, rich.get(n)?.clone()));
-            }
-            if path.to_ascii_lowercase().contains("enlarge") {
-                return None;
-            }
-            let bytes = z.bytes(path)?;
+            let (path, alt, density) = match picture {
+                Picture::Rich { xhtml, alt } => return Some(rich_image(alt, xhtml)),
+                Picture::File { path, alt, density } => (path, alt, density),
+            };
+            let bytes = z.bytes(&path)?;
             if bytes.len() > pictures::LIMIT {
                 return None;
             }
@@ -34,11 +27,8 @@ pub(super) fn load_images(
             }
             let (mime, w, h) = pictures::measured(&bytes)?;
             // Gutenberg names images by number and repeats it as their description
-            let alt = if alt.chars().all(|c| c.is_ascii_digit() || c.is_whitespace() || c == '_') {
-                String::new()
-            } else {
-                alt.clone()
-            };
+            let numbered = alt.chars().all(|c| c.is_ascii_digit() || c.is_whitespace() || c == '_');
+            let alt = if numbered { String::new() } else { alt };
             pictures::shown(mime, w / density, h / density, alt, bytes)
         })();
         remap.push(img.map(|i| {
@@ -61,22 +51,21 @@ pub(super) fn load_images(
     out
 }
 
-/// A rich block: its XHTML, its size not known until a browser draws it.
-fn rich_image(alt: &str, xhtml: String) -> typeset_model::Image {
-    typeset_model::Image { mime: typeset_model::RICH.into(), w: 0, h: 0, alt: alt.into(), bytes: xhtml.into_bytes() }
+/// A rich block as an image. Its size is not known until a browser draws it.
+fn rich_image(alt: String, xhtml: String) -> typeset_model::Image {
+    typeset_model::Image { mime: typeset_model::RICH.into(), w: 0, h: 0, alt, bytes: xhtml.into_bytes() }
 }
 
-/// An SVG file as a rich block, so that it holds only what draws and is inked for the paper
-/// it is on, as a drawing in the text is. None for what is no SVG, or only frames a picture,
-/// or is an icon.
+/// An SVG file as a rich block, which is cleaned and coloured as a drawing in the text is. None if
+/// the file is not SVG, only frames another picture, or is an icon.
 fn drawing(bytes: &[u8]) -> Option<String> {
     let text = std::str::from_utf8(bytes).ok().filter(|t| t.contains("<svg"))?;
-    let doc = Html::parse_fragment(text);
+    let doc = flattened(Html::parse_fragment(text));
     let svg = elements(&doc, "svg").next().filter(rich::is_figure_svg)?;
     let px = |n: &str| svg.attr(n).and_then(|v| v.trim().trim_end_matches("px").parse::<f32>().ok());
     if [px("width"), px("height")].into_iter().flatten().any(|v| v < 24.0) {
         return None;
     }
-    let rules: Vec<_> = elements(&doc, "style").flat_map(|s| css::raw_rules(&s.text().collect::<String>())).collect();
-    Some(rich::fragment(&svg, &rules))
+    let own: Vec<_> = elements(&doc, "style").map(|s| css::parse_sheet(&s.text().collect::<String>())).collect();
+    Some(rich::fragment(&svg, own.iter().flat_map(|s| &s.written)))
 }

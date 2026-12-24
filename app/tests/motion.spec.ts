@@ -1,11 +1,11 @@
-import { type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { expect, openSample, test } from './fixtures';
 import { createHash } from 'node:crypto';
 
-// Motion survives a page that gets few frames (Low Power Mode, a hot phone, a busy
-// page): a move known when it starts is the compositor's to draw, so it goes on while
-// the page's own thread does nothing at all. What the screen shows is read from
-// Chromium's screencast, which the compositor feeds (a screenshot waits for the page).
+// The compositor draws a move that is known when it starts, so the move continues while the page's
+// main thread is busy or gets few frames (Low Power Mode, a hot phone). These tests block the main
+// thread and count the frames in Chromium's screencast, which the compositor feeds. A screenshot
+// would wait for the main thread.
 test.skip(({ browserName }) => browserName !== 'chromium', "the screencast is Chromium's");
 
 async function openBook(p: Page) {
@@ -17,8 +17,8 @@ async function openBook(p: Page) {
   await builtAhead(p);
 }
 
-/** At rest with the next turn's columns built, either way: those the surface builds in idle
- *  time once settled (`prebuild`: up to N + 1, at most four, beyond what is seen). */
+/** Waits until nothing moves and the columns of the next turn are built, on both sides. The surface
+ *  builds them in idle time (`prebuild`): N + 1 columns beyond those in view, at most four. */
 const builtAhead = (p: Page) =>
   p.waitForFunction(() => {
     const r = (window as any).__typeset.reader,
@@ -30,8 +30,8 @@ const builtAhead = (p: Page) =>
     return true;
   });
 
-/** Starts something in the page (`start`, run there), then keeps the page's thread busy
- *  for `ms`; returns how many different frames the screen showed meanwhile. */
+/** Runs `start` in the page, then keeps the page's main thread busy for `ms`. Returns how many
+ *  different frames the screen showed meanwhile. */
 async function framesWhileBusy(p: Page, start: string, ms = 450) {
   const cdp = await p.context().newCDPSession(p);
   const frames: [number, string][] = [];
@@ -39,7 +39,8 @@ async function framesWhileBusy(p: Page, start: string, ms = 450) {
     frames.push([f.metadata.timestamp ?? 0, createHash('md5').update(f.data).digest('hex')]);
     cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
   });
-  // (small frames: what the screencast can deliver on a loaded machine is what it can encode)
+  // The frames are small, because on a loaded machine their encoding limits how many the screencast
+  // delivers.
   await cdp.send('Page.startScreencast', {
     format: 'jpeg',
     quality: 30,
@@ -47,13 +48,13 @@ async function framesWhileBusy(p: Page, start: string, ms = 450) {
     maxHeight: 300,
     everyNthFrame: 1,
   });
-  // (the recording's own start: it sends nothing for its first moments)
+  // The screencast sends nothing for its first moments.
   await p.waitForTimeout(250);
   const [a, z] = await p.evaluate(
     ([code, ms]) =>
       new Promise<[number, number]>(done => {
         new Function('r', code as string)((window as any).__typeset.reader);
-        // once the move is under way (two frames: the compositor has it), the thread is busy
+        // After two frames the compositor has the move, and the main thread can be blocked.
         requestAnimationFrame(() =>
           requestAnimationFrame(() => {
             const a = Date.now() / 1000,
@@ -70,7 +71,7 @@ async function framesWhileBusy(p: Page, start: string, ms = 450) {
   return new Set(frames.filter(([t]) => t > a + 0.03 && t < z - 0.03).map(f => f[1])).size;
 }
 
-test('a turn goes on across the screen while the page is busy', async ({ page: p }) => {
+test("a page turn continues while the page's main thread is busy", async ({ page: p }) => {
   await openBook(p);
   expect(await framesWhileBusy(p, 'r.motion.tap(1, 1)')).toBeGreaterThanOrEqual(8);
   await p.waitForFunction(() => !(window as any).__typeset.reader.motion.moving);
@@ -79,12 +80,12 @@ test('a turn goes on across the screen while the page is busy', async ({ page: p
   );
 });
 
-test('a page set again fades into the new one while the page is busy', async ({ page: p }) => {
+test('after a new layout the old page fades out while the main thread is busy', async ({ page: p }) => {
   await openBook(p);
-  // (the copy taken and let go at once, as a relayout does: the fade is the compositor's).
-  // While the thread is busy the page changes nothing, so a screen that changes is the
-  // compositor's; three frames are the copy, part faded, and gone: it faded, not jumped.
-  // (How many more a fade of 180 ms gets depends on the machine's load, not on the fade.)
+  // Takes a copy of the page and releases it at once, as a new layout does. The main thread is
+  // blocked, so only the compositor can change the screen. Three different frames are enough: the
+  // copy, the copy partly faded, and the page without it. How many more a fade of 180 ms gets
+  // depends on the load of the machine.
   expect(
     await framesWhileBusy(
       p,
@@ -94,10 +95,10 @@ test('a page set again fades into the new one while the page is busy', async ({ 
   await expect(p.locator('.hold')).toHaveCount(0);
 });
 
-test("a held key's glide goes on while the page is busy, and lands on a column when let go", async ({ page: p }) => {
+test('a glide with a held key continues while the main thread is busy', async ({ page: p }) => {
   await openBook(p);
   const from = await p.evaluate(() => (window as any).__typeset.reader.cur);
-  // (held long enough to glide: the hand's own time)
+  // A key held this long starts a glide.
   await p.keyboard.down('ArrowRight');
   await p.waitForTimeout(700);
   expect(await p.evaluate(() => (window as any).__typeset.reader.motion.mode)).toBe('cruise');
@@ -112,7 +113,7 @@ test("a held key's glide goes on while the page is busy, and lands on a column w
   expect(at.cur).toBeGreaterThan(from + 1);
 });
 
-test("at rest the next turn's columns are built ahead: a turn builds none as it moves", async ({ page: p }) => {
+test("the next turn's columns are built before the turn begins", async ({ page: p }) => {
   await openBook(p);
   for (const d of [1, -1, 1]) {
     await builtAhead(p);

@@ -1,5 +1,5 @@
-/** What a book holds beside its text: notes, pictures, rich blocks, links; Word and plain
- *  text; the page as a screen reader hears it. */
+/** Tests what a book has besides its text: notes, pictures, rich blocks and links. Also Word and
+ *  plain-text files, and the page as a screen reader gets it. */
 import { epubOf } from './epub';
 import {
   comeBack,
@@ -15,7 +15,7 @@ import {
   turn,
 } from './fixtures';
 
-test('plain-text import', async ({ page: p }) => {
+test('a plain-text book gets its title, author and chapters', async ({ page: p }) => {
   const txt =
     'Title: A Small Test\nAuthor: Nobody\n\nCHAPTER I\n\nThe First\n\n' +
     Array(30).fill('It was a "quiet" day -- the kind that _rarely_ comes. '.repeat(6)).join('\n\n') +
@@ -29,9 +29,7 @@ test('plain-text import', async ({ page: p }) => {
   expect(book).toEqual({ title: 'A Small Test', author: 'Nobody', chapters: ['Chapter I', 'Chapter II'] });
 });
 
-test('text struck through, and code in a sentence: seen as such, and every line as wide as it was measured', async ({
-  page: p,
-}) => {
+test('struck-through text and inline code are styled, and lines keep their width', async ({ page: p }) => {
   const said =
     'Run `cargo test --workspace` first, and ~~never~~ always read *what `it` says*, ~~all *of* it~~, as **`git push`** is final. ';
   const text = `# Tools\n\n${Array(8).fill(said.repeat(4)).join('\n\n')}\n`;
@@ -59,7 +57,7 @@ test('text struck through, and code in a sentence: seen as such, and every line 
   expect(r).toMatchObject({ over: [], struck: true, look: ['JetBrains Mono normal'], loaded: true });
 });
 
-test('a screen reader hears the page in view as a document, not as lines', async ({ page: p }) => {
+test('a screen reader gets the columns in view as paragraphs', async ({ page: p }) => {
   await openSample(p);
   await toChapterOne(p);
   await turn(p, 'ArrowRight');
@@ -67,7 +65,7 @@ test('a screen reader hears the page in view as a document, not as lines', async
     const rd = (window as any).__typeset.reader,
       said = document.querySelector('.spoken')!;
     const words = (t: string) => t.replace(/-$/, '').replace(/\s+/g, ' ').trim();
-    // the lines in view, each found in what is said (a hyphenated word whole)
+    // The lines of the columns in view and of those beside them, to look for in the spoken text.
     const inView: string[] = [],
       beside: string[] = [];
     for (const el of document.querySelectorAll<HTMLElement>('.col')) {
@@ -96,7 +94,7 @@ test('a screen reader hears the page in view as a document, not as lines', async
   await expect(p.locator('.stage')).toMatchAriaSnapshot(`- region:\n  - paragraph`);
 });
 
-test('a Word manuscript opens as a book: its title, chapters and footnotes', async ({ page: p }) => {
+test('a Word manuscript opens with its title, chapters and footnotes', async ({ page: p }) => {
   await openFile(p, '../bench/fixtures/manuscript.docx');
   const s = await p.evaluate(() => {
     const b = (window as any).__typeset.reader.book;
@@ -112,7 +110,7 @@ test('a Word manuscript opens as a book: its title, chapters and footnotes', asy
   await expect(p.locator('.col .ln a.nr').first()).toBeVisible();
 });
 
-test("a Word file's table, picture and links are set, and a link within it is followed", async ({ page: p }) => {
+test('a Word file shows its table, picture and links, and its inner link works', async ({ page: p }) => {
   await openFile(p, '../bench/fixtures/word.docx');
   await p.evaluate(() => (window as any).__typeset.reader.jump((window as any).__typeset.reader.strip.secStart[0]));
   await expect(p.locator('.col .ln', { hasText: 'at high water' }).first()).toBeVisible();
@@ -128,7 +126,7 @@ test("a Word file's table, picture and links are set, and a link within it is fo
   await expect.poll(() => cur(p)).toBeGreaterThan(before);
 });
 
-test('a note marker opens its note; G goes to where it is printed', async ({ page: p }) => {
+test("a note's marker opens the note, and G goes to its place in the book", async ({ page: p }) => {
   test.setTimeout(120000);
   await openFile(p, '../bench/fixtures/artofwar.epub');
   const k = await firstCol(p, 'a.nr');
@@ -138,8 +136,7 @@ test('a note marker opens its note; G goes to where it is printed', async ({ pag
   const card = p.getByRole('dialog', { name: /^Note / });
   await expect(card).toContainText('Published at Paris in 1782.');
   const before = await cur(p);
-  // a press on the card's text is the card's: the page beneath does not turn (a turn would
-  // have begun within the click)
+  // A click on the card's text does not turn the page. A turn would have started within the click.
   await card.locator('.body').click();
   expect([await cur(p), await p.evaluate(() => (window as any).__typeset.reader.motion.moving)]).toEqual([
     before,
@@ -148,11 +145,11 @@ test('a note marker opens its note; G goes to where it is printed', async ({ pag
   await expect(card).toHaveCount(1);
   await p.keyboard.press('g');
   await expect(card).toHaveCount(0);
-  await expect.poll(() => cur(p)).toBeGreaterThan(before + 20); // the endnotes are at the back
+  await expect.poll(() => cur(p)).toBeGreaterThan(before + 20); // the endnotes are at the end of the book
   await settled(p);
 });
 
-test('a note on a chapter’s heading: its marker as those of the text, and it opens', async ({ page: p }) => {
+test("a note in a chapter's heading opens, and its marker looks as in the text", async ({ page: p }) => {
   await openFile(p, '../bench/fixtures/artofwar.epub');
   const marker = p.locator(`.col[data-col="${await firstCol(p, '.chead a.nr')}"] .chead a.nr`);
   const look = (sel: string) =>
@@ -165,16 +162,13 @@ test('a note on a chapter’s heading: its marker as those of the text, and it o
       });
   expect(await look('.chead a.nr')).toEqual(await look('.ln a.nr'));
   await marker.click();
-  await p.screenshot({
-    clip: { x: 80, y: 60, width: 560, height: 330 },
-  });
   await expect(p.getByRole('dialog', { name: /^Note/ })).toContainText('the only possible meaning');
 });
 
-test('a long note scrolls under the wheel; the page beneath stays, and a turn puts it away', async ({ page: p }) => {
+test('the wheel scrolls a long note without turning the page', async ({ page: p }) => {
   test.setTimeout(120000);
   await openFile(p, '../bench/fixtures/artofwar.epub');
-  // the book's longest note, opened from its marker
+  // Opens the book's longest note from its marker.
   const i = await p.evaluate(() => {
     const ns = (window as any).__typeset.reader.book.notes as { t: string }[];
     return ns.reduce((m, n, j) => (n.t.length > ns[m].t.length ? j : m), 0);
@@ -187,23 +181,23 @@ test('a long note scrolls under the wheel; the page beneath stays, and a turn pu
   await expect(body).toBeVisible();
   const before = await cur(p);
   expect(await body.evaluate(b => b.scrollHeight > b.clientHeight + 20)).toBe(true);
-  // the wheel over the note: the note scrolls, the book does not turn
+  // The wheel over the note scrolls the note and does not turn the page.
   const bb = (await body.boundingBox())!;
   await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2);
   await p.mouse.wheel(0, 120);
   await expect.poll(() => body.evaluate(b => b.scrollTop)).toBeGreaterThan(0);
-  // to its end and past it: still the note's (nothing passes on to the page)
+  // Past the end of the note, the wheel still does not turn the page.
   for (let n = 0; n < 12; n++) await p.mouse.wheel(0, 240);
   await expect.poll(() => body.evaluate(b => Math.ceil(b.scrollTop + b.clientHeight) >= b.scrollHeight)).toBe(true);
   await settled(p);
   expect(await cur(p)).toBe(before);
   expect(await p.evaluate(() => (window as any).__typeset.reader.motion.p)).toBe(before);
-  // a turn takes the note away with its marker
+  // Turning the page closes the note.
   await p.keyboard.press('ArrowRight');
   await expect(p.getByRole('dialog', { name: /^Note / })).toHaveCount(0);
 });
 
-test('an image opens large and goes back; the keyboard can open it too', async ({ page: p }) => {
+test('an image opens large by a click or the keyboard, and Escape closes it', async ({ page: p }) => {
   test.setTimeout(120000);
   await openFile(p, '../bench/fixtures/beagle.epub');
   const k = await firstCol(p, 'figure.img');
@@ -214,9 +208,24 @@ test('an image opens large and goes back; the keyboard can open it too', async (
   await p.locator(`.col[data-col="${k}"] figure.img`).first().click();
   const lb = p.locator('.lb');
   await expect(lb).toBeVisible();
+  // While the image is open, the reader's keys do nothing to the book.
+  const at = await cur(p);
+  for (const key of ['ArrowRight', 's', 'm', '/', 'f']) await p.keyboard.press(key);
+  expect(await cur(p)).toBe(at);
+  await expect(p.locator('.panel, .contents, .find')).toHaveCount(0);
+  // When the window changes size, the image is fitted to it.
+  const size = p.viewportSize()!;
+  await p.setViewportSize({ width: 420, height: 700 });
+  await expect
+    .poll(async () => {
+      const b = (await lb.locator('img').boundingBox())!;
+      return b.x >= 0 && b.x + b.width <= 420 && Math.abs(b.x * 2 + b.width - 420) < 2;
+    })
+    .toBe(true);
+  await p.setViewportSize(size);
   await p.keyboard.press('Escape');
   await expect(lb).toHaveCount(0);
-  // V picks paragraphs; O opens the picked image
+  // V picks a paragraph or an image, J moves to the next, and O opens the picked image.
   await p.keyboard.press('v');
   for (let i = 0; i < 30 && !(await p.locator('.col .img.pick').count()); i++) await p.keyboard.press('j');
   await p.keyboard.press('o');
@@ -224,9 +233,36 @@ test('an image opens large and goes back; the keyboard can open it too', async (
   await p.keyboard.press('Escape');
 });
 
-test('rich blocks: a genealogy, a figure and a formula drawn as the publisher made them, measured once', async ({
+test('an image opened before its file is read appears when it is, and is read again after an error', async ({
   page: p,
 }) => {
+  await openFile(p, '../bench/fixtures/beagle.epub');
+  const k = await firstCol(p, 'figure.img');
+  await settled(p);
+  const figure = p.locator(`.col[data-col="${k}"] figure.img`).first();
+  // The first time that the image is read again, there is an error. The next time, it waits.
+  await figure.evaluate(async el => {
+    const { images } = (window as any).__typeset.reader;
+    const { imageURL } = images.core;
+    const error = Promise.reject(new Error('not read'));
+    images.urls.clear();
+    images.core.imageURL = () => error;
+    images.src(Number(el.dataset.i));
+    await error.catch(() => {});
+    images.core.imageURL = async (...of: unknown[]) => {
+      await new Promise(read => ((window as any).read = read));
+      return imageURL.apply(images.core, of);
+    };
+  });
+  await figure.click();
+  const image = p.locator('.lb img');
+  await expect(image).toBeVisible();
+  expect(await image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(0);
+  await p.evaluate(() => (window as any).read());
+  await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
+});
+
+test('a genealogy, a figure and a formula are drawn as images and measured once', async ({ page: p }) => {
   await openFile(p, '../bench/fixtures/rich.epub');
   const sizes = await p.evaluate(() => (window as any).__typeset.reader.book.images.map((i: any) => [i[0], i[1]]));
   expect(sizes.length).toBe(3);
@@ -234,7 +270,7 @@ test('rich blocks: a genealogy, a figure and a formula drawn as the publisher ma
     expect(w).toBeGreaterThan(20);
     expect(h).toBeGreaterThan(20);
   }
-  // the genealogy, drawn in its column
+  // The genealogy is on the first page of the first section.
   await p.evaluate(() => {
     const r = (window as any).__typeset.reader;
     r.jump(r.strip.secStart[0]);
@@ -242,12 +278,12 @@ test('rich blocks: a genealogy, a figure and a formula drawn as the publisher ma
   const img = p.locator('figure.img.rich img').first();
   await expect(img).toBeVisible();
   await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBeGreaterThan(300);
-  // kept with the book: opened again, nothing to measure
+  // The sizes are stored with the book, so they are the same when it is opened again.
   await comeBack(p);
   expect(await p.evaluate(() => (window as any).__typeset.reader.book.images.map((i: any) => [i[0], i[1]]))).toEqual(
     sizes,
   );
-  // on dark paper, the ink turns light
+  // On dark paper the images are inverted, so that their ink is light.
   await p.evaluate(() => {
     const v = (window as any).__typeset;
     v.settings.appearance = 'dark';
@@ -265,9 +301,7 @@ test('rich blocks: a genealogy, a figure and a formula drawn as the publisher ma
     .toContain('invert');
 });
 
-test('a link out of the book asks first, naming the address, then opens in a new tab; from a tap or the keyboard; only to the web and mail', async ({
-  page: p,
-}) => {
+test('a link out of the book asks before it opens in a new tab', async ({ page: p }) => {
   const md =
     '---\ntitle: Linked\n---\n\n# One\n\nSee [the archive](https://example.org/archive) for the rest of the story, which goes on for some time.\n';
   await openFile(p, { name: 'linked.md', buffer: Buffer.from(md) });
@@ -279,12 +313,12 @@ test('a link out of the book asks first, naming the address, then opens in a new
   await expect(link).toHaveText('the archive');
   const popups: string[] = [];
   p.on('popup', t => popups.push(t.url()));
-  // a press on it leaves nothing yet: it asks, naming where it goes
+  // A click on the link opens a dialog that names the address.
   await link.click();
   const ask = p.getByRole('dialog', { name: 'Open this link' });
   await expect(ask).toBeVisible();
   await expect(ask).toContainText('https://example.org/archive');
-  // cancelled, or put away: still in the book
+  // Cancel and Escape close the dialog, and no tab opens.
   await ask.getByRole('button', { name: 'Cancel' }).click();
   await expect(ask).toHaveCount(0);
   await link.click();
@@ -292,14 +326,14 @@ test('a link out of the book asks first, naming the address, then opens in a new
   await p.keyboard.press('Escape');
   await expect(ask).toHaveCount(0);
   expect(popups).toEqual([]);
-  // opened: a new tab, nothing of this page going with it
+  // Open shows the address in a new tab, which has no `opener` to reach this page with.
   await link.click();
   const [tab] = await Promise.all([p.waitForEvent('popup'), ask.getByRole('button', { name: 'Open' }).click()]);
   expect(tab.url()).toBe('https://example.org/archive');
   expect(await tab.evaluate(() => window.opener)).toBeNull();
   await tab.close();
   await expect(ask).toHaveCount(0);
-  // the keyboard: V picks the paragraph, O asks for what it holds, Enter opens it
+  // With the keyboard, V picks the paragraph, O opens the dialog for its link, and Enter confirms.
   await p.locator('.stage').focus();
   await p.keyboard.press('v');
   await p.keyboard.press('o');
@@ -307,7 +341,7 @@ test('a link out of the book asks first, naming the address, then opens in a new
   const [again] = await Promise.all([p.waitForEvent('popup'), p.keyboard.press('Enter')]);
   expect(again.url()).toBe('https://example.org/archive');
   await again.close();
-  // and an address that is neither is refused, said plainly
+  // An address that is neither a web address nor mail is not opened, and a message says so.
   expect(
     await p.evaluate(() => (window as any).__typeset.reader.references.openLink('javascript:alert(1)')),
   ).toBeUndefined();
@@ -315,7 +349,7 @@ test('a link out of the book asks first, naming the address, then opens in a new
   await expect(ask).toHaveCount(0);
 });
 
-test('a drawing of no size of its own fills the column, one with a size keeps it', async ({ page: p }) => {
+test('a drawing without a size fills the column, and one with a size keeps it', async ({ page: p }) => {
   await openSample(p);
   const sizes = await p.evaluate(async () => {
     const path = '/src/reader/rich.ts';
@@ -338,21 +372,22 @@ test('a drawing of no size of its own fills the column, one with a size keeps it
   ]);
 });
 
-test('rich blocks are measured where nothing runs or fetches, never in the page', async ({ page: p }) => {
+test('rich blocks are measured in a frame that runs no script and loads nothing', async ({ page: p }) => {
   await openSample(p);
   let fetched = 0;
   await p.route('**/beacon*', r => {
     fetched++;
     return r.fulfill({ status: 404, body: '' });
   });
-  // markup as a book saved by an earlier importer may hold it: a handler, a picture to fetch
+  // A book stored by an earlier importer may have an event handler or a picture to load.
   const r = await p.evaluate(async () => {
-    // (the dev server's module, as the reader loads it)
+    // The dev server's module, the one that the reader has loaded.
     const path = '/src/reader/rich.ts';
     const { measureRich }: typeof import('../src/reader/rich') = await import(/* @vite-ignore */ path);
     const w = window as any;
     w.ran = 0;
-    // what reached the page itself (the reader's own work adds and removes its probes meanwhile)
+    // What was added to the page itself. Only a frame or the block's text counts, because the
+    // reader adds and removes its own probes meanwhile.
     const added: string[] = [];
     new MutationObserver(ms =>
       ms.forEach(m =>
@@ -370,7 +405,7 @@ test('rich blocks are measured where nothing runs or fetches, never in the page'
   expect(r.ran).toBe(0);
   expect(fetched).toBe(0);
   expect(r.size.w).toBeGreaterThan(40);
-  // only its frame touched the page, and it is gone
+  // Only the frame was added to the page, and it has been removed.
   expect(r.added).toEqual(['IFRAME']);
   expect(r.left).toBe(0);
 });
@@ -379,7 +414,7 @@ for (const [lang, dir] of [
   ['en', 'ltr'],
   ['he', 'rtl'],
 ] as const)
-  test(`a list's marks hang before its items, inside the column, and are said (${dir})`, async ({ page: p }) => {
+  test(`a list's marks are placed before its items, inside the column (${dir})`, async ({ page: p }) => {
     const long = (
       lang === 'he' ? 'בראשית ברא אלהים את השמים ואת הארץ ' : 'An item that runs on to a second line. '
     ).repeat(5);
@@ -390,7 +425,7 @@ for (const [lang, dir] of [
     await openFile(p, { name: 'l.epub', buffer: epubOf('L', `<dc:language>${lang}</dc:language>`, [body], spine) });
     await turn(p, ' ');
     const marks = await p.locator('.col .ln:has(.bul)').evaluateAll((ls, rtl) => {
-      // (as distances from the edge the text begins at, whichever that is)
+      // Distances are from the edge at which the text begins: the left, or the right with `rtl`.
       const col = ls[0].closest('.col')!.getBoundingClientRect();
       const from = (r: DOMRect) =>
         rtl ? [col.right - r.right, col.right - r.left] : [r.left - col.left, r.right - col.left];
@@ -406,7 +441,8 @@ for (const [lang, dir] of [
       expect(m.text - m.to).toBeGreaterThan(3);
     }
     expect(marks[1].text).toBeCloseTo(marks[0].text, 1);
-    // (a quotation's mark, which hangs in the margin elsewhere, moves neither item nor number)
+    // Elsewhere a quotation mark at the start of a line hangs in the margin. In a list it moves
+    // neither the item nor its number.
     expect(marks[3].text).toBeCloseTo(marks[0].text, 1);
     expect(marks[2].text).toBeGreaterThan(marks[1].text + 15);
     const heard = await p.locator('.spoken p').allTextContents();

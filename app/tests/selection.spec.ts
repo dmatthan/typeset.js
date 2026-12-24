@@ -1,9 +1,7 @@
-/** Selecting and highlighting, and the menu above a selection. */
+/** Tests selecting and highlighting text, and the menu that a selection or a highlight opens. */
 import { cur, expect, laidOut, openSample, settled, test, toChapterOne } from './fixtures';
 
-test('a highlight over lines set close (the tightest spacing) is a band to each line, none over the next: never a darker stripe where two overlap', async ({
-  page: p,
-}) => {
+test('highlights on closely set lines do not overlap', async ({ page: p }) => {
   await openSample(p);
   await p.evaluate(() => {
     const v = (window as any).__typeset;
@@ -21,7 +19,8 @@ test('a highlight over lines set close (the tightest spacing) is a band to each 
   await p.keyboard.press('Escape');
   const k = await cur(p);
   await expect(p.locator(`.col[data-col="${k}"] mark.hl`).nth(2)).toBeVisible();
-  // each line's band (drawn behind it) shorter than the lines are apart, by a visible gap
+  // Each line's band is lower than the distance between the lines, by a gap that can be seen. Where
+  // two bands overlapped, there would be a darker stripe.
   const bands = await p.evaluate(
     k =>
       [...document.querySelectorAll(`.col[data-col="${k}"] mark.hl`)].map(m =>
@@ -46,7 +45,7 @@ test('a double click selects the word under it; V then H highlights a paragraph'
       c = (window as any).__typeset.ui.chip;
     return r.marking.selText(c.sel);
   });
-  expect(word).toMatch(/^[\p{L}’'-]+[.,;:!?”’)]*$/u); // one whole word (with its closing punctuation)
+  expect(word).toMatch(/^[\p{L}’'-]+[.,;:!?”’)]*$/u); // one whole word, with its closing punctuation
   await p.keyboard.press('Escape');
   await p.keyboard.press('v');
   await p.keyboard.press('h');
@@ -55,11 +54,12 @@ test('a double click selects the word under it; V then H highlights a paragraph'
   await expect(p.locator(`.col[data-col="${k}"] mark.hl`).first()).toBeVisible();
 });
 
-test('a mouse selects as in any document: the menu above, 2 highlights it, across columns too', async ({ page: p }) => {
+test('a mouse drag selects text, across columns too, and 2 highlights it', async ({ page: p }) => {
   await openSample(p);
   await toChapterOne(p);
   const k = await cur(p);
-  // a drag along a line, at once (no hold): the browser's own selection, and the track stays
+  // A drag along a line selects at once. The selection is the browser's own, and the page does not
+  // turn.
   const ln = p.locator(`.col[data-col="${k}"] .ln[data-b]`).nth(4);
   const box = (await ln.boundingBox())!;
   const y = box.y + box.height / 2;
@@ -71,23 +71,23 @@ test('a mouse selects as in any document: the menu above, 2 highlights it, acros
   const chosen = await p.evaluate(() => getSelection()!.toString());
   expect(chosen.length).toBeGreaterThan(10);
   await expect(p.locator('.chip-pop')).toBeVisible();
-  // (copying a selection is the system's; the menu does not offer it)
+  // The menu has no Copy, because the system copies a selection.
   expect(await p.locator('.chip-pop').getByRole('button', { name: 'Copy' }).count()).toBe(0);
   await p.keyboard.press('2');
   await expect(p.locator('.chip-pop')).toHaveCount(0);
   const ann = await p.evaluate(() =>
     (window as any).__typeset.reader.ownNotes.list.map((a: any) => ({ quote: a.ranges[0].quote, color: a.color })),
   );
-  // (a highlight takes whole words: a word cut short at either end is taken whole)
+  // A highlight takes whole words, so it may be longer than the selection.
   expect(ann).toHaveLength(1);
   expect(ann[0].color).toBe(2);
   expect(ann[0].quote).toContain(chosen.trim());
   expect(await p.evaluate(() => getSelection()!.isCollapsed)).toBe(true);
-  // a highlight's own menu copies it with the book's reference
+  // The menu of a highlight can copy it, with a reference to the book.
   await p.locator(`.col[data-col="${k}"] mark.hl`).first().click();
   await expect(p.locator('.chip-pop').getByRole('button', { name: 'Copy' })).toBeVisible();
   await p.keyboard.press('Escape');
-  // the page moving takes the menu and the selection with it
+  // Turning the page closes the menu and removes the selection.
   await p.mouse.move(box.x + 4, y);
   await p.mouse.down();
   await p.mouse.move(box.x + box.width * 0.5, y, { steps: 6 });
@@ -100,8 +100,8 @@ test('a mouse selects as in any document: the menu above, 2 highlights it, acros
   await p.keyboard.press('ArrowLeft');
   await settled(p);
   expect(await cur(p)).toBe(k);
-  // from the foot of one column to the head of the next: the text between, in order, even
-  // when the earlier column was built after the later one (arriving there backwards)
+  // Selects from the end of one column to the beginning of the next. The text is in the book's
+  // order even when the earlier column was built after the later one, as after turning backwards.
   await p.evaluate(k => (window as any).__typeset.reader.jump(k + 8), k);
   await settled(p);
   for (let i = 0; i < 8; i++) {
@@ -129,12 +129,10 @@ test('a mouse selects as in any document: the menu above, 2 highlights it, acros
   await expect(p.locator('.chip-pop')).toHaveCount(0);
 });
 
-test('a drag selects; 2 highlights it, whole words; N adds a note; the notebook lists and filters it', async ({
-  page: p,
-}) => {
+test('a selection becomes a highlight with a note, which the list of highlights finds', async ({ page: p }) => {
   await openSample(p);
   await toChapterOne(p);
-  // a drag along a line in the focus column, from inside a word to inside another
+  // Drags along a line, from inside one word to inside another.
   const k = await cur(p);
   const box = await p.locator(`.col[data-col="${k}"] .ln[data-b]`).nth(3).boundingBox();
   const y = box!.y + box!.height / 2;
@@ -144,21 +142,21 @@ test('a drag selects; 2 highlights it, whole words; N adds a note; the notebook 
   await p.mouse.up();
   await expect(p.locator('.chip-pop')).toBeVisible();
   await p.keyboard.press('2');
-  // the highlight takes the words the drag began and ended in, whole
+  // The highlight has the whole of the first and the last word.
   const quote = await p.evaluate(() => (window as any).__typeset.reader.ownNotes.list[0].ranges[0].quote as string);
   expect(quote).toMatch(/^[\p{L}“‘]/u);
   expect(quote).toMatch(/[\p{L}’”.,;:!?]$/u);
   expect(quote.length).toBeGreaterThan(8);
   await expect(p.locator(`.col[data-col="${k}"] mark.hl.h2`).first()).toBeVisible();
-  // tap the highlight: its chip; N: a note
+  // A click on the highlight opens its menu, and N adds a note.
   await p.locator(`.col[data-col="${k}"] mark.hl`).first().click();
   await expect(p.locator('.chip-pop')).toBeVisible();
   await p.keyboard.press('n');
   await p.keyboard.type('Gregory is all paradox.');
   await p.keyboard.press('Control+Enter');
   await expect(p.locator(`.col[data-col="${k}"] mark.hl.nt`)).toHaveCount(1);
-  // the paragraph picker highlights from the keyboard; a whole-paragraph highlight absorbs
-  // the one inside it and keeps its note
+  // V picks the paragraph and H highlights it. The new highlight takes the place of the one inside
+  // it and keeps its note.
   await p.keyboard.press('v');
   await p.keyboard.press('h');
   await p.keyboard.press('Escape');
@@ -171,12 +169,12 @@ test('a drag selects; 2 highlights it, whole words; N adds a note; the notebook 
   expect(all.length).toBe(1);
   expect(all[0].len).toBeGreaterThan(500);
   expect(all[0].note).toBe('Gregory is all paradox.');
-  // the highlights, beside the contents
+  // The list of highlights is beside the contents.
   await p.keyboard.press('m');
   await expect(p.locator('.contents')).toBeVisible();
-  await p.getByRole('tab', { name: 'Highlights' }).click();
+  await p.getByRole('button', { name: 'Highlights' }).click();
   await expect(p.locator('.contents .item')).toHaveCount(1);
-  const filter = p.getByLabel('Filter the highlights');
+  const filter = p.getByLabel('Filter highlights');
   await filter.fill('no such words');
   await expect(p.locator('.contents .item')).toHaveCount(0);
   await filter.fill('paradox');
@@ -184,12 +182,12 @@ test('a drag selects; 2 highlights it, whole words; N adds a note; the notebook 
   await expect(p.locator('.contents .item .note')).toHaveText('Gregory is all paradox.');
 });
 
-test("a selection of a space alone (a justified line's wide one) is no text: no menu for it", async ({ page: p }) => {
+test('a selection of only a space opens no menu', async ({ page: p }) => {
   await openSample(p);
   await toChapterOne(p);
   await p.keyboard.press('ArrowRight');
   await settled(p);
-  // a space between two words of a full line, dragged across from edge to edge
+  // Drags from edge to edge across a space between two words, which is wide in a justified line.
   const at = await p.evaluate(() => {
     const r = (window as any).__typeset.reader;
     for (const ln of document.querySelectorAll<HTMLElement>(`.col[data-col="${r.cur}"] .ln[data-b]`)) {
@@ -214,7 +212,7 @@ test("a selection of a space alone (a justified line's wide one) is no text: no 
   await expect(p.locator('.chip-pop')).toHaveCount(0);
 });
 
-test("a highlight's menu covers none of the highlight, whichever of its lines is clicked", async ({ page: p }) => {
+test("a highlight's menu does not cover it, whichever of its lines is clicked", async ({ page: p }) => {
   await openSample(p);
   await toChapterOne(p);
   const id = await p.evaluate(() => {
@@ -243,13 +241,13 @@ test("a highlight's menu covers none of the highlight, whichever of its lines is
         }).length,
       m,
     );
-    expect(over, `the menu over the highlight, clicked on its line ${i}`).toBe(0);
+    expect(over, `lines of the highlight under its menu, after a click on line ${i}`).toBe(0);
     await p.keyboard.press('Escape');
     await expect(pop).toHaveCount(0);
   }
 });
 
-test('copying works where the page has no clipboard access (a phone over plain http)', async ({
+test('copying works without access to the clipboard, as on a phone over plain http', async ({
   page: p,
   browserName,
 }) => {
@@ -262,7 +260,7 @@ test('copying works where the page has no clipboard access (a phone over plain h
   });
   await p.keyboard.press('m');
   await expect(p.locator('.contents')).toBeVisible();
-  await p.getByRole('tab', { name: 'Highlights' }).click();
+  await p.getByRole('button', { name: 'Highlights' }).click();
   await p.getByRole('button', { name: 'Copy as Markdown' }).click();
   await expect(p.locator('.toast')).toHaveText('Copied');
   if (browserName === 'chromium') {

@@ -91,19 +91,29 @@ fn an_aside_that_is_no_note_is_part_of_the_text() {
 }
 
 #[test]
-fn a_note_in_a_chapters_heading_and_in_verse_opens() {
+fn a_note_in_a_chapters_heading_in_verse_and_in_a_table_opens() {
     let b = read(&[(
         "",
         format!(
             r##"<h1>Chapter One<a epub:type="noteref" href="#n1"><sup>1</sup></a></h1><p>{}</p>
             <div class="poem">A line of verse<br/>and one more<a epub:type="noteref" href="#n2">2</a><br/>— Its poet<a epub:type="noteref" href="#n3">3</a></div>
-            <aside epub:type="footnote" id="n1">On the name.</aside><aside epub:type="footnote" id="n2">On the line.</aside><aside epub:type="footnote" id="n3">On the poet.</aside>"##,
+            <table><tr><td>Ann</td><td>1800<a epub:type="noteref" href="#n4">4</a></td></tr></table>
+            <aside epub:type="footnote" id="n1">On the name.</aside><aside epub:type="footnote" id="n2">On the line.</aside>
+            <aside epub:type="footnote" id="n3">On the poet.</aside><aside epub:type="footnote" id="n4">Or 1801.</aside>"##,
             "Words of a chapter long enough to be one. ".repeat(5)
         ),
     )]);
     // (the marker is no part of the chapter's name)
     assert_eq!((&*b.sections[0].label, &*b.sections[0].title), ("Chapter One", ""));
-    assert_eq!(links(&b), [pair("1", "On the name."), pair("2", "On the line."), pair("3", "On the poet.")]);
+    let notes = [("1", "On the name."), ("2", "On the line."), ("3", "On the poet."), ("4", "Or 1801.")];
+    assert_eq!(links(&b), notes.map(|(marker, note)| pair(marker, note)));
+}
+
+#[test]
+fn a_web_address_is_kept_whole() {
+    let address = "https://example.org/list?titles=One|Two";
+    let b = read(&[("Chapter One", chapter(&format!(r#"<p>See <a href="{address}">both</a>.</p>"#)))]);
+    assert_eq!(links(&b), [pair("both", address)]);
 }
 
 #[test]
@@ -139,4 +149,38 @@ fn notes_in_a_document_out_of_the_reading_order_are_read_when_a_link_leads_there
     assert_eq!(b.sections.iter().map(|s| &*s.title).collect::<Vec<_>>().last(), Some(&"Notes"));
     assert_eq!(b.sections.len(), 3);
     assert!(!says(&b, "quiz"));
+}
+
+#[test]
+fn the_link_back_from_a_printed_note_leads_to_its_reference() {
+    let references = [
+        r##"<a id="r1" href="#n1">1</a>"##,
+        // (its type has "note" in it, but it is not one)
+        r##"<a id="r1" href="#n1" epub:type="noteref">1</a>"##,
+        // the id on an element around it
+        r##"<sup id="r1"><a href="#n1">1</a></sup>"##,
+        // and on an empty one before it
+        r##"<a id="r1"></a><a href="#n1">1</a>"##,
+    ];
+    for reference in references {
+        let body =
+            format!(r##"<p>A claim.{reference}</p><p>Between.</p><p><a id="n1" href="#r1">1</a> Its source.</p>"##);
+        let b = read(&[("Chapter One", chapter(&body))]);
+        assert_eq!(links(&b), [pair("1", "Its source."), pair("1", "→ A claim.1")], "{reference}");
+        assert_eq!(b.notes.len(), 1);
+    }
+}
+
+#[test]
+fn only_a_link_back_is_left_out_of_a_note() {
+    let note = |id: u8, words: &str| format!(r##"<p><a id="n{id}" href="#r{id}">{id}</a> {words}</p>"##);
+    let refs =
+        r##"<p>One<a id="r1" href="#n1">1</a> two<a id="r2" href="#n2">2</a> three<a id="r3" href="#n3">3</a>.</p>"##;
+    let body = refs.to_string()
+        + &note(1, "Returns of the Census, 1851.")
+        + &note(2, "He did not return")
+        + &note(3, r##"Calls f(). (<a href="#r3">return</a>)"##);
+    let b = read(&[("Chapter One", chapter(&body))]);
+    let texts: Vec<&str> = b.notes.iter().map(|n| &*n.text).collect();
+    assert_eq!(texts, ["Returns of the Census, 1851.", "He did not return", "Calls f()."]);
 }

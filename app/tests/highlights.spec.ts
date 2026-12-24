@@ -1,10 +1,9 @@
-import { type Page } from '@playwright/test';
-import { comeBack, expect, openSample, settled, test } from './fixtures';
+import type { Page } from '@playwright/test';
+import { comeBack, cur, expect, laidOutWhole, openSample, settled, test } from './fixtures';
 
-// A highlight is one thing however many paragraphs it runs over: one note, one colour, made
-// and changed and removed as one; and so it is exported.
+// A highlight may cover several paragraphs. It is still one highlight with one note and one colour,
+// and it is changed, removed and exported as one.
 
-const cur = (p: Page) => p.evaluate(() => (window as any).__typeset.reader.cur as number);
 const mine = (p: Page) =>
   p.evaluate(() =>
     (window as any).__typeset.reader.ownNotes.list.map((a: any) => ({
@@ -15,15 +14,13 @@ const mine = (p: Page) =>
     })),
   );
 
-test('a drag from one paragraph into the next highlights it as one: a colour, a note, Remove, each for all of it', async ({
-  page: p,
-}) => {
+test('a drag across two paragraphs makes one highlight', async ({ page: p }) => {
   await openSample(p);
   await p.keyboard.press('m');
   await p.locator('.contents .row', { hasText: /^Chapter I ·/ }).click();
   await expect(p.locator('.contents')).toHaveCount(0);
   await settled(p);
-  // the last line of a paragraph and the first of the next, in the first column on that has both
+  // Finds the first column in which one paragraph ends and the next begins.
   let k = await cur(p),
     i = -1;
   const lines = () => p.locator(`.col[data-col="${k}"] .ln[data-b]`);
@@ -41,14 +38,15 @@ test('a drag from one paragraph into the next highlights it as one: a colour, a 
       .boundingBox())!,
     (await lines().nth(i).boundingBox())!,
   ];
-  // (inside its first word: a paragraph's last line may be one word, its box the column's width)
+  // The drag begins inside the first word, because a paragraph's last line may have only one word
+  // although its box is as wide as the column.
   await p.mouse.move(a.x + 6, a.y + a.height / 2);
   await p.mouse.down();
   await p.mouse.move(z.x + z.width * 0.5, z.y + z.height / 2, { steps: 10 });
   await p.mouse.up();
   await expect(p.locator('.chip-pop')).toBeVisible();
   await p.keyboard.press('2');
-  // one highlight, over both
+  // There is one highlight, over both paragraphs.
   const [one] = await mine(p);
   expect(await mine(p)).toHaveLength(1);
   expect(new Set(one.keys).size).toBe(2);
@@ -57,19 +55,19 @@ test('a drag from one paragraph into the next highlights it as one: a colour, a 
     ms => new Set(ms.map(m => m.closest<HTMLElement>('[data-b]')!.dataset.b)).size,
   );
   expect(inBlocks).toBe(2);
-  // a note on its first part, from the chip
+  // Adds a note from the menu on its first part.
   await marks.first().click();
   await p.keyboard.press('n');
   await p.keyboard.type('Two paragraphs, one thought.');
   await p.keyboard.press('Control+Enter');
-  // its last part: a colour for all of it
+  // The colour chosen on its last part applies to all of it.
   await marks.last().click();
   await expect(p.locator('.chip-pop')).toBeVisible();
   await p.keyboard.press('3');
   await expect(marks.first()).toHaveClass(/\bh3\b/);
   expect(await marks.evaluateAll(ms => ms.every(m => m.classList.contains('h3')))).toBe(true);
   expect(await mine(p)).toEqual([{ ...one, color: 3, note: 'Two paragraphs, one thought.' }]);
-  // and Remove, from its last part: all of it, its note too
+  // Remove, chosen on its last part, removes all of it and its note.
   await marks.last().click();
   await p.keyboard.press('x');
   await expect(p.locator('.col mark.hl')).toHaveCount(0);
@@ -77,9 +75,7 @@ test('a drag from one paragraph into the next highlights it as one: a colour, a 
   expect(await mine(p)).toEqual([]);
 });
 
-test('a highlight over three paragraphs takes in those it covers: their notes kept, the first one’s id', async ({
-  page: p,
-}) => {
+test('a highlight made over two others joins them and keeps their notes', async ({ page: p }) => {
   await openSample(p);
   const got = await p.evaluate(() => {
     const r = (window as any).__typeset.reader,
@@ -113,8 +109,9 @@ test('a highlight over three paragraphs takes in those it covers: their notes ke
       thirdEnd: third.ranges[0].e,
     };
   });
-  // one: the first one's id, its colour the sweep's, both notes; from the first paragraph's
-  // start (the first one began there) to the third one's end (the sweep ended before it)
+  // One highlight is left. It has the first one's id, the new colour and both notes. It begins
+  // where the first one began and ends where the last one ended, because the new one reached
+  // neither.
   expect(got.list).toHaveLength(1);
   const [a] = got.list;
   expect([a.id, a.color, a.note]).toEqual([got.first, 2, 'In the first.\n\nIn the third.']);
@@ -123,9 +120,7 @@ test('a highlight over three paragraphs takes in those it covers: their notes ke
   expect(a.ranges[2]).toEqual([got.want[2][0], 0, got.thirdEnd]);
 });
 
-test('on another draft each paragraph of a highlight is found again: one gone leaves the rest; all gone, it is lost', async ({
-  page: p,
-}) => {
+test('in a later draft, a highlight keeps the paragraphs that are still found', async ({ page: p }) => {
   await openSample(p);
   const made = await p.evaluate(() => {
     const r = (window as any).__typeset.reader,
@@ -141,8 +136,8 @@ test('on another draft each paragraph of a highlight is found again: one gone le
     );
     return { id: r.book.id, first: a.ranges[0] };
   });
-  /** The highlight as stored, with `gone` of its paragraphs' words replaced by words that
-   *  are nowhere in the book; then the book opened again. */
+  /** Replaces the words of the paragraphs in `gone` in the stored highlight by words that are
+   *  nowhere in the book, opens the book again and returns its highlights. */
   const reopen = async (gone: number[]) => {
     await p.evaluate(
       ({ id, gone }) => {
@@ -176,42 +171,61 @@ test('on another draft each paragraph of a highlight is found again: one gone le
   expect(all.note).toBe('Across two.');
 });
 
-test('a highlight over two paragraphs goes out whole: as Markdown, as Web Annotations', async ({ page: p }) => {
+test('a highlight of one word is found in its own paragraph after the keys change', async ({ page: p }) => {
   await openSample(p);
-  const made = await p.evaluate(() => {
-    const t = (window as any).__typeset,
-      r = t.reader,
-      bs = r.book.sections[3].blocks;
-    const i = bs.findIndex((b: any, i: number) => b.t.length > 80 && bs[i + 1]?.t.length > 80);
-    const a = r.ownNotes.add(
-      [
-        { key: bs[i].key, s: 40, e: bs[i].t.length },
-        { key: bs[i + 1].key, s: 0, e: 30 },
-      ],
-      2,
-      'Both of them.',
-    );
-    return {
-      md: t.contents.markdown(r.marking.notebook().map((e: any) => ({ ...e, k: r.strip.resolve(e.at) }))),
-      words: a.ranges.map((x: any) => x.quote),
-    };
+  const { id, own, other } = await p.evaluate(() => {
+    const r = (window as any).__typeset.reader;
+    const said = r.book.sections[3].blocks.filter((b: any) => b.t.startsWith('“') && b.t.length > 80);
+    const word = (b: any) => b.t.slice(1).match(/^\w+/)?.[0];
+    const own = said.find((b: any) => word(b) && said.some((x: any) => x !== b && word(x) === word(b)));
+    const other = said.find((b: any) => b !== own && word(b) === word(own));
+    r.ownNotes.add([{ key: own.key, s: 1, e: 1 + word(own).length }], 1, '');
+    return { id: r.book.id, own: own.key, other: other.key };
   });
-  // Markdown: both paragraphs quoted, a quoted blank line between
-  const lines: string[] = made.md.split('\n');
-  const [one, two] = made.words.map((w: string) =>
-    lines.findIndex(l => l.startsWith('> ') && w.startsWith(l.slice(2, 22))),
+  // In a later version of a book, a paragraph's key may belong to another paragraph.
+  await p.evaluate(
+    ({ id, other }) => {
+      const { kv } = (window as any).__typeset;
+      const list = kv.get('ann.' + id, []);
+      list[0].ranges[0].key = other;
+      kv.set('ann.' + id, list);
+    },
+    { id, other },
   );
-  expect(one).toBeGreaterThan(0);
-  expect(two).toBeGreaterThan(one);
-  expect(lines.slice(one + 1, two)).toContain('>');
-  // Web Annotations: a target for each paragraph
+  await comeBack(p);
+  expect(await p.evaluate(() => (window as any).__typeset.reader.ownNotes.list[0].ranges[0].key)).toBe(own);
+});
+
+test('the list of highlights leads to the right page after a change of text size', async ({ page: p }) => {
+  await openSample(p);
+  await p.evaluate(() => {
+    const v = (window as any).__typeset,
+      r = v.reader;
+    const b = r.book.sections[6].blocks.filter((x: any) => x.t.length > 120)[5];
+    r.ownNotes.add([{ key: b.key, s: 0, e: 40 }], 1, '');
+  });
   await p.keyboard.press('m');
-  await p.getByRole('tab', { name: 'Highlights' }).click();
-  const [dl] = await Promise.all([
-    p.waitForEvent('download'),
-    p.getByRole('button', { name: 'As annotations…' }).click(),
-  ]);
-  const text = await (await dl.createReadStream()).toArray().then(c => Buffer.concat(c).toString());
-  const target = JSON.parse(text).first.items[0].target;
-  expect(target.map((t: any) => t.selector[0].exact)).toEqual(made.words);
+  await p.getByRole('button', { name: 'Highlights' }).click();
+  await expect(p.locator('.contents .item')).toHaveCount(1);
+  await p.evaluate(() => {
+    const v = (window as any).__typeset;
+    v.settings.step += 4;
+    return v.reader.settingsChanged();
+  });
+  await p.locator('.contents .item .quote').click();
+  const { at, was } = await p.evaluate(() => {
+    const r = (window as any).__typeset.reader,
+      { key, s } = r.ownNotes.list[0].ranges[0];
+    return { at: r.strip.resolve({ key, off: s }), was: r.cur };
+  });
+  expect(at).toBeGreaterThan(was);
+  await expect.poll(() => cur(p)).toBe(at);
+});
+
+test('off="highlights" removes highlights and bookmarks from the contents', async ({ page: p }) => {
+  await p.goto('/embed.html#src=/sample.epub&off=highlights');
+  await laidOutWhole(p);
+  await p.keyboard.press('m');
+  await expect(p.locator('.contents .row').first()).toBeVisible();
+  for (const name of ['Highlights', 'Bookmarks']) await expect(p.getByRole('button', { name })).toHaveCount(0);
 });

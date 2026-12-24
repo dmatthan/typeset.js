@@ -1,15 +1,14 @@
 <script lang="ts">
-  /** The keys (on a touch screen, the gestures), each row its keys drawn as keys and what
-   *  they do in a few words: only what the page around the book offers. */
+  /** The dialog that lists the keyboard shortcuts, or on a touch screen the gestures. It has only
+   *  those of the features that the page offers. */
   import { features, type Features } from '../core/embed';
   import Dialog from './Dialog.svelte';
-  import { touchUI } from './touch';
   import { ui } from '../state.svelte';
   let { onclose }: { onclose: () => void } = $props();
-  const touch = $derived(touchUI());
-  /** A row: its keys (alternatives parted by " | ", keys pressed together by a space, a
-   *  range as "1–4"), or on a touch screen a gesture; what it does; the
-   *  feature it needs, if the page may turn it off. */
+  const touch = $derived(ui.touch);
+  /** The keys (on a touch screen, the gesture), what they do, and the feature that they belong to,
+   *  if the page can turn it off. In the keys, " | " separates alternatives, a space separates keys
+   *  that are pressed together, and "1–4" is a range. */
   type Row = [string, string, (keyof Features)?];
   type Group = [string, Row[], (keyof Features)?];
   const gestures: Group[] = [
@@ -18,10 +17,10 @@
       [
         ['Tap an edge', 'Next or previous page'],
         ['Swipe', 'Turn the page'],
-        ['Tap the middle', 'Controls'],
-        ['Hold a word', 'Select', 'highlights'],
-        ['Tap a note marker', 'The note'],
-        ['Tap a picture', 'Larger'],
+        ['Tap the middle', 'Show or hide the controls'],
+        ['Hold a word', 'Select text', 'highlights'],
+        ['Tap a note marker', 'Open the note'],
+        ['Tap a picture', 'Enlarge the picture'],
       ],
     ],
   ];
@@ -48,7 +47,16 @@
         ['N', 'Add a note'],
         ['C', 'Copy with reference'],
         ['X', 'Remove'],
-        ['V', 'Select a paragraph'],
+      ],
+      'highlights',
+    ],
+    [
+      'A paragraph',
+      [
+        ['V', 'Choose a paragraph'],
+        ['J | K', 'Next or previous paragraph'],
+        ['O', 'Open note, link or picture'],
+        ['X | N', 'Highlight, or add a note'],
       ],
       'highlights',
     ],
@@ -56,7 +64,8 @@
       'Find',
       [
         ['Enter | ⇧ Enter', 'Next or previous match'],
-        ['Esc', 'End the search'],
+        ['N | ⇧ N', 'The same, from the text'],
+        ['Esc', 'Close the search'],
       ],
       'find',
     ],
@@ -88,7 +97,8 @@
       .filter(([, , n]) => here(n))
       .map(([name, rows]) => [name, rows.filter(([, , n]) => here(n))] as const),
   );
-  /** A row's keys as drawn: each alternative its keys, a range its two ends. */
+  /** The keys of a row as they are drawn: for each alternative its keys, each as one key or as the
+   *  two ends of a range. */
   const alternatives = (keys: string) =>
     keys.split(' | ').map(a => a.split(' ').map(k => (k.length > 1 && k.includes('–') ? k.split('–') : [k])));
 </script>
@@ -134,7 +144,7 @@
     font: 600 var(--t-s) / 1.3 var(--f-ui);
     color: var(--ink-3);
   }
-  /* (the keys' column as wide as the widest keys of its group: no keys broken over lines) */
+  /* The column of keys is as wide as the widest keys in its group, so that keys never wrap. */
   dl {
     margin: 0;
     display: grid;
@@ -153,13 +163,11 @@
   }
   dd {
     align-self: center;
-  }
-  dd {
     margin: 0;
     font: 400 var(--t-s) / 1.35 var(--f-ui);
     color: var(--ink);
   }
-  /* a key: a small cap, as a keyboard has it */
+  /* A key, drawn as a key of a keyboard. */
   kbd {
     box-sizing: border-box;
     min-width: 24px;

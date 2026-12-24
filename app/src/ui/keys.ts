@@ -1,5 +1,5 @@
-/** The keys of a book being read, less what the page around it has turned off (`features`).
- *  Every key is listed in Help. */
+/** The reader's keyboard shortcuts, without those that the page has turned off (`features`). The
+ *  keys that turn pages or choose paragraphs are in reader/input.ts. Help.svelte lists all keys. */
 import { embedOpts, features, tellPage, type Features } from '../core/embed';
 import { shell } from '../core/shell';
 import type { Contents } from '../reader/contents.svelte';
@@ -7,8 +7,7 @@ import type { Reader } from '../reader/reader.svelte';
 import { settings, save, type Layout } from '../reader/settings.svelte';
 import { ui, toast } from '../state.svelte';
 
-/** What the keys act on: the reader, its contents, and the parts of the page that take
- *  keys of their own while they show. */
+/** What the shortcuts act on. The menu of a selection and the search bar exist only while shown. */
 export interface Keyed {
   reader: Reader;
   contents: Contents;
@@ -16,19 +15,17 @@ export interface Keyed {
   findBar?: { refocus(): void };
 }
 
-/** Focus is in a field: its keys are its own. */
-export const typing = (t: EventTarget | null) =>
-  !!(t as Element)?.closest?.('textarea, input:not([type=checkbox]):not([type=radio]), select, [contenteditable]');
+/** Whether the focus is in a text field, which handles its own keys. */
+export const typing = (t: EventTarget | null) => !!(t as Element)?.closest?.('textarea, input, [contenteditable]');
 
-/** The book one step bigger (its corner's control, F): from its box,
- *  the page's window (the page fills it with the book); from there, the screen (the
- *  browser's full screen, the frame's own, where it has one: an iPhone's frames have none);
- *  from the screen, back to the window. */
+/** Makes the book one step larger: from its box to the page's window, which the page does, and from
+ *  there to the browser's full screen. From full screen it returns to the window. An iframe on an
+ *  iPhone has no full screen. */
 export function bigger() {
   if (ui.place === 'box') tellPage('expand');
   else if (ui.place === 'screen' || document.fullscreenEnabled) void shell.toggleFullscreen();
 }
-/** What the corner's control would do, named; none where it can do nothing. */
+/** The name of what `bigger` would do, for its button. Null if it would do nothing. */
 export function biggerName(): string | null {
   if (embedOpts.ui !== 'full') return null;
   return ui.place === 'box'
@@ -39,8 +36,8 @@ export function biggerName(): string | null {
         ? 'Full screen'
         : null;
 }
-/** Out to the page, from any height in one step (× Close): the screen left, the book back
- *  in its box (or, opened over the page, gone). */
+/** Closes the enlarged book: leaves full screen, and asks the page to put the book back in its box.
+ *  The page removes a book that was opened with open(). */
 export function closeOut() {
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   tellPage('close');
@@ -66,13 +63,12 @@ async function cycleLayout(reader: Reader) {
     settings.layout === 'auto'
       ? `Auto: ${name}`
       : ui.colsReduced
-        ? `${NAMES[(settings.layout as number) - 1]} need a wider window: ${name}`
+        ? `Not enough width for ${NAMES[(settings.layout as number) - 1]}; showing ${name}`
         : name[0].toUpperCase() + name.slice(1),
   );
 }
 
-/** The reader's own keys (beyond those of turning and choosing, the page's: input.ts),
- *  what each does and the feature it needs. A letter in either case. */
+/** The shortcuts of the interface, each with the feature that it needs. Letters can be capitals. */
 const KEYS: Partial<Record<string, { need?: keyof Features; run: (k: Keyed) => void }>> = {
   m: { need: 'contents', run: k => k.contents.open() },
   b: { need: 'highlights', run: k => k.reader.bookmarks.toggle() },
@@ -86,14 +82,15 @@ const KEYS: Partial<Record<string, { need?: keyof Features; run: (k: Keyed) => v
   c: { need: 'settings', run: k => void cycleLayout(k.reader) },
 };
 
-/** A key while a book is read: true if it was the reader's (its default is then
- *  prevented). In order: a field's keys are its own (Escape leaves it); full screen; an
- *  open dialog, the contents and the selection's menu take their own; then the page's
- *  (turning, choosing a paragraph); then the reader's (`KEYS`). */
+/** Handles a key, and returns whether it was used. The caller then prevents the browser's default.
+ *  An enlarged picture handles all keys itself (Lightbox.svelte). In a text field only Ctrl+F and
+ *  Escape are used, and Escape leaves the field. An open dialog, the contents and the menu of a
+ *  selection handle their own keys. Other keys go to reader/input.ts first, then to `KEYS`. */
 export function readerKey(e: KeyboardEvent, k: Keyed): boolean {
-  if (e.metaKey || e.altKey) return false;
+  if (e.metaKey || e.altKey || ui.lightbox) return false;
+  const name = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (e.ctrlKey) {
-    const find = (e.key === 'f' || e.key === 'F') && ui.open && features.find;
+    const find = name === 'f' && ui.open && features.find;
     if (find) openFind(k);
     return find;
   }
@@ -103,7 +100,7 @@ export function readerKey(e: KeyboardEvent, k: Keyed): boolean {
     k.reader.stage?.focus({ preventScroll: true });
     return true;
   }
-  if (features.fullscreen && (e.key === 'F11' || (e.key === 'f' && !ui.dialog))) {
+  if (features.fullscreen && (name === 'F11' || (name === 'f' && !ui.dialog))) {
     bigger();
     return true;
   }
@@ -111,12 +108,12 @@ export function readerKey(e: KeyboardEvent, k: Keyed): boolean {
   if (ui.contents) return k.contents.key(e);
   if (ui.chip) return !!k.chip?.key(e);
   if (k.reader.input.key(e)) return true;
-  // (with nothing else to put away, Escape a step down: the window back to its box)
+  // If there is nothing else to close, Escape returns the book from the window to its box.
   if (e.key === 'Escape' && ui.place === 'window') {
     closeOut();
     return true;
   }
-  const key = KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+  const key = KEYS[name];
   if (!key || (key.need && !features[key.need])) return false;
   key.run(k);
   return true;

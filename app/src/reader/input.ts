@@ -1,16 +1,16 @@
-/** The reader's input: keys, the wheel and trackpad, and the pointer (a mouse, a pen, a
- *  finger). It decides what the hand meant and asks the reader and its motion for it.
- *  The rules it keeps (tests/turning.spec.ts and tests/selection.spec.ts hold it to them):
- *  Space turns the set in view, an arrow one column, a held arrow glides; a wheel notch is one
- *  column and every notch counts, a trackpad's swipe one however long it runs (wheel.ts); a drag
- *  moves the track 1:1 and lands on the nearest column (a push of less than one goes on to the
- *  next); key repeat is ignored; a mouse click on the text
- *  does nothing, a tap in a page's outer fifth turns it; the text is selected as anywhere
- *  (a mouse's drag, a finger's hold: the browser's and the system's own), and while
- *  something is selected a finger's press only puts it away. In a book that turns from right
- *  to left, what names a side is mirrored (tests/direction.spec.ts); up, down and Space are not.
- *  In a box on another site's page, a finger or the wheel up and down is that page's
- *  (tests/package-scroll.spec.ts): the book has what goes across, the sides and the keys. */
+/** The reader's input: keys, the wheel and trackpad, and the pointer (mouse, pen or finger).
+ *  - Space turns all the columns in view, an arrow key one. Key repeat is ignored. A held key
+ *    glides, unless motion is reduced, which is the default.
+ *  - A mouse wheel turns one column for each notch, a trackpad one for each swipe (wheel.ts).
+ *  - A drag moves the track 1:1 and lands on the nearest column. A push of less than a column goes
+ *    on to the next.
+ *  - A mouse click on the text does nothing. A tap in the outer fifth of the page turns it.
+ *  - Text is selected as on any page: by dragging with the mouse, or by holding a finger on it.
+ *    While text is selected, a tap only clears the selection.
+ *  - In a book that turns from right to left, input that names a side is mirrored. The up and down
+ *    keys and Space are not.
+ *  - In a box, vertical swipes and scrolling belong to the host page.
+ *  The tests are turning, selection, direction and package-scroll (.spec.ts, in app/tests). */
 import { features } from '../core/embed';
 import { ui } from '../state.svelte';
 import { pointAt } from './selection';
@@ -18,8 +18,8 @@ import { Wheel } from './wheel';
 import type { Reader } from './reader.svelte';
 import type { Cursor } from './cursor';
 
-/** The keys that turn: which way, and whether the whole set in view (else one column).
- *  (Space too: the whole set, Shift for back.) */
+/** The keys that turn the page: the direction, and whether they turn all the columns in view or
+ *  one. Space turns all of them, and back with Shift. */
 const TURNS: Partial<Record<string, readonly [1 | -1, boolean]>> = {
   ArrowRight: [1, false],
   ArrowDown: [1, false],
@@ -32,10 +32,9 @@ const TURNS: Partial<Record<string, readonly [1 | -1, boolean]>> = {
   k: [-1, false],
   PageUp: [-1, true],
 };
-/** Those that name a side of the page: in a book that turns from right to left, the next is
- *  the left. */
+/** The keys that name a side. In a book that turns from right to left, they go the other way. */
 const SIDES = new Set(['ArrowRight', 'ArrowLeft', 'l', 'h']);
-/** Choosing a paragraph from the keyboard (V, cursor.ts): its keys. */
+/** The keys while a paragraph is chosen with the keyboard (V, cursor.ts). */
 const CURSOR: Partial<Record<string, (c: Cursor) => void>> = {
   j: c => c.move(1),
   ArrowDown: c => c.move(1),
@@ -50,14 +49,14 @@ const CURSOR: Partial<Record<string, (c: Cursor) => void>> = {
   Escape: c => c.end(),
   v: c => c.end(),
 };
-/** The turns that end a choice and turn the page. */
+/** The keys that end the choice of a paragraph and turn the page. */
 const ENDS_CHOICE = new Set(['l', 'ArrowRight', 'ArrowLeft']);
 
-/** Interaction constants: these are the point of the reader. */
-const CRUISE_AFTER = 260; // ms a key or press is held before the tap flows into a cruise
-const HOLD = 450; // ms a finger rests before it is no longer a tap (the system's selecting)
-const GESTURE = 200; // ms without a wheel event that end its gesture
-const SETTLED = 300; // ms a finger's selection is still before the menu comes (handles move it)
+/** Times in ms. */
+const CRUISE_AFTER = 260; // a key held for longer glides
+const HOLD = 450; // a finger down for longer is not a tap: the system selects text
+const GESTURE = 200; // a gesture of the wheel ends when no event comes for this long
+const SETTLED = 300; // the menu appears when a finger's selection has not changed for this long
 
 export class ReaderInput {
   private keyHeld: string | null = null;
@@ -67,19 +66,19 @@ export class ReaderInput {
     this.bind();
   }
 
-  /** The pointer last pressed on the page ('mouse', 'touch', 'pen'). */
+  /** The type of the pointer last pressed on the page ('mouse', 'touch' or 'pen'). */
   private pointer = '';
 
-  /** What the browser's selection covers in the book, and the box its menu keeps clear of
-   *  (in the stage's coordinates); null when nothing of the book is selected. `finger`: a
-   *  finger's selection, beside which the system shows a menu of its own. */
+  /** The browser's selection as a range in the book, with the box that the menu must not cover, in
+   *  the stage's coordinates. Null if no text of the book is selected. `finger` is true for a
+   *  selection made by touch, beside which the system shows its own menu. */
   private selected(finger: boolean) {
-    const s = getSelection(),
-      strip = this.r.strip;
-    // (spaces alone are no text: a press between two words of a justified line, its spaces
-    // wide, can select one)
-    if (!s || s.isCollapsed || !s.rangeCount || !strip || !s.toString().trim()) return null;
-    const r0 = s.getRangeAt(0);
+    const s = getSelection();
+    // A click between two words of a justified line can select a space. A selection of spaces alone
+    // does not count.
+    if (!s || s.isCollapsed || !s.rangeCount || !this.r.opened || !s.toString().trim()) return null;
+    const { strip } = this.r.opened,
+      r0 = s.getRangeAt(0);
     const a = pointAt(strip, r0.startContainer, r0.startOffset),
       z = pointAt(strip, r0.endContainer, r0.endOffset);
     if (!a || !z || (a[0] === z[0] && a[1] === z[1] && a[2] === z[2])) return null;
@@ -94,17 +93,17 @@ export class ReaderInput {
       ann: null,
     };
   }
-  /** What is selected of the book, for the page around it. */
+  /** The selection as a range in the book, for the host page. */
   selection() {
     return this.selected(false)?.sel ?? null;
   }
-  /** Something of the book is selected (by the hand or the system). */
+  /** Whether text of the book is selected. */
   private selecting() {
     const s = getSelection();
     return !!s && !s.isCollapsed && !!s.anchorNode && this.r.stage.contains(s.anchorNode);
   }
 
-  /** What goes to the right (1) or the left (-1), as the way through the book. */
+  /** Converts a direction on the screen (1 right, −1 left) to a direction in the book. */
   private way<T extends number>(right: T): T {
     return (this.r.M.rtl ? -right : right) as T;
   }
@@ -118,12 +117,11 @@ export class ReaderInput {
     return this.way(x > r ? 1 : -1) > 0 ? 'next' : 'prev';
   }
 
-  /** Reader keys. Returns true if handled. */
+  /** Handles a key. Returns false if the key has no meaning here. */
   key(e: KeyboardEvent): boolean {
-    if (!this.r.strip) return false;
     const k = e.key;
-    // choosing a paragraph from the keyboard (V): its keys; a turn ends it and turns; any
-    // other key is held back while it lasts
+    // While a paragraph is chosen, only the keys of `CURSOR` work. Those of `ENDS_CHOICE` end the
+    // choice and turn the page. All others are ignored.
     if (this.r.cursor.active) {
       const act = CURSOR[k];
       if (act) {
@@ -141,8 +139,8 @@ export class ReaderInput {
     return this.other(k);
   }
 
-  /** A key that turns: the whole set in view (`whole`) or a column; held, it glides so the
-   *  reader chooses how far (key repeat never turns: holding cruises). */
+  /** Turns all the columns in view (`whole`) or one. If the key is held, the page glides until it
+   *  is released. Key repeat does nothing. */
   private turnBy(e: KeyboardEvent, d: 1 | -1, whole: boolean) {
     if (e.repeat) return;
     const k = e.key;
@@ -154,8 +152,8 @@ export class ReaderInput {
     }, CRUISE_AFTER);
   }
 
-  /** The rest: Escape ends a search whose field is put away, which N steps through
-   *  meanwhile. */
+  /** The keys of an open search while its field does not have the focus: N and Shift+N go through
+   *  the results, and Escape ends the search. */
   private other(k: string): boolean {
     const f = this.r.finder;
     if (f.open && (k === 'n' || k === 'N') && f.hits.length) k === 'n' ? f.next() : f.prev();
@@ -178,7 +176,7 @@ export class ReaderInput {
     this.r.motion.release();
   }
 
-  /** What a press in the text opens, by what it was on. */
+  /** The elements in the text that react to a click, and what they do. */
   private targets: [string, (el: HTMLElement) => void][] = [
     ['a.nr', el => this.r.references.openNote(+el.dataset.n!, el)],
     ['a.xr', el => this.r.references.follow(el.dataset.b!)],
@@ -186,13 +184,16 @@ export class ReaderInput {
     ['figure.img', el => this.r.references.openImage(+el.dataset.i!, el)],
     ['.nd', el => this.openNote(el.dataset.a!)],
   ];
-  /** A note, in its dialog. */
+  /** Opens a highlight's note in its dialog. The click is always reported to the host page, which
+   *  may show the note itself when the reader's highlights are turned off. */
   private openNote(id: string) {
+    this.r.onPress?.(id);
+    if (!features.highlights) return;
     ui.chip = null;
     ui.noteFor = id;
     ui.dialog = 'note';
   }
-  /** A press in the text opens what it was on: one of `targets`, or a highlight its menu. */
+  /** Handles a click on one of `targets` or on a highlight. Returns false if there was none. */
   private opens(t: EventTarget | null, x: number, finger: boolean): boolean {
     for (const [sel, run] of this.targets) {
       const el = (t as Element | null)?.closest?.(sel) as HTMLElement | null;
@@ -203,14 +204,14 @@ export class ReaderInput {
     }
     return this.highlightMenu(t, x, finger);
   }
-  /** A highlight pressed: its menu, keeping clear of the whole highlight in that column (not
-   *  only the line pressed); a finger's goes in a band, as a selection's does. Find's hits
-   *  (h5, h6) are not highlights. */
+  /** Opens the menu of a highlight that was clicked. The menu must not cover any part of the
+   *  highlight in that column. After a tap it is placed above or below the text, as for a
+   *  selection. Search results (`h5`, `h6`) are not highlights. */
   private highlightMenu(t: EventTarget | null, x: number, finger: boolean): boolean {
     const mark = (t as Element | null)?.closest?.('mark.hl:not(.h5):not(.h6)') as HTMLElement | null;
     if (!mark) return false;
     this.r.onPress?.(mark.dataset.a!);
-    // (where the reader has no menu for it, the page may have one of its own)
+    // With the reader's highlights turned off, the host page may show a menu of its own.
     if (!features.highlights) return true;
     const stage = this.r.stage,
       r = stage.getBoundingClientRect(),
@@ -229,8 +230,8 @@ export class ReaderInput {
     return true;
   }
 
-  /** Something over the page that scrolls itself (a long note): the wheel
-   *  there is its own, to its end and past it, never a turn of the page beneath. */
+  /** Whether the target is in an element that scrolls, such as a long note over the page. The wheel
+   *  then scrolls that element, and does not turn the page when its end is reached. */
   private scrolls(t: EventTarget | null): boolean {
     for (let e = t as Element | null; e && e !== this.r.stage; e = e.parentElement) {
       const s = getComputedStyle(e);
@@ -239,13 +240,13 @@ export class ReaderInput {
     return false;
   }
 
-  /** Wheel input: a mouse wheel's notches and a trackpad's swipes, told apart (wheel.ts). */
+  /** Detects the notches of a wheel and the swipes on a trackpad (wheel.ts). */
   private wheel = new Wheel(d => this.r.motion.notch(d));
-  /** The wheel's gesture in a box, across or up and down as it began (a trackpad's wavers),
-   *  and when it was last heard. */
+  /** The current wheel gesture in a box, and the time of its last event. Whether it is horizontal
+   *  is decided when it begins, because the direction varies during a swipe on a trackpad. */
   private gesture = { across: false, t: -Infinity };
-  /** Whether a wheel event over a book in its box is the page's: up and down, it scrolls that
-   *  page, as over anything else on it. */
+  /** Whether a wheel event over a book in a box belongs to the host page. Vertical scrolling
+   *  scrolls that page. */
   private forPage(e: WheelEvent): boolean {
     if (!ui.boxed || e.ctrlKey) return false;
     const g = this.gesture;
@@ -256,12 +257,12 @@ export class ReaderInput {
   private onWheel(e: WheelEvent) {
     if (this.scrolls(e.target) || this.forPage(e)) return;
     e.preventDefault();
-    if (!this.r.strip || ui.contents || ui.dialog) return;
-    // (a trackpad's pinch: the page does not zoom, and nothing else answers it)
+    if (!this.r.opened || ui.contents || ui.dialog) return;
+    // A pinch on a trackpad comes as a wheel event with `ctrlKey`. It has no effect here.
     if (e.ctrlKey) return;
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1,
       across = ui.boxed || Math.abs(e.deltaX) > Math.abs(e.deltaY);
-    // (across, both go the book's way: which device it is, is read from their signs)
+    // The delta and `wheelDelta` are both mirrored, because `isMouse` compares their signs.
     const legacy = across
       ? this.way((e as WheelEvent & { wheelDeltaX?: number }).wheelDeltaX ?? 0)
       : ((e as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY ?? 0);
@@ -279,26 +280,23 @@ export class ReaderInput {
       if (GS) clearTimeout(GS.holdT);
     };
     stage.addEventListener('pointerdown', e => {
-      if (ui.contents || !this.r.strip || e.button > 0) return;
-      // a card over the page (a book's note) takes its own presses: never a turn or a
-      // selection of the page beneath it
+      if (ui.contents || !this.r.opened || e.button > 0) return;
+      // A note over the page handles its own clicks. They must not turn the page or select text
+      // under it.
       if ((e.target as Element).closest?.('.bn')) return;
-      // controls handle themselves, wherever they are; links in the text (notes, references)
-      // are the reader's
+      // Controls handle their own clicks. Links in the text are handled here.
       const ctl = (e.target as Element).closest?.('textarea, button, input, label, a:not(.nr):not(.xr):not(.ur)');
       if (ctl) return;
       const zone = this.zoneAt(e.clientX);
-      // the text is selected as in any document, by the browser or the system: a mouse's drag
-      // (the menu when the button is let go; it never moves the track there: the keys, the
-      // wheel and the sides do), a finger held on a word (the system's handles and menu,
-      // and ours once it rests). A finger's press is captured only once it drags the track,
-      // so that a hold stays the system's
+      // In the text the browser makes the selection, as on any page. A mouse drag there selects and
+      // never moves the track. A finger held on a word selects it, with the system's handles and
+      // menu, so a touch is captured only when it drags the track.
       const native = e.pointerType === 'mouse' && zone === 'focus';
       const touch = e.pointerType !== 'mouse';
       this.pointer = e.pointerType;
-      // a first finger (or a mouse) down means nothing else is: a press whose end was never
-      // heard (iOS takes a held finger over to select, and may keep its lift) is over, not a
-      // finger still down that would make every later one a second (and the page unturnable)
+      // A primary pointer going down means that no other pointer is down. The end of an earlier
+      // press may not have been reported: iOS may not send it after it has taken over a held finger
+      // to select text. Without this, every later tap would count as a second finger.
       if (e.isPrimary && PTR.size) {
         cancelPress();
         if (GS?.dragging) this.r.motion.directEnd();
@@ -312,7 +310,7 @@ export class ReaderInput {
         } catch {
           /* not capturable */
         }
-      // a second finger ends what the first began: two-finger gestures are the system's
+      // A second finger ends what the first began. Gestures with two fingers belong to the system.
       if (PTR.size === 2) {
         cancelPress();
         if (GS?.dragging) this.r.motion.directEnd();
@@ -320,10 +318,9 @@ export class ReaderInput {
         return;
       }
       if (PTR.size > 2) return;
-      // (the stage captures the pointer, but for a mouse or a finger in the text: remember
-      // what was under the press)
-      // something selected: a finger's press only puts it away (the system's way), never a
-      // turn or a drag of the track under the handles
+      // `down` keeps the target of the press, because a captured pointer reports the stage as the
+      // target. With text selected, a tap only clears the selection (`clearing`), as elsewhere in
+      // the system. It must not turn the page or drag the track.
       GS = {
         x0: e.clientX,
         y0: e.clientY,
@@ -356,7 +353,7 @@ export class ReaderInput {
       if (GS.native || GS.clearing) return;
       const dx = e.clientX - GS.x0,
         dy = e.clientY - GS.y0;
-      // (a finger rests less still than a mouse: a tap may wander a little)
+      // A finger moves more than a mouse during a tap, so its limit is higher.
       if (!GS.moved && Math.hypot(dx, dy) > (GS.touch ? 12 : 8)) {
         GS.moved = true;
         cancelPress();
@@ -364,7 +361,7 @@ export class ReaderInput {
         if (Math.abs(dx) >= Math.abs(dy)) {
           GS.dragging = true;
           this.r.motion.directStart();
-          GS.xl = GS.x0; // catch up with the hand
+          GS.xl = GS.x0; // includes the movement up to now
           try {
             stage.setPointerCapture(e.pointerId);
           } catch {
@@ -372,7 +369,7 @@ export class ReaderInput {
           }
         }
       }
-      // the track follows the hand, one to one
+      // The track follows the pointer 1:1.
       if (GS.dragging) {
         this.r.motion.directBy(this.way(-(e.clientX - GS.xl)) / this.r.M.P);
         GS.xl = e.clientX;
@@ -385,7 +382,7 @@ export class ReaderInput {
       const g = GS;
       cancelPress();
       GS = null;
-      // the browser's selection, made with the mouse: the menu above it
+      // Text was selected with the mouse: show the menu.
       if (g.native) {
         const sel = this.selected(false);
         if (sel) {
@@ -393,8 +390,8 @@ export class ReaderInput {
           return;
         }
       }
-      // what a finger's press did while something was selected: put it away, and no more (not
-      // one the browser took, to scroll the page around a book in its box)
+      // Text was selected when the finger went down, so a tap clears the selection. A cancelled
+      // touch does not: the browser took it over to scroll the host page.
       if (g.clearing) {
         if (!g.moved && e.type !== 'pointercancel') getSelection()?.removeAllRanges();
         return;
@@ -408,7 +405,7 @@ export class ReaderInput {
         return;
       }
       if (e.type === 'pointercancel') return;
-      // a finger that rested was the system's (selecting, or its menu): not a tap
+      // A long touch on the text is not a tap. The system uses it to select text.
       if (g.touch && g.zone === 'focus' && (performance.now() - g.t0 > HOLD || this.selecting())) return;
       const dy = e.clientY - g.y0;
       if (g.moved) {
@@ -416,8 +413,8 @@ export class ReaderInput {
         return;
       }
       if (g.zone === 'focus' && this.opens(g.down, e.clientX, g.touch)) return;
-      // a finger, as phone readers expect: the outer fifth of the page turns it, the middle
-      // shows or hides the bar (a mouse keeps the rule that tapping the text does nothing)
+      // As in other readers on phones, a tap in the outer fifth of the page turns it, and a tap in
+      // the middle shows or hides the bar. A mouse click on the text does nothing.
       if (g.touch && g.zone === 'focus') {
         const r = stage.getBoundingClientRect(),
           at = (e.clientX - r.left) / r.width;
@@ -428,11 +425,11 @@ export class ReaderInput {
       if (g.zone === 'next') this.r.step(1);
       else if (g.zone === 'prev') this.r.step(-1);
     };
-    // (heard wherever it lands: a press begun on the page may end off it, over the bar or a
-    // menu, or on lines rebuilt under the finger)
+    // On the window, because a press that began on the page may end over the bar or a menu, or on a
+    // line that was rendered again in the meantime.
     addEventListener('pointerup', end, true);
     addEventListener('pointercancel', end, true);
-    // a selection begins only in the book's text (beside it, a press moves the track)
+    // Allow a selection to begin only in the book's text. Beside it, a drag moves the track.
     const inText = (t: EventTarget | null) => {
       const n = t as Node | null;
       return !!(n?.nodeType === 3 ? n.parentElement : (n as Element | null))?.closest?.('.track .ln');
@@ -440,8 +437,8 @@ export class ReaderInput {
     stage.addEventListener('selectstart', e => {
       if (!inText(e.target)) e.preventDefault();
     });
-    // a finger's selection, as the system makes it and its handles change it: the menu
-    // comes once it rests, and goes when it does (a mouse's is read when the button is let go)
+    // A selection made by touch changes while the system's handles are moved. The menu is hidden at
+    // each change, and shown when the selection has rested. For a mouse this happens on release.
     let restT = 0;
     document.addEventListener('selectionchange', () => {
       clearTimeout(restT);
@@ -459,8 +456,8 @@ export class ReaderInput {
       this.r.stage.focus({ preventScroll: true });
       if (!(t.closest?.('.ln') && this.zoneAt(e.clientX) === 'focus')) e.preventDefault();
     });
-    // a finger's long press on the text is the system's (Android selects through it); a
-    // mouse's right click keeps the page's own quiet (no browser menu over the book)
+    // Do not show the browser's menu for a right click. A long touch on the text is allowed,
+    // because Android selects text through this event.
     stage.addEventListener('contextmenu', e => {
       if (
         !(e.target as Element).closest?.('textarea') &&

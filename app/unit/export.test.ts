@@ -1,15 +1,13 @@
-/** What a reader's highlights are exported as: Markdown (reader/notesmd.ts) and W3C Web
- *  Annotations (reader/webanno.ts), to the letter: files people keep, and other tools read. */
+/** Unit tests of the files that highlights are exported to: Markdown (reader/notesmd.ts) and W3C
+ *  Web Annotations (reader/webanno.ts). */
 import { expect, test, vi } from 'vitest';
 import { keyIndexOf } from '../src/core/book';
 import type { BookData } from '../src/core/types';
 import type { Annotation } from '../src/reader/annotations';
 import { notebookOf } from '../src/reader/notebook';
-import { notesFile } from '../src/reader/notesfile';
 import { notesMarkdown } from '../src/reader/notesmd';
 import { toWebAnno } from '../src/reader/webanno';
 
-vi.mock('../src/core/identity', () => ({ me: () => ({ id: 'r1' }) }));
 vi.useFakeTimers({ now: 1_700_000_200_000, toFake: ['Date'] });
 
 const texts = ['Plain words -- of <b>it</b>.', 'Two lines.\nThe second.', '# not a heading', 'The last words.'];
@@ -54,24 +52,21 @@ const own: Annotation[] = [
 ];
 const entries = notebookOf(book, keyIndexOf(book), own);
 
-test('highlights exported as Markdown', () => {
+test('highlights are exported as Markdown', () => {
   expect(notesMarkdown(book, entries)).toMatchInlineSnapshot(`
-    "<!-- typeset-notes/1 {"book":{"id":"b1","title":"A Book -\\u002d \\u003cof> Notes","author":"# Ann"},"from":{"id":"r1"},"sent":1700000200000} -->
-    # A Book -- <of> Notes
+    "# A Book -- <of> Notes
 
     \\# Ann
 
     ## Chapter I: The First
 
     > words -- of 
-    <!-- at {"id":"plain","kind":"highlight","key":"k00","s":6,"e":18,"prefix":"Plain ","suffix":"\\u003cb>it\\u003c/b>.","pos":0,"color":1,"created":1700000000000,"updated":1700000000000} -->
 
     ## Chapter 2
 
     > \\# not a heading
     >
     > The last
-    <!-- at {"id":"later","kind":"highlight","key":"k10","s":0,"e":15,"prefix":"","suffix":"","pos":0.5,"anchors":[{"key":"k10","s":0,"e":15,"quote":"# not a heading","prefix":"","suffix":"","pos":0.5},{"key":"k11","s":0,"e":8,"quote":"The last","prefix":"","suffix":" words.","pos":0.75}],"color":3,"created":1700000000000,"updated":1700000100000,"quote":"# not a heading"} -->
 
     \\1. a list, to Markdown
 
@@ -80,20 +75,13 @@ test('highlights exported as Markdown', () => {
   `);
 });
 
-test('and as Web Annotations', () => {
-  const file = notesFile(
-    book,
-    entries.map(e => e.file),
-  );
-  expect(JSON.stringify(toWebAnno(file), null, 1)).toMatchInlineSnapshot(`
+test('highlights are exported as Web Annotations', () => {
+  const cfis = [['epubcfi(/6/2!/4/2,/1:6,/1:18)'], [null, null]];
+  expect(JSON.stringify(toWebAnno(book, entries, cfis), null, 1)).toMatchInlineSnapshot(`
     "{
      "@context": "http://www.w3.org/ns/anno.jsonld",
      "type": "AnnotationCollection",
      "label": "A Book -- <of> Notes",
-     "creator": {
-      "type": "Person",
-      "id": "urn:typeset:reader:r1"
-     },
      "generated": "2023-11-14T22:16:40.000Z",
      "total": 2,
      "first": {
@@ -115,13 +103,9 @@ test('and as Web Annotations', () => {
            "suffix": "<b>it</b>."
           },
           {
-           "type": "urn:typeset:block",
-           "block": "k00",
-           "start": 6,
-           "end": 18,
-           "kind": "highlight",
-           "colour": 1,
-           "position": 0
+           "type": "FragmentSelector",
+           "conformsTo": "http://www.idpf.org/epub/linking/cfi/epub-cfi.html",
+           "value": "epubcfi(/6/2!/4/2,/1:6,/1:18)"
           }
          ]
         }
@@ -145,15 +129,6 @@ test('and as Web Annotations', () => {
            {
             "type": "TextQuoteSelector",
             "exact": "# not a heading"
-           },
-           {
-            "type": "urn:typeset:block",
-            "block": "k10",
-            "start": 0,
-            "end": 15,
-            "kind": "highlight",
-            "colour": 3,
-            "position": 0.5
            }
           ]
          },
@@ -164,15 +139,6 @@ test('and as Web Annotations', () => {
             "type": "TextQuoteSelector",
             "exact": "The last",
             "suffix": " words."
-           },
-           {
-            "type": "urn:typeset:block",
-            "block": "k11",
-            "start": 0,
-            "end": 8,
-            "kind": "highlight",
-            "colour": 3,
-            "position": 0.75
            }
           ]
          }

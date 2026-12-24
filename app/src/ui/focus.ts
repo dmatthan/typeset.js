@@ -1,11 +1,10 @@
-/** The keyboard kept inside a dialog or a panel: Tab past its last control comes back to
- *  its first, Shift+Tab before its first goes to its last. */
+/** Focus and presses for menus, panels and dialogs. */
+import { on } from 'svelte/events';
 
-/** What Tab stops at: enabled buttons, inputs (of a radio group, the one checked) and
- *  elements put in the order by hand. */
-const STOPS = 'button:not([disabled]), input:not([type=radio]), input[type=radio]:checked, [tabindex="0"]';
+/** The elements that Tab stops at. */
+const STOPS = 'button:not([disabled]), input, [tabindex="0"]';
 
-/** Wraps a Tab at either end of `within` (from its keydown). */
+/** Keeps Tab inside `within`: from the last control to the first, and back. Call it on keydown. */
 export function wrapTab(e: KeyboardEvent, within: HTMLElement) {
   const f = [...within.querySelectorAll<HTMLElement>(STOPS)];
   if (!f.length) return;
@@ -17,3 +16,17 @@ export function wrapTab(e: KeyboardEvent, within: HTMLElement) {
     f[0].focus();
   }
 }
+
+/** Calls `close` when something outside `within` is pressed. With a finger the press does nothing
+ *  else, so that it does not turn the page. Returns a function that stops listening. */
+export const closeOnPressOutside = (within: (el: Element) => boolean, close: () => void) =>
+  on(
+    window,
+    'pointerdown',
+    e => {
+      if (within(e.target as Element)) return;
+      if (e.pointerType !== 'mouse') e.stopPropagation();
+      close();
+    },
+    { capture: true },
+  );

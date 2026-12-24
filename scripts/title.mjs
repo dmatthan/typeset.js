@@ -1,11 +1,9 @@
-// A pull request title (the squash-merged commit's message) in the repository's convention,
-// `type(scope): summary` (CONTRIBUTING.md), or what is wrong with it.
+// Checks a pull request title against the convention in CONTRIBUTING.md, `type(scope): summary`.
+// Prints the problem and exits 1 if it does not follow it.
 //
 //   node scripts/title.mjs "fix(press): break web addresses after slashes"
-//
-// Exits 1 and names the problem when the title is not in the convention.
 
-export const TYPES = ['feat', 'fix', 'perf', 'refactor', 'test', 'docs', 'build', 'ci', 'chore'];
+const TYPES = ['feat', 'fix', 'perf', 'refactor', 'test', 'docs', 'build', 'ci', 'chore'];
 const SCOPES = ['model', 'ingest', 'press', 'engine', 'wasm', 'reader', 'ui', 'package', 'site', 'deps', 'repo'];
 const MAX = 72;
 
@@ -18,7 +16,8 @@ export function titleProblem(title) {
   if (!SCOPES.includes(scope)) return `scope "${scope}" is not one of ${SCOPES.join(', ')}`;
   if (!/^[a-z0-9`]/.test(summary)) return 'the summary must begin in lower case';
   if (/\.$/.test(summary)) return 'the summary must not end with a full stop';
-  if (title.length > MAX) return `${title.length} characters; at most ${MAX}`;
+  // Dependabot writes the titles in `deps`, and those of grouped updates are longer.
+  if (title.length > MAX && scope !== 'deps') return `${title.length} characters; at most ${MAX}`;
   return null;
 }
 

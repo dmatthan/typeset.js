@@ -1,20 +1,19 @@
-/** The wheel and the trackpad, told apart, each turning the page its own way:
- *  - a mouse wheel's notch is a column, every notch (a spin of twelve is twelve), parts of a
- *    notch adding up;
- *  - a trackpad's swipe is a column once it has gone far enough (`SWIPE`), however long it
- *    and its momentum run; a new swipe is the next (a pause, or the fingers pushing again
- *    while the momentum of the last still runs).
- *  Which it is, is read from the events as each gesture begins (`isMouse`), leaning to the
- *  trackpad when unsure, and a "mouse" whose events stop looking like a wheel's is taken for
- *  a trackpad from there on: a mouse taken for a trackpad turns a little less, a trackpad
- *  taken for a mouse a page an event. (The track does not follow a trackpad's swipe one to one:
- *  its momentum, thousands of pixels in a second, would carry it several columns a flick.)
+/** Turns pages with the wheel or the trackpad, which browsers do not tell apart:
+ *  - Each notch of a mouse wheel turns one column. Parts of a notch add up.
+ *  - A swipe on a trackpad turns one column when it has gone far enough (`SWIPE`), however long the
+ *    swipe and its momentum last. A new swipe starts after a pause, or when the fingers push again
+ *    during the momentum of the last one.
+ *  The device is guessed when a gesture begins (`isMouse`). In doubt it is a trackpad, and a mouse
+ *  whose events stop looking like a wheel's becomes one. A mouse mistaken for a trackpad turns a
+ *  few pages too few, but a trackpad mistaken for a mouse would turn a page with each event.
+ *  The track does not follow a swipe 1:1, because the momentum (thousands of px in a second) would
+ *  move it by several columns.
  *
- *  Pure of the page: `feed` takes what the events say, `turn` is called with each turn. */
+ *  This module does not use the DOM: `feed` takes events, and `turn` is called for each turn. */
 
-/** One wheel event, as far as this needs it: its delta along its main axis in px, the
- *  delta's unit as the event gave it (0 px, 1 lines, 2 pages), the engine's older
- *  `wheelDelta` along the same axis (0 where it gives none), and its time in ms. */
+/** The parts of a wheel event that are used here: the delta along its main axis in px, the delta's
+ *  unit in the event (0 px, 1 lines, 2 pages), the older `wheelDelta` on the same axis (0 if there
+ *  is none), and the time in ms. */
 export interface WheelInput {
   delta: number;
   mode: number;
@@ -22,13 +21,13 @@ export interface WheelInput {
   t: number;
 }
 
-/** Without events this long, ms, a gesture is over. */
+/** A gesture ends when no event comes for this long, in ms. */
 const QUIET = 200;
-/** How far, px, a trackpad's swipe goes before it turns the page: past a brush. */
+/** How far a swipe must go before it turns the page, in px. A light touch goes less far. */
 const SWIPE = 40;
-/** After a turn the swipe runs on, rising to its peak, then its momentum falls: once it has
- *  fallen below `FALLEN` of its peak, a push rising `AGAIN` times above the least it fell to
- *  (and `AGAIN_MIN` px at least) is the fingers again, a new swipe. */
+/** After a turn, the speed of a swipe rises to its peak, and then falls with the momentum. A new
+ *  swipe is assumed when the speed has fallen below `FALLEN` of the peak, and then rises to `AGAIN`
+ *  times its lowest value, and to at least `AGAIN_MIN` px. */
 const FALLEN = 0.6,
   AGAIN = 2.2,
   AGAIN_MIN = 6;
@@ -36,23 +35,24 @@ const FALLEN = 0.6,
 interface Gesture {
   mouse: boolean;
   last: number;
-  /** A mouse's: notches turned so far, its notch `q`. A trackpad's: px since its swipe began. */
+  /** For a mouse, the notches not yet turned, and the size `q` of a notch. For a trackpad, the px
+   *  since the swipe began. */
   acc: number;
   q: number;
-  /** A trackpad's, once turned: which way, the most and (since then) the least of its speed. */
+  /** For a trackpad after a turn: the direction, and the highest and then the lowest speed. */
   turned: boolean;
   dir: number;
   peak: number;
   low: number;
 }
 
-/** Whether an event begins a mouse wheel's gesture. It does when:
+/** Whether an event begins a gesture of a mouse wheel. It does if one of these is true:
  *  - its delta is in lines or pages (Firefox);
- *  - its `wheelDelta` is in steps of 120, a notch (Chromium, WebKit), and is not three times the
- *    delta, as those give for a trackpad on a Mac;
- *  - it has no `wheelDelta`, and its delta is a whole step of 50 px or more (WebKitGTK's is 153),
- *    or the notch already known.
- *  A `wheelDelta` equal to the delta, either way, says nothing: an event a page made has it so. */
+ *  - its delta is that of a notch already seen;
+ *  - its `wheelDelta` is a multiple of 120, which is one notch (Chromium, WebKit), and not three
+ *    times the delta (with the sign reversed), as those browsers give for a trackpad on a Mac;
+ *  - it has no `wheelDelta`, and its delta is a whole number of 50 px or more (153 in WebKitGTK).
+ *  A `wheelDelta` of the same size as the delta is ignored: events created by a script have it. */
 function isMouse(e: WheelInput, known: number): boolean {
   if (e.mode !== 0) return true;
   const m = Math.abs(e.delta);
@@ -62,7 +62,7 @@ function isMouse(e: WheelInput, known: number): boolean {
   return Number.isInteger(e.delta) && m >= 50;
 }
 
-/** Whether an event is still a wheel's: its notch, or several at once (a fast spin). */
+/** Whether an event is still a wheel's: one notch, or several at once in a fast spin. */
 const notchy = (v: number, q: number) => {
   const n = Math.abs(v) / q;
   return n >= 0.99 && Math.abs(n - Math.round(n)) < 0.01;
@@ -70,7 +70,7 @@ const notchy = (v: number, q: number) => {
 
 export class Wheel {
   private g: Gesture | null = null;
-  /** The notch of the mouse last seen, px. */
+  /** The size of a notch of the last mouse, in px. */
   private notch = 0;
 
   constructor(private turn: (d: 1 | -1) => void) {}
@@ -81,7 +81,7 @@ export class Wheel {
     let g = this.g;
     if (!g || e.t - g.last > QUIET) g = this.g = this.begin(e);
     g.last = e.t;
-    // a "mouse" whose events stop looking like a wheel's is a trackpad, whose page has turned
+    // No longer like a wheel's events, so this is a trackpad, which has already turned a page.
     if (g.mouse && e.mode === 0 && !notchy(v, g.q))
       Object.assign(g, { mouse: false, turned: true, dir: Math.sign(v), peak: Math.abs(v), low: Math.abs(v) });
     if (g.mouse) this.notches(g, v);
@@ -95,8 +95,8 @@ export class Wheel {
     return { mouse, last: e.t, acc: 0, q, turned: false, dir: 0, peak: 0, low: Infinity };
   }
 
-  /** A mouse: each notch a column, parts of one adding up (a turn at the half, so the wheel
-   *  answers at once; the remainder may sit at exactly −½, and only more turns back). */
+  /** A mouse: one column for each notch. Parts of a notch add up, and turn at half a notch, so that
+   *  the page turns at once. A remainder of exactly −½ does not turn it back. */
   private notches(g: Gesture, v: number) {
     g.acc += v / g.q;
     if (Math.abs(g.acc) < 0.5) return;
@@ -107,7 +107,7 @@ export class Wheel {
     } while (Math.abs(g.acc) > 0.5);
   }
 
-  /** A trackpad: one turn a swipe; then nothing until the fingers push again. */
+  /** A trackpad: one turn for each swipe, then none until the fingers push again. */
   private swipe(g: Gesture, v: number) {
     const m = Math.abs(v);
     if (g.turned) {

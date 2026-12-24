@@ -5,12 +5,13 @@
 
 use crate::builder::TextBuilder;
 use crate::heads;
-use crate::{Error, finish_book, resolve};
+use crate::{Error, finish_book, percent_decode, resolve};
 use ego_tree::{NodeId, NodeRef};
 use scraper::{ElementRef, Html, Node};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{Cursor, Read};
-use typeset_model::{Block, Head, HeadLine, Kind, Meta, Section, SectionKind, percent_decode, style};
+use std::rc::Rc;
+use typeset_model::{Block, Head, HeadLine, Kind, Meta, Section, SectionKind, style};
 
 mod blocks;
 mod css;
@@ -130,13 +131,17 @@ fn expand_self_closing(src: &str) -> std::borrow::Cow<'_, str> {
     out.into()
 }
 
-/// The most levels a page is read as having: what goes deeper is put side by side at this
-/// depth, in its order, as browsers do (Blink at 512). Everything that reads a page goes
-/// down it by calling itself, and a stack that runs out ends the engine.
+/// The most levels of elements kept of a page or a drawing. The functions that read one call
+/// themselves for each level, and running out of stack ends the engine.
 const DEEPEST: usize = 256;
 
 fn document(src: &str) -> Html {
-    let mut doc = Html::parse_document(src);
+    flattened(Html::parse_document(src))
+}
+
+/// Moves what is nested deeper than `DEEPEST` up to that level, in the same order, as browsers do
+/// (Blink at 512).
+fn flattened(mut doc: Html) -> Html {
     let mut below = vec![(doc.tree.root().id(), 0)];
     while let Some((id, depth)) = below.pop() {
         let mut next = doc.tree.get(id).and_then(|n| n.first_child()).map(|c| c.id());
@@ -203,14 +208,12 @@ pub fn parse(bytes: &[u8]) -> Result<crate::Book, Error> {
     let mut z = Zip { z, left: BOOK_LIMIT, over: false };
     let container = z.text("META-INF/container.xml").ok_or(Error::Unreadable("it has no META-INF/container.xml"))?;
     if locked(&mut z) {
-        return Err(Error::Unreadable(
-            "it is locked by the shop that sold it (DRM), and only books without DRM are read here",
-        ));
+        return Err(Error::Unreadable("it has copy protection (DRM); only books without DRM can be opened"));
     }
     let cdoc = document(&container);
     let opf_path = elements(&cdoc, "rootfile")
         .find_map(|e| e.attr("full-path").map(str::to_string))
-        .ok_or(Error::Unreadable("its container names no package file"))?;
+        .ok_or(Error::Unreadable("META-INF/container.xml names no package file"))?;
     let opf_src = z.text(&opf_path).ok_or(Error::Unreadable("its package file is missing"))?;
     let opf = document(&expand_self_closing(&opf_src));
     let meta = package::meta(&opf);
@@ -229,7 +232,7 @@ pub fn parse(bytes: &[u8]) -> Result<crate::Book, Error> {
     if sections.is_empty() {
         return Err(Error::Empty);
     }
-    let images = load_images(&mut z, &ex.pictures.list, &ex.pictures.rich, &mut sections);
+    let images = load_images(&mut z, ex.pictures.list, &mut sections);
     if z.over {
         return Err(Error::Unreadable(crate::TOO_LARGE));
     }
@@ -253,19 +256,17 @@ fn down_the_page(book: &crate::Book) -> bool {
     han * 2 > all
 }
 
-/// The spine's documents walked in order into sections, each with the publisher's styles
-/// it links and holds, and starting the sections its table of contents entries name (each
-/// document one of its own when the book has no table of contents). Then those the book says
-/// are not in the reading order (`apart`: notes, answers) that it names or links to, a
-/// section each at its end.
+/// Reads the documents of the spine in order. A section starts at each place that the table of
+/// contents names, or with each document if the book has no table of contents. The documents that
+/// the spine says are outside the reading order (`apart`), such as notes and answers, are read
+/// last, each as a section, if the table of contents or a link leads to them.
 fn extract(z: &mut Zip, spine: &[package::Spot], apart: &[package::Spot], toc: &[TocEntry]) -> Extractor {
     let mut ex = Extractor::default();
     let toc_by_file: HashMap<&str, Vec<&TocEntry>> = toc.iter().fold(HashMap::new(), |mut m, t| {
         m.entry(t.file.as_str()).or_default().push(t);
         m
     });
-    let mut sheets: HashMap<String, css::Sheet> = HashMap::new();
-    let mut raw_sheets: HashMap<String, Vec<(String, String)>> = HashMap::new();
+    let mut sheets = HashMap::new();
     for (i, package::Spot { path, source }) in spine.iter().chain(apart).enumerate() {
         let (apart, named) = (i >= spine.len(), toc_by_file.contains_key(path.as_str()));
         if apart && !named && !ex.refs.lead_to(path) {
@@ -277,39 +278,6 @@ fn extract(z: &mut Zip, spine: &[package::Spot], apart: &[package::Spot], toc: &
         if apart && !named && elements(&doc, "body").next().is_some_and(|b| text_of(b).is_empty()) {
             continue;
         }
-        // the publisher's styles, as far as they hide text or style it (css.rs): the
-        // sheets the document links, each read once, then its own <style> elements
-        let mut own: Vec<css::Sheet> = Vec::new();
-        let mut linked: Vec<String> = Vec::new();
-        for l in elements(&doc, "link") {
-            if l.attr("rel").is_some_and(|r| r.to_ascii_lowercase().contains("stylesheet"))
-                && let Some(h) = l.attr("href")
-            {
-                let p = resolve(path, split_href(h).0);
-                if !sheets.contains_key(&p) {
-                    let parsed = z.text(&p).map(|t| css::parse_sheet(&t)).unwrap_or_default();
-                    sheets.insert(p.clone(), parsed);
-                }
-                linked.push(p);
-            }
-        }
-        for st in elements(&doc, "style") {
-            own.push(css::parse_sheet(&st.text().collect::<String>()));
-        }
-        let all: Vec<&css::Sheet> = linked.iter().filter_map(|p| sheets.get(p)).chain(own.iter()).collect();
-        css::set(css::cascade(&doc, &all));
-        let mut rules: Vec<(String, String)> = linked
-            .iter()
-            .flat_map(|p| {
-                raw_sheets
-                    .entry(p.clone())
-                    .or_insert_with(|| z.text(p).map(|t| css::raw_rules(&t)).unwrap_or_default())
-                    .clone()
-            })
-            .collect();
-        for st in elements(&doc, "style") {
-            rules.extend(css::raw_rules(&st.text().collect::<String>()));
-        }
         let body = elements(&doc, "body").next().unwrap_or(doc.root_element());
         // the document's own semantics: its body's, or its first section's
         let matter = apart
@@ -319,7 +287,7 @@ fn extract(z: &mut Zip, spine: &[package::Spot], apart: &[package::Spot], toc: &
                 .filter_map(ElementRef::wrap)
                 .find(|e| matches!(e.value().name(), "section" | "article"))
                 .is_some_and(|e| matter_of(&e));
-        ex.doc = Doc::new(path, matter, rules);
+        ex.doc = Doc::new(path, matter, styles_of(z, &doc, path, &mut sheets));
         if let Some(es) = toc_by_file.get(path.as_str()) {
             for e in es {
                 match &e.frag {
@@ -336,8 +304,24 @@ fn extract(z: &mut Zip, spine: &[package::Spot], apart: &[package::Spot], toc: &
         ex.flush_para(Ctx::default());
         ex.sources.push(source::filled(source, &doc, &src, &ex.doc.origins));
     }
-    css::set(ById::default());
     ex
+}
+
+/// The styles of the document at `path`: the sheets it links, then its own `style` elements. Linked
+/// sheets are kept in `read` by path, as the documents of a book mostly link the same ones.
+fn styles_of(z: &mut Zip, doc: &Html, path: &str, read: &mut HashMap<String, Rc<css::Sheet>>) -> css::Styles {
+    let mut sheets = Vec::new();
+    for link in elements(doc, "link") {
+        if link.attr("rel").is_some_and(|r| r.to_ascii_lowercase().contains("stylesheet"))
+            && let Some(href) = link.attr("href")
+        {
+            let sheet = read.entry(resolve(path, split_href(href).0));
+            let sheet = sheet.or_insert_with_key(|file| css::parse_sheet(&z.text(file).unwrap_or_default()).into());
+            sheets.push(sheet.clone());
+        }
+    }
+    sheets.extend(elements(doc, "style").map(|e| css::parse_sheet(&e.text().collect::<String>()).into()));
+    css::Styles::new(doc, sheets)
 }
 
 fn split_href(h: &str) -> (&str, Option<String>) {

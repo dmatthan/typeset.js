@@ -10,11 +10,9 @@ license = "MIT"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 postcard = { version = "1", features = ["alloc"] }
-# (exactly the version of the wasm-bindgen CLI that writes its JavaScript: scripts/bindgen-version.sh)
+# The wasm-bindgen CLI must have exactly this version (scripts/bindgen-version.sh).
 wasm-bindgen = "=0.2.129"
 
-# The engine as it ships aborts on a panic (WebAssembly cannot unwind on stable Rust): the
-# worker reports the fault and starts again (app/src/core/web.ts).
 [profile.release]
 lto = "fat"
 codegen-units = 1
@@ -22,16 +20,18 @@ strip = true
 
 [profile.wasm]
 inherits = "release"
+# WebAssembly cannot unwind on stable Rust. The worker reports a panic, and the page starts another
+# worker (app/src/core/engine.ts).
 panic = "abort"
-# (every reader downloads the engine, and starts it afresh for each book: most of it runs once,
-# in code the browser compiled in haste, where small is as fast as fast, or faster)
+# Small code is as fast here as code optimised for speed, or faster: it has to be downloaded, and
+# most of it runs once, before the browser has optimised it.
 opt-level = "s"
 
-# Line numbers are enough for a backtrace; full debug info made target/ tens of gigabytes.
+# Line numbers are enough for a backtrace. Full debug information takes tens of gigabytes in target/.
 [profile.dev]
 debug = "line-tables-only"
 
-# The engine is the hot path: optimise it even in development builds.
+# The engine is optimised in development builds too, because the tests import and lay out whole books.
 [profile.dev.package."*"]
 opt-level = 3
 [profile.dev.package.typeset-press]
@@ -43,10 +43,9 @@ opt-level = 3
 [profile.dev.package.typeset-model]
 opt-level = 3
 
-# clippy as a gate (scripts/lint.sh, -D warnings), less two lints this code disagrees
-# with: wide tuple types are named where they are used, and index loops that read two
-# arrays in step stay index loops; and one more than its defaults, no function past 100
-# lines
+# Changes to clippy's defaults. scripts/lint.sh treats every warning as an error. Tuple types may be
+# long, and loops may use an index, as some read two arrays at once. A function may have at most 100
+# lines.
 [workspace.lints.clippy]
 type_complexity = "allow"
 needless_range_loop = "allow"

@@ -1,8 +1,7 @@
-//! The layout parameters as the reader sends them (`LayoutParams`, app/src/core/types.ts)
-//! and as the engine takes them (`Request`), held to one record of them both:
-//! `layout-params.json`, which the TypeScript side checks its type against too
-//! (app/src/core/layout-params.check.ts). A field one side has and the other does not is an
-//! error, never a default.
+//! Checks that the layout parameters that the reader sends (`LayoutParams` in
+//! app/src/core/types.ts) have the same fields as those that the engine reads (`Request`). Both are
+//! compared with `layout-params.json`: here, and for TypeScript in
+//! app/src/core/layout-params.check.ts. A field that only one side has is an error.
 use typeset_engine::Request;
 
 const FIXTURE: &str = include_str!("layout-params.json");
@@ -25,12 +24,12 @@ fn a_field_missing_or_unknown_is_an_error() {
     for key in full.keys() {
         let mut less = full.clone();
         less.remove(key);
-        assert!(serde_json::from_value::<Request>(less.into()).is_err(), "{key} missing, and the engine took it");
+        assert!(serde_json::from_value::<Request>(less.into()).is_err(), "the engine accepted a request without {key}");
     }
     let mut more = full.clone();
     more.insert("leading".into(), 1.5.into());
     assert!(
         serde_json::from_value::<Request>(more.into()).is_err(),
-        "a field the engine does not know, and it took it"
+        "the engine accepted a request with an unknown field"
     );
 }

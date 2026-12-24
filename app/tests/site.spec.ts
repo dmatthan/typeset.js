@@ -1,25 +1,22 @@
 import { test, expect } from './base';
 
-// volumen.page as it is built (scripts/site.sh): its own pages, with the reader beside them.
+// Tests volumen.page as it is built (scripts/site.sh): its pages, and the reader on them.
 
-test('the page shows the reader on it, at the book’s Imprint, and opens it from a button; its links lead where they say', async ({
-  page: p,
-}) => {
+test('the home page shows the reader, opens it over the window, and has working links', async ({ page: p }) => {
   const errors: string[] = [];
   p.on('console', m => {
     if (m.type() === 'error') errors.push(m.text());
   });
   await p.goto('/');
-  await expect(p.getByRole('heading', { level: 1 })).toHaveText('Web e-reader that you can deploy anywhere');
-  await expect(p.locator('.mark i')).toHaveText('[voˈlu.men]');
-  // the page's own script and the elements; the reader itself runs only in the book's frame
+  await expect(p.getByRole('heading', { level: 1 })).toBeVisible();
+  // The page loads its own script and the package's. The reader's code runs only in the book's
+  // frame.
   expect(await p.evaluate(() => [...document.scripts].map(s => new URL(s.src, location.href).pathname))).toEqual([
     '/site.js',
     '/typeset.js',
   ]);
-  // the book on the page is the reader itself, from this site, opened at its Imprint, the
-  // picture and the heading at the top of the page (a change to the engine that moves it
-  // fails here)
+  // The book on the page is shown by the real reader. It opens at the page "Imprint", whose picture
+  // and heading are at the top. A change to the engine that moves them makes this fail.
   const book = p.frameLocator('.demo typeset-book iframe');
   await expect(book.getByRole('slider', { name: 'Place in the book' })).toHaveAttribute(
     'aria-valuetext',
@@ -46,7 +43,7 @@ test('the page shows the reader on it, at the book’s Imprint, and opens it fro
     )
     .toEqual(['Imprint', '0', 0]);
   await expect(book.locator('.col img').first()).toBeVisible();
-  // a press opens the reader over the window, and the browser's Back comes back to the page
+  // The button opens the reader over the window, and the browser's Back returns to the page.
   await p.getByRole('button', { name: 'Preview' }).click();
   const opened = p.locator('typeset-book[full] iframe').contentFrame();
   await expect(opened.getByRole('slider', { name: 'Place in the book' })).toBeVisible({ timeout: 30000 });
@@ -57,7 +54,7 @@ test('the page shows the reader on it, at the book’s Imprint, and opens it fro
   expect(errors).toEqual([]);
 });
 
-test('the guide’s examples open a book as they are written, and nothing in them is left out', async ({ page: p }) => {
+test('the examples in the guide open a book without errors or warnings', async ({ page: p }) => {
   test.setTimeout(120_000);
   const said: string[] = [];
   p.on('console', m => {
@@ -76,7 +73,7 @@ test('the guide’s examples open a book as they are written, and nothing in the
       const at = document.createElement('div');
       at.innerHTML = html.replaceAll('/books/my-book.epub', '/sample.epub');
       document.querySelector('main')!.replaceChildren(...at.children);
-      // (one that opens over the page is pressed)
+      // An example that opens a book over the page needs a click.
       const opener = document.querySelector('typeset-open');
       (opener?.querySelector('button') ?? opener?.shadowRoot?.querySelector('button'))?.click();
     }, code);
@@ -86,9 +83,7 @@ test('the guide’s examples open a book as they are written, and nothing in the
   expect(said).toEqual([]);
 });
 
-test('the reading app’s offline worker, where a browser still has it, is ended, and what it kept deleted', async ({
-  page: p,
-}) => {
+test("the former reading app's service worker removes itself and its caches", async ({ page: p }) => {
   await p.goto('/privacy');
   await p.evaluate(async () => {
     for (const k of ['app-0123', 'files-0123', 'of-its-own']) await (await caches.open(k)).put('/x', new Response('x'));

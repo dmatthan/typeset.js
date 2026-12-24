@@ -1,15 +1,15 @@
-"""Writes what a Word file holds beside its words, as a word processor writes it:
-   python3 bench/fixtures/word.py     (needs LibreOffice)
+"""Writes a Word file with a table that has a header row and cells across two columns and two rows, a
+picture shown at half its size, and links to the web, to an element and to a bookmark.
 
-bench/fixtures/word.docx: a table with a head, a cell across two columns and one down two
-rows; a picture drawn at half its size; links to the web, by element, and to a bookmark."""
+    python3 bench/fixtures/word.py      needs LibreOffice
+"""
 import base64, os, struct, subprocess, tempfile, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def png(w, h):
-    """A plain picture: a dark band under a light sky."""
+    """A picture of two bands, light above and dark below."""
     rows = b''.join(b'\0' + (b'\xcf\xd8\xdc' if y < h * 2 // 3 else b'\x37\x47\x4f') * w for y in range(h))
     part = lambda kind, data: struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
     head = struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)

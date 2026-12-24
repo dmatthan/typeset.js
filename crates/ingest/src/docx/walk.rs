@@ -9,12 +9,17 @@ use super::numbering::Numbering;
 use super::styles::{RunProps, Style, attr, entity, kind_of, local, resolved, toggle};
 use super::table::Table;
 use crate::builder::TextBuilder;
-use crate::doc::Para;
+use crate::doc::{Para, to_place};
 use crate::lists::BULLET;
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::reader::Reader;
 use std::collections::HashMap;
-use typeset_model::{Item, outward, style};
+use typeset_model::{Item, Target, outward, style};
+
+/// How many notes, cells and text boxes can be open inside each other, which is far more than Word
+/// files have. What is nested deeper is skipped. A paragraph is moved once for each of them that it
+/// is in, so without a limit the time to read a file would grow with the square of its size.
+const DEEPEST: usize = 64;
 
 /// A picture the text shows: its file in the archive, what it is described as, and how wide it is
 /// drawn, in CSS px, where the text says.
@@ -77,8 +82,8 @@ struct Reading<'r> {
     /// The hyperlinks open: whether each is one the book follows.
     links: Vec<bool>,
     picture: Option<(String, Option<f32>)>,
-    /// In what a file gives older programs in place of something (a text box again).
-    fallback: usize,
+    /// The elements open in a part that is not read, that part's own among them.
+    skipped: usize,
 }
 
 /// A paragraph being read: its text, what its properties say, and its run's.
@@ -99,7 +104,7 @@ struct Open {
 
 impl Open {
     /// A link to `to` from here on: false where there is one already.
-    fn link(&mut self, to: Option<String>) -> bool {
+    fn link(&mut self, to: Option<Target>) -> bool {
         let Some(to) = to.filter(|_| !self.linked) else { return false };
         self.b.begin_link(to);
         self.linked = true;
@@ -127,13 +132,13 @@ impl Reading<'_> {
     }
 }
 
-/// The web's or the mail's address as a link's payload (doc.rs); none for anything else.
-fn web(url: &str) -> Option<String> {
-    outward(url).then(|| format!("u:{url}"))
+/// Where a link to an address leads. None for what is not the web's or the mail's.
+fn web(url: &str) -> Option<Target> {
+    outward(url).then(|| Target::Url(url.into()))
 }
 
 /// Where a field leads: `HYPERLINK "address"`, `HYPERLINK \l "place"`, `REF place \h`.
-fn field_link(code: &str) -> Option<String> {
+fn field_link(code: &str) -> Option<Target> {
     let mut words = code.split('"').enumerate().flat_map(|(i, s)| {
         // (what is in quotation marks is one word)
         if i % 2 == 1 { vec![s] } else { s.split_whitespace().collect() }
@@ -152,12 +157,12 @@ fn field_link(code: &str) -> Option<String> {
             match (to, place) {
                 (Some(to), Some(place)) => web(&format!("{to}#{place}")),
                 (Some(to), None) => web(to),
-                (None, place) => place.map(|p| format!("b:{p}")),
+                (None, place) => place.map(to_place),
             }
         }
         "REF" => {
             let place = words.next()?;
-            words.any(|w| w == "\\h").then(|| format!("b:{place}"))
+            words.any(|w| w == "\\h").then(|| to_place(place))
         }
         _ => None,
     }
@@ -179,7 +184,8 @@ impl Walk<'_> {
                 _ => {}
             }
         }
-        // (a file cut short: what was open is closed)
+        // a file that ends early leaves elements open
+        st.skipped = 0;
         self.close(&mut st, "p");
         while let Some((place, _)) = st.places.last() {
             let ends: &[&str] = match place {
@@ -195,7 +201,7 @@ impl Walk<'_> {
     }
 
     fn text(&self, st: &mut Reading, s: &str) {
-        if st.fallback > 0 {
+        if st.skipped > 0 {
         } else if st.in_text {
             self.push(st, s);
         } else if st.in_code
@@ -209,10 +215,11 @@ impl Walk<'_> {
     fn open(&mut self, st: &mut Reading, e: &BytesStart, empty: bool) {
         let name = e.name();
         let n = local(name.as_ref());
-        if n == "Fallback" && !empty {
-            st.fallback += 1;
-        }
-        if st.fallback > 0 {
+        // `mc:Fallback` holds a second copy of something, for older versions of Word
+        let nested = matches!(n, "tbl" | "tc" | "txbxContent" | "footnote" | "endnote");
+        let skipped = n == "Fallback" || (nested && st.places.len() >= DEEPEST);
+        if st.skipped > 0 || skipped {
+            st.skipped += usize::from(!empty);
             return;
         }
         match n {
@@ -267,7 +274,7 @@ impl Walk<'_> {
     fn paragraph_property(st: &mut Reading, n: &str, e: &BytesStart, empty: bool) {
         match n {
             "pPr" => st.in_ppr = !empty,
-            // (a paragraph's own are its mark's, not its text's)
+            // an `rPr` inside a `pPr` styles the paragraph mark, not the text
             "rPr" => st.in_rpr = !empty && !st.in_ppr,
             _ if !st.in_ppr => {}
             _ => {
@@ -325,7 +332,7 @@ impl Walk<'_> {
                 let to = match (st.related(e, "id"), place) {
                     (Some(url), Some(place)) => web(&format!("{url}#{place}")),
                     (Some(url), None) => web(&url),
-                    (None, place) => place.map(|p| format!("b:{p}")),
+                    (None, place) => place.map(|p| to_place(&p)),
                 };
                 let linked = st.p.as_mut().is_some_and(|p| p.link(to));
                 st.links.push(linked);
@@ -368,7 +375,7 @@ impl Walk<'_> {
             self.refs.push((endnote, id));
             self.refs.len() - 1
         });
-        p.b.begin_link(format!("n:{i}"));
+        p.b.begin_link(Target::Note(i as u32));
         p.b.push(&(i + 1).to_string(), style::SUP);
         p.b.end_link();
     }
@@ -402,8 +409,8 @@ impl Walk<'_> {
 
     /// An element closed.
     fn close(&mut self, st: &mut Reading, name: &str) {
-        if st.fallback > 0 {
-            st.fallback -= usize::from(name == "Fallback");
+        if st.skipped > 0 {
+            st.skipped -= 1;
             return;
         }
         match name {
@@ -478,8 +485,9 @@ impl Walk<'_> {
         before
     }
 
-    /// Its place in a list, if it is an item of one: by its own word, else its style's (number
-    /// 0: of none). A style for lists with no number to it is for what goes on under an item.
+    /// The depth and the marker of a list item, or None for a paragraph that is not one. The list
+    /// is the paragraph's own, or else its style's; list 0 stands for none. A list style that names
+    /// no list is for the later paragraphs of an item.
     fn item(&mut self, style: &Style, list: Option<String>, level: Option<usize>) -> Option<Item> {
         let level = level.or(style.level).unwrap_or(0);
         match list.as_ref().or(style.list.as_ref()).map(String::as_str) {

@@ -74,6 +74,7 @@ fn files_that_are_not_books_say_what_they_are() {
     let err = |b: &[u8], n: &str| {
         let e = typeset_ingest::any(b, n).err().map(|e| e.to_string()).unwrap_or_default();
         assert!(!e.contains("Volumen"), "{e}");
+        assert!(!e.ends_with('.'), "shown in brackets, before a full stop: {e}");
         e
     };
     assert!(err(b"%PDF-1.7\n\x00\x01binary", "a.pdf").starts_with("it is a PDF"));
@@ -165,8 +166,7 @@ fn the_publishers_styles_hide_what_they_hide_and_style_what_they_style() {
 #[test]
 fn what_the_press_cannot_set_is_kept_as_drawn_and_tables_of_data_stay_tables() {
     let path = format!("{}/../../bench/fixtures/rich.epub", env!("CARGO_MANIFEST_DIR"));
-    let Ok(bytes) = std::fs::read(&path) else { return };
-    let b = typeset_ingest::any(&bytes, "rich.epub").unwrap();
+    let b = typeset_ingest::any(&std::fs::read(path).unwrap(), "rich.epub").unwrap();
     let blocks: Vec<_> = b.sections.iter().flat_map(|s| &s.blocks).collect();
     let rich: Vec<_> = blocks
         .iter()
@@ -246,7 +246,122 @@ fn a_small_file_that_unpacks_to_far_more_than_a_book_is_refused() {
         assert!(bytes.len() < 1 << 20);
         let start = std::time::Instant::now();
         let e = typeset_ingest::any(&bytes, name).unwrap_err().to_string();
-        assert!(e.contains("unpacks to"), "{name}: {e}");
+        assert!(e.contains("too large"), "{name}: {e}");
         assert!(start.elapsed().as_secs() < 5, "{name}: {:?}", start.elapsed());
+    }
+}
+
+#[test]
+fn a_class_makes_a_signature_only_by_a_whole_word() {
+    let of = |class: &str| {
+        let bytes = epub_of(&format!(r#"<p class="{class}">Ann Author, 1851</p>"#));
+        let b = typeset_ingest::any(&bytes, "b.epub").unwrap();
+        b.sections.iter().flat_map(|s| &s.blocks).find(|x| x.text.starts_with("Ann Author")).unwrap().kind
+    };
+    for class in ["copyright", "design-note", "assigned"] {
+        assert_eq!(of(class), typeset_model::Kind::P, "{class}");
+    }
+    for class in ["right", "signature", "text-right", "sign"] {
+        assert_eq!(of(class), typeset_model::Kind::Sign, "{class}");
+    }
+}
+
+#[test]
+fn a_word_file_that_cannot_be_read_says_why() {
+    let err = |b: &[u8]| typeset_ingest::any(b, "a.docx").err().unwrap().to_string();
+    // damaged: its text does not match its checksum
+    let mut z = common::archive(&[("word/document.xml", b"<w:document>words words words</w:document>")]);
+    let at = 30 + "word/document.xml".len();
+    z[at + 8] ^= 1;
+    assert_eq!(err(&z), "it is damaged");
+    assert_eq!(err(&common::archive(&[("a.xml", b"<a/>")])), "it is not a Word document");
+    // (Word keeps a document with a password in the container of its older format)
+    assert!(err(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1").contains("password"));
+}
+
+/// Reads a book with the stack that the engine has as WebAssembly, and in time that a file of a
+/// few megabytes can be expected to take.
+fn bounded(bytes: Vec<u8>, name: &'static str) -> typeset_model::Book {
+    let start = std::time::Instant::now();
+    let import = move || typeset_ingest::any(&bytes, name).unwrap();
+    let book = std::thread::Builder::new().stack_size(1 << 20).spawn(import).unwrap().join().unwrap();
+    assert!(start.elapsed().as_secs() < 10, "{:?}", start.elapsed());
+    book
+}
+
+fn texts(b: &typeset_model::Book) -> Vec<&str> {
+    b.sections.iter().flat_map(|s| &s.blocks).map(|b| b.text.as_str()).collect()
+}
+
+#[test]
+fn style_rules_nested_thousands_deep_are_read() {
+    let n = 100_000;
+    let css = format!(
+        "{}.a {{ font-style: italic }}{}.b {{ font-weight: bold }}",
+        "@media screen {".repeat(n / 2) + &"@supports (color: red) {".repeat(n / 2),
+        "}".repeat(n)
+    );
+    let b = bounded(epub_full("T", "One", r#"<p class="a">In a.</p><p class="b">In b.</p>"#, Some(&css)), "t.epub");
+    let style = |t: &str| {
+        let block = b.sections[0].blocks.iter().find(|x| x.text == t).unwrap();
+        block.runs.iter().map(|r| r.style).collect::<Vec<_>>()
+    };
+    assert_eq!(style("In a."), [typeset_model::style::ITALIC]);
+    assert_eq!(style("In b."), [typeset_model::style::BOLD]);
+}
+
+#[test]
+fn a_drawing_nested_thousands_deep_is_kept() {
+    let n = 100_000;
+    let svg = format!(r#"<svg viewBox="0 0 9 9">{}<path d="M0 0L9 9"/>{}</svg>"#, "<g>".repeat(n), "</g>".repeat(n));
+    let page = r#"<p><img src="d.svg" alt="A line"/></p>"#;
+    let b = bounded(common::epub_with("T", "One", page, None, &[("d.svg", svg.into_bytes())]), "t.epub");
+    assert_eq!(b.images.len(), 1);
+    assert!(String::from_utf8(b.images[0].bytes.clone()).unwrap().contains(r#"<path d="M0 0L9 9">"#));
+}
+
+/// A Word file's tables and text boxes, deeper than Word nests them.
+#[test]
+fn a_word_file_nested_thousands_deep_is_read() {
+    let p = |t: &str| format!("<w:p><w:r><w:t>{t}</w:t></w:r></w:p>");
+    let n = 50_000;
+    let table = format!("<w:tbl><w:tr><w:tc>{}", p("In."));
+    let tables = table.repeat(n) + &"</w:tc></w:tr></w:tbl>".repeat(n);
+    let box_ = "<w:p><w:r><w:t>In.</w:t></w:r><w:r><w:txbxContent>";
+    let boxes = box_.repeat(n) + &"</w:txbxContent></w:r></w:p>".repeat(n);
+    for body in [tables, boxes] {
+        let b = bounded(common::docx(&[p("Before."), body, p("After.")].concat(), "T", "A"), "t.docx");
+        let t = texts(&b);
+        assert_eq!((t[0], t[1], t[t.len() - 1]), ("Before.", "In.", "After."));
+    }
+}
+
+#[test]
+fn a_word_file_cut_short_in_a_part_for_older_programs_is_read() {
+    let body = "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>In a cell.</w:t></w:r></w:p><mc:Fallback>";
+    let cut = format!("<w:document><w:body>{body}");
+    let b = bounded(common::docx_with("", "T", "A", &[("word/document.xml", cut.as_bytes())]), "t.docx");
+    assert_eq!(texts(&b), ["In a cell."]);
+}
+
+/// The time a file takes grows with its size, not with the square of it.
+#[test]
+fn a_long_run_of_one_thing_takes_no_longer_than_other_text() {
+    let words = "<p>Words of a chapter long enough to be one, and to be kept.</p>".repeat(3);
+    let n = 400_000;
+    let of = |page: String| (common::book_of("T", "A", &[("One", page + &words)], &[]), "t.epub");
+    let css = format!("{}{}.a {{ font-style: italic }}", "@a;".repeat(n), "@a{}".repeat(n));
+    let files: [(&str, (Vec<u8>, &'static str)); 7] = [
+        ("openings of italic", (" _a".repeat(n).into_bytes(), "t.txt")),
+        ("rules in Markdown", (("---\n\n".repeat(n) + "Words.").into_bytes(), "t.md")),
+        ("at-rules", (epub_full("T", "One", "", Some(&css)), "t.epub")),
+        ("rules", of("<hr/>".repeat(n))),
+        ("headings", of("<h2>Two</h2>".repeat(n / 2))),
+        ("blank lines", of(format!("<pre>{}End</pre>", "\n".repeat(n)))),
+        ("notes", of(format!("<aside><ol>{}</ol></aside>", r#"<li id="n">A note.</li>"#.repeat(n)))),
+    ];
+    for (what, (bytes, name)) in files {
+        println!("{what}");
+        bounded(bytes, name);
     }
 }

@@ -1,18 +1,10 @@
-/** A touch screen, and a phone's own ways: what is a touch screen, the page never zooming,
- *  what a phone's keyboard covers. */
+/** Touch screens: detects one, prevents the page from being zoomed, and tracks the area that an
+ *  on-screen keyboard covers. */
 import { ui } from '../state.svelte';
 
-/** A touch screen: key hints mean nothing there. One answer, the device's (`ui.touch`):
- *  the pointer coarse, or the screen touched; a narrow window, or a box on another site's
- *  page, still has the keyboard and mouse it had. The page marks itself `touchui` with it
- *  (tokens.css hides `kbd` then); what names a key asks this, and follows
- *  it (a tablet with a keyboard is touched while Help shows its keys: Help turns to the
- *  gestures, never keys without their caps). */
-export function touchUI(): boolean {
-  return ui.touch;
-}
-
-/** Marks the page as touch-driven (embed.ts calls this first thing). */
+/** Sets `ui.touch`, and the class `touchui` that the styles use, on a device whose pointer is a
+ *  finger, or once the screen is touched. It is about the device, not the window's width: a narrow
+ *  window can have a keyboard and a mouse. */
 export function watchTouch() {
   const html = document.documentElement;
   const mark = () => {
@@ -27,17 +19,17 @@ export function watchTouch() {
   addEventListener('touchstart', mark, { once: true, passive: true });
 }
 
-/** Safari zooms the page on a pinch whatever `touch-action` says on some elements (its own
- *  gesture events come first): the page never zooms (tokens.css). */
+/** Prevents pinch zoom in Safari. Its gesture events come first, so on some elements it zooms
+ *  whatever `touch-action` is (tokens.css). */
 export function noPageZoom() {
   for (const t of ['gesturestart', 'gesturechange'] as const)
     document.addEventListener(t, e => e.preventDefault(), { passive: false });
 }
 
-/** What a phone's keyboard covers: iOS leaves a fixed page its full height and lays the
- *  keyboard over its foot (and may scroll the view to the field being typed in). The
- *  part still visible is given as `--vv-top` and `--kb` (from the top and the bottom), so
- *  dialogs sit above the keyboard rather than under it. */
+/** Sets `--vv-top` and `--kb`: how much of the window is not visible at the top and at the bottom,
+ *  while an on-screen keyboard is open. iOS does not make a page with fixed height smaller for the
+ *  keyboard, which covers its bottom, and it may scroll the view to the focused field. Dialogs use
+ *  the two variables to stay above the keyboard. */
 export function followKeyboard() {
   const vv = window.visualViewport;
   if (!vv) return;

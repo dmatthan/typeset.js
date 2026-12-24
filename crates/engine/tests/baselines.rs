@@ -1,10 +1,10 @@
-//! Layout baselines: books set at two sizes and measures, each line's place, flags and
-//! natural width compared with the committed record (`tests/baselines/`). A change that
-//! moves a line, or reshapes one, fails here with the book, the setting, the section and the
-//! line, and the line's text as it was and as it is. When the change is meant, the record
-//! is written again and reviewed in the diff:
+//! Compares the layout of several books, at two sizes and measures, with the records in
+//! `tests/baselines/`: the place, flags and natural width of each line. A change that moves or
+//! alters a line fails here, and the message has the book, the setting, the section, and the line
+//! before and after. If the change is intended, this command writes the records again, and the diff
+//! shows what changed:
 //!
-//!   BLESS=1 cargo test -p typeset-engine --test baselines
+//!     BLESS=1 cargo test -p typeset-engine --test baselines
 use std::fmt::Write;
 use typeset_model::{Block, Book, Kind, Rule, Section, SectionKind, Setting};
 use typeset_press::hyph::Patterns;
@@ -12,13 +12,13 @@ use typeset_press::{Params, Press, SectionLayout, Typeface, Typo};
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 
-/// The books: a novel's first sections (prose: paragraphs, dialogue, a chapter's head),
-/// and two made to hold the rest (verse, lists, quotations, code; tables).
+/// The books, and how many sections of each: the first of a novel (paragraphs, dialogue, a chapter
+/// head), and two books made for these tests (verse, lists, quotations and code; tables).
 const BOOKS: [(&str, usize); 3] = [("thursday.epub", 4), ("rich.epub", usize::MAX), ("tables.epub", usize::MAX)];
 
-/// A book made to hold, a block each, the kinds the fixtures do not: heads, quotations,
-/// list items, signatures, breaks (the reader's mark, and a rule), and paragraphs a book sets
-/// itself (indented, spaced, ragged).
+/// A book made of the kinds of block that the fixtures do not have: headings, quotations, list
+/// items, signatures, section breaks (with the reader's mark and with a rule), and paragraphs that
+/// the book itself sets (indented, spaced, ragged).
 fn every_kind() -> Book {
     let long = "A paragraph long enough to be broken over several lines at either measure, and to be \
         hyphenated somewhere in its course, unremarkably and indistinguishably.";
@@ -63,7 +63,7 @@ fn every_kind() -> Book {
     }
 }
 
-/// A wide page and a phone's: size, measure, rows.
+/// A wide page and a phone's: name, size, measure and rows.
 const SETTINGS: [(&str, f32, f32, u32); 2] = [("wide", 19.0, 580.0, 24), ("narrow", 17.0, 330.0, 20)];
 
 fn press() -> (Press, Option<Patterns>) {
@@ -86,14 +86,15 @@ fn params(size: f32, measure: f32, rows: u32) -> Params {
     }
 }
 
-/// A line's text, from its block's UTF-16 range.
+/// The text of a line, from its UTF-16 range in the block.
 fn text(book: &Book, section: usize, block: u32, s: u32, e: u32) -> String {
     let units: Vec<u16> = book.sections[section].blocks[block as usize].text.encode_utf16().collect();
     String::from_utf16_lossy(&units[s as usize..(e as usize).min(units.len())])
 }
 
-/// A section's record: its columns and head, then a line a line: where it sits (column,
-/// row), what it holds (block, range), its flags and natural width, and how it begins.
+/// The record of a section: its columns and head rows, then one entry for each line. An entry has
+/// the line's column and row, its block and range, its flags and natural width, and the first
+/// characters of its text.
 fn record(book: &Book, section: usize, l: &SectionLayout) -> String {
     let mut out = format!("§{section} cols {} head_rows {}\n", l.cols, l.head_rows);
     for (i, ln) in l.lines.iter().enumerate() {
@@ -135,12 +136,12 @@ fn books_set_as_recorded() {
     }
     assert!(
         failed.is_empty(),
-        "the layout moved (BLESS=1 cargo test -p typeset-engine --test baselines writes it, if meant):\n{}",
+        "the layout changed (if this is intended, BLESS=1 cargo test -p typeset-engine --test baselines writes the records again):\n{}",
         failed.join("\n")
     );
 }
 
-/// Where two records first part: the section and line, as it was and as it is.
+/// The first difference between two records: the section, and the line in each.
 fn first_difference(was: &str, now: &str) -> Option<String> {
     if was.is_empty() {
         return Some("no record yet".into());

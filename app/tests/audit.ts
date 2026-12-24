@@ -1,22 +1,23 @@
-import { type Frame, type Page } from '@playwright/test';
+import type { Frame, Page } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
 
-/** What a view must hold to at any size, checked on the page as it is drawn:
- *  - the page itself never scrolls;
- *  - every control of the view (within `roots`) is on the screen, not under anything
- *    else, not overlapping another, and, on a touch screen, big enough for a finger;
- *  - its text is never below 13 px, never cut off (an ellipsis or a clamp is meant; nor
- *    the low or high strokes of a line, g and q, a box shorter than its face clips), never
- *    outside the screen or its panel, and never over other text;
- *  - it is of a piece: every icon drawn at one weight (`--stroke`), every corner on the
- *    scale (`--r-*`) or concentric with its container's, every transition at one of two
- *    paces (`--quick`, `--calm`).
- *  The book's own text (`.track`) is the press's, checked by fidelity, not here; `clear`
- *  names what the view's text must also keep off (the book's lines, under a bar with no
- *  paper of its own). `p`, a page or a frame in one (a book on another site's page).
- *  Returns what is wrong, each naming the element. */
+/** Checks the layout of a view as it is drawn at its present size:
+ *  - The page itself does not scroll.
+ *  - Every control within `roots` is on the screen, is not covered by another element and does not
+ *    overlap another control. On a touch screen it is large enough for a finger.
+ *  - Text is at least 13 px, is inside the screen and its panel, and does not overlap other text.
+ *    It is cut off only by an ellipsis or a line clamp. A box lower than its font also cuts the
+ *    descenders of a line (g, q) or its ascenders.
+ *  - Every icon has the same stroke width (`--stroke`). Every corner radius is one of `--r-*` or
+ *    concentric with its container's. Every transition lasts `--quick` or `--calm`.
+ *  The book's own text (`.track`) is left out; bench/fidelity.mjs checks it. `clear` is a selector
+ *  of elements that the view's text must not overlap either, such as the book's lines under a bar
+ *  without a background. `p` is a page or a frame in it.
+ *  Returns the problems, each with the name of the element. */
 export async function layout(p: Page | Frame, roots: string[], touch: boolean, clear = ''): Promise<string[]> {
   return p.evaluate(
+    // One function, because it runs in the page and cannot call others of this file.
+    // eslint-disable-next-line complexity
     ({ roots, touch, clear }) => {
       const out: string[] = [];
       const W = innerWidth,
@@ -31,7 +32,8 @@ export async function layout(p: Page | Frame, roots: string[], touch: boolean, c
       if (de.scrollWidth > W + 1) out.push(`the page scrolls sideways (${de.scrollWidth} > ${W})`);
       if (de.scrollHeight > H + 1) out.push(`the page scrolls (${de.scrollHeight} > ${H})`);
 
-      /** On the screen (`drawn`), and there for everyone: not hidden from a screen reader. */
+      /** Whether an element is visible, and not hidden from a screen reader. With `drawn`,
+       *  `aria-hidden` is ignored. */
       const shown = (el: Element, drawn = false) => {
         for (let e: Element | null = el; e; e = e.parentElement) {
           const s = getComputedStyle(e);
@@ -48,8 +50,8 @@ export async function layout(p: Page | Frame, roots: string[], touch: boolean, c
         const r = el.getBoundingClientRect();
         return r.width > 0 && r.height > 0;
       };
-      /** What of a box the clipping and scrolling boxes around it leave in sight (null:
-       *  none); `own`: the element's own clipping too (for its text). */
+      /** The part of a box that the clipping and scrolling elements around it leave visible, or
+       *  null. With `own`, the element's own clipping counts too, for the text in it. */
       const inSight = (
         el: Element,
         r: { left: number; top: number; right: number; bottom: number } = el.getBoundingClientRect(),
@@ -72,7 +74,7 @@ export async function layout(p: Page | Frame, roots: string[], touch: boolean, c
         a: { l: number; t: number; r: number; b: number },
         z: { l: number; t: number; r: number; b: number },
       ) => a.l >= z.l - 1 && a.t >= z.t - 1 && a.r <= z.r + 1 && a.b <= z.b + 1;
-      if (!els.length) out.push(`nothing shows for ${roots.join(', ')}`);
+      if (!els.length) out.push(`no visible element for ${roots.join(', ')}`);
       const within = (e: Element) => !e.closest('.track');
 
       // controls
@@ -84,7 +86,7 @@ export async function layout(p: Page | Frame, roots: string[], touch: boolean, c
       const boxes: { el: Element; b: NonNullable<ReturnType<typeof inSight>> }[] = [];
       for (const el of ctls) {
         const b = inSight(el);
-        if (!b) continue; // scrolled away in its list
+        if (!b) continue; // scrolled out of view in its list
         boxes.push({ el, b });
         if (b.l < -1 || b.t < -1 || b.r > W + 1 || b.b > H + 1)
           out.push(
@@ -103,9 +105,9 @@ export async function layout(p: Page | Frame, roots: string[], touch: boolean, c
           !hit.closest('label')?.contains(el)
         )
           out.push(`covered: ${name(el)} under ${name(hit)}`);
-        // a finger's: 44 points (Apple's), the smaller side, the whole control however much
-        // of it a list shows; a link in a sentence is a word
-        // (a switch or a swatch in a row that is its label: the row is what a finger presses)
+        // Apple's minimum for a finger is 44 points on the smaller side. The whole control is
+        // measured, even if a list shows only part of it. For a switch or a swatch inside a label,
+        // the label is what a finger presses. A link in a paragraph is exempt.
         const lab = (el as HTMLInputElement).labels?.[0] ?? el.closest('label');
         const full = (lab && lab.contains(el) ? lab : el).getBoundingClientRect();
         const small = Math.min(full.width, full.height);
@@ -115,7 +117,7 @@ export async function layout(p: Page | Frame, roots: string[], touch: boolean, c
       for (let i = 0; i < boxes.length; i++)
         for (let j = i + 1; j < boxes.length; j++) {
           const [a, z] = [boxes[i], boxes[j]];
-          // (one within another: a control laid over a card, as a book's corner button)
+          // A control may lie inside another, such as a button in the corner of a card.
           if (a.el.contains(z.el) || z.el.contains(a.el) || inside(a.b, z.b) || inside(z.b, a.b)) continue;
           const w = Math.min(a.b.r, z.b.r) - Math.max(a.b.l, z.b.l),
             h = Math.min(a.b.b, z.b.b) - Math.max(a.b.t, z.b.t);
@@ -141,11 +143,13 @@ export async function layout(p: Page | Frame, roots: string[], touch: boolean, c
             out.push(`text below 13 px: ${name(el)} (${s.fontSize})`);
           const range = document.createRange();
           range.selectNodeContents(n);
-          // (a label that clips, for its ellipsis, in a line lower than its letters are tall)
+          // An element that clips its text, for the ellipsis, can be lower than the letters are
+          // tall.
           const tall = range.getClientRects()[0]?.height ?? 0;
           if (s.overflowY !== 'visible' && el.clientHeight && el.clientHeight < tall - 0.5)
-            out.push(`the foot of its letters cut: ${name(el)} (${el.clientHeight} of ${Math.round(tall)})`);
-          // each line of it as far as it can be seen (an ellipsis, a list scrolled part way)
+            out.push(`letters cut off at the bottom: ${name(el)} (${el.clientHeight} of ${Math.round(tall)})`);
+          // Each line is checked as far as it is visible. An ellipsis or a scrolled list hides some
+          // lines.
           for (const line of [...range.getClientRects()].filter(r => r.width > 0.5)) {
             const v = inSight(el, line, true);
             if (!v) continue;
@@ -157,17 +161,17 @@ export async function layout(p: Page | Frame, roots: string[], touch: boolean, c
               out.push(`text outside ${name(root).split(' ')[0]}: ${name(el)}`);
               break;
             }
-            // (a line as it is given room: where the leading is closer than the font's own box, as
-            // a book's often is, that box is taller than the line and meets the next line's while
-            // the letters keep apart; the line's share of the leading is what may not overlap)
+            // Where the line height is smaller than the font's own box, as it often is in a book,
+            // the boxes of two lines overlap although their letters do not. The box is therefore
+            // reduced to the line height.
             const lh = parseFloat(s.lineHeight),
               t = lh < v.h ? v.t + (v.h - lh) / 2 : v.t;
             texts.push({ el, r: new DOMRect(v.l, t, v.w, Math.min(v.h, lh || v.h)) });
           }
         }
       }
-      // cut off: a box that hides what it holds without saying so (an ellipsis or a clamp says
-      // so; a list that scrolls one way is meant to), named once, with what overflows by how much
+      // Finds elements that hide part of their content without an ellipsis or a clamp. An element
+      // that scrolls is allowed. Each is reported once, with the amount that is hidden.
       const cut = new Set<Element>();
       for (const el of new Set(texts.map(t => t.el))) {
         for (let e: Element | null = el; e && els.some(r => r.contains(e!)); e = e.parentElement) {
@@ -182,7 +186,7 @@ export async function layout(p: Page | Frame, roots: string[], touch: boolean, c
           if (!meant && ((clipsX && dx > 1) || (clipsY && dy > 1))) {
             if (!cut.has(e))
               out.push(
-                `cuts off what it holds: ${name(e).split(' ')[0]} (${clipsX && dx > 1 ? `${dx} px across` : `${dy} px down`})`,
+                `cuts off its content: ${name(e).split(' ')[0]} (${clipsX && dx > 1 ? `${dx} px across` : `${dy} px down`})`,
               );
             cut.add(e);
             break;
@@ -190,8 +194,8 @@ export async function layout(p: Page | Frame, roots: string[], touch: boolean, c
           if (clipsX || clipsY) break;
         }
       }
-      // a line in a box that clips it: its strokes, as the face draws them about the line's
-      // baseline (half the leading above and below the face's own height), within the box
+      // Finds single lines whose letters extend beyond the element that clips them. The baseline is
+      // computed from the font's ascent and descent, with half of the leading above them.
       const cx = document.createElement('canvas').getContext('2d')!;
       for (const el of new Set(texts.map(t => t.el))) {
         let clip: Element | null = null;
@@ -216,7 +220,7 @@ export async function layout(p: Page | Frame, roots: string[], touch: boolean, c
           base = box.top + (lh - (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent)) / 2 + m.fontBoundingBoxAscent;
         const c = clip.getBoundingClientRect();
         if (base + m.actualBoundingBoxDescent > c.bottom + 0.5 || base - m.actualBoundingBoxAscent < c.top - 0.5)
-          out.push(`clips its letters' strokes: ${name(el)}`);
+          out.push(`clips the ascenders or descenders: ${name(el)}`);
       }
       for (let i = 0; i < texts.length; i++)
         for (let j = i + 1; j < texts.length; j++) {
@@ -226,9 +230,9 @@ export async function layout(p: Page | Frame, roots: string[], touch: boolean, c
             h = Math.min(a.r.bottom, z.r.bottom) - Math.max(a.r.top, z.r.top);
           if (w > 2 && h > 2) out.push(`text overlaps: ${name(a.el)} and ${name(z.el)}`);
         }
-      // harmony: every icon drawn at one weight, whatever its size; a corner on the scale (or
-      // its container's less the space between, concentric; a pill or a circle any); every
-      // transition at one of two paces
+      // Consistency. An icon's stroke has the same width at any size of the icon. A corner radius
+      // is one of the scale, or concentric: its container's radius less the space between them. A
+      // pill or a circle may have any radius. A transition has one of two durations.
       const tok = getComputedStyle(document.documentElement),
         px = (v: string) => parseFloat(tok.getPropertyValue(v));
       const stroke = px('--stroke'),
@@ -245,13 +249,13 @@ export async function layout(p: Page | Frame, roots: string[], touch: boolean, c
             parseFloat(s.strokeWidth) *
             (s.vectorEffect === 'non-scaling-stroke' ? 1 : box.width / (svg.viewBox.baseVal?.width || box.width));
           if (Math.abs(w - stroke) > 0.05)
-            out.push(`an icon's line ${w.toFixed(2)} px, not ${stroke}: ${name(svg.parentElement!)}`);
+            out.push(`icon stroke of ${w.toFixed(2)} px instead of ${stroke}: ${name(svg.parentElement!)}`);
           continue;
         }
         if (!shown(el)) continue;
         const rad = parseFloat(s.borderTopLeftRadius),
           b = el.getBoundingClientRect();
-        // (a mark on text, inline, is the text's)
+        // An inline element, such as a mark on text, may have any radius.
         if (
           rad > 0 &&
           b.width &&
@@ -259,19 +263,19 @@ export async function layout(p: Page | Frame, roots: string[], touch: boolean, c
           rad < Math.min(b.width, b.height) / 2 - 0.5 &&
           !scale.some(x => Math.abs(x - rad) < 0.5)
         ) {
-          // (concentric: its container's corner less the container's border and padding, on
-          // any side)
+          // Concentric: the container's radius less its border and padding, on any side.
           const ps = getComputedStyle(el.parentElement!),
             pr = parseFloat(ps.borderTopLeftRadius);
           const pads = (['Left', 'Right', 'Top'] as const).map(
             k => parseFloat(ps[`padding${k}`]) + parseFloat(ps[`border${k}Width`]),
           );
           if (!(pr > 0 && pads.some(g => Math.abs(pr - g - rad) < 0.5)))
-            out.push(`a corner of ${rad} px, off the scale: ${name(el)}`);
+            out.push(`corner radius of ${rad} px, not on the scale: ${name(el)}`);
         }
-        // (as numbers: a minified dialog writes ".15s", a browser reports "0.15s")
+        // Compared as numbers: a custom property may read ".15s" where a computed duration is
+        // "0.15s".
         for (const d of s.transitionDuration.split(',').map(parseFloat))
-          if (d && !paces.includes(d)) out.push(`a transition of ${d}s: ${name(el)}`);
+          if (d && !paces.includes(d)) out.push(`transition of ${d}s, not --quick or --calm: ${name(el)}`);
       }
       if (clear)
         for (const c of document.querySelectorAll(clear)) {
@@ -291,9 +295,9 @@ export async function layout(p: Page | Frame, roots: string[], touch: boolean, c
   );
 }
 
-/** Nothing moving, so that what the rules see is what stays: the reader at rest (where
- *  there is one: the reader's own page), and, two frames on (an animation about to start has
- *  started: a dialog's fade, from nothing), every finite animation and transition finished. */
+/** Waits until nothing moves. The reader is at rest, if the page has one. Then two frames pass, so
+ *  that an animation about to start has started, and all finite animations and transitions
+ *  finish. */
 export async function still(p: Page | Frame) {
   await p.waitForFunction(() => !(window as any).__typeset?.reader?.motion?.moving);
   await p.evaluate(async () => {
@@ -307,7 +311,7 @@ export async function still(p: Page | Frame) {
   });
 }
 
-/** Accessibility (axe-core: WCAG 2.1 A and AA, and best practice) of the page as it is. */
+/** The accessibility problems that axe-core finds (WCAG 2.1 A and AA, and best practice). */
 export async function access(p: Page): Promise<string[]> {
   const r = await new AxeBuilder({ page: p })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'])

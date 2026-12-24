@@ -1,13 +1,14 @@
-/** Puts text on the clipboard. The async clipboard exists only on secure pages (https), and in
- *  a frame only where the page allows it; elsewhere the older way still works: select the
- *  text in a hidden field and copy it, within the tap. */
+/** Copies text to the clipboard, and returns whether that succeeded. The asynchronous clipboard API
+ *  needs a secure page (https), and in an iframe also the permission of the host page. Where it is
+ *  not available, the text is selected in a hidden field and copied with `execCommand`, which works
+ *  only while a click or key press is being handled. */
 export async function copyText(text: string): Promise<boolean> {
   if (window.isSecureContext && navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(text);
       return true;
     } catch {
-      /* the older way */
+      /* copied below */
     }
   }
   return copySelected(text);
@@ -18,11 +19,11 @@ function copySelected(text: string): boolean {
   const ta = document.createElement('textarea');
   ta.value = text;
   ta.readOnly = true;
-  // (16 px: iOS zooms into a smaller field it focuses)
+  // iOS zooms in when it focuses a field whose font is smaller than 16 px.
   ta.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;font-size:16px;border:0;padding:0;';
   document.body.append(ta);
   ta.focus({ preventScroll: true });
-  // iOS selects a field's text only through a range
+  // iOS selects the text of a field only through a range.
   const range = document.createRange();
   range.selectNodeContents(ta);
   const sel = getSelection();

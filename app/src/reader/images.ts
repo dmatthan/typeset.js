@@ -1,17 +1,16 @@
-/** The open book's pictures as the page shows them: an image's URL (read from IndexedDB, and
- *  set on the page when it arrives), and a rich block's picture, made from its XHTML
- *  (rich.ts). */
+/** The pictures of the open book: their URLs, which are read from IndexedDB, and the pictures made
+ *  from the XHTML of rich blocks (rich.ts). */
 import type { BookData, Core } from '../core/types';
 import { RICH, measureRich, richURL } from './rich';
 
 export class BookImages {
-  /** Rich blocks' XHTML, by image index. */
+  /** The XHTML of rich blocks, by image index. */
   private rich = new Map<number, string>();
   private urls = new Map<number, string>();
 
   constructor(
     private core: Core,
-    private book: () => BookData | null,
+    private book: () => BookData,
   ) {}
 
   private async richOf(book: BookData, i: number): Promise<string> {
@@ -23,8 +22,8 @@ export class BookImages {
     return t;
   }
 
-  /** Rich blocks are laid out as images of the size the browser draws them at: measured
-   *  the first time the book opens, and kept with it. */
+  /** Measures the rich blocks, which are laid out as images of the size that the browser draws them
+   *  at. This is done the first time the book opens, and the sizes are stored with the book. */
   async measure(book: BookData) {
     const todo = book.images.map((im, i) => [im, i] as const).filter(([im]) => im[3] === RICH && (!im[0] || !im[1]));
     if (!todo.length) return;
@@ -38,23 +37,27 @@ export class BookImages {
     await this.core.setImageSizes(book.id, sizes);
   }
 
-  /** Image `i`'s URL if known; otherwise it is asked for, and set on the page's images
-   *  when it arrives. */
+  /** The URL of image `i`, or an empty string if it is not known yet. It is then requested, and set
+   *  on the image elements when it arrives. */
   src = (i: number): string => {
-    const book = this.book();
-    if (i < 0 || !book) return '';
+    if (i < 0) return '';
     const hit = this.urls.get(i);
     if (hit !== undefined) return hit;
-    const im = book.images[i];
+    const book = this.book(),
+      im = book.images[i];
     const u =
       im?.[3] === RICH
         ? this.richOf(book, i).then(t => richURL(t, im[0] || 600, im[1] || 400))
         : this.core.imageURL(book.id, i);
     this.urls.set(i, '');
-    void u.then(url => {
-      this.urls.set(i, url);
-      for (const img of document.querySelectorAll<HTMLImageElement>(`.col img[data-i="${i}"]`)) img.src = url;
-    });
+    void u.then(
+      url => {
+        this.urls.set(i, url);
+        for (const img of document.querySelectorAll<HTMLImageElement>(`img[data-i="${i}"]`)) img.src = url;
+      },
+      // It is requested again when the image is next drawn.
+      () => this.urls.delete(i),
+    );
     return '';
   };
 }

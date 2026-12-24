@@ -1,6 +1,6 @@
 <script lang="ts">
-  /** The reader's view: the page, its controls (the bar, the foot, the menu), and the
-   *  panels and dialogs it opens. */
+  /** The view of the open book: the page, its controls (the bar, the foot, the menu), and the
+   *  panels and dialogs. */
   import Icon from './Icon.svelte';
   import { embedOpts, features, wayBack } from '../core/embed';
   import { bigger, biggerName, closeOut } from './keys';
@@ -22,30 +22,28 @@
   let {
     reader,
     contents,
-    hidden,
     chip = $bindable(),
     findBar = $bindable(),
-  }: { reader: Reader; contents: ContentsCtl; hidden: boolean; chip?: Chip; findBar?: FindBar } = $props();
+  }: { reader: Reader; contents: ContentsCtl; chip?: Chip; findBar?: FindBar } = $props();
   let stage: HTMLElement, track: HTMLElement;
-  // (none when the page around an embedded reader shows no bar)
+  // Undefined if the page set `ui` to `none`: there is then no bar.
   let bar: HTMLElement | undefined = $state();
   onMount(() => reader.mount(stage, track));
-  // a book on another site's page: its way back (if any), and full screen at the foot's
-  // start (the browser's, or where a frame has none, as on an iPhone, the page's window
-  // filled with the book)
+  // What the Back button does, if there is one.
   const back = wayBack();
-  // the corner's step up (Expand, Full screen, Leave full screen), named; none where none
+  // The name of the button at the start of the foot (Expand, Full screen, Leave full screen), or
+  // null if there is no such button.
   const step = $derived.by(() => {
     ui.place;
     return biggerName();
   });
 
-  // The controls, few and the same at any size: at the top × Close (or a page's own Back),
-  // the book's title in the middle of the window, a bookmark; at the foot where the reader
-  // is and the menu with the rest (ReaderMenu.svelte). They fade away while
-  // reading, and come back when the pointer seeks either band (the top's, the foot's), a
-  // finger taps the middle, or keyboard focus reaches them. Nothing here changes the
-  // page's layout: all of it floats over bands the text never uses.
+  // The controls are the same at any size of the window. At the top are × Close or the page's Back
+  // button, the book's title in the middle, and the bookmark button. In the foot are the button
+  // that enlarges the book, the page number and the menu (ReaderMenu.svelte). They fade out while
+  // the user reads. They are shown again when the mouse moves near the top or the bottom, when the
+  // middle of the page is tapped, and when the keyboard focus reaches them. They lie over bands
+  // that never contain text, so the layout of the page does not change.
   const ZONE = 76;
   let away = $state(false);
   let hideT = 0,
@@ -53,38 +51,37 @@
   let foot: HTMLElement | undefined = $state(),
     more: HTMLElement | undefined = $state(),
     full: HTMLElement | undefined = $state();
-  // the mouse is over the book (`:hover` alone may stay behind as it leaves the frame)
+  // The mouse is over the book. `:hover` alone can remain set after the mouse has left the iframe.
   let over = false;
-  // what keeps them: the keyboard's focus, a press, the menu open, the mouse on a button (not
-  // on an arrow, there to turn pages)
+  // The controls stay while one of them has the keyboard focus, is pressed or has its menu open, or
+  // while the mouse is on a button. The arrows do not count, because they are used while reading.
   const held = () =>
     [bar, foot, more, full].some(el =>
       el?.querySelector(
         `:focus-visible, :active, [aria-expanded='true']${over ? ', :is(button, a):not(.arrow):hover' : ''}`,
       ),
     );
-  // the bar put away (Type and appearance keeps it, and finding hides it)
+  // Whether the bar is hidden. It stays while the settings are open, and is hidden while searching.
   const stepped = $derived((away && ui.dialog !== 'settings') || reader.finder.open);
-  // a page with nothing of its own to come back to (the title page, the colophon) offers no
-  // bookmark
+  // The title page and the last page have no text to put a bookmark on.
   const bookmarkable = $derived.by(() => {
     ui.layoutVersion;
     return reader.bookmarks.canMark();
   });
-  // the page in view marked (a ribbon over each column that is, while reading)
+  // The right edge, in px, of each column in view that has a bookmark, for its ribbon.
   const marked = $derived.by(() => {
     ui.page;
     ui.cols;
     ui.layoutVersion;
-    const M = reader.M,
-      strip = reader.strip;
-    if (!M || !strip) return [];
+    const M = reader.M;
+    if (!M) return [];
+    const { strip } = reader;
     const at = new Set(reader.bookmarks.inView().map(b => strip.resolve({ key: b.key, off: b.off })));
     return Array.from({ length: M.N }, (_, i) => i)
       .filter(i => at.has(reader.cur + i))
       .map(i => slot(M, i) + M.colW);
   });
-  /** They come, and go again after `ms` unless something calls or keeps them. */
+  /** Shows the controls, and hides them after `ms` unless they are in use. */
   const show = (ms = 2500) => {
     clearTimeout(seekT);
     seekT = 0;
@@ -98,10 +95,10 @@
       else away = true;
     }, ms);
   };
-  // (at the foot, once the pointer rests there a moment, off the arrows: it goes to them to
-  // turn pages, one after another, and crosses the band on its way)
+  // In the foot the controls are shown only after the mouse has been there for 120 ms, and not
+  // while it is on an arrow. The mouse crosses this band on the way to the arrows.
   function onMove(e: PointerEvent) {
-    if (hidden || e.buttons) return;
+    if (!ui.open || e.buttons) return;
     over = e.pointerType === 'mouse';
     const r = stage?.getBoundingClientRect(),
       arrow = (e.target as Element | null)?.closest?.('.arrow');
@@ -116,7 +113,7 @@
     seekT = 0;
     if (!away) hideSoon();
   }
-  // (out of the book, the frame hears no more of the mouse)
+  // Once the mouse is outside the book, the iframe gets no more mouse events.
   $effect(() =>
     on(document.documentElement, 'pointerleave', e => {
       if (e.pointerType !== 'mouse') return;
@@ -124,14 +121,13 @@
       leave();
     }),
   );
-  // a book opening shows the bar for a moment, then it steps aside
+  // The controls are shown for a moment when a book opens and when a dialog closes.
   $effect(() => {
-    if (!hidden && !ui.dialog) {
+    if (ui.open && !ui.dialog) {
       show(1800);
     }
   });
-  // a finger's tap in the middle of the page shows the bar (for a few seconds), or puts it
-  // away (reader.svelte.ts)
+  // A tap in the middle of the page (reader/input.ts) shows the controls for 4 s, or hides them.
   $effect(() => {
     if (!ui.barToggle) return;
     untrack(() => {
@@ -147,15 +143,15 @@
 
 <svelte:window onpointermove={onMove} />
 
-<!-- the reader and all it shows (its menus, panels and dialogs), under the theme's colours
-     (appearance.ts sets them on it); no box of its own -->
+<!-- The reader and everything it shows. appearance.ts sets the theme's colours on this element. It
+     has no box of its own. -->
 <div class="look">
   <section
     class="reader"
-    {hidden}
+    hidden={!ui.open}
     aria-label="Reader"
     ondragover={e => {
-      // (the book takes no files: refused, so the browser opens none in its place either)
+      // Files cannot be dropped on the book. Without this, the browser would open the file instead.
       if (!e.dataTransfer?.types.includes('Files')) return;
       e.preventDefault();
       e.dataTransfer.dropEffect = 'none';
@@ -165,8 +161,8 @@
     }}
   >
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <!-- a tap in the bar’s band while it is away brings it back (a phone has no pointer to
-       seek it with); its buttons take taps only once they show -->
+    <!-- A tap on the hidden bar shows it, because on a touch screen there is no pointer that could
+         move near it. Its buttons can be pressed only while it is shown. -->
     {#if embedOpts.ui !== 'none'}
       <header
         class={['bar', { away: stepped }]}
@@ -179,10 +175,9 @@
           }
         }}
       >
-        <!-- (the sides keep their width, empty or not: the title stays in the middle) -->
+        <!-- Both sides have a fixed width, so that the title stays centred if one is empty. -->
         <div class="side">
-          <!-- a book bigger than its place on the page: × Close, back there in one press, the
-           same everywhere -->
+          <!-- An enlarged book has × Close, which returns it to its box in one step. -->
           {#if ui.place !== 'box' && embedOpts.ui === 'full'}
             <button class="ibtn" onclick={closeOut} aria-label="Close" title="Close (Esc)">
               <Icon sign="close" />
@@ -199,8 +194,8 @@
             {/if}
           {/if}
         </div>
-        <!-- (after a trip, the way back to where the reader was, in the title's place, until
-         they read on) -->
+        <!-- After a jump through the book, a button that returns to the previous place is shown
+             instead of the title, until the user turns the page. -->
         {#if reader.returnTo !== null && embedOpts.ui === 'full'}
           <button class="return" onclick={() => reader.goBack()} title="Back to where you were (⌫)">
             Back to page {reader.returnTo + 1}
@@ -229,14 +224,16 @@
       bind:this={stage}
       tabindex="0"
       role="region"
-      aria-label="Book text. Space turns the page, arrow keys move one column. Press ? for all keys."
+      aria-label="Book text. Space turns the page, arrow keys move one column.{features.help
+        ? ' Press ? for all keys.'
+        : ''}"
     >
       <div class="spoken" lang={ui.lang} aria-live="polite"></div>
       <div class="track" lang={ui.lang} bind:this={track}></div>
       <div class="curtain l"></div>
       <div class="curtain r"></div>
-      <Chip {reader} bind:this={chip} />
-      {#if ui.bookNote && reader.book}<BookNote {reader} />{/if}
+      <Chip {reader} {contents} bind:this={chip} />
+      {#if ui.bookNote}<BookNote {reader} />{/if}
     </div>
     {#if embedOpts.ui !== 'none'}<Progress {reader} shown={!away} bind:el={foot} />{/if}
     {#if embedOpts.ui === 'full'}<ReaderMenu {reader} {contents} {findBar} shown={!away} bind:el={more} />{/if}
@@ -247,24 +244,24 @@
         </button>
       </div>
     {/if}
-    <!-- a marked page's ribbon, at its top corner, while reading (with the bar, its button says
-         it) -->
+    <!-- The ribbon of a page with a bookmark, at the top corner of its column. It is hidden while
+         the bar is shown, because the bookmark button then shows the same. -->
     {#each marked as x (x)}<span class={['ribbon', { hid: !stepped }]} style:left="{x - 22}px" aria-hidden="true"
       ></span>{/each}
-    {#if ui.lightbox && reader.book}<Lightbox {reader} />{/if}
-    {#if !hidden && reader.finder.open}<FindBar {reader} bind:this={findBar} />{/if}
+    {#if ui.lightbox}<Lightbox {reader} />{/if}
+    {#if ui.open && reader.finder.open}<FindBar {reader} bind:this={findBar} />{/if}
   </section>
 
   {#if features.contents}<Contents {contents} {reader} />{/if}
 
-  {#if !hidden}<ReaderDialogs {reader} />{/if}
+  {#if ui.open}<ReaderDialogs {reader} />{/if}
 </div>
 
 <style>
   .look {
     display: contents;
   }
-  /* (under the contents, the selection's menu and the dialogs) */
+  /* The bar is under the contents, the menu of a selection and the dialogs. */
   .bar {
     position: absolute;
     top: calc(var(--edge-top) + var(--pad, 0px));
@@ -281,7 +278,7 @@
     gap: 8px;
     color: var(--ink-3);
   }
-  /* (a finger's buttons are larger: the same distance from the side as from the top) */
+  /* On a touch screen the buttons are larger. They stay as far from the side as from the top. */
   :global(.touchui) .bar {
     padding-inline: calc(10px + var(--pad, 0px) / 4);
   }
@@ -295,7 +292,6 @@
     opacity: 0;
     pointer-events: none;
   }
-  /* (text: it takes no presses) */
   .runhead {
     justify-self: center;
     max-width: 100%;
@@ -308,8 +304,8 @@
   .runhead {
     position: relative;
   }
-  /* (its line as tall as its face: the box clips, for the ellipsis, and a line set solid lost
-     the foot of a g or a q) */
+  /* The element is clipped for the ellipsis. At a line height of 1 that cuts off the bottom of a g
+     or a q. */
   .runhead {
     min-width: 0;
     overflow: hidden;
@@ -319,7 +315,7 @@
     font: 500 var(--t-s) / 1.4 var(--f-ui);
     color: var(--ink-3);
   }
-  /* the way back: a pill on the page's surface, as the round buttons beside it */
+  /* The button that returns to the previous place has the style of the round buttons beside it. */
   .return {
     justify-self: center;
     max-width: 100%;
@@ -348,7 +344,6 @@
     color: var(--ink);
     background: color-mix(in srgb, var(--ink) 6%, var(--surface));
   }
-  /* a marked page's ribbon, hanging from the top of its column's corner */
   .ribbon {
     position: absolute;
     z-index: 4;

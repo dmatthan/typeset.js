@@ -1,8 +1,7 @@
-# A release, for a tag `v<version>` (scripts/version.mjs) on a commit CI has passed:
-# typeset.js.zip, the reader without npm, attached under a fixed name so
-# https://github.com/dmatthan/typeset.js/releases/latest/download/typeset.js.zip always gives
-# the newest, with notes from the commits since the last release (cliff.toml). The npm
-# package is staged from the same tag (npm.yml). By hand: a draft, for checking.
+# Creates the GitHub release for a release tag, `v<version>`: typeset.js.zip, which has the reader's
+# files for sites that do not use npm, and the version's section of CHANGELOG.md. The file name has
+# no version, so that releases/latest/download/typeset.js.zip is always the newest. Started by hand,
+# it makes a draft. npm.yml publishes the package from the same tag.
 name: Release
 
 on:
@@ -23,7 +22,6 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-        with: { fetch-depth: 0 }
       - if: github.ref_type == 'tag'
         uses: ./.github/actions/release-gate
       - uses: ./.github/actions/setup
@@ -34,13 +32,11 @@ jobs:
       - run: |
           mkdir -p zip/typeset && cp -r packages/typeset.js/reader/* zip/typeset/
           (cd zip && zip -qr ../typeset.js.zip typeset)
-      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
-        with: { tool: git-cliff }
+      # Each paragraph is put on one line, because GitHub shows the line breaks of a release's notes.
       - run: |
-          git cliff ${{ github.ref_type == 'tag' && '--latest' || '--unreleased' }} --strip all > notes.md
+          node scripts/notes.mjs | app/node_modules/.bin/prettier --parser markdown --prose-wrap never > notes.md
           gh release create "$TAG" typeset.js.zip --draft --title "$TAG" --notes-file notes.md --target "$GITHUB_SHA"
         env: { GH_TOKEN: "${{ github.token }}" }
-      # (public only once whole)
       - if: github.ref_type == 'tag'
         run: gh release edit "$TAG" --draft=false --latest
         env: { GH_TOKEN: "${{ github.token }}" }

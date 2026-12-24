@@ -1,9 +1,10 @@
-/** The strip: every column of the book in order, from its sections' layouts (estimated
- *  until laid out), and anchors that find a place again after any relayout. */
+/** The strip: a list of every column of the book in order, built from the layouts of its sections.
+ *  The length of a section is estimated until it is laid out. An anchor finds the same place in the
+ *  text again after a new layout. */
 import type { BookData } from '../core/types';
 import { keyIndexOf, type KeyIndex } from '../core/book';
 
-/** Line table fields, matching typeset_press::encode. */
+/** The fields of an entry in the line table. They match `encode` in crates/press/src/lib.rs. */
 export const F = { col: 0, row: 1, block: 2, s: 3, e: 4, flags: 5, x: 6, avail: 7, natural: 8 } as const;
 export const FIELDS = 9;
 export const enum Flag {
@@ -12,32 +13,32 @@ export const enum Flag {
   Right = 4,
   Center = 8,
   Head = 16,
-  Verse = 32,
-  Quote = 64,
   Break = 128,
   First = 256,
   Bullet = 512,
-  /** An image: x, avail, natural are its left, width, height; the spaces field its rows. */
+  /** An image. `x`, `avail` and `natural` are its left edge, width and height. The spaces field is
+   *  the number of rows it fills. */
   Image = 1024,
   ImageRow = 2048,
-  /** A table cell's line; on the same grid row as the line before; a table's rule. */
+  /** `Cell`: a line in a table cell. `SameRow`: a line on the same row as the line before it.
+   *  `Rule`: a rule in a table. */
   Cell = 4096,
   SameRow = 8192,
   Rule = 16384,
-  /** Set at its own size, in the spaces field (1/16 px): preformatted text (in the
-   *  monospaced face) and the cells of a table set smaller to fit the measure. */
+  /** Text with a size of its own, which the spaces field gives in 1/16 px: preformatted text, and
+   *  the cells of a table that is set smaller to fit the column. */
   Sized = 32768,
 }
 
-/** One section's lines, viewed straight over the engine's buffer. */
+/** The lines of one section, as views of the engine's buffer. */
 export interface SecLayout {
   cols: number;
   n: number;
-  /** The rows the chapter's head takes atop its first column (the press's count). */
+  /** The rows that the chapter's head fills at the top of the first column. */
   headRows: number;
   u: Uint32Array;
   f: Float32Array;
-  /** Index of the first line of each column; length cols + 1. */
+  /** The index of each column's first line. Its length is `cols` + 1. */
   colStart: Int32Array;
 }
 
@@ -81,11 +82,11 @@ export class Strip {
   items: Item[] = [];
   colItem = new Int32Array(0);
   N = 0;
-  /** First column of each section. */
+  /** The first column of each section. */
   secStart: number[] = [];
   layouts = new Map<number, SecLayout>();
   keyIndex: KeyIndex;
-  /** Words to a column, for the sections not laid out yet. */
+  /** The words in a column, to estimate the length of sections that are not laid out yet. */
   private wordsPerCol = 250;
 
   constructor(public book: BookData) {
@@ -125,15 +126,35 @@ export class Strip {
     return this.items[this.colItem[col]];
   }
 
-  /** The lines of global column col, if it is a laid-out text column. */
-  linesAt(col: number): { sl: SecLayout; from: number; to: number; sec: number; local: number } | null {
+  /** Whether the content of column `col` is known, not estimated. */
+  isLaid(col: number) {
+    const it = this.itemAt(col);
+    return !!it && (it.type !== 'sect' || this.layouts.has(it.sec));
+  }
+
+  /** Replaces the estimates with the layout of the whole book. Returns a function that gives a
+   *  column's new number from its old one. A column past the new end of its section becomes the
+   *  section's last. */
+  complete(layouts: Map<number, SecLayout>): (col: number) => number {
+    const { items, colItem } = this;
+    this.layouts = layouts;
+    this.compose();
+    return col => {
+      const i = colItem[col],
+        now = this.items[i];
+      return now.start + Math.min(col - items[i].start, now.n - 1);
+    };
+  }
+
+  /** The lines of column `col`, or null if it has no text or is not laid out yet. */
+  linesAt(col: number): { sl: SecLayout; from: number; to: number; sec: number } | null {
     const it = this.itemAt(col);
     if (!it || it.type !== 'sect') return null;
     const sl = this.layouts.get(it.sec);
     if (!sl) return null;
     const local = col - it.start;
     if (local >= sl.cols) return null;
-    return { sl, from: sl.colStart[local], to: sl.colStart[local + 1], sec: it.sec, local };
+    return { sl, from: sl.colStart[local], to: sl.colStart[local + 1], sec: it.sec };
   }
 
   anchorAt(col: number): Anchor | null {
@@ -172,12 +193,10 @@ export class Strip {
     const it = this.items.find(i => i.type === a.leaf && i.sec === a.sec);
     if (it) return it.start + Math.min(Math.max(0, a.off || 0), it.n - 1);
     if (a.leaf === 'colophon') return this.N - 1;
-    // a place saved beside a leaf there is no more (a chapter's end): the next chapter
-    if (a.leaf !== 'sect' && a.leaf !== 'title') return this.secStart[a.sec + 1] ?? this.N - 1;
     return this.secStart[a.sec] ?? 0;
   }
 
-  /** Where in the book column col is, from 0 to 1. */
+  /** How far through the book column `col` is, from 0 to 1. */
   frac(col: number) {
     return this.N > 1 ? col / (this.N - 1) : 0;
   }

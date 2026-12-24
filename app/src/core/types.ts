@@ -1,36 +1,34 @@
-/** What the engine deals in (`Core`): books as the importer makes them, layouts, the books
- *  kept, notes' anchors.
+/** The types of the engine's interface (`Core`): books, layouts, the anchors of highlights, and the
+ *  list of stored books.
  *
- *  The book (`BookData`) comes with short field names (typeset_model::js). It is made
- *  afresh each time a book opens and kept nowhere, so its names can change on both sides
- *  at once. What each holds:
+ *  `BookData` has short field names, which are those of typeset_model::js. It is made each time a
+ *  book opens and is never stored, so its names can be changed on both sides together. They are:
  *
- *    k     a section's kind (0 front matter, 1 chapter), or a block's (`BlockKind`)
- *    t     a block's or a note's text
- *    r     its runs, three numbers to a run: start, end, `Style` bits
- *    l     a block's links: start, end, where to
- *    h     a section's head, as the book wrote it
- *    b     a head line's block
- *    z     a head line's size, the text's being 1
- *    a     a head line's place: 0 the start, 1 centred, 2 the end
- *    img   an image block's image (its index in `images`)
- *    tb    a table block's shape
- *    m     a list item's mark
- *    at    the key of the block a note is printed at
- *    f     the faces a section (or the book's title and notes) is set in (`Faces`)
+ *    k     the kind of a section (0 front matter, 1 chapter) or of a block (`BlockKind`)
+ *    t     the text of a block or a note
+ *    r     its runs, three numbers for each: start, end, `Style` bits
+ *    l     a block's links: start, end, target
+ *    h     a section's head, as it is in the book
+ *    b     the block of a head line
+ *    z     the size of a head line, as a factor of the text's size
+ *    a     the alignment of a head line: 0 start, 1 centred, 2 end
+ *    img   the image of an image block, as an index in `images`
+ *    tb    the shape of a table block
+ *    m     the mark of a list item
+ *    at    the key of the block where a note is printed
+ *    f     the faces that a section, or the book's title and notes, is set in (`Faces`)
  *
- *  Elsewhere `s` and `e` are a range's start and end in a block's text, UTF-16. A note's
- *  (`NoteAnchor`) are kept, so those keep their names. */
+ *  Elsewhere `s` and `e` are the start and end of a range in a block's text, in UTF-16 units. The
+ *  fields of a `NoteAnchor` are stored in the browser, so their names cannot be changed. */
 import type { FontFile } from './fonts';
 
-/** What the importer makes of a file, as a number: `typeset_ingest::VERSION` (scripts/rules.mjs
- *  checks they agree).
- *  A book read by an earlier one is read again from its address (core/embed.ts). */
-export const IMPORTER_VERSION = 9;
-/** A book read by an earlier importer than this one. */
+/** The version of the importer: `typeset_ingest::VERSION` (scripts/rules.mjs checks that they are
+ *  equal). A book that an earlier version imported is imported again (core/source.ts). */
+export const IMPORTER_VERSION = 10;
+/** Whether a stored book was imported by an earlier version of the importer. */
 export const stale = (e: Kept) => (e.importer ?? 0) < IMPORTER_VERSION;
 
-/** The book as the reader receives it (offsets are UTF-16). Mirrors typeset_model::js. */
+/** A book as the reader receives it, with offsets in UTF-16 units (`typeset_model::js`). */
 export interface BookData {
   id: string;
   title: string;
@@ -38,20 +36,21 @@ export interface BookData {
   author: string;
   lang: string;
   words: number;
-  /** The leading the book sets its text in, where it sets one (an EPUB's styles). */
+  /** The line height of the book's text as a factor of its size, if an EPUB's styles set one. */
   leading: number | null;
-  /** Its pages turn from right to left: its first is the right one of two. */
+  /** The pages turn from right to left: of two pages side by side, the right one comes first. */
   rtl: boolean;
   sections: SectionData[];
   notes: NoteData[];
-  /** Each image's width, height (0 for a rich block not yet measured), description, type. */
+  /** Each image's width, height (0 for a rich block not measured yet), description, type. */
   images: [number, number, string, string][];
-  /** The faces its title and notes are set in. */
+  /** The faces that its title and notes are set in. */
   f: Faces;
 }
-/** What text is set in: each face used (`Style`'s italic and bold; 4 the monospaced one; 8 at
- *  the regular weight whatever the theme's) with its characters beyond ASCII, each once
- *  (crates/engine/src/faces.rs). The page fetches the typefaces that have them. */
+/** The faces that a text is set in, each with its characters beyond ASCII, without repeats
+ *  (crates/engine/src/faces.rs). A face is a sum of bits: italic and bold as in `Style`, 4 for the
+ *  monospaced face, and 8 for the regular weight whatever the theme's weight is. The page loads the
+ *  font files that have these characters. */
 export type Faces = [face: number, letters: string][];
 export interface SectionData {
   /** 0 front matter, 1 chapter */
@@ -61,26 +60,27 @@ export interface SectionData {
   num: string;
   title: string;
   blocks: BlockData[];
-  /** The chapter's head as the book wrote it: its lines (each with its size, the text's
-   *  being 1, and where it is set: 0 the start, 1 centred, 2 the end) and the space above
-   *  and below, in the text's em; none for Word and Markdown. */
+  /** The chapter's head as it is in the book. Each line has its size, as a factor of the text's
+   *  size, and its alignment: 0 start, 1 centred, 2 end. The space above and below is in em of the
+   *  text. Word and Markdown files have none. */
   h?: { lines: { b: BlockData; z: number; a: 0 | 1 | 2 }[]; above: number; below: number } | null;
-  /** The faces it is set in. */
+  /** The faces that the section is set in. */
   f: Faces;
 }
 export interface BlockData {
   k: BlockKind;
   key: string;
   t: string;
-  /** start, end, style triples */
+  /** Three numbers for each run: start, end, style. */
   r: number[];
-  /** Links: start, end, and where to: `n:12` a note, `b:<key>` a block, `u:<url>` the web. */
+  /** Links: start, end, target. The target is `n:12` for a note, `b:<key>` for a block and
+   *  `u:<url>` for a URL. */
   l?: [number, number, string][];
-  /** An image block's image. */
+  /** The index of an image block's image. */
   img?: number;
-  /** A table's shape: columns, header rows, each cell's column span. */
+  /** The shape of a table: its columns, its header rows, and the column span of each cell. */
   tb?: { cols: number; header_rows: number; spans: number[] };
-  /** What marks a list item ("3.", "•"); empty for a further paragraph of one. */
+  /** The mark of a list item ("3.", "•"). Empty for a further paragraph of an item. */
   m?: string;
 }
 export interface NoteData {
@@ -120,47 +120,49 @@ export interface LayoutParams {
   headRows: number;
   justify: boolean;
   hyphenate: boolean;
-  /** Row height, px (images fill whole rows). */
+  /** Row height in px. The height of an image is a whole number of rows. */
   lh: number;
-  /** Glyph advances rounded to whole px (browsers without subpixel positioning). */
+  /** Glyph advances are rounded to whole px, as in browsers without subpixel positioning. */
   round: boolean;
-  /** Glyph advances rounded to 1/60 px (Firefox lays text out in such units). */
+  /** Glyph advances are rounded to 1/60 px, the unit in which Firefox lays out text. */
   appUnits: boolean;
-  /** Families in fallback order. */
+  /** Font families in fallback order. */
   font: string[];
-  /** The page's own fallback after them is a sans, not a serif. */
+  /** The generic font after them is sans-serif, not serif. */
   sans: boolean;
-  /** Weights of body text and bold. */
+  /** The weights of body text and of bold. */
   wght: number;
   bold: number;
-  /** Letter spacing and extra word spacing, px. */
+  /** Letter spacing and additional word spacing, in px. */
   ls: number;
   ws: number;
-  /** Further font axes, e.g. ["SOFT", 50]. */
+  /** Other font axes, for example ["SOFT", 50]. */
   axes: [string, number][];
-  /** How the browser kerns around word spaces, for faces that kern with the space:
-   *  0 not at all, 1 a glyph with the space after it (WebKit), 2 both sides (Chromium). */
+  /** How the browser kerns around word spaces, in faces that kern with the space: 0 not at all, 1
+   *  only a glyph with the space after it (WebKit), 2 on both sides of the space (Chromium). */
   spaceKern: 0 | 1 | 2;
-  /** The browser shapes each inline element on its own: no kerning across a link's edge
-   *  (WebKit). */
+  /** The browser shapes each inline element separately, so there is no kerning across the edge of a
+   *  link (WebKit). */
   linkRuns: boolean;
 }
 
-/** Where a note was: its block, UTF-16 offsets (`s` start, `e` end), the words and a
- *  little either side, and how far through the book (0–1), if known. Kept as it is
- *  in the browser (highlights, `ann.<id>`) and in what a reader exports (notesfile.ts
- *  `FileNote`), so its fields keep their names, `s` and `e` too. */
+/** The place of a highlight: its block, its start and end in the block (`s`, `e`, in UTF-16 units),
+ *  its text and a little of the text before and after it, and how far through the book it is (0 to
+ *  1), if known. Highlights are stored in the browser with these fields (`ann.<id>`). */
 export interface NoteAnchor {
   key: string;
   s: number;
   e: number;
   quote: string;
-  prefix: string;
-  suffix: string;
+  /** The text before and after the quote. Empty at the edge of a paragraph, and absent if it is not
+   *  known, as for a highlight that the page gives only as text. */
+  prefix?: string;
+  suffix?: string;
   pos?: number;
 }
-/** Where it is now. `same`: unmoved; `moved`: the same words elsewhere; `changed`: the
- *  words were reworded; `lost`: not found (key and offsets as they were). */
+/** The place found for an anchor. `same`: the text is where it was. `moved`: the same text is
+ *  elsewhere. `changed`: the text was reworded. `lost`: it was not found, and the key and offsets
+ *  are the old ones. */
 export interface Placed {
   key: string;
   s: number;
@@ -168,59 +170,59 @@ export interface Placed {
   how: 'same' | 'moved' | 'changed' | 'lost';
 }
 
-/** A place in the text by its block's key (UTF-16). */
+/** A place in the text: a block's key, and an offset in UTF-16 units. */
 export type Place = [key: string, off: number];
-/** A place an EPUB CFI names: a block's key and its section. The block may be a line of the
- *  chapter's head, which is not one of the section's. */
+/** The place that an EPUB CFI names. The block may be a line of the chapter's head, which is not
+ *  among the blocks of its section. */
 export interface Spot {
   sec: number;
   key: string;
   off: number;
 }
 
-/** A book kept in this browser, in the list of them (db.ts). */
+/** A stored book, as an entry of their list (db.ts). */
 export interface Kept {
   id: string;
-  /** The importer's version that read it (none: before versions were kept). */
+  /** The version of the importer that read it. Old entries do not have one. */
   importer?: number;
 }
 
-/** The engine's worker, as the client calls it and the worker answers (core/web.ts,
- *  core/worker.ts): each operation's arguments and result as they travel. Both sides are
- *  typed by it, so an operation renamed or changed on one side alone fails type checking.
- *  `Core`'s own where they travel as they are; written out where the wire differs. */
+/** The operations of the engine's worker, with their arguments and results as they are sent. The
+ *  page's side (core/engine.ts) and the worker (core/worker.ts) both use this type, so a change on
+ *  one side only fails type checking. Operations that are sent unchanged are taken from `Core`. */
 export type WorkerOps = Pick<Core, 'layout' | 'find' | 'place' | 'cfis' | 'findCfi' | 'probe'> & {
-  /** Reads a file: the book as it is saved, for the engine that will lay it out. */
+  /** Imports a file, and returns the book in its saved form. If the book is one of those in `has`,
+   *  it returns only the id. */
   read(bytes: Uint8Array, name: string, chapters?: [number, number], has?: string[]): Promise<Read | string>;
-  /** Takes a book another engine has read, as saved. */
+  /** Loads a book in its saved form. */
   take(saved: Uint8Array): Promise<void>;
-  /** The book, as JSON. */
+  /** The book as JSON (`BookData`). */
   open(id: string): Promise<string>;
-  /** The measured sizes, three numbers to a block; gives the book as it is then to be saved. */
+  /** Sets the sizes of rich blocks, three numbers for each, and returns the book to be saved. */
   setImageSizes(id: string, flat: number[]): Promise<Uint8Array>;
-  /** The book out of the engine's memory (it stays in storage). */
+  /** Removes a book from the engine's memory. It stays stored. */
   forget(id: string): Promise<void>;
   memory(): Promise<{ wasm: number }>;
   faultForTest(overflow: boolean): Promise<void>;
 };
 
-/** A book just read from its file (`WorkerOps.read`). */
+/** A book that was just imported (`WorkerOps.read`). */
 export interface Read {
   kept: Kept;
   saved: Uint8Array;
-  /** By index; null for one with nothing to show. */
+  /** By index. Null for an image that cannot be shown. */
   images: ({ mime: string; bytes: Uint8Array } | null)[];
 }
 
-/** What the reader needs from the engine. */
+/** What the reader uses of the engine and of the stored books. */
 export interface Core {
-  /** A file is on its way: the engine that will read it starts now. */
+  /** Starts the worker that will import a file, before the file has arrived. */
   expectFile(): void;
-  /** A book kept will most likely be opened: the engine takes it in now. */
+  /** Loads a stored book into the engine, before it is opened. */
   expect(id: string): void;
-  /** Reads a file; with `chapters`, only those (an extract); not again, if its book is one of
-   *  those the browser `has`. The book can be opened at once; `stored` is when it is kept, and
-   *  fails if it cannot be. */
+  /** Imports a file, or only the given `chapters` of it. If the book is one of those in `has`, it
+   *  is not imported again. The book can be opened at once. `stored` resolves when the book is
+   *  stored, and rejects if it cannot be. */
   importFile(
     bytes: Uint8Array,
     name: string,
@@ -229,29 +231,30 @@ export interface Core {
   ): Promise<{ id: string; stored: Promise<void> }>;
   /** The book's content. */
   open(id: string): Promise<BookData>;
-  /** Encoded layout table for the given sections (all when empty), measured with `files`: all
-   *  they are drawn with (`filesFor`), of which the engine fetches those it has not got. */
+  /** The layout table of the given sections, or of all if none are given (`encode` in
+   *  crates/press/src/lib.rs). `files` are all the font files that the text is drawn with
+   *  (`filesFor`). The worker fetches those that the engine does not have. */
   layout(id: string, sections: number[], p: LayoutParams, files: FontFile[]): Promise<ArrayBuffer>;
-  /** A book, and all that is kept with it, removed. */
+  /** Removes a book and everything stored with it. */
   remove(id: string): Promise<void>;
-  /** Find in book: `[total, phrase, (sec, block, s, e, near) × hits]`, UTF-16 offsets. */
+  /** Searches a book. The result is `[total, phrase, (sec, block, s, e) × hits]`. */
   find(id: string, query: string, limit: number): Promise<Uint32Array>;
-  /** Places notes on a book as it is now (changed by its author, or read again): where
-   *  each belongs and how it was found (see crates/engine/src/anchor.rs). */
+  /** Finds the places of highlights in the present version of a book, which may have changed since
+   *  they were made (crates/engine/src/anchor.rs). */
   place(id: string, anchors: NoteAnchor[]): Promise<Placed[]>;
-  /** The EPUB CFIs of stretches of the text (a place, where both ends are one), null for each
-   *  that has none: Word and Markdown have none (see crates/engine/src/cfi.rs). */
+  /** The EPUB CFI of each range of the text, or of a place if both ends are the same. Null where
+   *  there is none, as in Word and Markdown files (crates/engine/src/cfi.rs). */
   cfis(id: string, of: [Place, Place][]): Promise<(string | null)[]>;
-  /** Where a CFI leads: a place, or a stretch's two; null if it is none, or the book has none. */
+  /** The place that a CFI names, or the two ends of a range. Null if there is no such place. */
   findCfi(id: string, cfi: string): Promise<Spot[] | null>;
-  /** [exact, whole px, 1/60 px] widths of each probe string in body text. */
+  /** The widths of each string in body text: exact, with advances of whole px, and of 1/60 px. */
   probe(p: LayoutParams, texts: string[], files: FontFile[]): Promise<number[]>;
-  /** The books kept. */
+  /** The stored books. */
   kept(): Promise<Kept[]>;
-  /** A URL the page can show a book's image from. */
+  /** A URL of a book's image, for display in the page. */
   imageURL(id: string, idx: number): Promise<string>;
-  /** An image's bytes (a rich block's XHTML). */
+  /** The content of an image. For a rich block it is XHTML. */
   imageBytes(id: string, idx: number): Promise<Uint8Array>;
-  /** Sizes measured for rich blocks, `[index, w, h]`, kept with the book. */
+  /** Stores the measured sizes of rich blocks, `[index, width, height]`, with the book. */
   setImageSizes(id: string, sizes: [number, number, number][]): Promise<void>;
 }

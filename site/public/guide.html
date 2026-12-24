@@ -27,63 +27,63 @@
 
 <main class="wrap prose">
   <h1>A book on your site, step by step</h1>
-  <p>For anyone with a website and no wish to write code. You download one folder, upload it with your book, and paste a few lines into a page. The book then opens there, in its own reader, from your own site.</p>
+  <p>This guide is for people who have a website and do not write code. You download one folder, upload it with your book, and paste a few lines into a page. The book then opens on that page, and is served from your site.</p>
 
   <h2>What you need</h2>
-  <p><b>A website you can upload files to,</b> by its host’s file manager or by FTP, and whose pages can hold a piece of HTML. If yours only takes text and pictures, see <a href="#elsewhere">the last section</a>.</p>
+  <p><b>A website that you can upload files to,</b> with the host’s file manager or by FTP, and that lets you add HTML to a page. If yours accepts only text and pictures, see <a href="#elsewhere">the last section</a>.</p>
   <p><b>The book, as an EPUB or a Word file</b> (.docx). Most writing programs export one or the other; a Word file needs no conversion.</p>
-  <p><b>The right to publish it.</b> The file is on your site for anyone to download, so put up only what you would give away. For a sample of a book you sell, make a file with those chapters alone: showing only some of a whole book does not hide the rest.</p>
+  <p><b>The right to publish it.</b> Anyone can download the file from your site, so upload only what you are willing to give away. For a sample of a book that you sell, make a file that contains only those chapters. The reader can be set to show part of a book, but the whole file can still be downloaded.</p>
 
   <h2>1. Download the reader</h2>
-  <p>Get <a href="https://github.com/dmatthan/typeset.js/releases/latest/download/typeset.js.zip">typeset.js.zip</a> and unzip it. You have a folder named <code>typeset</code>. There is nothing in it to change.</p>
+  <p>Get <a href="https://github.com/dmatthan/typeset.js/releases/latest/download/typeset.js.zip">typeset.js.zip</a> and unzip it. This gives you a folder named <code>typeset</code>. Upload it as it is.</p>
 
   <h2>2. Upload it, and your book</h2>
-  <p>Put the whole <code>typeset</code> folder at the top level of your site, where the home page is. Beside it make a folder named <code>books</code>, and put your book there. Give the file a plain name, with small letters and no spaces, such as <code>my-book.epub</code>.</p>
-  <p>To see that it worked, open <code>your-site.com/typeset/typeset.js</code> in the browser, with your own address: a page full of code is right, “not found” is not.</p>
+  <p>Put the whole <code>typeset</code> folder at the top level of your site, where the home page is. Next to it, make a folder named <code>books</code> and put your book in it. Give the file a name in lower-case letters without spaces, such as <code>my-book.epub</code>.</p>
+  <p>To check the upload, open <code>your-site.com/typeset/typeset.js</code> in the browser, with your site’s address. You should see a page of code. If you see “not found”, the folder is in the wrong place.</p>
 
   <h2>3. Paste this into a page</h2>
-  <p>In your page’s editor, add a block for HTML (in WordPress, “Custom HTML”) and paste this, with your book’s own file name:</p>
+  <p>In your page’s editor, add a block for HTML (in WordPress, “Custom HTML”) and paste this, with the name of your book’s file:</p>
   <pre class="code"><code>&lt;script type="module" src="/typeset/typeset.js"&gt;&lt;/script&gt;
 &lt;typeset-book src="/books/my-book.epub"&gt;&lt;/typeset-book&gt;</code></pre>
-  <p>Publish the page and look at it on your site. (An editor’s preview may leave the book out, and so does a page opened from your own computer.)</p>
+  <p>Publish the page and look at it on your site. The book may not appear in the editor’s preview, and it does not appear in a page opened from a file on your computer.</p>
 
-  <h2>Make it yours</h2>
-  <p>Each of these takes the place of the second line. They can be combined.</p>
+  <h2>Options</h2>
+  <p>Each of these replaces the second line. The options can be combined.</p>
   <p>A button that opens the book over the whole window:</p>
   <pre class="code"><code>&lt;typeset-open src="/books/my-book.epub"&gt;&lt;button&gt;Read the book&lt;/button&gt;&lt;/typeset-open&gt;</code></pre>
-  <p>The book’s own cover, to press:</p>
+  <p>The book’s cover, which opens the book when clicked:</p>
   <pre class="code"><code>&lt;typeset-open src="/books/my-book.epub"&gt;&lt;/typeset-open&gt;</code></pre>
-  <p>A way to your shop at the end:</p>
+  <p>A link to your shop after the last page:</p>
   <pre class="code"><code>&lt;typeset-book src="/books/my-book.epub" end-href="/shop" end-label="Buy the book"&gt;&lt;/typeset-book&gt;</code></pre>
-  <p>Past the title page, straight to the text, on your page’s own colour:</p>
+  <p>Opening at the first chapter, on your page’s background colour:</p>
   <pre class="code"><code>&lt;typeset-book src="/books/my-book.epub" start="text" paper="page"&gt;&lt;/typeset-book&gt;</code></pre>
-  <p>Each reader’s place and highlights kept for their next visit, in their own browser:</p>
+  <p>Saving each visitor’s position and highlights in their browser, for their next visit:</p>
   <pre class="code"><code>&lt;typeset-book src="/books/my-book.epub" remember&gt;&lt;/typeset-book&gt;</code></pre>
-  <p>As wide as the column, and as tall as you like:</p>
+  <p>As wide as the column, with a height that you choose:</p>
   <pre class="code"><code>&lt;typeset-book src="/books/my-book.epub" style="width: 100%; height: 700px"&gt;&lt;/typeset-book&gt;</code></pre>
-  <p>There is more in the <a href="https://www.npmjs.com/package/typeset.js">reference</a>, written for developers.</p>
+  <p>All the options are in the <a href="https://www.npmjs.com/package/typeset.js">reference</a>, which is written for developers.</p>
 
-  <h2>If something is not right</h2>
+  <h2>Troubleshooting</h2>
   <dl class="wrong">
-    <dt>Nothing at all shows, not even an empty box</dt>
-    <dd>Look at <code>your-site.com/typeset/typeset.js</code> again. If the code is there, the page’s editor has probably taken the first line out: WordPress does so for everyone but administrators and editors, and some hosted plans for them too.</dd>
-    <dt>“The book is not at the address given”</dt>
-    <dd>The name in the line and the name of the file differ. Capitals count.</dd>
+    <dt>Nothing appears, not even an empty box</dt>
+    <dd>Open <code>your-site.com/typeset/typeset.js</code> again. If you see the code, the page’s editor has probably removed the first line. WordPress does this for everyone except administrators and editors, and on some hosted plans for them too.</dd>
+    <dt>“The book could not be loaded (… answered 404)”</dt>
+    <dd>The name in the line you pasted is not the same as the name of the file. Capital letters matter.</dd>
     <dt>An empty box, or “not found” in it</dt>
-    <dd>Part of the <code>typeset</code> folder is missing. Upload all of it again, the folders inside it too.</dd>
+    <dd>Part of the <code>typeset</code> folder is missing. Upload all of it again, including the folders inside it.</dd>
     <dt>The page says the book could not be read</dt>
-    <dd>Some books from a shop are locked to its own app, and open nowhere else. Yours, from your writing program, will open; if it does not, <a href="https://github.com/dmatthan/typeset.js/issues">tell us</a>.</dd>
+    <dd>Some books bought from a shop have copy protection and open only in the shop’s app. If a file that you exported yourself does not open, please <a href="https://github.com/dmatthan/typeset.js/issues">report it</a>.</dd>
   </dl>
 
-  <h2 id="elsewhere">If your site takes no files</h2>
-  <p>Some site builders have no room for a folder of files. The book can then have a small site of its own, for nothing, and yours links to it. Make a folder on your computer with the <code>typeset</code> and <code>books</code> folders in it, and beside them a text file named <code>index.html</code> with this:</p>
+  <h2 id="elsewhere">If you cannot upload files to your site</h2>
+  <p>Some site builders do not accept a folder of files. You can put the book on a small separate site, on a free host, and link to it from yours. Make a folder on your computer with the <code>typeset</code> and <code>books</code> folders in it. Next to them, make a text file named <code>index.html</code> with this:</p>
   <pre class="code"><code>&lt;!doctype html&gt;
 &lt;meta name="viewport" content="width=device-width"&gt;
 &lt;title&gt;My book&lt;/title&gt;
 &lt;script type="module" src="/typeset/typeset.js"&gt;&lt;/script&gt;
 &lt;style&gt;body { margin: 0 } typeset-book { width: 100%; height: 100dvh; border: 0; border-radius: 0 }&lt;/style&gt;
 &lt;typeset-book src="/books/my-book.epub"&gt;&lt;/typeset-book&gt;</code></pre>
-  <p>Drag that folder onto a host that takes one, such as <a href="https://app.netlify.com/drop">Netlify Drop</a>. It gives you an address: link to it from your site.</p>
+  <p>Drag that folder onto a host that accepts folders, such as <a href="https://app.netlify.com/drop">Netlify Drop</a>. The host gives you an address, which you can link to from your site.</p>
 </main>
 
 <footer class="foot">

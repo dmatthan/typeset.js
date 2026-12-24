@@ -1,25 +1,24 @@
-// The page in view, for a screen reader: the columns' lines are boxes placed one by one
-// (a hyphenated word in two, the faded neighbours' lines among them), so the track is
-// hidden from assistive technology and this says the same text as a document: whole
-// paragraphs and headings, a picture by its description, in reading order. It is made
-// again whenever the page comes to rest (reader.svelte.ts `arrive`). Text columns are
-// always hidden from it; a leaf (the title page, the end: controls among them) only
-// while it is out of focus.
+/** The text of the page in view as a document for screen readers: headings, whole paragraphs and
+ *  descriptions of pictures, in reading order. The columns themselves are hidden from screen
+ *  readers, because their lines are separate boxes (a hyphenated word is in two of them), and some
+ *  columns are not in view. The document is built each time the page comes to rest (`arrive` in
+ *  reader.svelte.ts). A leaf (the title page or the end) has controls, so it is not included here,
+ *  and is exposed itself while it is in view. */
 import { BlockKind, type BookData } from '../core/types';
 import { FIELDS, F, Flag, type Strip } from './strip';
-import { esc, chapName } from './render';
+import { esc, chapTitle } from './render';
 
 const said = (t: string) => esc(t.replace(/\t/g, ', ').replace(/\u2028/g, ' '));
 
 export function spokenPage(strip: Strip, cols: number[]): string {
   const book: BookData = strip.book;
   let html = '';
-  // the paragraph being said: a block running on from one column to the next is one
+  // The current paragraph. One that continues in the next column is read as one.
   let open: { sec: number; bi: number; s: number; e: number } | null = null;
   const close = () => {
     if (!open) return;
     const b = book.sections[open.sec].blocks[open.bi];
-    // a note's mark is said as one ("father (note 15)", not "father15")
+    // The number of a note is read as such: "father (note 15)", not "father15".
     let t = '',
       at = open.s;
     for (const [ls, le, to] of [...(b.l ?? [])].sort((x, y) => x[0] - y[0])) {
@@ -37,7 +36,7 @@ export function spokenPage(strip: Strip, cols: number[]): string {
   for (const col of cols) {
     const it = strip.itemAt(col);
     if (!it) continue;
-    // (the title page and the end are leaves, with controls: read as themselves)
+    // A leaf is not included, because screen readers read it directly.
     if (it.type !== 'sect') {
       close();
       continue;
@@ -45,7 +44,7 @@ export function spokenPage(strip: Strip, cols: number[]): string {
     const sec = book.sections[it.sec];
     if (col === it.start && sec.k === 1) {
       close();
-      const head = sec.label && sec.title ? `${sec.label} · ${sec.title}` : sec.title || chapName(book, it.sec);
+      const head = chapTitle(book, it.sec);
       html += `<h2>${esc(sec.part ? `${sec.part}: ${head}` : head)}</h2>`;
     }
     const L = strip.linesAt(col);

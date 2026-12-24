@@ -1,19 +1,19 @@
-/** A book whose pages turn from right to left (its spine says so): what the hand does
- *  sideways goes the other way, what names a direction in the book (Space, a wheel's notch,
- *  Page Down) does not. */
+/** Tests a book whose pages turn from right to left, as its spine says. Keys and gestures that
+ *  point left or right are reversed. Those that only mean "next" or "previous" (Space, a wheel's
+ *  notch, Page Down) are not. */
 import type { Page } from '@playwright/test';
 import { hebrew } from './epub';
 import { cur, expect, openFile, place, settled, test, turn } from './fixtures';
 
 const open = (p: Page) => openFile(p, { name: 'he.epub', buffer: hebrew() });
 
-// (one page at a time, but where a test says otherwise)
+// One page at a time, except where a test sets another size.
 test.use({ viewport: { width: 900, height: 800 } });
 
 test.describe('two pages side by side', () => {
   test.use({ viewport: { width: 1600, height: 900 } });
 
-  test('the first is on the right, with its number and its ribbon; the next lies to the left', async ({ page: p }) => {
+  test('the first page is on the right and the next page on its left', async ({ page: p }) => {
     await open(p);
     const left = async (sel: string) => (await p.locator(sel).first().boundingBox())!.x;
     const cols = async (k: number) => [await left(`.col[data-col="${k}"]`), await left(`.col[data-col="${k + 1}"]`)];
@@ -23,11 +23,11 @@ test.describe('two pages side by side', () => {
     const [one, two] = await p.locator('.pn').evaluateAll(ns => ns.map(n => n.getBoundingClientRect().x));
     expect(one).toBeGreaterThan(first);
     expect(two).toBeLessThan(first);
-    // (the book's opening is no page to mark; the next two are)
+    // The book's opening page cannot be bookmarked; the next two pages can.
     await turn(p, ' ');
     await p.keyboard.press('b');
     await expect.poll(async () => (await left('.ribbon')) > (await cols(2))[0]).toBe(true);
-    // far along (the columns are placed anew every so often), as at the start
+    // Now and then the reader positions the columns anew, so the order is also checked further on.
     for (let i = 0; i < 9; i++) await turn(p, ' ');
     expect(await cur(p)).toBe(20);
     [first, second] = await cols(20);
@@ -38,7 +38,7 @@ test.describe('two pages side by side', () => {
   });
 });
 
-test('Left goes on and Right goes back; Space, Page Down and Down go on as in any book', async ({ page: p }) => {
+test('Left goes forward and Right goes back; Space and Page Down go forward', async ({ page: p }) => {
   await open(p);
   let at = 0;
   for (const [key, by] of [
@@ -62,7 +62,7 @@ test('Left goes on and Right goes back; Space, Page Down and Down go on as in an
   ).toHaveText(/←.*→/);
 });
 
-test('the wheel across, a press at a side, and a drag go the way the pages lie', async ({ page: p }) => {
+test("a sideways wheel, a click at a side and a drag follow the pages' order", async ({ page: p }) => {
   await open(p);
   const st = (await p.locator('.stage').boundingBox())!;
   const y = st.y + st.height / 2;
@@ -73,14 +73,15 @@ test('the wheel across, a press at a side, and a drag go the way the pages lie',
   await p.mouse.move(st.x + st.width / 2, y);
   await p.mouse.wheel(-120, 0);
   await at(1);
-  await p.waitForTimeout(250); // (the wheel's gesture over: wheel.ts, QUIET)
+  await p.waitForTimeout(250); // after QUIET ms (wheel.ts) the next wheel event begins a new gesture
   await p.mouse.wheel(0, 120);
   await at(2);
   await p.mouse.click(st.x + 20, y);
   await at(3);
   await p.mouse.click(st.x + st.width - 20, y);
   await at(2);
-  // the track follows the hand: pulled to the right, the page on the left comes
+  // The track follows the pointer. A drag to the right brings in the page on the left, the next
+  // one.
   await p.mouse.move(st.x + 80, y);
   await p.mouse.down();
   await p.mouse.move(st.x + 200, y, { steps: 6 });
@@ -89,7 +90,7 @@ test('the wheel across, a press at a side, and a drag go the way the pages lie',
   await at(3);
 });
 
-test('the line through the book runs from the right: its keys, its drag', async ({ page: p }) => {
+test('the progress line runs from right to left, for its keys and a drag', async ({ page: p }) => {
   await open(p);
   const line = p.getByRole('slider', { name: 'Place in the book' });
   await line.focus();
@@ -100,9 +101,9 @@ test('the line through the book runs from the right: its keys, its drag', async 
   await line.press('ArrowRight');
   await line.press('ArrowRight');
   await expect.poll(() => cur(p)).toBe(0);
-  await line.press('ArrowRight'); // (nothing before the first)
+  await line.press('ArrowRight'); // there is no page before the first
   await expect.poll(() => line.inputValue()).toBe('0');
-  await p.mouse.move(400, 5); // (the bar, and the line with it)
+  await p.mouse.move(400, 5); // shows the bar, and the progress line with it
   const b = (await line.boundingBox())!;
   await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
   await p.mouse.down();
@@ -113,7 +114,7 @@ test('the line through the book runs from the right: its keys, its drag', async 
   await expect.poll(() => cur(p)).toBe(Math.round((pages - 1) / 4));
 });
 
-test('a finger at the left edge turns to the next page, at the right to the one before', async ({ browser }, info) => {
+test('a tap at the left edge turns to the next page, at the right to the previous', async ({ browser }, info) => {
   const ctx = await browser.newContext({
     baseURL: info.project.use.baseURL,
     hasTouch: true,

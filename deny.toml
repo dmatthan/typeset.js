@@ -1,21 +1,21 @@
-# What the Rust dependencies may be (cargo-deny: the audit workflow, and `cargo deny check`).
+# cargo-deny configuration: advisories, licences and sources of the Rust dependencies. The audit
+# workflow runs it; locally, run `cargo deny check`.
 
 [graph]
 all-features = true
 
 [advisories]
-# Every advisory fails the check. One that does not apply is listed here with its reason.
+# Every advisory fails the check. List one that does not apply here, with the reason.
 ignore = []
 
 [licenses]
-# Permissive licences, as the project's own (MIT). MPL-2.0 is copyleft per file only:
-# cssparser and selectors (through scraper) are used unchanged.
+# Permissive licences. MPL-2.0 is copyleft per file: cssparser and selectors (dependencies of
+# scraper) are used unmodified.
 allow = ["MIT", "MIT-0", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-3-Clause", "0BSD", "ISC", "Zlib", "Unicode-3.0", "Unlicense", "CC0-1.0", "MPL-2.0"]
 confidence-threshold = 0.9
 
 [bans]
-# Several versions of a common crate are not a defect here: one version of each is not ours
-# to choose.
+# Several versions of a crate are allowed, because transitive dependencies determine them.
 multiple-versions = "allow"
 wildcards = "deny"
 allow-wildcard-paths = true

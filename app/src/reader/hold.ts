@@ -1,24 +1,19 @@
-/** The page as it was, faded into the new one at the moment the text is set again
- *  (another size, face or spacing, the window resized): a copy of the
- *  columns in view, taken in the frame the new page comes (the old one is whole until
- *  then: the new is worked out apart from it, reader.svelte.ts `commit`), over it, fading.
- *  The page underneath is the new one from the first frame, and takes every press.
+/** Fades the old page into the new one when the text is laid out again (another size, typeface or
+ *  spacing, or a resized window). The old page stays usable until the new one is ready. In the
+ *  frame in which the new one replaces it (`show` in reader.svelte.ts), a copy of the old columns
+ *  is placed over the page, and fades out. Clicks and taps go to the page underneath.
  *
- *  As it fades the copy is carried so that the line being read (the head of the page,
- *  which the new page keeps in view) lands where that line is now, at its new size: the
- *  eye follows it there. The fade is the compositor's (opacity and a transform): it runs
- *  on however busy the page is. Where less motion is asked for there is none.
- *
- *  Until the new text comes the page keeps its old style, and can be read and pressed. */
+ *  While it fades, the copy moves so that the line at the top of the page ends where the same line
+ *  is on the new page. The animation uses only opacity and a transform, so the compositor runs it
+ *  even when the main thread is busy. With reduced motion there is no fade. */
 import { setVars, type Vars } from './paint';
 import { reduceMotion } from './settings.svelte';
 
 const FADE_MS = 180;
-/** However the fade goes, the copy is never left over the page. */
+/** The copy is removed after this time even if its animation has not finished. */
 const AT_MOST_MS = 1000;
-/** The most the copy grows or shrinks toward the new size as it fades: enough to say the
- *  text grows into place, never a zoom (its first line lands exactly; the rest, faded,
- *  need not). */
+/** The most that the copy is scaled up or down. Its first line ends exactly on the new one; the
+ *  other lines need not match, because the copy has faded by then. */
 const SCALE = 0.1;
 
 export interface Point {
@@ -26,8 +21,8 @@ export interface Point {
   y: number;
 }
 
-/** Where a line of the page begins, in `stage`'s coordinates: among `cols`, the last line
- *  of block `b` (its place in its section) that starts at or before `off`. */
+/** Where a line begins, in `stage`'s coordinates: the last line in `cols` of block `b` (an index in
+ *  its section) that starts at or before the offset `off`. */
 export function lineStart(stage: HTMLElement, cols: HTMLElement[], b: number, off: number): Point | null {
   let best: HTMLElement | null = null;
   for (const c of cols)
@@ -41,16 +36,16 @@ export function lineStart(stage: HTMLElement, cols: HTMLElement[], b: number, of
 
 export class Hold {
   private el: HTMLElement | null = null;
-  /** The copy's box, which is carried (the copy, which fades, has the paper). */
+  /** The element that moves. It is inside `el`, which has the paper and fades. */
   private box: HTMLElement | null = null;
   private fading: Animation | null = null;
   private lost = 0;
-  /** Where the line being read began in the copy (the stage's coordinates). */
+  /** Where the line at the top begins in the copy, in the stage's coordinates. */
   private from: Point | null = null;
 
-  /** Lays a copy of `cols` (the columns in view) over `stage`, where `track` shows them
-   *  now, drawn with `vars` (those they were set with: the page's change in the same
-   *  frame), the line being read beginning at `from` (in the stage's coordinates). */
+  /** Places a copy of `cols`, the columns in view, over `stage`, where `track` shows them now.
+   *  `vars` are the styles that the columns were laid out with, because the page's own change in
+   *  the same frame. `from` is where the line at the top begins, in the stage's coordinates. */
   take(stage: HTMLElement, track: HTMLElement, cols: (HTMLElement | undefined)[], vars: Vars, from: Point | null) {
     this.drop();
     const el = document.createElement('div');
@@ -61,10 +56,10 @@ export class Hold {
     box.className = 'held';
     const t = document.createElement('div');
     t.className = 'track';
-    // (where the track is drawn this moment, a move's own frame included)
+    // The computed transform includes a turn that is in progress.
     t.style.transform = getComputedStyle(track).transform;
-    // (a picture of the page, no more: nothing in it answers for a column, a note or a mark
-    // that code looks for by its data, while the real ones are set under it)
+    // Other code finds columns, notes and marks by their data attributes. It must not find those of
+    // the copy.
     for (const c of cols) {
       if (!c) continue;
       const k = c.cloneNode(true) as HTMLElement;
@@ -81,9 +76,9 @@ export class Hold {
     this.lost = window.setTimeout(() => this.drop(), AT_MOST_MS);
   }
 
-  /** The new page is in: the copy fades into it, carried so that the line being read
-   *  lands at `to` (in the stage's coordinates, where that line now begins), grown or
-   *  shrunk toward the new size by `scale` (capped). */
+  /** Starts the fade, once the new page is displayed. The line at the top moves to `to`, its place
+   *  on the new page in the stage's coordinates. `scale` is the ratio of the new type size to the
+   *  old one, limited by `SCALE`. */
   release(to: Point | null = null, scale = 1) {
     const el = this.el,
       box = this.box,
@@ -112,7 +107,7 @@ export class Hold {
     };
   }
 
-  /** The copy gone, at once (a book closing; another change; a copy outstaying its time). */
+  /** Removes the copy at once. */
   drop() {
     clearTimeout(this.lost);
     this.fading?.cancel();

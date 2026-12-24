@@ -1,66 +1,66 @@
 /**
- * The motion system. Position is measured in columns (the index of the first column in
- * the focus window); time in seconds.
+ * Computes the position of the track during turns, glides and drags. The position is measured in
+ * columns (the index of the first column in view), and time in seconds.
  *
- * Every move is continuous in position, velocity and acceleration. A move toward a
- * target is a quintic from the current state (p, v, a) to (target, 0, 0): the
- * minimum-jerk path, which is how an unhurried hand moves. New input bends the path from
- * wherever the track is, instead of restarting it.
+ * A move to a target is a quintic polynomial from the current position, speed and acceleration to
+ * the target with speed and acceleration 0 (a minimum-jerk path). New input starts a new polynomial
+ * from the current state, so the track does not stop or jump. Only a tap from rest starts with a
+ * speed (`TAP_KICK`). With reduced motion, which is the default, a tap moves the track at once and
+ * a held key does not glide.
  *
- *   tap     a set (Space) or one column (arrows) on a minimum-jerk curve
- *   cruise  a held key or press: speed eases up to a calm cruise, then on release the
- *           track decelerates onto the next boundary ahead (worked out ahead: `Cruise`)
- *   direct  a drag moves the track 1:1; on release it settles on the column
- *           nearest where the hand let go (a flick: the next one that way)
+ *   tap     moves by all the columns in view (Space) or by one (arrow keys)
+ *   cruise  the glide of a held key or press: the speed rises to a steady value, and on release the
+ *           track slows down onto the next column
+ *   direct  a drag moves the track 1:1; on release it settles on the nearest column, or after a
+ *           flick on the next one in that direction
  *
- * A move toward a target, and a cruise, are known when they start, so they are handed to
- * the compositor (`glide`), which draws them at the screen's own rate however often the
- * page gets a frame: Safari gives a page half of them in Low Power Mode, and when hot. The
- * loop still runs, for what follows the track (columns built ahead, the running head),
- * and reads the move rather than making it. Only the hand (`direct`) is followed frame
- * by frame: nothing knows ahead where it will go.
+ * The course of a move to a target and of a glide is known when it starts, so it is handed to the
+ * compositor as an animation (`glide`). The compositor draws it at the screen's frame rate even if
+ * the page gets fewer frames: Safari halves a page's rate in Low Power Mode and when the device is
+ * hot. The loop here still runs, for what depends on the position (building the columns ahead, the
+ * running head). A drag is followed frame by frame, because its course is not known.
  */
 
-/** Seconds for a one-column tap; each extra column in a set adds a little. */
+/** Seconds for a turn by one column. Each further column adds `TAP_EXTRA_S`. */
 export const TAP_S = 0.55;
 const TAP_EXTRA_S = 0.1;
-/** A tap from rest starts already moving (this fraction of the mean speed), so it answers
- *  at once instead of easing out of standstill; it still lands with no velocity. */
+/** A tap from rest starts at this multiple of the move's average speed, so that the track visibly
+ *  moves in the first frame. */
 const TAP_KICK = 1.15;
-/** Braking when a held key is released, columns per second squared. */
+/** The braking when a held key is released, in columns per second squared. */
 const BRAKE = 24;
-/** How far wheel notches may build up ahead of the track, in columns: a long spin travels
- *  that far, a wild one no further. */
+/** The most columns that the wheel can put the target ahead of the track. It ignores the rest. */
 const WHEEL_LEAD = 16;
-/** A push shorter than a column that moved at least this far lands on the next column in
- *  its direction instead of falling back. */
+/** A drag shorter than a column, but of at least this much of one, goes on to the next column in
+ *  its direction instead of going back. */
 const INTENT = 0.12;
-/** Cruise: starting and top speed in columns per second, ramp time, and how quickly the
- *  speed follows its target (a first-order lag, so the hand never feels a jolt). */
+/** The glide's first and steady speed in columns per second, the seconds in which the speed rises,
+ *  and the time constant with which the track follows it (a first-order lag, so that the speed does
+ *  not jump). */
 const CRUISE_V0 = 1.6,
   CRUISE_VMAX = 3.2,
   CRUISE_RAMP_S = 3,
   CRUISE_LAG_S = 0.2;
-/** After the first ramp, a long hold keeps gathering speed toward this, for long trips. */
+/** After that, the speed of a long hold rises further, to this value in this many seconds. */
 const CRUISE_VFAR = 9,
   CRUISE_FAR_S = 6;
-/** A cruise is worked out at this many steps a second: between two, the eye cannot tell a
- *  straight line from the curve, at any frame rate. */
+/** Steps per second at which a glide is computed. Between two steps it is a straight line, which
+ *  looks the same as the curve at any frame rate. */
 const CRUISE_HZ = 240;
-/** Seconds into a cruise after which its speed no longer changes (the ramps done, the lag
- *  caught up to within a hair): from then it is a straight line, to an end of the book. */
+/** Seconds after which a glide's speed no longer changes: both rises are over and the lag has
+ *  settled. From then on it is a straight line to an end of the book. */
 const CRUISE_SETTLED_S = CRUISE_RAMP_S + CRUISE_FAR_S + 1.5;
-/** Keyframes a second, where a move curves: straight lines between them are its curve to
- *  well under a pixel. */
+/** Keyframes per second where a move is curved. The browser draws straight lines between them,
+ *  which differ from the curve by well under a pixel. */
 const KEYS_HZ = 60;
-/** Times from 0 to `T` seconds, `KEYS_HZ` a second. */
+/** Times from 0 to `T` seconds, at `KEYS_HZ` per second. */
 function keyTimes(T: number): number[] {
   const n = Math.max(2, Math.ceil(T * KEYS_HZ));
   return Array.from({ length: n + 1 }, (_, i) => (T * i) / n);
 }
 
-/** The current frame's time. Input arrives mid-frame; trajectories are anchored to the
- *  frame, so the next frame (stamped later) already shows movement and none goes back. */
+/** The current frame's time. Input arrives in the middle of a frame. A move that starts at the
+ *  frame's time has already advanced in the next frame, and never goes back. */
 const frameNow = () => (document.timeline?.currentTime as number | null) ?? performance.now();
 
 class Quintic {
@@ -94,16 +94,15 @@ class Quintic {
   }
 }
 
-/** A held key's or press's glide, worked out ahead from the state it began in: the speed
- *  eases up to a calm cruise (faster for a wider set in view) and, held long, gathers
- *  further for long trips; the track follows the speed with a short lag, so the hand never
- *  feels a jolt. Once the speed has settled it is a straight line; it stops at an end of
- *  the book. */
+/** The glide of a held key or press, computed in advance from the state in which it starts. The
+ *  speed rises to a steady value (higher with more columns in view), and rises further if the key
+ *  is held for long. The track follows the speed with a short lag. When the speed has settled, the
+ *  course is a straight line. It ends at an end of the book. */
 class Cruise {
   private ps: number[];
   private vs: number[];
   private as: number[];
-  /** When the track reaches an end of the book, seconds in. */
+  /** The time at which the track reaches an end of the book, in seconds. */
   end = Infinity;
 
   constructor(
@@ -111,7 +110,6 @@ class Cruise {
     v0: number,
     private dir: number,
     private scale: number,
-    private lo: number,
     private hi: number,
   ) {
     this.ps = [p0];
@@ -129,16 +127,16 @@ class Cruise {
     return (vt - v) / CRUISE_LAG_S;
   }
 
-  /** The curved part, worked out once: to the end of the book, or until the speed has
-   *  settled, when the straight line from there finds the end. */
+  /** Computes the curved part once: up to an end of the book, or until the speed has settled. In
+   *  the second case the straight line from there gives the end. */
   private work() {
     const h = 1 / CRUISE_HZ,
       n = Math.ceil(CRUISE_SETTLED_S * CRUISE_HZ);
     for (let i = 0; i < n; i++) {
       const v = this.vs[i] + this.as[i] * h,
         p = this.ps[i] + v * h;
-      if (p <= this.lo || p >= this.hi) {
-        this.ps.push(Math.max(this.lo, Math.min(this.hi, p)));
+      if (p <= 0 || p >= this.hi) {
+        this.ps.push(Math.max(0, Math.min(this.hi, p)));
         this.vs.push(0);
         this.as.push(0);
         this.end = (i + 1) * h;
@@ -150,24 +148,24 @@ class Cruise {
     }
     const p = this.ps[n],
       v = this.vs[n];
-    this.end = this.settled + Math.max(0, ((v > 0 ? this.hi : this.lo) - p) / v);
+    this.end = this.settled + Math.max(0, ((v > 0 ? this.hi : 0) - p) / v);
   }
 
-  /** When the curved part ends, seconds in. */
+  /** The time at which the curved part ends, in seconds. */
   private get settled() {
     return (this.ps.length - 1) / CRUISE_HZ;
   }
 
-  /** Position, speed and acceleration `t` seconds in. */
+  /** Position, speed and acceleration after `t` seconds. */
   at(t: number): [number, number, number] {
     if (this.end === Infinity) this.work();
     t = Math.min(Math.max(0, t), this.end);
     const last = this.ps.length - 1,
       v = this.vs[last];
     if (t >= this.settled) {
-      // the straight line (an end reached in the curve is where it stands)
+      // The straight line. If the curve already reached an end, the speed is 0.
       if (!v) return [this.ps[last], 0, 0];
-      return t >= this.end ? [v > 0 ? this.hi : this.lo, 0, 0] : [this.ps[last] + v * (t - this.settled), v, 0];
+      return t >= this.end ? [v > 0 ? this.hi : 0, 0, 0] : [this.ps[last] + v * (t - this.settled), v, 0];
     }
     const x = t * CRUISE_HZ,
       i = Math.min(Math.floor(x), last - 1),
@@ -176,7 +174,7 @@ class Cruise {
     return [mix(this.ps), mix(this.vs), mix(this.as)];
   }
 
-  /** Keyframe times for the whole cruise: dense along the curve, then its end. */
+  /** The keyframe times of the whole glide: those of the curve, then the end. */
   times(): number[] {
     if (this.end === Infinity) this.work();
     const curve = keyTimes(Math.min(this.settled, this.end));
@@ -187,18 +185,18 @@ class Cruise {
 type Mode = 'rest' | 'traj' | 'cruise' | 'direct';
 
 export interface MotionHost {
-  /** Bounds of the position. */
-  min(): number;
+  /** The last position. The first is 0. */
   max(): number;
-  /** Columns a tap moves. */
+  /** The columns that a tap moves by. */
   spread(): number;
   reduced(): boolean;
-  /** Called every frame the position changes; `glided` while the compositor draws the
-   *  move (else the host puts the track there, ending any glide). */
+  /** Called for every frame in which the position changes. `glided` is true while the compositor
+   *  draws the move. Otherwise the host has to place the track itself, which ends any animation. */
   frame(p: number, v: number, glided?: boolean): void;
-  /** A move from `t0` (a frame's time), position `at(t)` seconds in, as keyframes at `times`. */
+  /** Starts an animation at `t0` (a frame's time). `at(t)` is the position after `t` seconds, and
+   *  `times` are the times of the keyframes. */
   glide(at: (t: number) => number, times: number[], t0: number): void;
-  /** Called once when the track comes to rest on a boundary. */
+  /** Called once when the track comes to rest on a column. */
   rest(col: number): void;
 }
 
@@ -209,7 +207,7 @@ export class Motion {
   mode: Mode = 'rest';
   private traj: Quintic | null = null;
   private cruising: Cruise | null = null;
-  /** When the move began (the document timeline's time). */
+  /** When the move began, on the document's timeline. */
   private t0 = 0;
   private raf = 0;
   private cruiseDir = 0;
@@ -220,13 +218,13 @@ export class Motion {
   get moving() {
     return this.mode !== 'rest';
   }
-  /** Where the track will come to rest if nothing else happens. */
+  /** Where the track will come to rest without further input. NaN during a glide or a drag. */
   get target() {
     return this.mode === 'traj' && this.traj ? this.traj.p1 : this.mode === 'rest' ? this.p : NaN;
   }
 
-  /** Mid-move, the state at this frame's time: the compositor draws the move between the
-   *  loop's frames, so a new move starts from where it is, not from the last frame seen. */
+  /** Updates the state to this frame's time during a move. The compositor draws the move between
+   *  the loop's frames, so a new move must not start from the state in the last frame. */
   private sync() {
     const t = Math.max(0, (frameNow() - this.t0) / 1000);
     if (this.mode === 'traj' && this.traj) [this.p, this.v, this.a] = this.traj.at(t);
@@ -234,10 +232,10 @@ export class Motion {
   }
 
   private clamp(x: number) {
-    return Math.max(this.host.min(), Math.min(this.host.max(), x));
+    return Math.max(0, Math.min(this.host.max(), x));
   }
 
-  /** Puts the track at col at once. */
+  /** Places the track at `col` at once. */
   jump(col: number) {
     this.stopLoop();
     this.p = this.clamp(col);
@@ -249,15 +247,20 @@ export class Motion {
     this.host.frame(this.p, 0);
   }
 
-  /** Moves to `target` from the current state over `T` seconds. */
+  /** Sets the number of the column where the track rests, when the columns are renumbered. */
+  renumber(col: number) {
+    this.p = col;
+  }
+
+  /** Moves to `target` from the current state in `T` seconds. */
   toward(target: number, T?: number, kick = false) {
     this.sync();
     target = this.clamp(Math.round(target));
     const h = target - this.p;
     if (this.host.reduced()) {
-      // with less motion, a tap or a key moves at once; but a track a hand has moved part
-      // of the way (a drag let go) is carried the rest briefly, not snapped: the motion
-      // is the hand's own, and a jump there reads as a jolt
+      // With reduced motion a tap or a key moves at once. But when a drag has left the track
+      // between two columns, it moves the rest of the way in a short animation, because a jump
+      // there looks abrupt.
       const midway = Math.abs(this.p - Math.round(this.p)) > 0.02 || this.mode === 'direct';
       if (!midway || Math.abs(h) > 1.5) {
         this.jump(target);
@@ -273,7 +276,7 @@ export class Motion {
       this.host.rest(target);
       return;
     }
-    // from standstill, start with some velocity: the track answers on the first frame
+    // From rest, start with a speed, so that the track moves in the first frame.
     const v0 = this.mode === 'rest' && kick ? (Math.sign(h) * TAP_KICK * Math.abs(h)) / T : this.v;
     const traj = (this.traj = new Quintic(this.p, v0, this.mode === 'rest' ? 0 : this.a, target, T));
     this.t0 = frameNow();
@@ -283,48 +286,47 @@ export class Motion {
     this.loop();
   }
 
-  /** A tap: `n` columns on (a whole set by default) from where the track is going; at
-   *  most one more tap's worth is queued. */
+  /** Moves by `n` columns (by default all those in view) from the current target. */
   tap(d: number, n = this.host.spread()) {
     const base = this.mode === 'traj' && this.traj ? this.traj.p1 : Math.round(this.p);
-    // a tap while a tap is still far from landing does not stack further
+    // A tap has no effect while the target is still more than 1.25 taps away in the same direction.
     if (this.mode === 'traj' && Math.abs(base - this.p) > n * 1.25 && Math.sign(base - this.p) === d) return;
     this.toward(base + d * n, undefined, true);
   }
 
-  /** A wheel notch: one column on from where the track is going. Unlike a tap, every
-   *  notch counts (the hand chose the distance), up to WHEEL_LEAD columns ahead; one
-   *  trajectory is retargeted, so a spin glides rather than stepping. */
+  /** A wheel notch: moves the current target by one column. Unlike with taps, every notch counts,
+   *  up to `WHEEL_LEAD` columns ahead. The one move gets a new target each time, so a fast spin
+   *  moves without stops. */
   notch(d: number) {
     const base = this.mode === 'traj' && this.traj ? this.traj.p1 : Math.round(this.p);
     const target = this.clamp(base + d);
     if (target === base || Math.abs(target - this.p) > WHEEL_LEAD) return;
-    // a spin's notches arrive faster than single notches land: keep the time to land per
-    // column short when the lead grows, so the track keeps pace with the hand
+    // In a fast spin the notches come faster than single moves would end. With a larger distance
+    // the time per column is shorter, so that the track keeps up.
     const h = Math.abs(target - this.p);
     this.toward(target, h <= 1.05 ? TAP_S : Math.min(1.1, 0.38 + 0.11 * h), true);
   }
 
-  /** A held key or press: ease into a cruise, from wherever the track is going. */
+  /** Starts the glide of a held key or press, unless motion is reduced. */
   cruise(d: number) {
     if (this.host.reduced()) return;
     this.sync();
     this.cruiseDir = d;
-    this.cruising = new Cruise(this.p, this.v, d, Math.sqrt(this.host.spread()), this.host.min(), this.host.max());
+    this.cruising = new Cruise(this.p, this.v, d, Math.sqrt(this.host.spread()), this.host.max());
     this.t0 = frameNow();
     this.mode = 'cruise';
     this.traj = null;
-    // the whole of it, at once: nothing is handed over while it runs
+    // The compositor gets the whole glide at once.
     const c = this.cruising;
     this.host.glide(t => c.at(t)[0], c.times(), this.t0);
     this.loop();
   }
 
-  /** End of a cruise: decelerate onto the next boundary ahead. */
+  /** Ends a glide: slows down onto the next column. */
   release() {
     if (this.mode !== 'cruise') return;
     this.sync();
-    // brake firmly onto the very next column the track can stop at
+    // Brake firmly, onto the first column where the track can stop.
     const d = this.cruiseDir,
       v = Math.abs(this.v);
     const stop = (v * v) / (2 * BRAKE);
@@ -334,7 +336,7 @@ export class Motion {
     this.toward(target, v > 0.05 ? Math.max(0.16, Math.min(0.45, (1.7 * h) / v)) : 0.3);
   }
 
-  /** Smoothly lands on `target` from the current velocity (no overshoot, no jolt). */
+  /** Moves to `target` from the current speed, without overshoot. */
   private landOn(target: number) {
     target = this.clamp(target);
     const h = Math.abs(target - this.p),
@@ -359,17 +361,16 @@ export class Motion {
     this.samples = [[performance.now(), this.p]];
   }
 
-  /** Moves by `dc` columns, with resistance past the ends. */
+  /** Moves by `dc` columns, with resistance beyond the ends of the book. */
   directBy(dc: number) {
     if (this.mode !== 'direct') this.directStart();
-    const lo = this.host.min(),
-      hi = this.host.max();
-    // rubber band: past an end the track follows the hand less and less, never further than
-    // the band's reach; the hand's own place (the band undone) is what moves, so pulling
-    // back retraces the same curve
-    const hand = this.p < lo ? lo - this.unband(lo - this.p) : this.p > hi ? hi + this.unband(this.p - hi) : this.p;
+    const hi = this.host.max();
+    // Beyond an end the track follows the pointer less and less, up to the limit in `band`. The
+    // step is added to the pointer's own position (`unband`), so that dragging back follows the
+    // same curve.
+    const hand = this.p < 0 ? -this.unband(-this.p) : this.p > hi ? hi + this.unband(this.p - hi) : this.p;
     const h = hand + dc;
-    const p = h < lo ? lo - this.band(lo - h) : h > hi ? hi + this.band(h - hi) : h;
+    const p = h < 0 ? -this.band(-h) : h > hi ? hi + this.band(h - hi) : h;
     this.p = p;
     const now = performance.now();
     this.samples.push([now, p]);
@@ -378,8 +379,8 @@ export class Motion {
     this.v = now > t0 ? ((p - p0) / (now - t0)) * 1000 : 0;
     this.host.frame(this.p, this.v);
   }
-  /** How far past an end the track shows for the hand `x` columns past it (to 0.6 at most),
-   *  and back. */
+  /** How far the track is past an end when the pointer is `x` columns past it, at most 0.6.
+   *  `unband` is the inverse. */
   private band(x: number) {
     return 0.6 * (1 - 1 / (x * 0.9 + 1));
   }
@@ -387,17 +388,15 @@ export class Motion {
     return (1 / (1 - Math.min(e, 0.599999) / 0.6) - 1) / 0.9;
   }
 
-  /** Fingers lifted: glide to a boundary in the direction of travel. */
+  /** Ends a drag: the track settles on one of the two columns on either side of it. */
   directEnd() {
     if (this.mode !== 'direct') return;
-    // a hand that paused before letting go has no velocity left
+    // If the pointer rested before it was released, the speed is 0.
     const lastT = this.samples.length ? this.samples[this.samples.length - 1][0] : 0;
     const v = performance.now() - lastT > 60 ? 0 : this.v;
     this.v = v;
-    // the hand chose the distance: settle on one of the two columns either side of where
-    // it let go. A throw goes on that way. A deliberate push of less than a column (a drag
-    // still moving that way when let go) goes on to the next column rather than falling
-    // back; a drag the hand held still lands on the nearer one.
+    // A flick goes on to the next column in its direction. So does a drag of less than a column
+    // that was still moving that way when it ended. Otherwise the nearest column is chosen.
     const proj = this.p + v * 0.12;
     const moved = this.p - this.directFrom;
     let target: number;
@@ -438,7 +437,7 @@ export class Motion {
           t = Math.max(0, (now - this.t0) / 1000);
         [this.p, this.v, this.a] = c.at(t);
         if (t >= c.end) {
-          // an end of the book: settle on its column
+          // An end of the book: settle on its column.
           this.mode = 'rest';
           this.cruising = null;
           this.v = 0;

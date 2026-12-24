@@ -1,13 +1,12 @@
-// volumen.page's own script, on each of its pages: the book embedded on the page
-// opens on a page of its text, and each code block has a button that copies it, and its parts
-// in their colours.
+// The script of the website's pages: goes to a page of the demo book, colours the code examples and
+// adds a copy button to each.
 (() => {
-  // the book on this page opens at its Imprint (Standard Ebooks' page, with its picture), by
-  // its name in the contents
+  // The demo book opens at its Imprint, a page with a picture and text, which is found by its title
+  // in the contents.
   addEventListener(
     'typeset-ready',
     e => {
-      // (the event comes from a <typeset-book>: one with goTo)
+      // The event's target is a <typeset-book>.
       const book = /** @type {HTMLElement & { goTo(where: { section: number }): void }} */ (e.target);
       const { contents } = /** @type {CustomEvent<{ contents: { section: number, title: string }[] }>} */ (e).detail;
       const imprint = contents.find(c => c.title === 'Imprint');
@@ -16,8 +15,7 @@
     { once: true },
   );
 
-  // a snippet's parts (tags, attributes, values, commands) in their colours; the text is
-  // the same, so what is copied is too
+  // Colours the tags, attributes, values and commands of a code example. The text stays the same.
   const TOKENS = /(<\/?)([\w-]+)|([\w-]+)(=)("[^"]*")|(>)|^(npm|npx)\b/gm;
   /** @param {string} s */
   const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -52,13 +50,14 @@
       b.type = 'button';
       b.className = 'copy';
       b.textContent = 'Copy';
+      b.setAttribute('aria-live', 'polite');
       b.onclick = async () => {
         try {
           await navigator.clipboard.writeText(/** @type {HTMLElement} */ (pre.querySelector('code')).textContent);
+          b.textContent = 'Copied';
         } catch {
-          return;
+          b.textContent = 'Not copied';
         }
-        b.textContent = 'Copied';
         b.classList.add('done');
         setTimeout(() => {
           b.textContent = 'Copy';

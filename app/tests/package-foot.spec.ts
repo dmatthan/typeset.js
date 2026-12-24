@@ -1,56 +1,49 @@
-/** The foot of a book in its box on a page: the arrows, the row they make with the bar up, and
- *  when the bar comes and goes. */
+/** Tests the foot of a book in its box on a page: the arrows, the row that they form with the bar,
+ *  and when the bar shows and hides. */
 import { hebrew } from './epub';
-import { devices } from '@playwright/test';
-import { expect, test } from './base';
+import { expect, phone, test } from './base';
 import { still } from './audit';
-import { barUp, fullButton, hostPage, ready } from './page';
+import { barUp, counted, fullButton, hostPage, place, ready, readerFrame } from './page';
 
-// (as in package-box.spec.ts)
+// No setting is stored before the page loads (base.ts).
 test.use({ motion: null });
 
-// a phone, as Playwright has one (its own engine aside)
-const { defaultBrowserType: _, ...phone } = devices['iPhone 13'];
-
-test("on an author's page, quiet arrows beside the page's number turn it; not in full screen, nor with less of the reader", async ({
-  page: p,
-}) => {
+test('in its box a book has arrows under the text, which turn the page', async ({ page: p }) => {
   await hostPage(p, '<typeset-book src="/books/meditations.epub" style="height: 560px; width: 640px"></typeset-book>');
   await ready(p);
   const f = p.frameLocator('typeset-book iframe');
   const prev = f.getByRole('button', { name: 'Previous page' }),
     next = f.getByRole('button', { name: 'Next page' });
-  const at = () => f.getByRole('slider', { name: 'Place in the book' }).getAttribute('aria-valuetext');
   await expect(next).toBeVisible();
   await expect(prev).toBeDisabled();
-  // under the text, never beside it
+  // The arrows are under the text, not beside it.
   const foot = await f.locator('.reader').evaluate(el => {
     const s = getComputedStyle(el);
     return parseFloat(s.getPropertyValue('--y0')) + parseFloat(s.getPropertyValue('--colH'));
   });
   for (const b of [prev, next])
     expect(await b.locator('svg').evaluate(el => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(foot);
-  // a page at a time, either way, as an arrow key turns it
-  const first = await at();
+  // Each arrow turns one page, as an arrow key does.
+  const first = await place(p);
   await next.click();
-  await expect.poll(at).toMatch(/^Page 2 of/);
+  await expect.poll(() => place(p)).toMatch(/^Page 2 of/);
   await expect(prev).toBeEnabled();
   await prev.click();
-  await expect.poll(at).toBe(first);
-  // at the end, the way on is dim
+  await expect.poll(() => place(p)).toBe(first);
+  // On the last page, the arrow to the next page is disabled.
   await p.evaluate(() => (document.querySelector('typeset-book') as any).goTo({ at: 1 }));
   await expect(next).toBeDisabled();
   await expect(prev).toBeEnabled();
   const measure = () => f.locator('.reader').evaluate(el => getComputedStyle(el).getPropertyValue('--colW'));
   const wide = await measure();
-  // filling the window (and the screen past it), the reader as it is meant to be: none
+  // A book that fills the window has no arrows.
   await fullButton(p, 'Expand');
   await expect(next).toHaveCount(0);
   await fullButton(p, 'Close');
   await expect(next).toBeVisible();
   await expect.poll(measure).toBe(wide);
-  // a narrower box has them too, the text as wide as without them; not one with no room for
-  // them between its corners, nor where the page turned them off
+  // Narrower boxes have arrows too, if there is room for them between the corners. The page can
+  // turn them off. The text is as wide with them as without.
   for (const [w, shown, off] of [
     [560, 1, ''],
     [440, 1, ''],
@@ -68,15 +61,15 @@ test("on an author's page, quiet arrows beside the page's number turn it; not in
     await expect(prev, `${w} ${off}`).toHaveCount(shown);
     if (shown) {
       const [l, r] = await Promise.all([prev, next].map(b => b.evaluate(el => el.getBoundingClientRect().toJSON())));
-      // (clear of the buttons in the corners, 12 px in and 44 wide)
+      // The arrows are clear of the buttons in the corners, which are 12 px in and 44 px wide.
       expect(l.left).toBeGreaterThanOrEqual(56);
       expect(w - r.right).toBeGreaterThanOrEqual(56);
       await next.click();
-      await expect.poll(at).toMatch(/^Page 2 of/);
+      await expect.poll(() => place(p)).toMatch(/^Page 2 of/);
     }
   }
   expect(await measure()).toBe(wide);
-  // a book that turns from right to left: the next page is the left arrow's
+  // In a book whose pages turn from right to left, the left arrow goes to the next page.
   await p.route('**/books/he.epub', r => r.fulfill({ body: hebrew(), contentType: 'application/epub+zip' }));
   await hostPage(p, '<typeset-book src="/books/he.epub" style="height: 560px; width: 640px"></typeset-book>');
   await ready(p);
@@ -84,8 +77,8 @@ test("on an author's page, quiet arrows beside the page's number turn it; not in
   const x = (b: typeof next) => b.evaluate(el => el.getBoundingClientRect().x);
   expect(await x(next)).toBeLessThan(await x(prev));
   await next.click();
-  await expect.poll(at).toMatch(/^Page 2 of/);
-  // nor where the page asked for less of the reader
+  await expect.poll(() => place(p)).toMatch(/^Page 2 of/);
+  // There are no arrows when the page shows less of the reader's interface (`ui`).
   for (const ui of ['minimal', 'none']) {
     await hostPage(p, `<typeset-book src="/books/meditations.epub" ui="${ui}" style="height: 560px"></typeset-book>`);
     await ready(p);
@@ -94,7 +87,7 @@ test("on an author's page, quiet arrows beside the page's number turn it; not in
   }
 });
 
-test("on an author's page, a finger finds the arrows too", async ({ browser }, info) => {
+test('a finger can tap the arrows of a book in its box', async ({ browser }, info) => {
   const ctx = await browser.newContext({
     baseURL: info.project.use.baseURL,
     hasTouch: true,
@@ -104,11 +97,10 @@ test("on an author's page, a finger finds the arrows too", async ({ browser }, i
   await hostPage(p, '<typeset-book src="/books/meditations.epub"></typeset-book>');
   await ready(p);
   const f = p.frameLocator('typeset-book iframe');
-  const at = () => f.getByRole('slider', { name: 'Place in the book' }).getAttribute('aria-valuetext');
   await f.getByRole('button', { name: 'Next page' }).tap();
-  await expect.poll(at).toMatch(/^Page 2 of/);
+  await expect.poll(() => place(p)).toMatch(/^Page 2 of/);
   await f.getByRole('button', { name: 'Previous page' }).tap();
-  await expect.poll(at).toMatch(/^Page 1 of/);
+  await expect.poll(() => place(p)).toMatch(/^Page 1 of/);
   await ctx.close();
 });
 
@@ -118,16 +110,14 @@ for (const [w, hasTouch] of [
   [900, false],
   [1180, false],
 ] as const)
-  test(`a box's margins (${w} wide), all the way in and out: the text follows every step, the arrows stay about the middle, clear of the pages' numbers`, async ({
-    browser,
-  }, info) => {
+  test(`at any margins the arrows stay centred and clear of the numbers (${w} px wide)`, async ({ browser }, info) => {
     const ctx = await browser.newContext({ baseURL: info.project.use.baseURL, hasTouch });
     const p = await ctx.newPage();
     await hostPage(
       p,
       `<typeset-book src="/books/meditations.epub" style="height: 560px; width: ${w}px"></typeset-book>`,
     );
-    await ready(p);
+    await counted(p);
     const f = p.frameLocator('typeset-book iframe');
     const read = () =>
       f.locator('.reader').evaluate(el => {
@@ -155,7 +145,7 @@ for (const [w, hasTouch] of [
           (document.querySelector('typeset-book') as any).setTheme({ format: 'typeset-theme/1', name: 'M', layout }),
         { margins },
       );
-      // (the text is set again as the theme comes: read once it rests)
+      // The theme starts a new layout, so the test waits until two readings in a row are the same.
       let was = '';
       await expect.poll(async () => was === (was = JSON.stringify(await read())), { intervals: [150] }).toBe(true);
       const now = await read();
@@ -163,12 +153,13 @@ for (const [w, hasTouch] of [
       expect(now.text, said).toBeGreaterThan(wider);
       wider = now.text;
       expect(now.under, said).toBeGreaterThanOrEqual(0);
-      // about the middle of the pages in view, clear of their numbers, and no longer for two
+      // The arrows are at the same distance from the middle of the pages in view, and clear of the
+      // pages' numbers. The capsule is no wider for two pages than for one.
       expect(now.clear, said).toBeGreaterThan(16);
       expect(now.capsule, said).toBeLessThanOrEqual(300);
       expect(Math.abs(now.before - now.after), said).toBeLessThanOrEqual(1);
     }
-    // pressed, an arrow answers with its ink alone
+    // A pressed arrow gets no background; only its ink changes.
     const next = f.getByRole('button', { name: 'Next page' });
     await (hasTouch ? next.tap() : next.hover());
     await expect(next).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
@@ -179,7 +170,7 @@ for (const [size, use] of [
   ['desktop', { viewport: { width: 700, height: 700 } }],
   ['phone', phone],
 ] as const)
-  test(`the foot is one row with the bar up (${size}): the arrows and the line in a capsule as tall as the buttons and level with them; put away, the arrows stay where they were`, async ({
+  test(`with the bar, the buttons and the arrows at the foot form one level row (${size})`, async ({
     browser,
   }, info) => {
     const ctx = await browser.newContext({ ...use, baseURL: info.project.use.baseURL });
@@ -188,8 +179,7 @@ for (const [size, use] of [
     await hostPage(p, '<typeset-book src="/books/meditations.epub" style="height: 560px"></typeset-book>');
     await ready(p);
     const f = p.frameLocator('typeset-book iframe');
-    const fr = p.frames().find(x => x.url().includes('embed'))!;
-    const at = () => f.getByRole('slider', { name: 'Place in the book' }).getAttribute('aria-valuetext');
+    const fr = readerFrame(p);
     const row = () =>
       f.locator('.reader').evaluate(el =>
         ['.full .ibtn', '.capsule', '.more .ibtn', '.arrow.left svg', '.arrow.right svg'].map(q => {
@@ -201,11 +191,11 @@ for (const [size, use] of [
     await still(fr);
     const rest = await row();
     await expect(f.locator('.capsule')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-    // a press between an arrow and the corner is the arrow's while the corner's button is away
+    // While the bar is hidden, a tap between an arrow and the corner counts for the arrow.
     if (touch) {
       const box = (await p.locator('typeset-book').boundingBox())!;
       await p.touchscreen.tap(box.x + box.width - 30, box.y + rest[4].mid + 20);
-      await expect.poll(at).toMatch(/^Page 2 of/);
+      await expect.poll(() => place(p)).toMatch(/^Page 2 of/);
     }
     await barUp(p, touch);
     await still(fr);
@@ -220,20 +210,17 @@ for (const [size, use] of [
     await ctx.close();
   });
 
-test('with a mouse, pages turned by the arrows are turned alone: the bar comes for a pointer resting at the foot, not on an arrow or on its way to one', async ({
-  page: p,
-}) => {
+test('the bar shows for a mouse that rests at the foot, not for one on an arrow', async ({ page: p }) => {
   await hostPage(p, '<typeset-book src="/books/meditations.epub" style="height: 560px; width: 640px"></typeset-book>');
   await ready(p);
   const f = p.frameLocator('typeset-book iframe'),
     bar = f.locator('.bar');
-  const at = () => f.getByRole('slider', { name: 'Place in the book' }).getAttribute('aria-valuetext');
   const box = (await p.locator('typeset-book').boundingBox())!;
   const middle = async (sel: string) => {
     const r = (await f.locator(sel).boundingBox())!;
     return [r.x + r.width / 2, r.y + r.height / 2] as const;
   };
-  // (every time the bar comes, however briefly)
+  // Counts each time the bar shows, however briefly.
   const came = () => bar.evaluate(() => (window as any).came as number);
   await p.mouse.move(box.x + 320, box.y + 250);
   await expect(bar).toHaveClass(/away/, { timeout: 10_000 });
@@ -243,21 +230,22 @@ test('with a mouse, pages turned by the arrows are turned alone: the bar comes f
       if (!el.classList.contains('away')) (window as any).came++;
     }).observe(el, { attributes: true, attributeFilter: ['class'] });
   });
-  // across the foot to the arrow, and page after page
+  // Moves across the foot to the arrow and turns several pages.
   await p.mouse.move(...(await middle('.arrow.right')), { steps: 12 });
   for (const n of [2, 3, 4]) {
     await p.mouse.down();
     await p.mouse.up();
-    await expect.poll(at).toMatch(new RegExp(`^Page ${n} of`));
+    await expect.poll(() => place(p)).toMatch(new RegExp(`^Page ${n} of`));
     await p.waitForTimeout(250);
   }
   await p.mouse.move(box.x + 320, box.y + 250, { steps: 12 });
   await p.mouse.move(...(await middle('.arrow.left')), { steps: 12 });
   await p.mouse.down();
   await p.mouse.up();
-  await expect.poll(at).toMatch(/^Page 3 of/);
+  await expect.poll(() => place(p)).toMatch(/^Page 3 of/);
   expect(await came()).toBe(0);
-  // resting by the page's number, it comes; on an arrow then, it goes, a page turned or not
+  // The bar shows when the pointer rests by the page's number, and hides again when it is on an
+  // arrow.
   await p.mouse.move(...(await middle('.capsule')), { steps: 4 });
   await expect(bar).not.toHaveClass(/away/);
   await p.waitForTimeout(1000);
@@ -266,14 +254,13 @@ test('with a mouse, pages turned by the arrows are turned alone: the bar comes f
   await p.mouse.down();
   await p.mouse.up();
   await expect(bar).toHaveClass(/away/);
-  // by the corner's button, it comes: an arrow's room does not reach there for a mouse
+  // It also shows near the button in the corner. For a mouse, the arrow's area does not reach
+  // there.
   await p.mouse.move(box.x + 34, box.y + 560 - 34, { steps: 4 });
   await expect(bar).not.toHaveClass(/away/);
 });
 
-test('the bar goes once the mouse leaves the book or lies still in it, wherever it was; a button under it, or its menu open, keeps the bar', async ({
-  page: p,
-}) => {
+test('the bar hides when the mouse leaves the book or rests, except on a button', async ({ page: p }) => {
   await hostPage(
     p,
     '<typeset-book src="/books/meditations.epub" start="2" style="height: 560px; width: 640px"></typeset-book>',
@@ -287,7 +274,7 @@ test('the bar goes once the mouse leaves the book or lies still in it, wherever 
   const here = () => expect(bar).not.toHaveClass(/away/);
   await to(320, 250);
   await gone();
-  // out of the book, from the foot, the top and a button
+  // The mouse leaves the book from the foot, from the top and from a button.
   for (const [x, y, out] of [
     [320, 530, 700],
     [320, 20, -20],
@@ -298,14 +285,14 @@ test('the bar goes once the mouse leaves the book or lies still in it, wherever 
     await p.mouse.move(box.x + x, Math.max(0, box.y + out));
     await gone();
   }
-  // still, at the top and over the line at the foot
+  // The mouse rests at the top, and over the progress line at the foot.
   for (const y of [20, 530]) {
     await to(320, y);
     await here();
     await gone();
     await to(320, 250);
   }
-  // still on a button, it stays; pressed and left, it goes
+  // With the mouse on a button the bar stays. After a click and a move away, it hides.
   await to(606, 34);
   await here();
   await p.waitForTimeout(3500);
@@ -314,7 +301,8 @@ test('the bar goes once the mouse leaves the book or lies still in it, wherever 
   await p.mouse.up();
   await to(320, 250);
   await gone();
-  // the menu open (`click` waits for the button to be there to take it, a frame after the bar is)
+  // With the menu open the bar stays. `click` waits until the button takes clicks, which is a frame
+  // after the bar shows.
   await to(606, 526);
   await here();
   await f.getByRole('button', { name: 'More' }).click();
@@ -324,9 +312,9 @@ test('the bar goes once the mouse leaves the book or lies still in it, wherever 
   await here();
 });
 
-test('a book opened over the window has no arrows, from its first page on', async ({ page: p }) => {
+test('a book opened over the window never has arrows', async ({ page: p }) => {
   await hostPage(p, '<typeset-open src="/books/meditations.epub"><button id="go">Read</button></typeset-open>');
-  // (any arrow that ever comes into the frame, however briefly)
+  // Records any arrow that is added to the frame, however briefly.
   await p.addInitScript(() => {
     new MutationObserver(() => {
       if (document.querySelector('.arrow')) (window as any).__arrow = true;
@@ -336,6 +324,6 @@ test('a book opened over the window has no arrows, from its first page on', asyn
   const f = p.frameLocator('typeset-book iframe');
   await expect(f.getByRole('button', { name: 'Close' })).toBeVisible();
   await expect(f.locator('.pn').first()).toBeAttached();
-  const fr = p.frames().find(x => x.url().includes('embed'))!;
+  const fr = readerFrame(p);
   expect(await fr.evaluate(() => !!(window as any).__arrow)).toBe(false);
 });

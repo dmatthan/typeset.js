@@ -1,17 +1,17 @@
-// Imports files with the browser's own engine (the WebAssembly one, 32-bit, as a phone
-// runs it), each in a fresh instance, and reports faults; with a count, damaged copies too:
-// each file's sections, saved size, memory and time, then every fault and where it began.
+// Imports files with the WebAssembly engine, in Node, and prints each file's number of sections,
+// saved size, memory and time. With a number of rounds it also imports that many damaged copies of
+// each file, and lists the faults (panics and running out of memory).
 //
 //   node bench/wasm-import.mjs [rounds] [file...]
 //
-// Needs the engine built for the browser (scripts/build-wasm.sh); no browser, no server.
-// Without files, the books in bench/fixtures.
+// Needs the engine built (scripts/build-wasm.sh). Uses the books in bench/fixtures unless files are
+// given.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const pkg = new URL('../app/src/core/pkg/typeset_wasm_bg.wasm', import.meta.url);
 if (!existsSync(pkg)) {
-  console.error('wasm-import.mjs: the engine for the browser: run scripts/build-wasm.sh');
+  console.error('wasm-import.mjs: engine not built: run scripts/build-wasm.sh');
   process.exit(1);
 }
 const wasmBytes = readFileSync(pkg);

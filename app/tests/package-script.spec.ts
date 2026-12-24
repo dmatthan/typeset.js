@@ -1,4 +1,5 @@
-/** What a page's own script is told and may ask, for an interface of its own (`ui="none"`). */
+/** Tests the events and methods with which a page's own script builds an interface for the reader
+ *  (`ui="none"`). */
 import type { Page } from '@playwright/test';
 import { expect, test } from './base';
 import { heardOf, hostPage, ready } from './page';
@@ -13,7 +14,7 @@ const call = (p: Page, name: string, arg: unknown) =>
   p.evaluate(([n, a]) => (document.querySelector('typeset-book') as any)[n as string](a), [name, arg] as const);
 const where = (p: Page) => heardOf(p, 'progress').then(a => a.at(-1));
 
-test('the contents, and where the reader is, in the same words', async ({ page: p }) => {
+test('the contents and the progress events describe each place alike', async ({ page: p }) => {
   await show(p);
   const [{ chapters, contents }] = await heardOf(p, 'ready');
   expect(contents.length).toBeGreaterThanOrEqual(chapters);
@@ -22,13 +23,13 @@ test('the contents, and where the reader is, in the same words', async ({ page: 
     Array.from({ length: chapters }, (_, i) => i + 1),
   );
   expect(contents.every((c: any) => typeof c.title === 'string' && c.title)).toBe(true);
-  // the title page is no part of it
+  // The title page is not in the contents.
   await expect.poll(() => where(p)).toMatchObject({ page: 1, section: null, chapter: null, title: null });
-  // an entry as it is given, one that is no chapter
+  // goTo() takes an entry of the contents as it is, here one that is not a chapter.
   const front = contents.find((c: any) => !c.chapter);
   await call(p, 'goTo', front);
   await expect.poll(() => where(p)).toMatchObject(front);
-  // each kind of place, told as the contents have it
+  // After each kind of goTo(), the progress event has the values of the entry in the contents.
   const third = contents.find((c: any) => c.chapter === 3);
   await call(p, 'goTo', { chapter: 3 });
   await expect.poll(() => where(p)).toMatchObject(third);
@@ -37,10 +38,10 @@ test('the contents, and where the reader is, in the same words', async ({ page: 
   await expect.poll(() => where(p)).toMatchObject(contents[0]);
   await call(p, 'goTo', { section: third.section });
   await expect.poll(() => where(p)).toEqual(there);
-  // a page on, told as a page on
+  // After next(), the event has a later page.
   await p.evaluate(() => (document.querySelector('typeset-book') as any).next());
   await expect.poll(() => where(p).then(w => w.page)).toBeGreaterThan(there.page);
-  // the end is the last page; none there is, nowhere
+  // `at: 1` is the last page. A section that does not exist leaves the book where it is.
   await call(p, 'goTo', { at: 1 });
   await expect.poll(() => where(p).then(w => w.at)).toBe(1);
   const end = await where(p);
@@ -49,14 +50,13 @@ test('the contents, and where the reader is, in the same words', async ({ page: 
   await call(p, 'goTo', { section: 0 });
   await p.waitForTimeout(600);
   expect(await where(p)).toEqual(end);
-  // the window narrower: other pages, told without a turn
+  // In a narrower box the book has another number of pages, and an event says so without a page
+  // turn.
   await p.locator('typeset-book').evaluate(b => ((b as HTMLElement).style.width = '340px'));
   await expect.poll(() => where(p).then(w => w.pages)).not.toBe(end.pages);
 });
 
-test('find: what is found, marked in the book and gone to; asked again, the last answer stands', async ({
-  page: p,
-}) => {
+test('find() returns the matches, and goTo() shows one, marked in the book', async ({ page: p }) => {
   await show(p);
   const f = p.frameLocator('typeset-book iframe');
   const found: any = await call(p, 'find', 'Rusticus');
@@ -68,7 +68,13 @@ test('find: what is found, marked in the book and gone to; asked again, the last
     expect(r.match).toMatch(/rusticus/i);
     expect(contents).toContainEqual({ section: r.section, chapter: r.chapter, title: r.title });
   }
-  // gone to: its part of the book, its words marked there
+  // If the query is not found as a phrase, every match of each word is counted.
+  const words: any = await call(p, 'find', 'Rusticus from');
+  expect(words.results.length).toBeGreaterThan(1);
+  expect(words.total).toBe(words.results.length);
+  expect(new Set(words.results.map((r: any) => r.match.toLowerCase())).size).toBeGreaterThan(1);
+  await call(p, 'find', 'Rusticus');
+  // goTo() shows the part of the book with the match, and the match is marked.
   const last = found.results.at(-1);
   await call(p, 'goTo', { result: last.result });
   await expect.poll(() => where(p)).toMatchObject({ section: last.section });
@@ -76,17 +82,17 @@ test('find: what is found, marked in the book and gone to; asked again, the last
   await expect(f.getByRole('searchbox')).toHaveCount(0);
   const there = await where(p);
   await call(p, 'goTo', { result: found.total + 1 });
-  // two at once: each its own
+  // Two searches at the same time each get their own results.
   const two: any = await p.evaluate(() => {
     const b = document.querySelector('typeset-book') as any;
     return Promise.all([b.find('virtue'), b.find('Rusticus')]);
   });
   expect(two[1].total).toBe(found.total);
   expect(two[0].results.every((r: any) => /virtue/i.test(r.match))).toBe(true);
-  // nothing asked, nothing marked
+  // An empty search has no matches and leaves the book where it is.
   expect(await call(p, 'find', '')).toEqual({ total: 0, results: [] });
   expect(await where(p)).toEqual(there);
-  // the book opened again: what was asked of the one before is answered, one way or the other
+  // When the book is opened again during a search, the search is rejected.
   const gone = await p.evaluate(() => {
     const b = document.querySelector('typeset-book') as any;
     const asked = b.find('virtue').then(
@@ -96,11 +102,49 @@ test('find: what is found, marked in the book and gone to; asked again, the last
     b.setAttribute('chapters', '2');
     return asked;
   });
-  expect(gone).toMatch(/opened again/);
+  expect(gone).toMatch(/reopened or removed/);
 });
 
-test('a place kept as a CFI is come back to, whatever the type; a stretch by its beginning', async ({ page: p }) => {
-  // the lines in view, less their spaces and hyphens, which go as the lines break
+test('find() returns the first 1000 matches and the number of all', async ({ page: p }) => {
+  await show(p);
+  const { total, results }: any = await call(p, 'find', 'the');
+  expect(total).toBeGreaterThan(1000);
+  expect(results).toHaveLength(1000);
+});
+
+test('before typeset-ready, methods that need an open book throw or reject', async ({ page: p }) => {
+  await hostPage(p, '<typeset-book style="height: 560px"></typeset-book>');
+  const said = await p.evaluate(async () => {
+    const b = document.querySelector('typeset-book') as any;
+    const of = async (run: () => unknown) => {
+      try {
+        const answer = run();
+        return answer instanceof Promise ? await answer.then(String, (e: Error) => `rejects: ${e.message}`) : 'nothing';
+      } catch (e) {
+        return `throws: ${(e as Error).message}`;
+      }
+    };
+    return [await of(() => b.next()), await of(() => b.goTo({ chapter: 2 })), await of(() => b.find('virtue'))];
+  });
+  const why = 'The book is not open yet. Wait for the typeset-ready event.';
+  expect(said).toEqual([`throws: ${why}`, `throws: ${why}`, `rejects: ${why}`]);
+});
+
+test('with `chapters`, goTo and the events count from the first chapter shown', async ({ page: p }) => {
+  await show(p);
+  const [whole] = await heardOf(p, 'ready');
+  const title = (n: number) => whole.contents.find((c: any) => c.chapter === n).title;
+  await show(p, 'ui="none" chapters="3-4" start="2"');
+  const [part] = await heardOf(p, 'ready');
+  expect(part.chapters).toBe(2);
+  expect(part.contents.map((c: any) => c.title)).toEqual([title(3), title(4)]);
+  await expect.poll(() => where(p)).toMatchObject({ chapter: 2, title: title(4) });
+  await call(p, 'goTo', { chapter: 1 });
+  await expect.poll(() => where(p)).toMatchObject({ chapter: 1, title: title(3) });
+});
+
+test('goTo() and start return to the place of a CFI, at any text size', async ({ page: p }) => {
+  // The lines in view without spaces and hyphens, which change with the line breaks.
   const lines = () =>
     p
       .frameLocator('typeset-book iframe')
@@ -121,12 +165,13 @@ test('a place kept as a CFI is come back to, whatever the type; a stretch by its
   await expect.poll(() => where(p).then(w => w.cfi)).toBeNull();
   await call(p, 'goTo', { cfi });
   await expect.poll(() => where(p)).toMatchObject({ cfi, at });
-  // opened there, in larger type
+  // Opens the book at the CFI in larger type.
   await show(p, `ui="none" size="5" start="${cfi}"`);
   await expect.poll(async () => (await lines()).join('')).toContain(first.slice(0, 12));
-  // (told a moment after it is drawn)
+  // The event comes a moment after the page is drawn.
   await expect.poll(() => where(p)).toBeTruthy();
-  // a stretch, and what is no place in it, said to the page's author
+  // A CFI for a range leads to its beginning. For a CFI that leads nowhere, the console has a
+  // warning.
   const stretch = cfi.replace(/(\/\d+):\d+\)$/, ',$1:0,$1:9)');
   await call(p, 'goTo', { at: 0 });
   await expect.poll(() => where(p).then(w => w.cfi)).toBeNull();
@@ -137,9 +182,7 @@ test('a place kept as a CFI is come back to, whatever the type; a stretch by its
   expect((await said).text()).toContain('epubcfi(nowhere)');
 });
 
-test("highlights: what is selected is told, and highlighted, changed, listed, gone to and removed by the page's asking", async ({
-  page: p,
-}) => {
+test('a script can add, change, list, show and remove highlights', async ({ page: p }) => {
   await show(p, 'ui="none" start="2" remember');
   await p.evaluate(() => {
     (window as any).told = [];
@@ -151,7 +194,7 @@ test("highlights: what is selected is told, and highlighted, changed, listed, go
   const f = p.frameLocator('typeset-book iframe');
   expect(await call(p, 'highlights', undefined)).toEqual([]);
   expect(await call(p, 'highlight', {})).toBeNull();
-  // a word in view, as a mouse selects it
+  // Finds a word in view, to select it with the mouse.
   await expect.poll(() => where(p).then(w => w?.chapter)).toBe(2);
   const at = await where(p);
   const word = await f.locator('.reader').evaluate(el => {
@@ -177,10 +220,10 @@ test("highlights: what is selected is told, and highlighted, changed, listed, go
   const made: any = await call(p, 'highlight', { color: 'green', note: 'Mine' });
   expect(made).toMatchObject({ ...chosen, highlight: expect.any(String), color: 'green', note: 'Mine' });
   await expect(f.locator('.col mark.h2')).toHaveText(chosen.text);
-  // the selection is over, and the page knows it, and of the highlight
+  // The selection has been removed. The page gets an event for that and one for the new highlight.
   await expect.poll(() => told('select').then(a => a.at(-1)?.text)).toBe('');
   await expect.poll(() => told('highlights').then(a => a.at(-1))).toEqual({ highlights: [made] });
-  // changed
+  // Changes the colour.
   const change = (id: string, as: object) =>
     p.evaluate(([id, as]) => (document.querySelector('typeset-book') as any).changeHighlight(id, as), [
       id,
@@ -190,13 +233,12 @@ test("highlights: what is selected is told, and highlighted, changed, listed, go
   await expect(f.locator('.col mark.h4')).toHaveText(chosen.text);
   expect(await change('none', { color: 'pink' })).toBeNull();
   await expect(change(made.highlight, { color: 'red' })).rejects.toThrow(/yellow, green, blue or pink/);
-  // left, and gone back to
+  // Goes elsewhere in the book and back to the highlight.
   await call(p, 'goTo', { at: 0.9 });
   await expect.poll(() => where(p).then(w => w.at)).toBeGreaterThan(0.8);
   await call(p, 'goTo', { highlight: made.highlight });
   await expect(f.locator('.col mark.h4')).toBeInViewport();
-  // kept with the book, and removed
-  await p.waitForTimeout(1000);
+  // The highlight is stored with the book. Then it is removed.
   await show(p, 'ui="none" start="2" remember');
   expect(await call(p, 'highlights', undefined)).toEqual([{ ...made, color: 'pink' }]);
   await call(p, 'removeHighlight', made.highlight);
@@ -204,16 +246,30 @@ test("highlights: what is selected is told, and highlighted, changed, listed, go
   await expect(f.locator('.col mark')).toHaveCount(0);
 });
 
-test('highlights the page kept are put back, by their CFIs or their words, and one pressed is told', async ({
-  page: p,
-}) => {
+test('in a Markdown book, places and highlights have no CFI', async ({ page: p }) => {
+  await hostPage(p, '<typeset-book style="height: 560px"></typeset-book>');
+  await p.evaluate(() => {
+    const file = new Blob(['# One\n\nThe first words.\n\n# Two\n\nThe second words.\n\nNow / then.']);
+    (document.querySelector('typeset-book') as any).load(file, 'notes.md');
+  });
+  await ready(p);
+  await call(p, 'goTo', { chapter: 2 });
+  await expect.poll(() => where(p)).toMatchObject({ title: 'Two', cfi: null });
+  // A short text without `before` and `after` is found if it occurs once in the book.
+  const [kept, slash]: any = await call(p, 'setHighlights', [{ text: 'second words' }, { text: 'Now / then' }]);
+  expect(kept).toMatchObject({ text: 'second words', title: 'Two', before: 'The ', after: '.', cfi: null });
+  // " / " also stands for a line break in the text of a highlight.
+  expect(slash).toMatchObject({ text: 'Now / then', title: 'Two' });
+});
+
+test('setHighlights() restores highlights by CFI or words, and a click sends an event', async ({ page: p }) => {
   const opened = async (src: string, attrs: string) => {
     await hostPage(p, `<typeset-book src="${src}" ui="none" ${attrs} style="height: 560px"></typeset-book>`);
     await ready(p);
   };
   const marks = p.frameLocator('typeset-book iframe').locator('.col mark.hl');
   await opened('/books/meditations.epub', '');
-  // as little as the words found, which are short
+  // Highlights can be made from the results of a search, although the words found are short.
   const found: any = await call(p, 'find', 'reverence');
   const results = found.results.filter((r: any) => /^\W/.test(r.after));
   await call(p, 'find', '');
@@ -227,7 +283,8 @@ test('highlights the page kept are put back, by their CFIs or their words, and o
     { text: results[1].match, section: results[1].section, color: 'yellow', note: 'Second' },
   ]);
   expect(made[0].cfi).toMatch(/^epubcfi\(/);
-  // elsewhere, later: the same, whatever they are found by; and twice over is once
+  // On another visit each highlight is found by its CFI or by its words. Setting the same
+  // highlights again does not add them twice.
   const gone = { highlight: 'gone', text: 'words this book has never had in it', note: 'Mine' };
   await opened('/books/meditations.epub', 'size="4"');
   const nowhere = { ...gone, section: null, cfi: null };
@@ -238,13 +295,24 @@ test('highlights the page kept are put back, by their CFIs or their words, and o
   expect(await call(p, 'setHighlights', bare)).toEqual(made);
   const worded = made.map(({ cfi: _, ...h }: any) => h);
   expect(await call(p, 'setHighlights', worded)).toEqual(made);
-  // pressed, with no menu of the reader's own
+  // A click on a highlight sends an event, and the reader shows no menu of its own.
   await call(p, 'goTo', { highlight: made[0].highlight });
   await expect(marks.first()).toBeInViewport();
   await marks.first().click();
   await expect.poll(() => heardOf(p, 'press')).toEqual([made[0]]);
-  await expect(p.frameLocator('typeset-book iframe').locator('.chip')).toHaveCount(0);
-  // none
+  await expect(p.frameLocator('typeset-book iframe').locator('.chip-pop')).toHaveCount(0);
+  // A click on the dot of a highlight with a note does the same, and the page can still be turned.
+  await call(p, 'goTo', { highlight: made[1].highlight });
+  const dot = p.frameLocator('typeset-book iframe').locator('.col .nd').first();
+  await expect(dot).toBeInViewport();
+  await dot.click();
+  await expect.poll(() => heardOf(p, 'press')).toEqual([made[0], made[1]]);
+  // The event for the page of the second highlight comes 250 ms after the turn to it.
+  await expect.poll(() => where(p)).toMatchObject({ section: made[1].section });
+  const { at } = await where(p);
+  await p.locator('typeset-book').evaluate((b: any) => b.next());
+  await expect.poll(() => where(p).then(w => w.at)).toBeGreaterThan(at);
+  // An empty list removes all highlights.
   expect(await call(p, 'setHighlights', [])).toEqual([]);
   await expect(marks).toHaveCount(0);
 });

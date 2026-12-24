@@ -1,64 +1,59 @@
 <script lang="ts">
-  /** The book's contents, bookmarks and the reader's highlights, in a panel beside the text
-   *  (reader/contents.svelte.ts has what they hold). A press outside puts it away. */
+  /** The panel beside the text with the book's contents, bookmarks and highlights
+   *  (reader/contents.svelte.ts). A press outside closes it. */
   import Icon from './Icon.svelte';
   import { features } from '../core/embed';
   import { when } from '../core/say';
   import { shell } from '../core/shell';
   import { cs, type Contents, type NoteItem } from '../reader/contents.svelte';
   import { fold } from '../reader/notebook';
-  import { notesFile } from '../reader/notesfile';
   import type { Reader } from '../reader/reader.svelte';
-  import { toWebAnno } from '../reader/webanno';
   import { ui, toast } from '../state.svelte';
 
   let { contents, reader }: { contents: Contents; reader: Reader } = $props();
   let panel: HTMLElement | undefined = $state();
 
-  // shown: the panel takes the keyboard; the chapters follow the layout as it settles
   $effect(() => {
     if (ui.contents) panel?.focus({ preventScroll: true });
   });
-  $effect(() => {
+
+  // These read `ui.layoutVersion`, because the pages in the lists change with the layout.
+  const chapters = $derived.by(() => {
     ui.layoutVersion;
-    if (ui.contents) contents.build();
+    return contents.chapters();
   });
-  // a note edited from here refreshes the list when its dialog closes
-  $effect(() => {
+  const marked = $derived.by(() => {
+    ui.layoutVersion;
+    return contents.bookmarks();
+  });
+  const notes = $derived.by(() => {
+    ui.layoutVersion;
     ui.annVersion;
-    if (ui.contents && !ui.dialog && cs.tab === 'highlights') contents.buildNotebook();
+    return contents.notebook();
   });
 
   let filter = $state('');
   const shown = $derived.by(() => {
     const words = fold(filter).split(/\s+/).filter(Boolean);
     return words.length
-      ? cs.notes.filter(n => {
+      ? notes.filter(n => {
           const h = fold(n.quote + ' ' + n.note + ' ' + n.where);
           return words.every(w => h.includes(w));
         })
-      : cs.notes;
+      : notes;
   });
   const fileName = (what: string) =>
-    (reader.book?.title || 'Notes').replace(/[\\/:*?"<>|]+/g, ' ').trim() + ` — ${what}`;
+    (reader.book.title || 'Notes').replace(/[\\/:*?"<>|]+/g, ' ').trim() + ` — ${what}`;
   function exportMd() {
     shell.saveText(fileName('notes.md'), contents.markdown(shown));
-    toast('Highlights exported.');
+    toast('Highlights exported');
   }
-  /** The same notes as W3C Web Annotations, for other tools (reader/webanno.ts). */
-  function exportAnno() {
-    const f = notesFile(
-      reader.book!,
-      shown.map(i => i.file),
-    );
-    shell.saveText(fileName('annotations.json'), JSON.stringify(toWebAnno(f), null, 1), 'json');
-    toast('Highlights exported as Web Annotations.');
+  /** Saves the same highlights as W3C Web Annotations, for other tools (reader/webanno.ts). */
+  async function exportAnno() {
+    shell.saveText(fileName('annotations.json'), await contents.annotations(shown), 'json');
+    toast('Highlights exported as Web Annotations');
   }
   const go = (it: NoteItem) => contents.go(Math.floor(it.col));
-  const marked = $derived.by(() => {
-    ui.layoutVersion;
-    return contents.bookmarks();
-  });
   function editNote(id: string) {
     ui.noteFor = id;
     ui.dialog = 'note';
@@ -66,42 +61,34 @@
 </script>
 
 {#if ui.contents}
-  <!-- a press anywhere else puts the panel away -->
+  <!-- A press outside the panel closes it. -->
   <div class="catch" aria-hidden="true" onpointerdown={() => contents.close()}></div>
   <aside class="contents" bind:this={panel} tabindex="-1" aria-label="Contents">
     <header>
       <div class="book">
-        <h2>{reader.book?.title}</h2>
-        {#if reader.book?.author}<p>{reader.book.author}</p>{/if}
+        <h2>{reader.book.title}</h2>
+        {#if reader.book.author}<p>{reader.book.author}</p>{/if}
       </div>
       <button class="close" onclick={() => contents.close()} aria-label="Close" title="Close (Esc)">
         <Icon sign="close" size={16} />
       </button>
     </header>
 
-    <div class="tabs" role="tablist" aria-label="Show">
-      <button role="tab" aria-selected={cs.tab === 'contents'} onclick={() => contents.setTab('contents')}>
-        Contents
-      </button>
-      {#if features.highlights}<button
-          role="tab"
-          aria-selected={cs.tab === 'bookmarks'}
-          onclick={() => contents.setTab('bookmarks')}
-        >
-          Bookmarks
-        </button>{/if}
-      <button role="tab" aria-selected={cs.tab === 'highlights'} onclick={() => contents.setTab('highlights')}>
-        Highlights
-      </button>
-    </div>
+    {#if features.highlights}
+      <div class="tabs" role="group" aria-label="Show">
+        <button aria-pressed={cs.tab === 'contents'} onclick={() => (cs.tab = 'contents')}>Contents</button>
+        <button aria-pressed={cs.tab === 'bookmarks'} onclick={() => (cs.tab = 'bookmarks')}> Bookmarks </button>
+        <button aria-pressed={cs.tab === 'highlights'} onclick={() => (cs.tab = 'highlights')}> Highlights </button>
+      </div>
+    {/if}
 
     {#if cs.tab === 'contents'}
       <nav class="list" aria-label="Chapters">
-        {#each cs.chapters as c (c.sec)}
+        {#each chapters as c (c.sec)}
           <button
             class={['row', { read: c.read }]}
             aria-current={c.current ? 'true' : undefined}
-            onclick={() => contents.go(reader.strip!.secStart[c.sec])}
+            onclick={() => contents.go(reader.strip.secStart[c.sec])}
           >
             <span class="t" lang={ui.lang}>{c.title}</span>
             <span class="p">{c.page}</span>
@@ -109,7 +96,7 @@
         {/each}
       </nav>
     {:else if cs.tab === 'bookmarks'}
-      <!-- the pages marked to come back to, in the book's order -->
+      <!-- The bookmarks, in the order of the book. -->
       <div class="list bms">
         {#if !marked.length}<p class="empty">No bookmarks yet.</p>{/if}
         {#each marked as b (b.id)}
@@ -135,11 +122,11 @@
         <input
           class="filter"
           type="search"
-          placeholder="Filter your highlights"
+          placeholder="Filter highlights"
           bind:value={filter}
-          aria-label="Filter the highlights"
+          aria-label="Filter highlights"
         />
-        {#if !cs.notes.length}
+        {#if !notes.length}
           <p class="empty">No highlights yet.</p>
         {:else if !shown.length}
           <p class="empty">Nothing matches “{filter}”.</p>
@@ -152,18 +139,11 @@
             <div class="acts">
               <button onclick={() => editNote(it.id)}>{it.note ? 'Edit note' : 'Add note'}</button>
               <button onclick={() => contents.copy(contents.citeEntry(it))}>Copy</button>
-              <button
-                onclick={() => {
-                  reader.marking.unhighlight(it.id);
-                  contents.buildNotebook();
-                }}
-              >
-                Remove
-              </button>
+              <button onclick={() => reader.marking.unhighlight(it.id)}>Remove</button>
             </div>
           </article>
         {/each}
-        {#if cs.notes.length}
+        {#if notes.length}
           <footer>
             <button disabled={!shown.length} onclick={() => contents.copy(contents.markdown(shown))}>
               Copy as Markdown
@@ -252,7 +232,7 @@
     color: var(--ink-2);
     cursor: pointer;
   }
-  .tabs [aria-selected='true'] {
+  .tabs [aria-pressed='true'] {
     background: var(--surface);
     color: var(--ink);
     box-shadow: 0 0 0 0.5px var(--rule);
@@ -289,7 +269,7 @@
     font-size: var(--t-m);
   }
   .row .p {
-    font-size: var(--t-xs);
+    font-size: var(--t-s);
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
   }
@@ -307,8 +287,8 @@
   :global(html:not(.touchui)) .close:hover {
     background: var(--hover);
   }
-  /* (on a row's tint, the current or the one under the pointer, the quieter words step up an
-     ink: the quiet ink is fitted to 4.5:1 on the panel's paper, not on a tint over it) */
+  /* On a tinted row (the current one, or the one under the pointer) this text is in --ink-2. The
+     contrast of --ink-3 is 4.5:1 on the panel's background, but less on the tint. */
   .row[aria-current='true'] .p,
   :global(html:not(.touchui)) .row:hover .p,
   :global(html:not(.touchui)) .row.read:hover .t {
@@ -338,7 +318,7 @@
   }
   h3 {
     margin: 10px 10px 0;
-    font: 600 var(--t-xs) / 1.3 var(--f-ui);
+    font: 600 var(--t-s) / 1.3 var(--f-ui);
     color: var(--ink-3);
   }
   .item {
@@ -356,7 +336,7 @@
     background: none;
     padding: 0;
     text-align: left;
-    /* (a highlight over several paragraphs: a blank line between them) */
+    /* A highlight over several paragraphs has a blank line between them. */
     white-space: pre-line;
     cursor: pointer;
     font: italic 400 var(--t-s) / 1.45 var(--f-book);
@@ -378,7 +358,7 @@
     border: 0;
     background: none;
     padding: 0;
-    font: 500 var(--t-xs) / 1.6 var(--f-ui);
+    font: 500 var(--t-s) / 1.6 var(--f-ui);
     color: var(--accent);
     cursor: pointer;
   }
@@ -426,7 +406,7 @@
   }
   .bmk .p,
   .bmk .d {
-    font-size: var(--t-xs);
+    font-size: var(--t-s);
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
   }
@@ -456,7 +436,7 @@
   :global(html:not(.touchui)) .bmk .rm:hover {
     background: var(--hover);
   }
-  /* a phone: the whole width, from the top under the status bar */
+  /* On a phone the panel has the whole width. */
   @media (max-width: 640px) {
     .contents {
       width: 100%;

@@ -1,19 +1,20 @@
-// A book's cover as a shelf or a <typeset-open> shows it: its picture, or its title on a plain
-// board.
+// Shared code for the covers in <typeset-library> and <typeset-open>: an image, or the title on a
+// plain background.
 
-/** An EPUB's cover, as an object URL, or null (cover.js, fetched when a cover is first shown);
- *  who asked for it lets it go.
+/** The cover of an EPUB as an object URL, or null. cover.js is loaded at the first call. The caller
+ *  frees the URL with `letGo`.
  *  @param {string} src
  *  @returns {Promise<string | null>} */
 export const epubCover = src => import('./cover.js').then(c => c.epubCover(src)).catch(() => null);
-/** @param {Promise<string | null> | undefined} cover */
+/** Frees the object URL of a cover.
+ *  @param {Promise<string | null> | undefined} cover */
 export const letGo = cover => void cover?.then(url => url && URL.revokeObjectURL(url));
 
-/** Whether a book's address is an EPUB's, which may have a cover of its own.
+/** Whether a URL ends in .epub.
  *  @param {string | null | undefined} src */
 export const isEpub = src => /\.epub([?#]|$)/i.test(src ?? '');
 
-/** The cover's picture, as a style.
+/** The value of `background-image` for a cover's URL.
  *  @param {string} cover */
 export const pictureOf = cover => `url("${new URL(cover, document.baseURI).href.replace(/"/g, '%22')}")`;
 

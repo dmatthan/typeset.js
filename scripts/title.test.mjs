@@ -1,4 +1,4 @@
-// The pull request title rule (title.mjs), case by case: node --test 'scripts/*.test.mjs'
+// Tests of title.mjs: node --test 'scripts/*.test.mjs'
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { titleProblem } from './title.mjs';
@@ -8,6 +8,7 @@ test('titles in the convention pass', () => {
     'fix(press): break web addresses after slashes',
     'docs(repo): add contributing guide, security policy and templates',
     'build(deps): bump zip from 9.0.2 to 9.1.0',
+    `build(deps): ${'a'.repeat(70)}`,
     'feat(reader)!: drop the first notes format',
     'refactor(press): lift `fill_pre` out of set_paras',
   ])

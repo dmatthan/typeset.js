@@ -1,105 +1,101 @@
 # Changelog
 
-What a release changes for a site with typeset.js, and for its readers. The rest is in the commit
-history.
+Changes that affect sites using typeset.js and their users. Earlier and internal changes are in the
+commit history.
 
-## 0.5.0 (2026-12-23)
+## 0.5.0 (2026-12-24)
 
-### Features
+### Upgrading from 0.4.0
 
-- **reader:** One highlight over a passage of several paragraphs (#130)
-- **ingest:** Say what more kinds of files are (#217)
-- **ingest:** Keep every page of a fixed-layout book, and say so (#226)
-- **package:** Turn the pages from the page, and a guide from epub.js (#230)
-- **reader:** Turn from right to left where the book says so (#231)
-- **reader:** Arrows in any box, unless the page turns them off (#239)
-- **reader:** Let a page scroll past the book in its box (#241)
-- **ui:** A box's arrows beside the page's number (#284)
-- **ui:** A box's foot in one row, its arrows in a capsule (#288)
-- **package:** Where a book opens and how it is set, from its HTML (#289)
-- **package:** The contents, and where the reader is, told to the page (#290)
-- **package:** Find in the book from a page's script (#291)
-- **package:** A reader's highlights in a page's hands (#294)
-- **package, breaking:** A book is a page's shape by itself (#298)
-- **package:** typeset.js/react, the elements in React's types (#304)
-- **package:** Places as EPUB CFIs, told and gone to (#305)
-- **package:** A reader's highlights put back, and one pressed told (#321)
-- **ingest:** Lists keep their numbers and nest (#329)
-- **ingest:** Text struck through, and code in a sentence, read as such (#345)
-- **ingest:** A Word file's tables, pictures and links are read (#353)
-- **package:** Attributes changed later set the book where it is (#360)
-- **package:** A book from a file the page has (#362)
-- **press:** Punctuation hung in the margins (#366)
+All attributes, events and methods of 0.4.0 still work. After the update, run `npx typeset.js` again
+for the reader's folder. These defaults and requirements have changed:
 
-### Fixes
+- **Size:** a `<typeset-book>` without a size in CSS is 500 by 650 px and centred. It used to have
+  the width of its container and 70% of the window's height. For the earlier size, set
+  `typeset-book { width: 100%; height: 70vh; }`.
+- **Scrolling:** in its box, a book is no longer turned by the mouse wheel or by vertical swipes,
+  which scroll the page. They still turn a book that fills the window.
+- **Arrows:** page arrows are shown at every size and on touch screens. `off="arrows"` removes them.
+- **Loading:** a book far down the page is fetched, and `typeset-ready` dispatched, when the user
+  scrolls near it.
+- **Notes:** a note is opened from the dot beside its line. The notes beside the text and their `;`
+  key are removed.
+- **Node.js:** `npx typeset.js` requires version 22 or later.
 
-- **deps:** Update dependencies with security advisories (#49)
-- **ingest:** Name no product in the importers' messages (#52)
-- **engine:** Align doc comments and build report with serde (#112)
-- **ui:** Draw the focus ring for the keyboard only, in one rule (#127)
-- **press:** Keep words' widths by their text, not a hash of it (#160)
-- **press:** Measure a space in the style of its text (#172)
-- **engine:** Follow short paragraphs and unspaced writing (#181)
-- **ingest:** Keep what a block holds beside its words (#177)
-- **press:** Lay out long unbroken lines without a crash or a freeze (#179)
-- **package:** Keep a site's own files when updating the reader's folder (#185)
-- **ingest:** Read deeply nested pages, and answer when the engine stops (#183)
-- **package:** Open, change and close an embedded book reliably (#187)
-- **reader:** Keep what a full storage could not take, and say so (#193)
-- **package:** Show typeset-open's cover, and open its link as the book (#189)
-- **reader:** Keep the place in a book left or changed while it opens (#195)
-- **reader:** Fetch a typeface again that did not come (#197)
-- **ingest:** Keep short sections and those named like the book (#199)
-- **press:** Hyphens at soft hyphens, headings and wide tables in place (#207)
-- **ingest:** Keep notes and links wherever a book puts them (#201)
-- **ingest:** Read older encodings, tall cells and numbered verses (#203)
-- **ingest:** Keep all the text of Word, Markdown and text files (#205)
-- **reader:** Carry a reader's place and bookmarks to a changed book (#221)
-- **ingest:** Write every note and comment where it belongs (#209)
-- **ingest:** Refuse a file that unpacks to more than a book (#211)
-- **package:** Read a remembered book again with a newer importer (#228)
-- **package:** Say when the reader's folder is not served (#229)
-- **reader:** Keep every corrected line inside its margin (#238)
-- **reader:** Draw only with the faces the lines were measured in (#245)
-- **package:** Let Safari's bars follow the book's paper (#249)
-- **ui:** Turn by the line's keys the way the pages run, in Safari too (#269)
-- **reader:** Centre the title page's title and a box's right arrow (#273)
-- **package:** Colour Safari's bars again after a phone is turned (#281)
-- **press:** Measure letters no bundled face has as they are drawn (#282)
-- **ui:** Labels and a note's quoted words whole (#280)
-- **ui:** A box's arrows keep to the bare paper beside the text (#279)
-- **package:** Bring Safari's bar back to the paper after a turn (#286)
-- **ui:** A box's arrows turn pages without bringing the bar (#293)
-- **ui:** Controls that go with the mouse, and a short row for two pages (#296)
-- **reader:** One type size in a box, for one page or two (#302)
-- **ingest:** A package file's elements read with a prefix or without (#322)
-- **reader:** The book's language told to screen readers and the browser (#324)
-- **package:** A shelf's book is heard, and covers let go (#326)
-- **press:** Words with an apostrophe or a note's mark hyphenated (#327)
-- **reader:** A book opens where the browser stores nothing (#335)
-- **package:** A book keeps its height while a phone app's bars slide (#341)
-- **package:** A library's paper reaches its books, its events typed (#350)
-- **package:** A book expands over the window from any part of a page (#349)
-- **press:** A table's cell keeps to its line where the table has room (#352)
-- **reader:** A page's colours change together, not the paper last (#370)
-- **press:** A dash ends a line and never starts one (#372)
-- **package:** The elements do what the README promises (#374)
-- **package:** A reader's folder with a part missing is said to be so (#376)
+### Added
+
+For your page:
+
+- `next()` and `prev()` turn the page.
+- `load(file)` and `open({ src: file })` open a `File`, `Blob` or `ArrayBuffer`.
+- `find()` searches the book and returns the matches.
+- Highlights can be read, added, changed, removed and restored: `highlight()`, `highlights()`,
+  `changeHighlight()`, `removeHighlight()`, `setHighlights()`, and the events `typeset-select`,
+  `typeset-highlights` and `typeset-press`.
+- Attributes for the opening position and the initial appearance: `start`, `size`, `margins`,
+  `line-spacing`, `columns`, `align` and `appearance`. Changing one of the appearance attributes,
+  `theme` or `paper` updates the open book in place.
+- `typeset-ready` includes the book's contents. `typeset-progress` includes the page, the number of
+  pages, and the section.
+- Positions as EPUB CFIs, in the events and in `goTo()` and `start`.
+- `goTo()` also accepts a section, a search result or a highlight.
+- `<typeset-open>` has a `close()` method. `<typeset-library>` has a `book` property, and takes
+  `start`, `paper` and the appearance attributes.
+- `typeset.js/react` adds the elements to React's JSX types.
+- A guide for migrating from epub.js, in the package's README.
+
+In the reader:
+
+- Books whose spine is marked right to left turn in that direction.
+- A highlight can extend over several paragraphs.
+- Punctuation at the ends of justified lines hangs partly in the margin.
+- Lists are nested and keep their numbers.
+- Strikethrough and inline code are shown.
+- Tables, images and links in Word files are shown.
+- Fixed-layout EPUBs keep all of their pages, shown as reflowed text and images.
+
+### Fixed
+
+Importing:
+
+- EPUB: short chapters, text beside images, SVG drawings, formulas, and notes in headings, verse,
+  tables and at the end of a chapter are no longer lost. Older encodings and package files with
+  prefixed elements are read.
+- Word: text boxes, numbered characters and hidden text are handled. Markdown: nested lists, tables
+  and the text of HTML are kept.
+- Damaged, deeply nested or very large files no longer stop the reader. A file that unpacks to more
+  than 1 GB is refused.
+
+Typesetting:
+
+- Letters that the bundled fonts lack, such as Hebrew, Arabic and Korean, are measured in the font
+  that the browser uses for them.
+- Words with an apostrophe or a note reference are hyphenated, and soft hyphens in the text are
+  used.
+- A line no longer begins with a dash.
+- Very long words, paragraphs, tables and code blocks are laid out without errors or long delays.
+- Wide tables fit the page, and headings stay with the text that follows them.
+
+Reading:
+
+- When the book's file has changed, `remember` restores the position, bookmarks and highlights by
+  their text.
+- A book opens in browsers that refuse storage. When the storage is full, or two tabs have the same
+  book open, highlights are no longer lost.
+- `Expand` fills the window from any part of a page, including inside an element with a `transform`.
+- In Safari on an iPhone, the browser's bars take the colour of a book that fills the window.
+- In the browsers inside other apps, a book is no longer laid out again when their toolbars slide.
+- `typeset-error` is dispatched when the reader's folder is missing or incomplete.
+- The language of the book is set for screen readers.
+- `npx typeset.js` keeps other files in the folder that it updates.
 
 ### Performance
 
-- **ui:** Show the themes' faces by small previews (#240)
-- **package:** Fetch a book as the reader nears it (#246)
-- **engine:** Fetch only the part of a fallback face a book needs (#266)
-- **reader:** A theme fetches the font files of the weights it sets (#325)
-- **model:** Words counted without looking at every script (#332)
-- **engine:** A book's characters read once, not five times (#334)
-- **reader:** Each typeface downloads only the weights it is read in (#338)
-- **wasm:** The whole engine compiled for size, a tenth less to load (#339)
-- **reader:** A book downloads only the typefaces its text is set in (#342)
-- **press:** A word is cut, and a space's kerning found, once (#343)
-- **engine:** The browser takes letters apart for find, not the engine (#344)
-- **ingest:** An EPUB is read in a quarter to a third less time (#361)
-- **reader:** A symbol fetches its face's symbols, not all of it (#363)
-- **reader:** A change of type is set at once, not after a timer (#364)
-- **reader:** A known book is taken in while its file is asked about (#369)
+Measured in Chromium on a desktop computer, with the sample book of this repository:
+
+| | 0.4.0 | 0.5.0 |
+| --- | --- | --- |
+| first visit, until the text is shown | 760 ms | 440 ms |
+| first visit at 10 Mbit/s | 4.5 s | 2.1 s |
+| first visit, compressed download | 3.4 MB | 1.9 MB |
+| change of type size | 113 ms | 55 ms |

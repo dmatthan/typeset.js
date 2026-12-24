@@ -1,8 +1,10 @@
-"""Writes a short manuscript as a writer would send it, for the importers' tests:
-   python3 bench/fixtures/manuscript.py     (needs LibreOffice for the .docx)
+"""Writes a short manuscript, for the tests of the importers.
 
-bench/fixtures/manuscript.md, and bench/fixtures/manuscript.docx written by LibreOffice
-from a flat ODT (so its styles, footnotes and runs are a real word processor's)."""
+    python3 bench/fixtures/manuscript.py      needs LibreOffice for the .docx
+
+manuscript.docx is converted from an ODT file by LibreOffice, so that it has the styles, footnotes
+and runs that a word processor writes.
+"""
 import os, subprocess, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))

@@ -1,9 +1,9 @@
-/* The reading surface. Lines arrive already broken by the press; the browser only draws
-   them. Every font setting here must match what the press measured with
-   (crates/press/src/shape.rs): the theme's families (--f-text), optical size = font size,
-   its weights (--wb, --wB) and axes (--fvs), letter and word spacing (--ls, --ws),
-   old-style proportional figures, all-small-caps (synthesised for faces without them),
-   superscripts at 0.7. Nothing may be synthesised by the browser. */
+/* The text of the page. The press has already broken it into lines, and the browser only draws
+   them. Every font setting here must match the one that the press measures with
+   (crates/press/src/shape.rs): the theme's families (--f-text), an optical size equal to the font
+   size, the weights (--wb, --wB) and axes (--fvs), letter and word spacing (--ls, --ws), old-style
+   proportional figures, small capitals (made from capitals for faces that have none), and
+   superscripts at 0.7. The browser's own font synthesis is off. */
 
 .reader {
   position: absolute;
@@ -22,9 +22,10 @@
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
-/* a book in its box on a page: a finger up or down over it scrolls that page (input.ts, the
-   wheel), which the frame lets through; across, it is the reader's. (Both ways let through:
-   with one held, Chromium drops every move with any of it, as a trackpad's all have.) */
+/* When the book is in its box, a vertical swipe or wheel movement scrolls the host page, and a
+   horizontal one is handled by the reader (reader/input.ts). Overscroll is allowed in both
+   directions, because if one is blocked, Chromium drops every movement that has any of it, and
+   nearly all movements on a trackpad do. */
 html.boxed,
 html.boxed body {
   overscroll-behavior: auto;
@@ -32,7 +33,7 @@ html.boxed body {
 .boxed .stage {
   touch-action: pan-y;
 }
-/* the page in view as a document, for a screen reader (spoken.ts): there, not seen */
+/* The page in view as a document for screen readers (reader/spoken.ts). It is hidden visually. */
 .spoken {
   position: absolute;
   width: 1px;
@@ -41,8 +42,8 @@ html.boxed body {
   clip-path: inset(50%);
   white-space: normal;
 }
-/* the controls at the foot's corners (Expand at its start, the menu at its end): level with
-   the foot's middle, as far from the corner as from the edge, shown with the bar */
+/* The controls in the corners of the foot: Expand at the start, the menu at the end. They are level
+   with the middle of the foot, and are shown with the bar. */
 .corner {
   position: absolute;
   z-index: 26;
@@ -63,8 +64,8 @@ html.boxed body {
   opacity: 1;
   visibility: visible;
 }
-/* on a touch screen, for a finger's 44 px; in a box on a page (`--pad`) as far from the foot
-   as from the side, as the top bar's buttons are from its top (ReaderView's .bar) */
+/* On a touch screen the buttons are 44 px. In a box (`--pad`) they are as far from the bottom as
+   from the side, like the buttons of the bar (`.bar` in ReaderView.svelte). */
 .touchui .corner {
   bottom: calc(var(--edge-bottom) + max((var(--foot, 52px) - var(--pad, 0px) - 44px) / 2, var(--pad, 0px) + 4px));
 }
@@ -81,7 +82,7 @@ html.boxed body {
   height: var(--colH);
   will-change: transform;
 }
-/* no paint containment: note dots sit in the gutter, outside the column */
+/* No paint containment, because the dots of a column's notes are outside it, in the gutter. */
 .col {
   position: absolute;
   top: 0;
@@ -89,14 +90,14 @@ html.boxed body {
   height: var(--colH);
   contain: size layout style;
 }
-/* The curtains: paper either side of the spread, so nothing beside it shows; the columns built
-   ahead of a turn pass under them like pages under a frame. Each begins at the middle of the
-   gutter (its inner half is the column's, for its note dots) and fades to paper within the outer
-   half, so a neighbour begins under paper (geometry.ts `spread`). Not a mask over the track:
-   WebKitGTK re-composited a masked track every frame. Static overlays above the track get their
-   own layers, so they are painted once and only composited while it moves (without this WebKitGTK
-   repainted them every frame). Each reaches 2 px past the window's edge: a layer's own edge is
-   rounded to the screen's pixels, and at a scale of 1.5 a neighbour showed in the last of them */
+/* The curtains: paper on both sides of the spread, which hides the columns that are drawn ahead of
+   a turn. Each begins in the middle of the gutter, because the inner half has the note dots of the
+   column in view, and fades to opaque within the outer half (`spread` in reader/geometry.ts). They
+   are used instead of a mask on the track, which WebKitGTK composites again in every frame. They
+   have layers of their own, so that they are painted once and only composited while the track
+   moves. WebKitGTK repainted them in every frame otherwise. Each extends 2 px past the edge of the
+   window: the edges of a layer are rounded to device pixels, and at a scale of 1.5 a neighbouring
+   column was visible in the last one. */
 .curtain {
   position: absolute;
   top: 0;
@@ -115,8 +116,8 @@ html.boxed body {
   right: -2px;
   background: linear-gradient(to right, transparent, var(--paper) var(--fade));
 }
-/* the page as it was, fading into the new one (hold.ts): on paper, over the text and the
-   curtains, under what stands by the text (cards, menus); every press is the page's */
+/* A copy of the old page that fades out over the new one (reader/hold.ts). It is above the text and
+   the curtains and below cards and menus. It takes no presses. */
 .hold {
   position: absolute;
   inset: 0;
@@ -150,13 +151,14 @@ html.boxed body {
   font-synthesis: none;
   font-feature-settings: normal;
 }
-.ln,
-.ln * {
+:is(.ln, .hline),
+:is(.ln, .hline) * {
   font-variation-settings:
     var(--fvs, 'wght' 400) 'opsz' var(--o),
     'wght' var(--w);
 }
-/* written right to left (render.ts rtl): from the right edge, the last line ending there */
+/* A paragraph written from right to left (`rtl` in reader/render.ts). It is aligned to the right,
+   including its last line. */
 .ln.rtl {
   direction: rtl;
   text-align: right;
@@ -178,22 +180,24 @@ html.boxed body {
 .ln.hy::after {
   content: '-';
 }
-.ln b,
+:is(.ln, .hline) b,
 .ln.hd {
   --w: var(--wB, 650);
+  --w-sc: var(--wB-sc);
   font-weight: var(--wB, 650);
 }
-.ln i {
+:is(.ln, .hline) i {
   font-style: italic;
 }
 .ln.sc2 {
   font-variant-caps: all-small-caps;
 }
-.ln .sc {
+:is(.ln, .hline) .sc {
   font-variant-caps: all-small-caps;
 }
-/* a face without small capitals: capitals at 0.78, tracked, a touch heavier (SC_* in shape.rs) */
-.synth-sc .ln .sc {
+/* For a face without small capitals: capitals at 0.78 of the size, with more letter spacing and a
+   little heavier (SC_* in shape.rs). */
+.synth-sc :is(.ln, .hline) .sc {
   font-variant-caps: normal;
   text-transform: uppercase;
   font-size: 0.78em;
@@ -225,8 +229,8 @@ html.boxed body {
 :is(.ln, .hline) sub {
   top: 0.2em;
 }
-/* code in a sentence, in a note too: the monospaced face, at a smaller size than the text as its
-   letters are larger (CODE_SCALE in shape.rs) */
+/* Code in a sentence or a note: the monospaced face, at a smaller size than the text, because its
+   letters are larger (CODE_SCALE in shape.rs). */
 code {
   font-family: 'JetBrains Mono', var(--f-text, var(--f-book));
   font-size: 0.82em;
@@ -234,7 +238,7 @@ code {
   font-variant-ligatures: none;
   font-variant-numeric: normal;
 }
-/* what marks a list's item, hung before its text: the press leaves it the room (fill.rs) */
+/* The marker of a list item, drawn before the text in the space that the press leaves (fill.rs). */
 .ln .bul {
   position: absolute;
   right: calc(100% + 0.45em);
@@ -262,13 +266,13 @@ code {
   text-align: center;
   color: var(--ink-3);
 }
-/* tables: cells are lines like any other, set ragged; rows are parted by a hairline */
+/* The cells of a table are ordinary lines, set ragged. There is a hairline between rows. */
 .trule {
   position: absolute;
   height: 1px;
   background: var(--rule);
 }
-/* links change colour and underline only: never the width the press measured */
+/* Links change only their colour and underline, because the press has measured their width. */
 :is(.ln, .hline) a {
   color: inherit;
   text-decoration: none;
@@ -295,7 +299,7 @@ html:not(.touchui) :is(.ln, .hline) a.xr:hover {
   text-decoration: underline dotted color-mix(in srgb, currentColor 35%, transparent);
   text-underline-offset: 0.2em;
 }
-/* images sit in whole rows, centred; they open large on a click */
+/* An image takes a whole number of rows and is centred. A click enlarges it. */
 .col .img {
   position: absolute;
   margin: 0;
@@ -317,12 +321,10 @@ html:not(.touchui) :is(.ln, .hline) a.xr:hover {
   outline-offset: 6px;
   border-radius: 3px;
 }
-/* A highlight is a soft rounded shape behind the words, one per line, slightly lighter at
-   the top. It is drawn by a pseudo-element so it adds no width: justification is untouched.
-   Its band is the face's height and a little (centred where the words sit), but never
-   taller than the lines are apart less a gap: set close, the bands of two lines would
-   overlap, and the overlap (twice the colour, a bright edge across the next line's
-   words) shows as a stripe, most by night. */
+/* A highlight is a rounded shape behind the words, one for each line, slightly lighter at the top.
+   It is a pseudo-element, so it adds no width to the line. It is a little higher than the face, but
+   always lower than the distance between lines: shapes that overlap have twice the colour there,
+   which is visible as a stripe across the words, most of all in the dark. */
 .ln mark.hl {
   color: inherit;
   background: none;
@@ -347,7 +349,7 @@ html:not(.touchui) :is(.ln, .hline) a.xr:hover {
 .ln mark.hl.he::before {
   right: -0.16em;
 }
-/* find: every hit faintly in the theme's accent, the current one firmly */
+/* The matches of a search have a light tint of the accent. The current match has a stronger one. */
 .ln mark.h5 {
   --hlc: color-mix(in srgb, var(--accent) 20%, transparent);
 }
@@ -369,7 +371,7 @@ html:not(.touchui) :is(.ln, .hline) a.xr:hover {
 .ln mark.h4 {
   --hlc: var(--hl4);
 }
-/* a note's dot in the gutter beside its line (render.ts noteDots); a press opens its note */
+/* A note's dot, in the gutter beside its line (`noteDots` in reader/render.ts). */
 .nd {
   position: absolute;
   width: 7px;
@@ -379,15 +381,16 @@ html:not(.touchui) :is(.ln, .hline) a.xr:hover {
   background: var(--accent);
   cursor: pointer;
 }
-/* (room for a finger round it, under every dot's own: two on a line are each their own) */
+/* A larger area for touch. It is below all the dots, so that two on one line can be told apart. */
 .nd::before {
   content: '';
   position: absolute;
   inset: -9px;
   z-index: -1;
 }
-/* the book's text is selected as anywhere: the browser's selection, and on a phone the
-   system's handles and menu (Copy, Look Up); beside the text nothing selects (input.ts) */
+/* The text of the book is selected with the browser's own selection, and on a phone with the
+   system's handles and menu (Copy, Look Up). Nothing beside the text can be selected
+   (reader/input.ts). */
 .track {
   user-select: text;
   -webkit-user-select: text;
@@ -448,19 +451,23 @@ html:not(.touchui) :is(.ln, .hline) a.xr:hover {
   text-wrap: balance;
   color: var(--ink);
 }
-/* a chapter's head as its book wrote it (render.ts headHTML): each line in the text's face at
-   its size, at the press's HEAD_LEADING (1.2: it counted the head's rows so; scripts/rules.mjs
-   holds them the same), centred, balanced, a break where the book has one */
+/* The heading of a chapter, with the lines that the book has (`headHTML` in reader/render.ts). Each
+   line is in the face of the text at its own size, centred and balanced. The line height is 1.2,
+   the same as HEAD_LEADING in the press, which counted the rows with it (scripts/rules.mjs). */
 .chead.own {
   gap: 0;
 }
 .chead .hline {
+  --o: var(--opsz);
+  --w: 400;
+  --w-sc: 430;
+  --ls: 0px;
   max-width: 100%;
   font: 400 calc(var(--fs) * var(--z)) / 1.2 var(--f-text, var(--f-book));
-  font-variation-settings: var(--fvs, 'wght' 400) 'wght' 400;
   font-synthesis: none;
   text-wrap: balance;
   white-space: pre-line;
+  overflow-wrap: anywhere;
   color: var(--ink);
 }
 .chead .hline.a0 {
@@ -471,23 +478,7 @@ html:not(.touchui) :is(.ln, .hline) a.xr:hover {
   align-self: flex-end;
   text-align: end;
 }
-.chead .hline i {
-  font-style: italic;
-}
-.chead .hline b {
-  font-weight: var(--wB, 650);
-}
-.chead .hline .sc {
-  font-variant-caps: all-small-caps;
-}
-.synth-sc .chead .hline .sc {
-  font-variant-caps: normal;
-  text-transform: uppercase;
-  font-size: 0.78em;
-  letter-spacing: 0.05em;
-}
-
-/* leaves: whole columns that are not running text */
+/* The title page and the last page: whole columns that are not running text. */
 .leaf {
   font-feature-settings: normal;
   position: absolute;
@@ -561,8 +552,8 @@ html:not(.touchui) :is(.ln, .hline) a.xr:hover {
   color: var(--ink-2);
 }
 
-/* rich blocks (reader/rich.ts): drawn in ink on transparent; on a dark paper the ink is
-   turned light, the hues kept */
+/* Rich blocks (reader/rich.ts) are dark ink on a transparent background. On dark paper their
+   lightness is inverted, and the hues stay the same. */
 .dark-paper figure.img.rich img {
   filter: invert(1) hue-rotate(180deg);
 }

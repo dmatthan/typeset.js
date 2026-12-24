@@ -46,6 +46,17 @@ fn a_contents_entry_that_points_inside_a_heading_begins_its_chapter_there() {
 }
 
 #[test]
+fn a_document_that_the_spine_names_twice_is_read_once() {
+    // its blocks would have the same keys the second time, and highlights are kept by key
+    let refs = r#"<itemref idref="c0"/><itemref idref="c1"/>"#;
+    let sections = [("One", "<p>First.</p>".to_string()), ("Two", "<p>Second.</p>".to_string())];
+    let book = common::book_of("T", "A", &sections, &[]);
+    let b = read(&common::edited(&book, "content.opf", |opf| opf.replace(refs, &refs.repeat(3))));
+    let titles: Vec<&str> = b.sections.iter().map(|s| s.title.as_str()).collect();
+    assert_eq!((titles, b.sources.len()), (vec!["One", "Two"], 2));
+}
+
+#[test]
 fn a_document_in_another_encoding_is_read_in_it() {
     let page = |enc: &str| {
         format!(
@@ -87,6 +98,18 @@ fn a_document_in_another_encoding_is_read_in_it() {
             b.sections[0].blocks[0].text
         );
     }
+}
+
+#[test]
+fn a_title_is_parted_from_its_subtitle_but_not_from_a_number() {
+    let told = |title: &str| {
+        let b = read(&book_of(title, "Ann Author", &[("One", "<p>Words of a chapter.</p>".into())], &[]));
+        (b.meta.title, b.meta.subtitle)
+    };
+    let pair = |title: &str, subtitle: &str| (title.to_string(), subtitle.to_string());
+    assert_eq!(told("Walden; Or, Life in the Woods"), pair("Walden", "Or, Life in the Woods"));
+    assert_eq!(told("Emma: A Novel"), pair("Emma", "A Novel"));
+    assert_eq!(told("2001: A Space Odyssey"), pair("2001: A Space Odyssey", ""));
 }
 
 #[test]

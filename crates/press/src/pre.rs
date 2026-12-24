@@ -1,18 +1,20 @@
-//! A code block set on the press's rows: in the monospace face, at the largest size up to
-//! 0.82 of the text's at which its longest line fits the measure; a line still too wide
-//! wraps at its last space that fits (or, with none, where it must), and goes on hung two
-//! characters in.
+//! Sets a block of preformatted text on the rows of the grid, in the monospaced face. Its size is
+//! the largest, up to 0.82 of the text's, at which the longest line fits the measure, but at least
+//! 0.55 of the text's. A line that is still too wide wraps at the last space that fits, or at any
+//! character if there is none. The lines after a wrap are indented by two characters.
 
 use crate::fill::{PLine, Para, Params, flag};
 use crate::shape::{CODE_SCALE, Measurer, Mono};
 use typeset_model::Block;
 use typeset_model::utf16::U16Cursor;
 
-/// A code block's lines, whole (never split across columns), a row above and below.
+/// The lines of a block of preformatted text. They are kept in one column if they fit, and have a
+/// row of space above and below.
 pub(crate) fn set_pre(m: &mut Measurer, mono: &mut Mono, b: &Block, bi: u32, p: &Params) -> Para {
     let em = p.typo.size;
-    // the largest size, up to CODE_SCALE of the text's, at which the longest line fits the measure
-    // (the face's advance is 0.6 em); below 0.55, lines wrap instead
+    // The largest size up to `CODE_SCALE` of the text's at which the longest line fits the measure,
+    // in steps of a quarter px. The face's advance is 0.6 em. Below 0.55 of the text's size, lines
+    // wrap instead.
     let longest = b.text.split('\n').map(|l| l.chars().count()).max().unwrap_or(1).max(1) as f32;
     let fit = p.measure / (longest * 0.6) * 0.99;
     let size = (((em * CODE_SCALE).min(fit) * 4.0).floor() / 4.0).max((em * 0.55 * 4.0).ceil() / 4.0);
@@ -27,12 +29,13 @@ pub(crate) fn set_pre(m: &mut Measurer, mono: &mut Mono, b: &Block, bi: u32, p: 
         let mut start = at;
         let end = at + line.len();
         let mut x = 0.0;
+        let mut chars = line.chars().count();
         loop {
             let room = p.measure - x;
             let rest = &b.text[start..end];
             let end_of = |n: usize| rest.char_indices().nth(n).map_or(end, |(i, _)| start + i);
-            let guess = ((room / (size * 0.6)) as usize).clamp(1, rest.chars().count().max(1));
-            let lo = longest_fit(rest.chars().count(), guess, |n| wide(&b.text[start..end_of(n)], mono, m) <= room);
+            let guess = ((room / (size * 0.6)) as usize).clamp(1, chars.max(1));
+            let lo = longest_fit(chars, guess, |n| wide(&b.text[start..end_of(n)], mono, m) <= room);
             let mut stop = end_of(lo);
             if stop == start {
                 stop = end.min(start + b.text[start..].chars().next().map(char::len_utf8).unwrap_or(0));
@@ -66,6 +69,7 @@ pub(crate) fn set_pre(m: &mut Measurer, mono: &mut Mono, b: &Block, bi: u32, p: 
             if next >= end {
                 break;
             }
+            chars -= b.text[start..next].chars().count();
             start = next;
             x = hang;
         }
@@ -74,12 +78,12 @@ pub(crate) fn set_pre(m: &mut Measurer, mono: &mut Mono, b: &Block, bi: u32, p: 
     Para { lines, space_before: 1, space_after: 1, keep_with_next: false, whole: true }
 }
 
-/// The most characters of a piece, of `chars` in all, that fit (`fits(n)`: the first `n`
-/// do). A piece only widens as it grows, so its length is searched for from `guess` (the
-/// face's advance), outward and then by halves: a line many times the measure costs a few
-/// measurements, not one per character.
+/// The greatest number of characters, up to `chars`, of which `fits` is true. A piece is wider with
+/// every character, so the search starts at `guess`, which is computed from the face's advance,
+/// goes on in steps that double, and then halves the interval. A line many times as wide as the
+/// measure then takes a few measurements and not one for each character.
 fn longest_fit(chars: usize, guess: usize, mut fits: impl FnMut(usize) -> bool) -> usize {
-    // `lo` characters fit, `hi` do not
+    // `lo` characters fit, and `hi` do not.
     let (mut lo, mut hi) = (0, chars + 1);
     let mut step = 1;
     if fits(guess) {

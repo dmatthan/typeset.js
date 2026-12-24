@@ -1,6 +1,6 @@
 <script lang="ts">
-  /** A dialog: a card over the page (from the foot on a phone), focus kept in it, Escape
-   *  or a press beside it closing it. */
+  /** A dialog: a card over the page, at the bottom of the window on a phone. Focus stays in it.
+   *  Escape or a press outside closes it. */
   import type { Snippet } from 'svelte';
   import { onMount } from 'svelte';
   import { wrapTab } from './focus';
@@ -8,21 +8,19 @@
   let {
     label,
     onclose,
-    onkey,
     children,
     wide = false,
   }: {
     label: string;
     onclose: () => void;
-    onkey?: (e: KeyboardEvent) => boolean;
     children: Snippet;
     wide?: boolean;
   } = $props();
   let dialog: HTMLElement;
   let shown = $state(false);
-  /** A press begun beside the dialog: only that puts it away (a touch screen's click for the
-   *  tap that opened the dialog comes after it is there, onto the backdrop, and must not close
-   *  it again). */
+  /** Set by a press on the backdrop. A click closes the dialog only after such a press: on a touch
+   *  screen, the click of the tap that opened the dialog arrives when the dialog is already there,
+   *  and lands on the backdrop. */
   let pressed = false;
   const prev = document.activeElement as HTMLElement | null;
 
@@ -31,14 +29,14 @@
       dialog.querySelector<HTMLElement>('[data-autofocus]') ||
       dialog.querySelector<HTMLElement>('button, input, [tabindex="0"]');
     first?.focus({ preventScroll: true });
-    requestAnimationFrame(() => {
+    const frame = requestAnimationFrame(() => {
       shown = true;
-      // a dialog opened from another is mounted before the
-      // other gives focus back to what opened it: the focus is taken back here
+      // When one dialog opens another, the new one is mounted before the old one returns the focus
+      // to the element that opened it. The focus is moved into the new dialog again here.
       if (!dialog.contains(document.activeElement)) first?.focus({ preventScroll: true });
     });
-    // focus outside the dialog (the control it was on went away, or the page took it)
-    // still closes it with Escape
+    // Escape also closes the dialog when the focus is outside it, for example because the focused
+    // control was removed.
     const lost = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !dialog.contains(document.activeElement)) {
         e.preventDefault();
@@ -47,6 +45,7 @@
     };
     addEventListener('keydown', lost);
     return () => {
+      cancelAnimationFrame(frame);
       removeEventListener('keydown', lost);
       prev?.focus?.({ preventScroll: true });
     };
@@ -59,11 +58,7 @@
       onclose();
       return;
     }
-    if (e.key === 'Tab') {
-      wrapTab(e, dialog);
-      return;
-    }
-    if (!e.ctrlKey && !e.metaKey && !e.altKey && onkey?.(e)) e.preventDefault();
+    if (e.key === 'Tab') wrapTab(e, dialog);
   }
 </script>
 
@@ -91,9 +86,9 @@
 </div>
 
 <style>
-  /* one row the height of the window, since a dialog's max-height is a share of its row; and
-     one column the width of the window, so that wide content shrinks or wraps on a small
-     phone and never widens the dialog past the screen */
+  /* The grid has one row of the window's height, because the dialog's max-height is a share of its
+     row, and one column of the window's width, so that wide content shrinks or wraps on a small
+     phone instead of widening the dialog. */
   .wrap {
     position: absolute;
     inset: var(--vv-top, 0px) 0 var(--kb, 0px) 0;
@@ -137,8 +132,8 @@
     overscroll-behavior: contain;
     padding: 24px 22px calc(22px + var(--edge-bottom));
     display: grid;
-    /* each row its whole height, in a low window too: else a row that scrolls of itself, such
-       as a note's quoted words, is pressed to nothing before the dialog scrolls */
+    /* Each row keeps its full height in a low window too. Otherwise a row that scrolls, such as the
+       quoted text of a note, would shrink to nothing before the dialog scrolls. */
     grid-auto-rows: max-content;
     grid-template-columns: minmax(0, 1fr);
     gap: 20px;

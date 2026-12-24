@@ -10,6 +10,3 @@ packages/typeset.js/LICENSE
 app/src/core/pkg/
 test-results/
 __pycache__/
-
-# your own notes and files, never committed
-.private/

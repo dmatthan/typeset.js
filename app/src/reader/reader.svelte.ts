@@ -1,17 +1,16 @@
-/** The reader: opens a book, lays it out, puts it on the page and moves it through it,
- *  and keeps what is open with it. Its other jobs are its collaborators: the look the text
- *  is set and painted in (appearance.ts), how far it has been read (progress.ts), bookmarks
- *  (bookmarks.svelte.ts), what a press on the text opens (references.ts), highlights (marking.ts),
- *  find (find.svelte.ts), the keyboard's cursor (cursor.ts), pictures (images.ts). */
+/** The class `Reader`: opens a book, lays it out, displays it and moves through it. Other modules
+ *  do the rest: theme and type (appearance.ts), the paragraphs read (progress.ts), bookmarks
+ *  (bookmarks.svelte.ts), notes, links and pictures in the text (references.ts, images.ts),
+ *  highlights (marking.ts), search (find.svelte.ts) and the keyboard's cursor (cursor.ts). */
 import type { BookData, Core, LayoutParams, Place } from '../core/types';
 import type { FontFile } from '../core/fonts';
 import { flushKV, kv, readAgain } from '../core/kv';
 import { nearest } from '../core/book';
-import { embedMoved, embedOpts } from '../core/embed';
+import { embedOpts } from '../core/embed';
 import { metrics, insets, type Metrics } from './geometry';
-import { Strip, parseLayout, type Anchor } from './strip';
+import { Strip, parseLayout, type Anchor, type SecLayout } from './strip';
 import { columnHTML, leafHTML, chapName } from './render';
-import { cfisOf, whereabouts } from './told';
+import { cfisOf, tellProgress, whereabouts } from './told';
 import { Surface } from './surface';
 import { Motion } from './motion';
 import { settings, reduceMotion } from './settings.svelte';
@@ -33,38 +32,35 @@ import { ReaderInput } from './input';
 import { Cursor } from './cursor';
 import { BookImages } from './images';
 
-/** Chapters asked of the engine at a time for the rest of the book (after the reader's
- *  own): a call of a few is a few tens of ms on a phone. */
+/** The number of chapters laid out in one call to the engine, after the first section. A call for a
+ *  few chapters takes a few tens of milliseconds on a phone. */
 const REST = 6;
 
-/** What the text is to be set to, and which layout begun this is (`Reader.gen`). */
+/** What a layout is made with. `gen` identifies the layout (`Reader.gen`). */
 interface To {
   gen: number;
   look: Resolved;
   M: Metrics;
-  /** The page as it was fades into the new (hold.ts). */
+  /** Whether the old page fades into the new one (hold.ts). */
   fade?: boolean;
 }
 
 export class Reader {
   /* ---------- the open book ---------- */
   core: Core;
-  book: BookData | null = null;
-  strip: Strip | null = null;
+  /** The open book's columns, and the user's highlights in it. Null until the book has loaded. */
+  opened: { strip: Strip; ownNotes: Annotations } | null = null;
   M!: Metrics;
-  /** First column of the focus window, at rest (state: what shows of the page in view,
-   *  its ribbon, its bookmark button, is worked out from it again when it lands). */
+  /** The first column in view when the track is at rest. It is reactive, because the ribbon and the
+   *  bookmark button depend on it. */
   cur = $state(0);
-  /** This reader's highlights and notes on the open book. */
-  ownNotes: Annotations | null = null;
-  /** Reading has begun: the first page is set and has the keys. */
+  /** Whether the first section is displayed. From then on the keys work. */
   reading = false;
-  /** Settles once the whole book is laid out for the parameters in use (until then the
-   *  columns of the sections not yet set are estimates): what travels to a place named
-   *  from outside waits for it. One promise until then, however many changes come
-   *  meanwhile: a superseded layout's is answered by the one that replaces it. */
+  /** Settles when the whole book is laid out with the current settings, or its layout has failed.
+   *  Until then the columns of the other sections are estimates, so a move to a place that the host
+   *  page names waits for this. A layout that replaces another settles the same promise. */
   whole: Promise<void> = Promise.resolve();
-  /** The column the way back returns to, while there is one. */
+  /** The column that `goBack` returns to, or null if the button is not shown. */
   returnTo: number | null = $state(null);
 
   /* ---------- the page ---------- */
@@ -72,51 +68,56 @@ export class Reader {
   surface!: Surface;
   motion!: Motion;
   input!: ReaderInput;
-  /** The page as it was, faded into the new one as the text is set again (hold.ts). */
+  /** The copy of the old page that fades out when the text is laid out again (hold.ts). */
   hold = new Hold();
 
-  /* ---------- what the reader does, by job ---------- */
-  /** The theme, its faces and calibration, and the page painted with them. */
+  /* ---------- the other modules ---------- */
+  /** The theme, its typefaces and calibration, and the styles on the page. */
   appearance = new Appearance(this);
-  /** Highlights, notes and the notebook they make (marking.ts). */
+  /** Highlights, notes and the notebook. */
   marking = new Marking(this);
-  /** Hears of a highlight pressed: the page's side (asked.ts). */
+  /** Called with a highlight's id when the user clicks or taps it (asked.ts). */
   onPress: ((id: string) => void) | null = null;
-  /** Marking from the keyboard (V). */
+  /** Highlighting from the keyboard (V). */
   cursor = new Cursor(this);
   finder = new Finder(this);
   bookmarks = new Bookmarks(this);
-  /** What this reader has read of the open book. */
+  /** The paragraphs of the open book that the user has read. */
   progress = new ReadingProgress(this);
   references = new References(this);
   images: BookImages;
-  /* ---------- bookkeeping ---------- */
-  /** Bumps with each layout begun: one another has replaced gives way to it. */
+  /* ---------- internal state ---------- */
+  /** Counts the layouts started. A layout stops when a newer one has started. */
   private gen = 0;
-  /** Bumps whenever the text is set with new parameters; a whole-book layout that
-   *  arrives for older parameters is dropped, one for the current ones always applies. */
+  /** Counts the layouts made with new parameters. While the rest of the book is laid out, a change
+   *  of this number stops it. A resize that only moves the columns does not change the number. */
   private paramGen = 0;
   private wholeLaid: (() => void) | null = null;
-  /** Over when the text being set is on the page, or another layout has taken its place; until
-   *  its typefaces have come (a download, perhaps), nothing waits for it. */
+  /** Called when the track is at rest (`setRest`). */
+  private rested: (() => void) | null = null;
+  /** Settles when the layout in progress is displayed, or a newer one has replaced it. It is
+   *  assigned only after that layout's fonts have loaded, so a slow font does not delay a newer
+   *  change. */
   private showing: Promise<unknown> = Promise.resolve();
-  /** Changes of the settings: how many there have been, how many the look last taken has (`take`),
-   *  and how many the text on the page is set for. While the first and the last differ, a
-   *  relayout, whatever asked for it, sets the text again even if the geometry is unchanged. */
+  /** Counts of the settings' changes: all of them (`made`), those in the look computed last
+   *  (`taken`), and those in the text displayed (`set`). While `made` and `set` differ, a relayout
+   *  lays the text out again even if the geometry is the same. */
   private changes = { made: 0, taken: 0, set: 0 };
   private opening = false;
-  /** The page changed while a book was opening: it is laid out again once open. */
+  /** Whether the page changed while the book was opening. It is then laid out again once open. */
   private relayoutDue = false;
   private resizeT = 0;
   private shownCol = -1;
   private saveT = 0;
-  /** A trip's way back: where the reader was and where the trip ended, as places in the
-   *  text (a relayout keeps them). Offered until the reader moves from where it ended. */
+  /** Where the user was before the last jump, and where the jump ended. Both are places in the
+   *  text, which a relayout does not change. Cleared when the user moves on from where the jump
+   *  ended. */
   private trip: { from: Anchor; to: Anchor } | null = null;
-  /** Highlights and find hits for a block, as the renderer draws them (hits first). */
+  /** The highlights and search results in a block. The results come first, because the renderer
+   *  draws the first of two that overlap. */
   private highlightsOf = (key: string) => {
     const f = this.finder.of(key),
-      a = this.ownNotes?.of(key);
+      a = this.ownNotes.of(key);
     return f && a ? [...f, ...a] : f || a;
   };
 
@@ -125,34 +126,44 @@ export class Reader {
     this.images = new BookImages(core, () => this.book);
   }
 
+  /** Only for code that runs while a book is open. */
+  get strip(): Strip {
+    return this.opened!.strip;
+  }
+  get book(): BookData {
+    return this.strip.book;
+  }
+  get ownNotes(): Annotations {
+    return this.opened!.ownNotes;
+  }
+
   /* ---------- mounting ---------- */
   mount(stage: HTMLElement, track: HTMLElement) {
     this.stage = stage;
     this.surface = new Surface(track, () => ({
-      strip: this.strip!,
+      strip: this.strip,
       M: this.M,
       column: col => this.columnHTML(col),
-      isLeaf: col => this.strip!.itemAt(col)?.type !== 'sect',
+      isLeaf: col => this.strip.itemAt(col)?.type !== 'sect',
     }));
     this.motion = new Motion({
-      min: () => 0,
-      max: () => Math.max(0, (this.strip?.N ?? 1) - (this.M?.N ?? 1)),
+      max: () => (this.M ? Math.max(0, this.strip.N - this.M.N) : 0),
       spread: () => this.M?.N ?? 1,
       reduced: reduceMotion,
       frame: (p, v, glided) => this.frame(p, v, glided),
-      glide: (at, times, t0) => {
-        if (this.strip) this.surface.glide(at, times, t0);
-      },
+      glide: (at, times, t0) => this.surface.glide(at, times, t0),
       rest: col => this.rest(col),
     });
     this.input = new ReaderInput(this);
     window.addEventListener('pagehide', () => {
       this.flush();
-      void flushKV();
+      flushKV();
     });
-    // (a phone switching apps hides the page without leaving it)
+    // Switching apps on a phone hides the page without a pagehide event.
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') this.flush();
+      if (document.visibilityState !== 'hidden') return;
+      this.flush();
+      flushKV();
     });
     new ResizeObserver(() => this.placeChanged()).observe(stage);
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.coloursChanged());
@@ -160,11 +171,11 @@ export class Reader {
     void this.appearance.prewarm();
   }
 
-  /** The stage's size changed, or whose place it is (a box on a page, the window: `ui.boxed`),
-   *  and often both: the page as it is, kept in the middle of the window until it rests, then
-   *  set again. */
+  /** Called when the stage was resized, or the book moved between its box and the window
+   *  (`ui.boxed`). Keeps the current columns centred, and lays the text out again 140 ms after the
+   *  last call. */
   placeChanged() {
-    if (!this.book) return;
+    if (!this.opened) return;
     if (this.opening) {
       this.relayoutDue = true;
       return;
@@ -174,18 +185,16 @@ export class Reader {
     this.resizeT = window.setTimeout(() => void this.relayout(), 140);
   }
 
-  /** Redraws the columns in view (marks, hits) without moving anything. */
+  /** Renders the columns in view again, for example after a search. Nothing moves. */
   repaint() {
-    if (this.strip) this.surface.reset(this.cur);
+    this.surface.reset(this.cur);
   }
 
-  /** Brings column col into view: a short way on a calm curve; a long way with a quick
-   *  fade, as the surface cannot build a hundred columns in passing. A trip past the
-   *  columns in view (the contents, the progress line, a link, a search) leaves a way back
-   *  to where the reader was (`goBack`); a trip the page around the reader asked for
-   *  (`trip` false) does not. */
+  /** Moves to column `col`: with an animation for up to 6 columns, otherwise with a quick fade,
+   *  because the surface does not build all the columns between. After a jump past the columns in
+   *  view (from the contents, the progress line, a link or a search), `goBack` returns to where the
+   *  user was. `trip` is false for a move by the host page, after which `goBack` does nothing. */
   async travelTo(col: number, trip = true) {
-    if (!this.strip) return;
     col = Math.max(0, Math.min(Math.max(0, this.strip.N - this.M.N), col));
     const d = Math.abs(col - this.cur);
     if (!d) return;
@@ -210,15 +219,15 @@ export class Reader {
   }
 
   private columnHTML(col: number): string {
-    const strip = this.strip!;
-    const it = strip.itemAt(col);
+    const strip = this.strip,
+      it = strip.itemAt(col);
     if (!it) return '';
     if (it.type === 'sect') return columnHTML(strip, col, this.M, this.highlightsOf, this.images.src);
     return leafHTML(strip, it);
   }
 
-  /** The page's style made `look`'s at `M`, in the frame the text set for them comes in
-   *  (`recompose` follows at once): never before it. */
+  /** Applies `look` and the geometry `M` to the page. `recompose` has to follow in the same frame,
+   *  so that the old text is never drawn in the new style. */
   private commit(look: Resolved, M: Metrics) {
     this.M = M;
     this.changes.set = this.changes.taken;
@@ -230,11 +239,11 @@ export class Reader {
     ui.phone = M.phone;
   }
 
-  /** The window resizing: the page as it is, kept in the middle of it (set again once it
-   *  rests: `relayout`), moved, not rebuilt. */
+  /** Centres the current columns while the window is resized. They are moved, not rendered again;
+   *  `relayout` follows when the resizing stops. */
   private recentre() {
     const M = this.M;
-    if (!M || !this.strip) return;
+    if (!M) return;
     const W = this.stage.clientWidth,
       cx = Math.round(W / 2),
       x0 = Math.round(cx - M.focusW / 2);
@@ -245,8 +254,9 @@ export class Reader {
   }
 
   /* ---------- open and layout ---------- */
-  /** Opens the page's book where it was left, and reading begins at once. Gives what stopped
-   *  it, if anything did (told to the page by what asked: Embed.svelte). */
+  /** Opens a book where the user left it, or else at `start`. Resolves when the first section is
+   *  displayed; the rest of the book is laid out after that (`whole`). Resolves to the error if it
+   *  failed. */
   async open(id: string, start?: (b: BookData) => Promise<Anchor | null>): Promise<Error | undefined> {
     const gen = ++this.gen;
     performance.mark('open');
@@ -254,16 +264,15 @@ export class Reader {
     try {
       const book = await this.core.open(id);
       performance.mark('open:book');
-      await readAgain(id);
-      this.book = book;
+      readAgain(id);
+      const strip = new Strip(book);
+      this.opened = { strip, ownNotes: new Annotations(book, strip.keyIndex) };
       themes.leading = book.leading;
       await this.images.measure(book).catch(() => {});
       this.bookmarks.load(id);
       this.progress.load(id);
-      this.strip = new Strip(book);
-      this.ownNotes = new Annotations(book, this.strip.keyIndex);
-      // notes made on another version of the text find their words again; if the engine cannot,
-      // they keep the places they had, and the book opens
+      // Highlights and bookmarks made in another version of the text are placed again by their
+      // words. If the engine fails, they keep their old places and the book opens.
       await Promise.all([this.ownNotes.place(this.core), this.bookmarks.place(this.core)]).catch(() => {});
       Object.assign(ui, { title: book.title, rtl: book.rtl, lang: book.lang, open: true });
       await new Promise(r => requestAnimationFrame(r));
@@ -275,28 +284,27 @@ export class Reader {
       });
       this.begin();
     } catch (e) {
-      // (the view put away again, for what the page is told: a book half open is not one)
-      this.book = null;
-      this.strip = null;
+      // The host page's commands run while `opened` is set, so it is cleared after a failure.
+      this.opened = null;
       ui.open = false;
       return e as Error;
     } finally {
       ui.busy = '';
       this.opening = false;
-      if (this.relayoutDue && this.book) {
+      if (this.relayoutDue && this.opened) {
         this.relayoutDue = false;
         void this.relayout();
       }
     }
   }
 
-  /** The look the settings ask for, to set the text in. */
+  /** The look that the settings ask for. Records which changes it includes. */
   private take() {
     this.changes.taken = this.changes.made;
     return this.appearance.wanted();
   }
 
-  /** The geometry for the stage as it is. */
+  /** The geometry for the stage's current size. */
   measure(size?: number, look = this.appearance.look) {
     return metrics(
       this.stage.clientWidth,
@@ -308,32 +316,45 @@ export class Reader {
     );
   }
 
-  /** Lays the book out: the section with `anchor` (none: where the reader is
-   *  then) is put on the page as soon as it is set, then the rest of the book. */
+  /** Lays out the section that contains `anchor` (if null, the section in view) and displays it,
+   *  then starts on the rest of the book (`whole`). */
   private async layoutFrom(anchor: Anchor | null, to: To) {
-    const strip = this.strip!,
-      book = this.book!;
+    const { strip, book } = this;
     if (!this.wholeLaid) this.whole = new Promise(r => (this.wholeLaid = r));
-    // (the numbers wait for the whole book's count: Progress.svelte)
+    // The page numbers keep their old values until the whole book is laid out (Progress.svelte).
     ui.settling = true;
     const near = anchor ?? strip.anchorAt(this.cur);
     let sec = 0;
     if (near && 'key' in near) sec = strip.keyIndex.get(near.key)?.[0] ?? 0;
     else if (near && 'sec' in near) sec = Math.max(0, Math.min(book.sections.length - 1, near.sec));
-    // (what this section is drawn in: the rest of the book's faces come with the rest of it)
+    // Only this section's fonts. `setRest` loads those of the other sections.
     const files = await facesReady(to.look, [book.sections[sec].f]);
     performance.mark('open:fonts');
     if (to.gen !== this.gen) return;
     const shown = this.show(sec, anchor, files, to);
     this.showing = shown.catch(() => {});
     const as = await shown;
-    if (as) await this.setRest(sec, as.p, as.pg, to.look);
+    if (as) void this.setRest(sec, as.p, as.pg, to.look);
   }
 
-  /** Sets a section, apart from the page, and puts the look and the text on it in one frame.
-   *  Gives what the rest is set by; nothing if a newer layout has taken this one's place. */
+  /** Called when the last layout started is complete, or has failed. */
+  private laid() {
+    ui.settling = false;
+    this.wholeLaid?.();
+    this.wholeLaid = null;
+  }
+
+  /** Reports a failed layout. The text stays as it is, and the next relayout does all of it. */
+  private failed(what: string, e: unknown) {
+    this.changes.set = NaN;
+    this.laid();
+    toast(`${what}: ${(e as Error).message}`, 5000);
+  }
+
+  /** Lays out one section, then replaces the page's style and text in one frame. Returns the
+   *  parameters for the rest of the book, or null if a newer layout has started. */
   private async show(sec: number, anchor: Anchor | null, files: FontFile[], { gen, look, M, fade }: To) {
-    const strip = this.strip!;
+    const { strip } = this;
     await this.appearance.calibrate(look, M);
     performance.mark('open:calibrated');
     if (gen !== this.gen) return null;
@@ -342,10 +363,10 @@ export class Reader {
     const first = parseLayout(await this.core.layout(strip.book.id, [sec], p, files));
     performance.mark('open:first-layout');
     if (gen !== this.gen) return null;
-    // the page as it is, then (in the same frame) the new: its style and its text together
+    // Copy the old page, then replace the style and the text, all in the same frame.
     const at = anchor ?? strip.anchorAt(this.cur),
       old = this.M;
-    if (fade && old)
+    if (fade && old && !reduceMotion())
       this.hold.take(
         this.stage,
         this.surface.track,
@@ -358,7 +379,7 @@ export class Reader {
     strip.layouts = first;
     this.recompose(at);
     if (fade && old) this.hold.release(this.lineOf(at), M.fs / old.fs);
-    // a book's first page, opening, comes in softly over its paper (at the calm pace)
+    // When a book opens, its first page fades in, in the time that `--calm` gives.
     else if (this.opening)
       this.surface.track.animate([{ opacity: 0 }, { opacity: 1 }], {
         duration: parseFloat(getComputedStyle(this.stage).getPropertyValue('--calm')) * 1000 || 300,
@@ -369,43 +390,56 @@ export class Reader {
     return { p, pg };
   }
 
-  /** Sets the rest of the book as section `sec`, on the page, is. */
+  /** Lays out the rest of the book with the parameters of section `sec`, which is displayed. */
   private async setRest(sec: number, p: LayoutParams, pg: number, look: Resolved) {
-    const strip = this.strip!,
-      book = strip.book;
-    // the rest, a few chapters a call, nearest first: the engine answers one call at a time,
-    // and a whole book in one is long (half a second on a desktop, seconds on a phone). A
-    // change made meanwhile goes between two calls, and a superseded layout asks for no more.
-    // (One call asked ahead, so the engine is never idle while the page takes an answer.)
+    const { strip, book } = this;
+    // A few chapters in each call, nearest first. The engine answers one call at a time, and a
+    // whole book in one call takes half a second on a desktop and seconds on a phone. This way a
+    // newer layout has to wait for two calls at most, and one that it replaces stops. The next call
+    // is made before the answer to the last one is read, so that the engine is never idle.
     const all = new Map(strip.layouts);
     const calls = nearest(book.sections.length, sec, REST);
     try {
       const files = await facesReady(look, [book.f, ...book.sections.map(s => s.f)]);
-      if (pg !== this.paramGen || this.strip !== strip) return;
+      if (pg !== this.paramGen) return;
       const ask = (i: number) => (i < calls.length ? this.core.layout(book.id, calls[i], p, files) : null);
       let next = ask(0);
       for (let i = 0; next; i++) {
         const buf = await next;
-        if (pg !== this.paramGen || this.strip !== strip) return;
+        if (pg !== this.paramGen) return;
         next = ask(i + 1);
         for (const [k, v] of parseLayout(buf)) all.set(k, v);
       }
     } catch (e) {
-      ui.settling = false;
-      toast(`Couldn’t lay out the book: ${(e as Error).message}`, 5000);
+      if (pg === this.paramGen) this.failed('Couldn’t lay out the book', e);
       return;
     }
     performance.mark('open:all-layout');
-    const keep = this.motion.moving ? null : strip.anchorAt(this.cur);
-    strip.layouts = all;
-    this.recompose(keep ?? strip.anchorAt(this.cur), true);
-    this.wholeLaid?.();
-    this.wholeLaid = null;
-    ui.settling = false;
+    // A turn in progress ends first.
+    if (this.motion.moving) await new Promise<void>(r => (this.rested = r));
+    if (pg !== this.paramGen) return;
+    this.join(all);
+    this.laid();
+  }
+
+  /** Puts the whole book's layout in place of the estimates. The columns in view stay as they are,
+   *  with any selection or note open on them. Only their numbers change, because the sections
+   *  before them had estimated lengths. */
+  private join(all: Map<number, SecLayout>) {
+    const { strip } = this;
+    const laid = new Map([...this.surface.rendered()].flatMap(([col, el]) => (strip.isLaid(col) ? [[el, col]] : [])));
+    const at = this.focusCols().find(col => strip.isLaid(col)) ?? this.cur;
+    const now = strip.complete(all),
+      by = now(at) - at;
+    this.cur = Math.max(0, Math.min(strip.N - this.M.N, this.cur + by));
+    this.motion.renumber(this.cur);
+    this.surface.renumber(by, this.cur, el => laid.has(el) && now(laid.get(el)!) === laid.get(el)! + by);
+    this.arrive(this.cur, true);
+    ui.layoutVersion++;
   }
 
   private recompose(anchor: Anchor | null, quiet = false) {
-    const strip = this.strip!;
+    const { strip } = this;
     strip.compose();
     this.cur = Math.min(Math.max(0, strip.N - this.M.N), Math.max(0, strip.resolve(anchor)));
     this.motion.jump(this.cur);
@@ -417,19 +451,17 @@ export class Reader {
   private inView() {
     return Array.from({ length: this.M.N }, (_, i) => this.surface.columnEl(this.cur + i));
   }
-  /** Where the line at `a` begins on the page in view. */
+  /** Where the line that contains `a` begins on the page in view, in the stage's coordinates. */
   private lineOf(a: Anchor | null | undefined) {
-    const h = a && 'key' in a ? this.strip!.keyIndex.get(a.key) : null;
+    const h = a && 'key' in a ? this.strip.keyIndex.get(a.key) : null;
     if (!a || !h || !('key' in a)) return null;
-    const cols = this.inView().filter(
-      (c, i): c is HTMLElement => !!c && this.strip!.itemAt(this.cur + i)?.sec === h[0],
-    );
+    const cols = this.inView().filter((c, i): c is HTMLElement => !!c && this.strip.itemAt(this.cur + i)?.sec === h[0]);
     return lineStart(this.stage, cols, h[1], a.off);
   }
 
   async relayout() {
-    if (!this.book || !this.strip) return;
-    // (not a line set yet: the opening goes on to its place, then this)
+    if (!this.opened) return;
+    // The first section is not laid out yet: finish opening, then lay out again.
     if (this.opening && !this.strip.layouts.size) {
       this.relayoutDue = true;
       return;
@@ -450,7 +482,7 @@ export class Reader {
       M.N === old.N
     )
       return;
-    // same measure and rows: the text need not be set again, only the window moves
+    // The lines stay the same. Only the position and number of the columns in view change.
     if (!force && old && M.fs === old.fs && M.colW === old.colW && M.rows === old.rows && M.headRows === old.headRows) {
       const at = this.strip.anchorAt(this.cur);
       this.commit(look, M);
@@ -460,70 +492,68 @@ export class Reader {
     try {
       await this.layoutFrom(null, { gen, look, M, fade: true });
     } catch (e) {
-      // the page stays as it was, and the next change sets it
-      if (gen !== this.gen) return;
-      ui.settling = false;
-      toast(`Couldn’t set the page: ${(e as Error).message}`, 5000);
+      if (gen === this.gen) this.failed('Couldn’t apply the change', e);
     }
   }
-  /** A setting that the text is set by has changed: the text is set for it at once, and those
-   *  that change while it is being set go in together after (a slider drawn along, a held key). */
+  /** Called when a setting that affects the layout has changed. Lays the text out again at once.
+   *  Changes made while that is in progress (dragging a slider, holding a key) are applied together
+   *  after it. */
   async settingsChanged() {
-    if (!this.strip) return;
+    if (!this.opened) return;
     this.changes.made++;
     await this.showing;
-    // (set already, with another's change)
-    if (this.changes.made === this.changes.taken) return this.whole;
-    await this.relayout();
+    // A layout started in the meantime may already include this change.
+    if (this.changes.made !== this.changes.taken) await this.relayout();
+    return this.whole;
   }
-  /** The appearance has (light, dark), or a palette: painted at once, or, with text on its way
-   *  for other settings, together with it. */
+  /** Called when the colours have changed (light or dark, another palette). Paints them at once, or
+   *  together with the text if a layout for other settings is in progress. */
   coloursChanged() {
     if (this.changes.made !== this.changes.set) void this.relayout();
     else this.appearance.themeChanged();
   }
 
-  /** What the reader left in the book, kept. */
+  /** Stores the reading position and the paragraphs read. */
   flush() {
-    // (nothing of it set yet: the reader has not come to their place, and has changed nothing)
-    if (!this.book || !this.strip?.layouts.size) return;
+    // With no section laid out, the column in view is not the user's place yet.
+    if (!this.opened?.strip.layouts.size) return;
     clearTimeout(this.saveT);
     const id = this.book.id;
     kv.set('pos.' + id, this.strip.anchorAt(this.cur));
     this.progress.save(id);
   }
 
-  /** Reading begins: the keys go to the page. */
+  /** Called when the first section is displayed. The text takes the keyboard focus only if the
+   *  frame already has it: a book that opens in its box must not take it from the host page. */
   private begin() {
     this.reading = true;
-    this.stage.focus({ preventScroll: true });
+    if (document.hasFocus()) this.stage.focus({ preventScroll: true });
   }
 
   /* ---------- position and movement ---------- */
   headFor(col: number) {
-    const strip = this.strip!,
+    const { strip } = this,
       it = strip.itemAt(col),
       b = strip.book;
     if (!it) return '';
     if (it.type === 'title') return b.title;
     if (it.type === 'colophon') return embedOpts.endHref ? 'The end' : 'Finis';
     const s = b.sections[it.sec];
-    // a book without chapters is named by its title
+    // In a book without chapters the running head is the book's title.
     if (s.k === 0) return s.title || (b.sections.some(x => x.k === 1) ? 'Front matter' : b.title);
     return s.label && s.title ? `${s.num} · ${s.title}` : chapName(b, it.sec);
   }
 
-  /** Columns in the focus window at rest. */
+  /** The columns in view when the track is at rest. */
   focusCols(): number[] {
     const out: number[] = [];
-    for (let col = this.cur; col < Math.min(this.strip!.N, this.cur + this.M.N); col++) out.push(col);
+    for (let col = this.cur; col < Math.min(this.strip.N, this.cur + this.M.N); col++) out.push(col);
     return out;
   }
 
-  /** Every frame the track moves. */
+  /** Called for every frame in which the track moves. */
   private frame(p: number, v: number, glided = false) {
-    if (!this.strip) return;
-    // what stands by a line goes with it: a book's note at its marker, a selection and its menu
+    // A note and the menu of a selection are placed beside a line, so they close when it moves.
     if (ui.bookNote) ui.bookNote = null;
     if (ui.chip) ui.chip = null;
     unselect(this.stage);
@@ -536,18 +566,17 @@ export class Reader {
     }
   }
 
-  /** The track came to rest on a boundary. */
+  /** Called when the track comes to rest on a column. */
   private rest(col: number) {
-    if (!this.strip) return;
     this.cur = col;
     this.surface.rebase(col);
     this.surface.place(col);
     this.arrive(col);
   }
 
-  /** Back to where the reader was before the last trip. */
+  /** Returns to where the user was before the last jump. */
   goBack() {
-    if (!this.strip || !this.trip) return;
+    if (!this.trip) return;
     const col = this.strip.resolve(this.trip.from);
     this.trip = null;
     this.returnTo = null;
@@ -555,9 +584,11 @@ export class Reader {
   }
 
   private arrive(col: number, quiet = false) {
-    const strip = this.strip!;
+    const { strip } = this;
+    this.rested?.();
+    this.rested = null;
     this.shownCol = col;
-    // (the way back stays while the reader is where the trip ended)
+    // The button that returns to the previous place is shown until the user turns the page.
     if (this.trip && strip.resolve(this.trip.to) !== col) this.trip = null;
     this.returnTo = this.trip ? strip.resolve(this.trip.from) : null;
     ui.runhead = this.headFor(col);
@@ -567,16 +598,16 @@ export class Reader {
     this.progress.arrive(focus);
     clearTimeout(this.saveT);
     this.saveT = window.setTimeout(() => kv.set('pos.' + strip.book.id, strip.anchorAt(this.cur)), 400);
-    // (by the view's last column: a spread ends with the book's last on its right)
+    // The end is reached when the last column in view is the book's last, also in a spread.
     const last = focus[focus.length - 1] ?? col;
-    embedMoved(whereabouts(strip, focus.length ? focus : [col]), last >= strip.N - 1, async () => {
+    tellProgress(whereabouts(strip, focus.length ? focus : [col]), last >= strip.N - 1, async () => {
       const at = strip.anchorAt(focus[0] ?? col);
       if (!at || !('key' in at)) return null;
       const here: Place = [at.key, at.off];
       return (await cfisOf(this.core, strip.book, [[here, here]]))[0];
     });
-    // controls in leaves are reachable only while their leaf is in focus, and a screen
-    // reader hears a leaf only then; the text in view it hears as a document (spoken.ts)
+    // The controls in a leaf can be focused, and a screen reader reads the leaf, only while it is
+    // in view. The text in view is given to screen readers as a document (spoken.ts).
     for (const [c, el] of this.surface.rendered()) {
       for (const x of el.querySelectorAll<HTMLElement>('textarea, button, a[href]'))
         x.tabIndex = focus.includes(c) ? 0 : -1;
@@ -593,21 +624,20 @@ export class Reader {
     if (this.cursor.active) this.cursor.move(0);
   }
 
-  /** Moves to column col on a calm curve. */
+  /** Moves to column `col` with an animation. */
   go(col: number) {
-    if (this.strip) this.motion.toward(col);
+    this.motion.toward(col);
   }
 
-  /** A turn: the whole set in view (or `n` columns) on or back. */
+  /** Turns the page forwards (`d` 1) or back (-1), by all the columns in view or by `n`. */
   step(d: number, n?: number) {
-    if (!this.strip || ui.contents || ui.dialog) return;
+    if (ui.contents || ui.dialog) return;
     this.motion.tap(d, n);
   }
 
-  /** Lands on a column at once, with no animation of its own (what calls it animates, or
-   *  nothing should move: a book opening, a relayout). */
+  /** Moves to a column at once, without animation. */
   jump(col: number) {
-    this.cur = Math.max(0, Math.min(Math.max(0, this.strip!.N - this.M.N), col));
+    this.cur = Math.max(0, Math.min(Math.max(0, this.strip.N - this.M.N), col));
     this.motion.jump(this.cur);
     this.surface.reset(this.cur);
     this.arrive(this.cur);

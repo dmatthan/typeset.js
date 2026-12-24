@@ -1,14 +1,13 @@
-// A book's box keeps its height while a phone app's bars slide. A browser's `vh` stays as it is
-// while its bars come and go; the browser inside another app (the Google app's, on an iPhone)
-// has a view that itself grows and shrinks with them, `vh` with it, and a box measured in it, the
-// element's own height or a site's `80vh`, would set its book again at every scroll. Another
-// width (a phone turned, a page zoomed, a window split), or a height more than a quarter away,
-// is another size, and the box takes it.
+// Keeps the height of a book's box while the bars of a phone's browser slide in and out. In most
+// browsers `vh` does not change then. In the browser inside another app, such as the Google app on
+// an iPhone, the window is resized, and `vh` with it. A box with a height in `vh`, as the default
+// has, would then lay its book out again at every scroll. The box takes a new height only if the
+// window's width changes, or its height by more than a quarter.
 
 /** @type {WeakSet<HTMLElement>} */
 const known = new WeakSet();
 
-/** Watches a box, for as long as it is on its page.
+/** Watches a box until it is removed from the page.
  *  @param {HTMLElement} box */
 export function steady(box) {
   if (known.has(box)) return;
@@ -20,8 +19,8 @@ export function steady(box) {
   tall.style.height = '100vh';
   clip.append(tall);
   box.shadowRoot?.append(rule, clip);
-  // the window the box's height is for, `vh` as it last was, the box's height by itself, and
-  // whether it is kept at that
+  // The size of the window that the box's height belongs to, the last height of 100vh, the height
+  // that the page's styles give the box, and whether the box is kept at it.
   let width = 0,
     whole = 0,
     vh = 0,
@@ -29,12 +28,11 @@ export function steady(box) {
     kept = false;
   const keep = (/** @type {boolean} */ on) => {
     kept = on;
-    // (over the page's own rule for it, which is what moves)
+    // `!important`, because it is the page's own rule that changes the height.
     const h = `${own}px !important`;
     rule.textContent = on ? `:host(:not([open])) { height: ${h}; min-height: ${h}; max-height: ${h}; }` : '';
   };
-  // (as the window is resized, before the page is drawn for it: the box is never seen at the
-  // height it is not to have)
+  // The resize event comes before the next frame is drawn, so the changed height never shows.
   const resized = () => {
     if (!box.isConnected) {
       removeEventListener('resize', resized);
@@ -53,7 +51,7 @@ export function steady(box) {
     vh = now;
     if (!kept) own = box.offsetHeight;
   };
-  // (its height as the page changes it, the window as it was)
+  // The page has changed the box's height, and the window has the same size.
   const watch = new ResizeObserver(() => {
     if (!kept && tall.offsetHeight === vh) own = box.offsetHeight;
   });

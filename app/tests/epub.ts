@@ -1,7 +1,7 @@
 /** Small EPUBs made for a test. */
 import { crc32 } from 'node:zlib';
 
-/** A book in Hebrew whose pages turn from right to left, as its spine says. */
+/** A book in Hebrew. Its spine says that the pages turn from right to left. */
 export const hebrew = () =>
   epubOf(
     'בראשית',
@@ -12,7 +12,7 @@ export const hebrew = () =>
     'page-progression-direction="rtl"',
   );
 
-/** A story in Arabic, whose letters join, a line at a time in no two paragraphs alike. */
+/** A story in Arabic, a script whose letters join. No two paragraphs are the same. */
 export const arabic = () => {
   const words =
     'كان في قديم الزمان تاجر يسافر بين المدن يحمل الكتب من بلد إلى بلد وكان يقرأ في الطريق كل ليلة فإذا وصل إلى مدينة جديدة حكى لأهلها ما قرأ'.split(
@@ -29,7 +29,24 @@ export const arabic = () => {
   );
 };
 
-/** An EPUB of these pages (each its body), its metadata and what its spine says as given. */
+/** A story in Korean. In most fonts its syllables are narrower than Chinese characters. */
+export const korean = () => {
+  const words =
+    '옛날 어느 마을에 책을 좋아하는 상인이 살았다 그는 도시와 도시를 오가며 이야기를 모았고 밤마다 등불 아래에서 그것을 읽었다 새로운 곳에 닿으면 사람들에게 들려주었다'.split(
+      ' ',
+    );
+  const said = (n: number) => Array.from({ length: 40 + (n % 17) }, (_, i) => words[(i * 7 + n * 11) % words.length]);
+  return epubOf(
+    '이야기',
+    '<dc:language>ko</dc:language>',
+    [1, 2, 3].map(
+      i => `<h1>${i}</h1>` + Array.from({ length: 40 }, (_, n) => `<p>${said(i * 40 + n).join(' ')}.</p>`).join(''),
+    ),
+  );
+};
+
+/** An EPUB with one file for each of `pages`, which are the contents of `<body>`. `meta` is added
+ *  to the metadata, and `spine` is the attributes of `<spine>`. */
 export function epubOf(title: string, meta: string, pages: string[], spine = ''): Buffer {
   const each = (f: (i: number) => string) => pages.map((_, i) => f(i)).join('');
   return zipOf([
@@ -45,14 +62,16 @@ export function epubOf(title: string, meta: string, pages: string[], spine = '')
   ]);
 }
 
-/** A zip of these files, stored. */
+/** A zip archive of these files, not compressed. */
 export function zipOf(files: [string, string][]): Buffer {
   const parts: Buffer[] = [],
     list: Buffer[] = [];
   let at = 0;
   for (const [name, text] of files) {
     const data = Buffer.from(text);
-    // (version, flags, method, time, date; the sum, both sizes; the name's length, no extra)
+    // The fields that the local header and the central directory share: version, flags, method,
+    // time, date, CRC-32, compressed size, full size, and the lengths of the name and the extra
+    // field.
     const about = Buffer.alloc(26);
     about.writeUInt16LE(20, 0);
     about.writeUInt32LE(crc32(data), 10);

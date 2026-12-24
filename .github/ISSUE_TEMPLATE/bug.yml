@@ -1,5 +1,5 @@
 name: Bug
-description: Something behaves wrongly.
+description: Something does not work as documented or expected.
 labels: ["kind/bug"]
 body:
   - type: textarea
@@ -13,7 +13,7 @@ body:
     id: steps
     attributes:
       label: Steps to reproduce
-      description: The smallest sequence that shows it. Attach or link the book if it depends on one.
+      description: The shortest sequence that shows the problem. If it depends on a book, attach or link the file.
       placeholder: |
         1.
         2.

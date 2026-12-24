@@ -1,9 +1,9 @@
-//! The press: sets a book's text into lines and columns.
+//! Typesetting: sets a book's text into lines and columns.
 //!
-//! Output is a compact binary table (see [`encode`]) the reader maps straight into
-//! typed arrays.
+//! The result is a compact binary table (see [`encode`]), which the reader reads as typed arrays
+//! without copying it.
 
-pub mod brk;
+mod brk;
 pub mod fill;
 mod hang;
 pub mod hyph;
@@ -16,8 +16,8 @@ pub use fill::{PLine, Params, SectionLayout, flag};
 pub use shape::{Family, Ruler, Typeface, Typo, ignorable};
 use typeset_model::{Book, Head, SectionKind};
 
-/// A chapter head's line height, as a factor of each line's size (app/src/styles/reader.css
-/// sets the head's lines at it: scripts/rules.mjs holds the two the same).
+/// The line height of a chapter head, as a factor of each line's size. app/src/styles/reader.css
+/// has the same number, which scripts/rules.mjs checks.
 pub const HEAD_LEADING: f32 = 1.2;
 
 pub struct Press {
@@ -31,14 +31,16 @@ impl Press {
         Press { tf, measurer: None, mono: shape::Mono::default() }
     }
 
-    /// The monospaced face, for preformatted text and for code in a sentence.
+    /// Sets the monospaced face, which is used for preformatted text and for code within a
+    /// sentence.
     pub fn with_mono(mut self, mono: Option<Typeface>) -> Press {
         self.tf.mono = mono.as_ref().map(|m| m.families.clone()).unwrap_or_default();
         self.mono = shape::Mono::new(mono);
         self
     }
 
-    /// Lays out one section, hyphenated by `hyph` (the book's language's patterns) if given.
+    /// Lays out one section. `hyph` has the hyphenation patterns of the book's language, if there
+    /// are any.
     pub fn section(&mut self, book: &Book, index: usize, p: &Params, hyph: Option<&hyph::Patterns>) -> SectionLayout {
         let lang = hyph;
         let blang = &book.meta.lang;
@@ -47,8 +49,10 @@ impl Press {
             self.measurer = Some((blang.to_string(), shape::Measurer::new(&self.tf, p.typo, blang)));
         }
         let sec = &book.sections[index];
-        // a chapter's head: the book's own, or the house's rows (a Word or Markdown book's);
-        // two rows of text kept under it however tall
+        // The rows of the chapter head: those of the book's own head, or `p.head_rows` for the
+        // reader's, if the book has none (Word, Markdown). A head leaves at least two rows for text
+        // below it. In a column of fewer than four rows it gets two rows, and if they fill the
+        // column the text starts in the next one.
         let head_rows = match (sec.kind, &sec.head) {
             (SectionKind::Front, _) => 0,
             (_, Some(h)) => self.head_rows(h, p, blang),
@@ -59,62 +63,35 @@ impl Press {
         fill::layout_section(m, &mut self.mono, sec, &book.images, p, lang, head_rows)
     }
 
-    /// The rows a book's own head takes: each line broken at its own size as the text is
-    /// (first fit over the measure, each word in its style; a '\n' a break), set at
-    /// `HEAD_LEADING`, with the space above and below it, rounded up to whole rows.
+    /// The rows taken by a book's own head. Its lines are broken as the browser breaks them, each
+    /// at its own size and in the regular weight, with the line height `HEAD_LEADING`. The space
+    /// above and below is added, and the sum is rounded up to whole rows.
     fn head_rows(&self, h: &Head, p: &Params, lang: &str) -> u32 {
         let mut px = (h.above + h.below) * p.typo.size;
         for l in &h.lines {
-            let mut m = shape::Measurer::new(&self.tf, Typo { size: p.typo.size * l.size, ..p.typo }, lang);
-            let spans: Vec<(usize, usize, u8)> = l.block.spans().collect();
-            let style_at = |i: usize| spans.iter().find(|(s, e, _)| (*s..*e).contains(&i)).map_or(0, |x| x.2);
-            let mut lines = 0;
-            let mut at = 0;
-            for part in l.block.text.split('\n') {
-                lines += 1;
-                let (mut width, mut off) = (None::<f32>, at);
-                for w in part.split(' ') {
-                    let i = off;
-                    let space = if i > at { m.width(" ", style_at(i - 1)) } else { 0.0 };
-                    off += w.len() + 1;
-                    if w.is_empty() {
-                        continue;
-                    }
-                    let ww = m.width(w, style_at(i));
-                    width = Some(match width {
-                        Some(x) if x + space + ww > p.measure => {
-                            lines += 1;
-                            ww
-                        }
-                        Some(x) => x + space + ww,
-                        None => ww,
-                    });
-                }
-                at += part.len() + 1;
-            }
-            px += lines as f32 * l.size * p.typo.size * HEAD_LEADING;
+            let size = p.typo.size * l.size;
+            let typo = Typo { size, wght: shape::BODY_WGHT, ls: 0.0, ws: 0.0, ..p.typo };
+            let mut m = shape::Measurer::new(&self.tf, typo, lang);
+            let spans: Vec<_> = l.block.spans().collect();
+            px += brk::count_lines(&mut m, &l.block.text, &spans, p.measure) as f32 * size * HEAD_LEADING;
         }
         (px / p.lh).ceil() as u32
     }
 
-    /// Widths of probe strings in body text, for calibrating against the browser:
-    /// returns (exact, rounded to whole px, rounded to 1/60 px) for each.
+    /// The widths of sample strings in body text, which app/src/reader/calibrate.ts compares with
+    /// the browser's: exact, rounded to whole px, and rounded to 1/60 px.
     pub fn probe(&mut self, typo: &Typo, texts: &[&str]) -> Vec<(f32, f32, f32)> {
         let mut exact = shape::Measurer::new(&self.tf, Typo { round: false, app_units: false, ..*typo }, "en");
         let mut rounded = shape::Measurer::new(&self.tf, Typo { round: true, app_units: false, ..*typo }, "en");
         let mut sixtieths = shape::Measurer::new(&self.tf, Typo { round: false, app_units: true, ..*typo }, "en");
-        // word by word, as layout measures (and as browsers shape: no kerning across spaces);
-        // a probe starting "<i>" is measured in italic (diagnostics)
+        // The strings are measured word by word, as in a layout, and the kerning across spaces is
+        // added.
         let w = |m: &mut shape::Measurer, t: &str| -> f32 {
-            let (st, t) = match t.strip_prefix("<i>") {
-                Some(r) => (typeset_model::style::ITALIC, r),
-                None => (0, t),
-            };
             let words: Vec<&str> = t.split(' ').collect();
-            let mut w = words.iter().map(|x| m.width(x, st)).sum::<f32>() + (words.len() - 1) as f32 * m.width(" ", st);
+            let mut w = words.iter().map(|x| m.width(x, 0)).sum::<f32>() + (words.len() - 1) as f32 * m.width(" ", 0);
             for p in words.windows(2) {
                 if let (Some(l), Some(r)) = (p[0].chars().last(), p[1].chars().next()) {
-                    w += m.space_kern(l, st, st, r, st);
+                    w += m.space_kern(l, 0, 0, r, 0);
                 }
             }
             w
@@ -122,18 +99,18 @@ impl Press {
         texts.iter().map(|t| (w(&mut exact, t), w(&mut rounded, t), w(&mut sixtieths, t))).collect()
     }
 
-    /// Lays out every section in order.
+    /// Lays out every section, in order.
     pub fn book(&mut self, book: &Book, p: &Params, hyph: Option<&hyph::Patterns>) -> Vec<SectionLayout> {
         (0..book.sections.len()).map(|i| self.section(book, i, p, hyph)).collect()
     }
 }
 
-/// Words per line field count in the encoded table.
+/// The number of 32-bit words per line in the encoded table.
 pub const FIELDS: usize = 9;
 
-/// Encodes layouts as little-endian 32-bit words:
-/// `[n_sections, (index, cols, n_lines, head_rows) × n_sections, lines…]`, each line being
-/// `col, row, block, s, e, flags | spaces << 16` as u32 then `x, avail, natural` as f32.
+/// Encodes layouts as little-endian 32-bit words: `[n_sections, (index, cols, n_lines, head_rows) ×
+/// n_sections, lines…]`. Each line is `col, row, block, s, e, flags | spaces << 16` as u32, then
+/// `x, avail, natural` as f32.
 pub fn encode(layouts: &[(u32, &SectionLayout)]) -> Vec<u8> {
     let n_lines: usize = layouts.iter().map(|(_, l)| l.lines.len()).sum();
     let mut out: Vec<u8> = Vec::with_capacity(4 * (1 + 4 * layouts.len() + FIELDS * n_lines));

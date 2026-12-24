@@ -1,18 +1,19 @@
 <script lang="ts">
-  /** Where the reader is, in the band under the text (geometry.ts keeps it free). While
-   *  reading: each column's page number under it, nothing else (a page is a column, counted
-   *  over the whole book). With the bar (a tap, the pointer near the top or the foot): a
-   *  hairline through the book where the numbers were, and "N of Total" just below it; page
-   *  turns bring neither. Dragged (or its arrow keys), the line moves through the book, the
-   *  pages and the chapter following; let go, and the reader travels there. Only a drag
-   *  moves it, from wherever it is pressed and by as far as the hand goes: a press that
-   *  does not move goes nowhere (a range input goes to the point pressed: one stray tap would
-   *  be a jump far into the book), as a slider on Apple's devices. While the text
-   *  is set again (`ui.settling`) the numbers stay as they were, with the page held over it,
-   *  until the whole book's are known (a first pass only estimates the chapters before).
-   *  A book in its box on another site's page has quiet arrows about the middle of its foot, so
-   *  that a reader there sees at once that it turns: here they are clear of the text and take
-   *  nothing from its width. None bigger than the box (the reader as it is meant to be). */
+  /** The page numbers and the progress line, in the band under the text, which geometry.ts keeps
+   *  free. A page is a column, and pages are counted over the whole book.
+   *
+   *  While the controls are hidden, each column has its page number under it. While they are shown,
+   *  there is a line for the whole book instead, with "N of Total" under it. Dragging the line, or
+   *  its arrow keys, moves through the book: the page and the chapter are shown during the drag,
+   *  and the book moves when it ends. The drag is relative to where the press began, and a press
+   *  without a drag does nothing. A plain range input would go to the point pressed, so one
+   *  accidental tap would jump far into the book.
+   *
+   *  While the text is laid out again (`ui.settling`), the numbers stay as they were until the
+   *  whole book is laid out, because before that they are estimates.
+   *
+   *  When the book is in its box there are also arrows for the previous and next page. They are in
+   *  this band so that they do not take width from the text. */
   import Icon from './Icon.svelte';
   import type { Reader } from '../reader/reader.svelte';
   import { embedOpts } from '../core/embed';
@@ -23,8 +24,8 @@
   let dragging = $state(false),
     at = $state(0);
   let line: HTMLInputElement | undefined = $state();
-  // the hand on the line: where it was pressed, and the page then (a drag is a move of
-  // more than SLOP, a finger's tremble less)
+  // A press on the line: where it began, and the page at that time. It becomes a drag once it has
+  // moved by SLOP px, because a finger does not hold still.
   const SLOP = 8;
   let press: { x: number; from: number; id: number } | null = null;
   function down(e: PointerEvent) {
@@ -33,12 +34,12 @@
     try {
       (e.currentTarget as Element).setPointerCapture(e.pointerId);
     } catch {
-      /* (a pointer already gone) */
+      /* the pointer is already gone */
     }
   }
   function move(e: PointerEvent) {
     if (!press || e.pointerId !== press.id || !line) return;
-    // (the line runs the way the pages do)
+    // The line runs in the direction of the pages.
     const dx = (e.clientX - press.x) * (ui.rtl ? -1 : 1);
     if (!dragging && Math.abs(dx) < SLOP) return;
     dragging = true;
@@ -58,8 +59,8 @@
     press = null;
     dragging = false;
   };
-  /** In a book whose pages run from right to left, the Left arrow goes on. Browsers' sliders do so
-   *  by themselves, except Safari's, where Left always means less. */
+  /** In a book that is read from right to left, the Left arrow goes forward. The range inputs of
+   *  browsers do this themselves, except Safari's, where Left always goes back. */
   function sideways(e: KeyboardEvent) {
     const way = { ArrowLeft: 1, ArrowRight: -1 }[e.key];
     if (!ui.rtl || !way || !line || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -77,21 +78,21 @@
   const last = $derived(Math.min(pages, first + ui.cols - 1));
   const where = $derived(dragging ? reader.headFor(at) : ui.runhead);
   const fill = $derived(pages > 1 ? ((first - 1) / (pages - 1)) * 100 : 0);
-  // under the middle of each column in view (as the layout puts them)
+  // The middle of each column in view, in px, for its page number.
   const mids = $derived.by(() => {
     ui.layoutVersion;
     ui.cols;
     const M = reader.M;
     return M ? Array.from({ length: M.N }, (_, i) => slot(M, i) + M.colW / 2) : [];
   });
-  // The arrows stand at the two ends of a capsule, with the progress line between them.
-  // - With the bar, the capsule shows on the same surface as the corners' buttons, as tall and
-  //   level with them, so the foot is one row. While reading, only the arrows and page numbers
-  //   show; nothing moves between the two.
-  // - It lies clear of the corners' buttons (12 px in, 44 wide, 8 between), centred between the
-  //   page numbers and never reaching them. It is no longer for two pages than for one, so the
-  //   arrows are never far apart.
-  // - A box too narrow for all three has no capsule.
+  // The arrows are at the two ends of a capsule, with the progress line between them.
+  // - While the controls are shown, the capsule has the same background and height as the round
+  //   buttons in the corners, and is level with them. While reading, only the arrows and the page
+  //   numbers are shown, in the same places.
+  // - It keeps clear of the buttons in the corners (12 px from the edge, 44 px wide, with 8 px
+  //   between), and does not reach the page numbers beside it. For two pages it is no longer than
+  //   for one, so that the arrows are not far apart.
+  // - A box narrower than 280 px has no capsule.
   const LONG = 300,
     CLEAR = 64,
     ARROW = 44;
@@ -100,7 +101,8 @@
     const W = reader.M?.W ?? 0;
     if (!embedOpts.features.arrows || ui.place !== 'box' || W < 280 || !mids.length) return null;
     const mid = (mids[0] + mids.at(-1)!) / 2;
-    // (a number off the middle, half its own width and some air)
+    // The distances from the middle to the page numbers beside it. The capsule ends 26 px before
+    // them, which is half the width of a number and some space.
     const beside = mids.map(x => Math.abs(x - mid)).filter(d => d > 1);
     const width = Math.min(LONG, W - 2 * CLEAR, ...beside.map(d => 2 * (d - 26)));
     return { mid, width, line: width - 2 * (ARROW + 4) };
@@ -108,30 +110,30 @@
 </script>
 
 <div class={['progress', { shown: shown || dragging }]} bind:this={el}>
-  <!-- (nothing until the book has pages: a place in nothing means nothing) -->
+  {#if capsule}
+    <div class="capsule" style:left="{capsule.mid}px" style:width="{capsule.width}px">
+      <!-- The arrows move by one column, like the arrow keys. -->
+      {#each ['left', 'right'] as const as side (side)}
+        {const on = $derived((side === 'right') !== ui.rtl)}
+        {const name = $derived(on ? 'Next page' : 'Previous page')}
+        <button
+          class={['arrow', side, { gone: dragging }]}
+          onclick={() => reader.step(on ? 1 : -1, 1)}
+          disabled={on ? ui.page + ui.cols - 1 >= ui.pages : ui.page <= 1}
+          aria-label={name}
+          title="{name} ({side === 'left' ? '←' : '→'})"
+        >
+          <Icon sign={side} />
+        </button>
+      {/each}
+    </div>
+  {/if}
+  <!-- Nothing is shown until the number of pages is known. -->
   {#if pages}
     {#each mids as x, i}{#if page + i <= pages}<span class="pn" style:left="{x}px" aria-hidden="true">
           {page + i}
         </span>{/if}{/each}
-    {#if capsule}
-      <div class="capsule" style:left="{capsule.mid}px" style:width="{capsule.width}px">
-        <!-- (a page at a time, as an arrow key) -->
-        {#each ['left', 'right'] as const as side (side)}
-          {const on = $derived((side === 'right') !== ui.rtl)}
-          {const name = $derived(on ? 'Next page' : 'Previous page')}
-          <button
-            class={['arrow', side, { gone: dragging }]}
-            onclick={() => reader.step(on ? 1 : -1, 1)}
-            disabled={on ? page + ui.cols - 1 >= pages : page <= 1}
-            aria-label={name}
-            title="{name} ({side === 'left' ? '←' : '→'})"
-          >
-            <Icon sign={side} />
-          </button>
-        {/each}
-      </div>
-    {/if}
-    <!-- (the line in the grip, the hand's room around it: a press on either is the grip's) -->
+    <!-- The grip is the area to press, which is larger than the line in it. -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       class="grip"
@@ -171,13 +173,14 @@
 </div>
 
 <style>
-  /* the band under the text; its middle is where the numbers sit */
+  /* The band under the text. The page numbers are at the middle of its height. */
   .progress {
     position: absolute;
     left: 0;
     right: 0;
     bottom: var(--edge-bottom);
-    /* (in a box on a page the corners' buttons keep off its edges, `--pad`: level with them) */
+    /* In a box, the buttons in the corners are `--pad` farther from its edges. This is level with
+       those buttons. */
     height: max(var(--foot, 52px), min(2 * (var(--pad, 0px) + 26px), var(--foot, 52px) + var(--pad, 0px)));
     z-index: 4;
     pointer-events: none;
@@ -185,7 +188,7 @@
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
   }
-  /* (faded, then out of the way: visibility follows the fade at its end) */
+  /* These fade out and are then hidden: `visibility` changes at the end of the transition. */
   .pn,
   .where,
   input {
@@ -217,8 +220,8 @@
     box-shadow: 0 0 0 1px var(--rule);
     pointer-events: auto;
   }
-  /* (its ink alone answers the hand; the hand's room is more than is drawn: above and below,
-     and for a finger, while reading, out to the corner, whose button is away) */
+  /* Only the colour of the icon changes on hover. The area to press is larger than the icon. On a
+     touch screen it extends into the corner while the button there is hidden. */
   .arrow {
     position: absolute;
     top: 0;
@@ -239,7 +242,7 @@
       color var(--calm),
       opacity var(--quick);
   }
-  /* (the line's label takes in the chapter's name as it is dragged) */
+  /* During a drag the arrows are hidden, because the label then also has the chapter's name. */
   .arrow.gone {
     opacity: 0;
     pointer-events: none;
@@ -275,8 +278,8 @@
     opacity: 0.35;
     cursor: default;
   }
-  /* with the bar: the line takes the numbers' place, and the number steps down below it,
-     becoming "N of Total" on the way (both move down together, the one fading into the other) */
+  /* While the controls are shown, the line is where the numbers were. The numbers move down and
+     fade out as "N of Total" fades in at the same place. */
   .shown .pn {
     translate: -50% calc(-50% + 8px);
   }
@@ -285,7 +288,8 @@
     translate: -50% -50%;
     margin: 0;
     max-width: calc(100% - 32px);
-    /* (its line as tall as its face: it clips, for the ellipsis, and lost the foot of a g) */
+    /* The element is clipped for the ellipsis. At a line height of 1 that cuts off the bottom of a
+       g. */
     line-height: 1.4;
     overflow: hidden;
     white-space: nowrap;
@@ -293,8 +297,8 @@
     opacity: 0;
     visibility: hidden;
   }
-  /* (the input takes keys, and tells a screen reader where the reader is; the hand's
-     presses are the grip's, over the line and the band's height, for a finger) */
+  /* The input is there for the keyboard and for screen readers. A pointer uses the grip, which has
+     the height of the whole band. */
   input {
     left: 0;
     translate: 0 calc(-50% - 8px);
@@ -306,8 +310,8 @@
     -webkit-appearance: none;
     opacity: 0;
     pointer-events: none;
-    /* the line, read up to --fill: one value for both engines' tracks below (a rule naming
-       both pseudo-elements would be dropped whole by each engine, for the other's name) */
+    /* The line, filled up to `--fill`. It is a variable because the track needs a separate rule for
+       each browser engine below: an engine drops a rule that names the other's pseudo-element. */
     --track: linear-gradient(
       var(--on),
       color-mix(in oklab, var(--ink) 35%, transparent) var(--fill),
@@ -343,8 +347,7 @@
   .shown .where {
     translate: -50% calc(-50% + 8px);
   }
-  /* the line: a hairline, read up to where the reader is; the handle only while held, hovered or
-     focused */
+  /* The line is 2 px high. Its handle is visible only while it is held, hovered or focused. */
   input::-webkit-slider-runnable-track {
     height: 2px;
     border-radius: 1px;
@@ -386,8 +389,7 @@
   :global(html.keyed) input:focus-visible::-moz-range-thumb {
     opacity: 1;
   }
-  /* reached by the keyboard, the ring is on the handle: around the line it would be a box
-     the width of the page */
+  /* The focus ring is on the handle. Around the input it would be a box as wide as the line. */
   :global(html.keyed) input:focus-visible {
     outline: none;
   }

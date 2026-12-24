@@ -1,7 +1,7 @@
-/** The focus ring follows the keyboard: the page is marked `keyed` (tokens.css draws the
- *  ring under it) when Tab moves focus, or an arrow key does; the next press of a pointer
- *  takes it off. The browser's own rule (`:focus-visible`) also rings a text field tapped
- *  and whatever the reader focuses after any key at all, which no keyboard asked for. */
+/** Shows the focus ring only when the keyboard moved the focus. Tab, or an arrow key that moves the
+ *  focus, sets the class `keyed` on the root element, for which tokens.css draws the ring. The next
+ *  press of a pointer removes it. The browser's own rule, `:focus-visible`, also matches a text
+ *  field that was tapped, and an element that a script focused after any key press. */
 export function ringFollowsKeys() {
   const html = document.documentElement;
   let arrow = -Infinity;
@@ -13,8 +13,8 @@ export function ringFollowsKeys() {
     },
     true,
   );
-  // (an arrow that moved focus, in a menu or a list, at once or a frame later; one that
-  // turned the page moved none)
+  // An arrow key in a menu or a list moves the focus at once or a frame later. One that turns the
+  // page does not move it.
   addEventListener(
     'focusin',
     () => {

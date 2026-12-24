@@ -1,7 +1,6 @@
-# Dependency updates, weekly: minor and patch versions grouped into one pull request per
-# ecosystem, majors one by one; titled in the repository's convention (build(deps): …).
-# Crates that must move together are a group of their own, at any version: harfrust reads
-# fonts through read-fonts, and the press uses both, so they take one version of it.
+# Weekly dependency updates. Minor and patch versions are grouped into one pull request for each
+# ecosystem, and each major version has its own. harfrust and read-fonts are updated together,
+# because harfrust reads fonts through read-fonts and the press uses both.
 version: 2
 updates:
   - package-ecosystem: cargo
@@ -16,7 +15,7 @@ updates:
     directory: /app
     schedule: { interval: weekly }
     groups: { app: { update-types: [minor, patch] } }
-    # svelte-check takes TypeScript 5 or 6 (its peer range): 7 waits until it takes 7
+    # svelte-check does not support TypeScript 7 yet
     ignore: [{ dependency-name: typescript, versions: [">=7"] }]
     commit-message: { prefix: "build(deps)" }
     labels: [kind/deps]

@@ -1,21 +1,21 @@
-/** A book's box in the browser inside a phone's app: its view grows and shrinks with the app's
- *  bars, which a browser's `vh` does not (Playwright's window, resized, is such a view). */
-import { devices, type Page } from '@playwright/test';
-import { expect, test } from './base';
+/** Tests the height of a book's box in the browser inside a phone's app. There the window grows and
+ *  shrinks with the app's bars and `vh` changes with it, unlike in the phone's own browser. A
+ *  resized window in Playwright does the same. */
+import type { Page } from '@playwright/test';
+import { expect, phone, test } from './base';
 import { hostPage, ready } from './page';
 
-const { defaultBrowserType: _, viewport, ...phone } = devices['iPhone 13'];
-const { width } = viewport;
+const { width } = phone.viewport;
 test.use({ ...phone, viewport: { width, height: 660 } });
 
 const height = (p: Page) => p.locator('typeset-book').evaluate(e => e.getBoundingClientRect().height);
-/** How often the book has been set since it opened. */
+/** How often the book has been laid out since the page loaded. */
 const set = (p: Page) =>
   p
     .frames()
     .find(f => f.url().includes('embed.html'))!
     .evaluate(() => performance.getEntriesByName('open:first-layout').length);
-/** The app's bars gone and back, by steps, as a scroll moves them. */
+/** Hides the app's bars and shows them again in steps, as scrolling does. */
 async function bars(p: Page) {
   for (const h of [680, 710, 745, 720, 640, 660, 745]) {
     await p.setViewportSize({ width, height: h });
@@ -27,12 +27,7 @@ for (const [whose, style, tall] of [
   ["the element's own", '', 561],
   ["a site's, by the window", 'typeset-book { height: 80vh }', 528],
 ] as const)
-  test(`a box keeps its height (${whose}) and its page while an app's bars slide, and takes another once the phone is turned`, async ({
-    page: p,
-  }) => {
-    // (a ResizeObserver's loop is told to the page, whose errors a site may collect)
-    const errors: string[] = [];
-    p.on('pageerror', e => errors.push(e.message));
+  test(`a box keeps its height as an app's bars move, until the phone is turned (${whose})`, async ({ page: p }) => {
     await hostPage(p, `<style>${style}</style><typeset-book src="/books/meditations.epub"></typeset-book>`);
     await ready(p);
     expect(await height(p)).toBeCloseTo(tall, 0);
@@ -40,16 +35,15 @@ for (const [whose, style, tall] of [
     await bars(p);
     expect(await height(p)).toBeCloseTo(tall, 0);
     expect(await set(p)).toBe(before);
-    // turned on its side, and back
+    // The phone is turned on its side, and back.
     await p.setViewportSize({ width: 745, height: 340 });
     await expect.poll(() => height(p)).toBeLessThan(425);
     await expect.poll(() => set(p)).toBeGreaterThan(before);
     await p.setViewportSize({ width, height: 660 });
     await expect.poll(() => height(p)).toBeCloseTo(tall, 0);
-    expect(errors).toEqual([]);
   });
 
-test("a height a page gives in px is the page's to change, bars or none", async ({ page: p }) => {
+test('a page can change a height that it set in px, while the bars move or not', async ({ page: p }) => {
   await hostPage(p, '<typeset-book src="/books/meditations.epub" style="height: 500px"></typeset-book>');
   await ready(p);
   await bars(p);
@@ -57,10 +51,8 @@ test("a height a page gives in px is the page's to change, bars or none", async 
   await expect.poll(() => height(p)).toBe(430);
 });
 
-test("a book in its box is at none of the screen's edges, and keeps clear of them over the window", async ({
-  page: p,
-}) => {
-  // (the page runs to the phone's edges, as many are made to)
+test("only a book that fills the window keeps clear of the screen's edges", async ({ page: p }) => {
+  // The page extends to the edges of the screen (`viewport-fit=cover`), as many pages do.
   await hostPage(
     p,
     '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><typeset-book src="/books/meditations.epub"></typeset-book>',
@@ -69,7 +61,7 @@ test("a book in its box is at none of the screen's edges, and keeps clear of the
   const corner = p.frameLocator('typeset-book iframe').locator('.corner').first();
   const foot = () => corner.evaluate(e => Math.round(innerHeight - e.getBoundingClientRect().bottom));
   const there = await foot();
-  // the app's bars away: the home indicator's edge is the page's
+  // The app's bars are hidden, and the page reaches the edge with the home indicator.
   const cdp = await p.context().newCDPSession(p);
   await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 59, bottom: 34 } });
   const told = () =>

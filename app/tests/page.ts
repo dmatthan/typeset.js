@@ -1,15 +1,15 @@
-/** A page of an ordinary site with the reader on it, for the package's specs: typeset.js put
- *  in a folder of the site (served by Python's http.server, nothing of ours) and placed on
- *  its pages. The pages are the repository's examples/. */
-import { type Page } from '@playwright/test';
+/** Helpers for the tests of the package (package*.spec.ts), which run on a static site with the
+ *  reader in a folder (scripts/package-site.sh). */
+import type { Page } from '@playwright/test';
 import { expect } from './base';
 
-/** A page of this site (or of another, at `origin`, with the package from OTHER) with `body` on
- *  it and the package's element script; what its book says is collected in `heard`. */
+/** Opens a page with `body` and the package's element script. The page collects the reader's events
+ *  in `heard`, as pairs of a type and a detail. With `origin`, the page is on that site and loads
+ *  the package from OTHER. */
 export async function hostPage(p: Page, body: string, origin = '') {
   const elements = origin ? `${OTHER}/typeset/typeset.js` : '/typeset/typeset.js';
   const url = origin ? `${origin}/` : '/t/page.html';
-  // (a page as authors make them: sized for the device it is read on)
+  // The page has a viewport element, as most pages do, so that a phone shows it at its own width.
   await p.route(origin ? url : '**' + url, r =>
     r.fulfill({
       contentType: 'text/html',
@@ -21,26 +21,41 @@ export async function hostPage(p: Page, body: string, origin = '') {
   await p.goto(url);
 }
 
-/** The package's site as two sites on the web see it: a public address (a page on one may not
- *  frame a local address), its files from this test's server. */
+/** Serves the package's site at the address OTHER, with the files of this test's server. OTHER is a
+ *  public address, because a browser does not let a public page frame a local address. */
 export const OTHER = 'http://other.test';
 export async function kitSite(p: Page) {
   await p.context().route(`${OTHER}/**`, async r => {
     const res = await r.fetch({ url: r.request().url().replace(OTHER, 'http://127.0.0.1:8791') });
-    // (the element script crosses sites as a module: only with leave)
+    // The element script is a module, and a browser loads a module from another site only with this
+    // header.
     await r.fulfill({ response: res, headers: { ...res.headers(), 'access-control-allow-origin': '*' } });
   });
 }
 
+/** The reader's frame, to evaluate in. */
+export const readerFrame = (p: Page) => p.frames().find(f => f.url().includes('/embed.html'))!;
+
+/** The user's place as the slider gives it to a screen reader: "Page 12 of 324, III · …". */
+export const place = (p: Page) =>
+  p
+    .frameLocator('typeset-book iframe')
+    .getByRole('slider', { name: 'Place in the book' })
+    .getAttribute('aria-valuetext')
+    .then(v => v ?? '');
+
+/** The details of the events of a type that the page has received. */
 export const heardOf = (p: Page, type: string) =>
   p.evaluate(t => (window as any).heard.filter((h: any) => h[0] === t).map((h: any) => h[1]), type);
 
-/** The reader's bar brought up as a reader would: the pointer to its band, or (a finger)
- *  a tap in the middle of the page while it is away (a tap while it shows puts it away). */
+/** Shows the reader's bar: the pointer moves to the top of the frame or, with `touch`, a finger
+ *  taps the middle of the page. It taps only while the bar is hidden, because a tap also hides the
+ *  bar. */
 export async function barUp(p: Page, touch = false) {
   const f = p.frameLocator('typeset-book iframe'),
     bar = f.locator('.bar');
-  // (the frame's place: over the window, it leaves the element's on the page)
+  // Measured on the frame, because the frame of a book that fills the window is larger than its
+  // element.
   const box = (await p.locator('typeset-book iframe').boundingBox())!;
   if (!touch) {
     await p.mouse.move(box.x + box.width / 2, box.y + 10);
@@ -54,7 +69,8 @@ export async function barUp(p: Page, touch = false) {
   }).toPass();
 }
 
-/** The full-screen button at the foot (as a finger taps it, where it is drawn). */
+/** Presses the button that expands or closes the book: `name` is "Expand", "Full screen" or
+ *  "Close". With `touch`, a finger taps its centre. */
 export async function fullButton(p: Page, name: string, touch = false) {
   const f = p.frameLocator('typeset-book iframe');
   await barUp(p, touch);
@@ -68,9 +84,13 @@ export async function fullButton(p: Page, name: string, touch = false) {
   await p.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2);
 }
 
+/** Waits until the book has opened, with its first section on the page. */
 export const ready = (p: Page) => expect.poll(() => heardOf(p, 'ready'), { timeout: 30000 }).toHaveLength(1);
+/** Waits until the whole book is laid out. The page numbers show from then on. */
+export const counted = (p: Page) =>
+  expect(p.frameLocator('typeset-book iframe').locator('.pn').first()).toBeAttached({ timeout: 30000 });
 
-/** A colour as its three channels, from a hex or what a page computes (rgb()). */
+/** The three channels of a colour, from a hex value or a computed `rgb()`. */
 const channels = (c: string) =>
   c.startsWith('#')
     ? c

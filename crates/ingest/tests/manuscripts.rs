@@ -153,6 +153,9 @@ fn a_heading_with_nothing_under_it_is_the_next_ones_part() {
     assert_eq!(firsts, want);
     // (one at the end has no next: it is the last line)
     assert_eq!(got[2].1[1], "H The End");
+    // a heading with no words adds nothing to the part
+    let got = told(b"# Part One\n\n#\n\n# Chapter 1\n\nWords.\n", "a.md");
+    assert_eq!(got[0].0, "Part One / Chapter 1");
     let txt = "Someone called.\n\nHELP!\n\nCOME HERE!\n\nNobody came.";
     let got = told(txt.as_bytes(), "a.txt");
     assert_eq!(got[1], ("Help! / Come Here!".into(), vec!["P Nobody came.".into()]));
@@ -190,6 +193,62 @@ fn markdowns_html_and_tables_are_read() {
 }
 
 #[test]
+fn a_scene_break_is_known_by_its_signs_in_every_format() {
+    let stars = "*       *       *       *       *";
+    let word = [stars, "One.", "#", "Two.", "~", "Three.", "* * *"].map(|t| para(&run(t))).concat();
+    let word = common::docx(&word, "T", "A");
+    let txt = format!("CHAPTER I\n\n{stars}\n\nOne.\n\n#\n\nTwo.\n\n---\n\nThree.\n\n* * *\n\nCHAPTER II\n\nFour.");
+    for (bytes, name) in [(&word[..], "a.docx"), (txt.as_bytes(), "a.txt")] {
+        // those at a chapter's start and end part nothing
+        assert_eq!(blocks(bytes, name), ["P One.", "Break ", "P Two.", "Break ", "P Three."], "{name}");
+    }
+}
+
+#[test]
+fn a_book_without_a_title_is_called_by_its_files_name() {
+    for (file, title) in [
+        ("moby-dick", "moby dick"),
+        ("the_well-known_man", "the well-known man"),
+        ("The Well-Known Man", "The Well-Known Man"),
+        ("Vol. 2", "Vol. 2"),
+    ] {
+        for extension in ["txt", "md"] {
+            let book = typeset_ingest::any(b"Words.", &format!("texts/{file}.{extension}")).unwrap();
+            assert_eq!(book.meta.title, title, "{extension}");
+        }
+    }
+    assert_eq!(typeset_ingest::any(b"Words.", "Vol. 2").unwrap().meta.title, "Vol. 2");
+}
+
+#[test]
+fn a_text_without_headings_is_cut_into_parts_by_its_length_in_words() {
+    let short = "A line of talk.\n\n".repeat(100);
+    let long = ("Words of a paragraph. ".repeat(50) + "\n\n").repeat(30);
+    for name in ["a.txt", "a.md"] {
+        assert_eq!(told(short.as_bytes(), name).len(), 1, "{name}");
+        let parts: Vec<String> = told(long.as_bytes(), name).into_iter().map(|(part, _)| part).collect();
+        assert_eq!(parts, ["Part 1", "Part 2", "Part 3"], "{name}");
+    }
+}
+
+#[test]
+fn a_long_text_under_one_heading_keeps_it_over_its_first_part() {
+    let long = ("Words of a paragraph. ".repeat(50) + "\n\n").repeat(30);
+    let heads = |txt: &str| -> Vec<[String; 3]> {
+        let b = typeset_ingest::any(txt.as_bytes(), "a.txt").unwrap();
+        b.sections.into_iter().map(|s| [s.part, s.label, s.title]).collect()
+    };
+    let part = |part: &str, label: &str| [part.to_string(), label.to_string(), String::new()];
+    let rest = [part("", "Part 2"), part("", "Part 3")];
+    let named = heads(&format!("THE YELLOW WALLPAPER\n\n{long}"));
+    assert_eq!((&named[0], &named[1..]), (&part("The Yellow Wallpaper", "Part 1"), &rest[..]));
+    // without a heading there is nothing to keep, and a short text has no made-up one
+    let bare = heads(&long);
+    assert_eq!((&bare[0], &bare[1..]), (&part("", "Part 1"), &rest[..]));
+    assert_eq!(heads("Words of a paragraph."), [part("", "")]);
+}
+
+#[test]
 fn a_plain_texts_header_is_only_at_its_start() {
     let txt = "Title: The Interview\nDate: May\nAuthor: B. Writer\n\nHe sat down.\n\nInterviewer: Why?\n\nAuthor: Because it was there.\n\nTitle: a word I dislike.";
     let b = typeset_ingest::any(txt.as_bytes(), "a.txt").unwrap();
@@ -216,4 +275,52 @@ fn a_word_of_roman_letters_is_no_number_and_a_files_name_no_italics() {
     assert_eq!(got.len(), 2);
     let italic = styled(txt.as_bytes(), "a.txt", typeset_model::style::ITALIC);
     assert_eq!(italic, ["did", "so"]);
+}
+
+#[test]
+fn a_markdown_item_loses_no_words_around_headings_rules_and_code() {
+    // a heading, a rule, then inline code, a note and a link as the first thing after a code block
+    let md = "# One\n\n- Intro\n  ## Sub\n  more\n- Before\n  ***\n  after\n- Code\n  ```\n  x\n  ```\n  `foo` bar\n- Note\n  ```\n  y\n  ```\n  [^1] said\n- Link\n  ```\n  z\n  ```\n  [here](https://example.org) it is\n\n# Two\n\nEnd.\n\n[^1]: A note.\n";
+    assert_eq!(
+        blocks(md.as_bytes(), "a.md"),
+        [
+            "Li Intro",
+            "H Sub",
+            "Li more",
+            "Li Before",
+            "Break ",
+            "Li after",
+            "Li Code",
+            "Pre x",
+            "Li foo bar",
+            "Li Note",
+            "Pre y",
+            "Li 1 said",
+            "Li Link",
+            "Pre z",
+            "Li here it is",
+        ]
+    );
+    let b = typeset_ingest::any(md.as_bytes(), "a.md").unwrap();
+    let links = b.sections.iter().flat_map(|s| &s.blocks).map(|b| b.links.len()).sum::<usize>();
+    assert_eq!(links, 2, "the note and the link lead somewhere");
+}
+
+#[test]
+fn a_chapters_opening_keeps_the_styles_of_its_words() {
+    let md = "# One\n\nHarbour[^1] lay still.\n\n# Two\n\nTHE *CAT* **SAT** down.\n\n[^1]: A note.\n";
+    let on = |bit| styled(md.as_bytes(), "a.md", bit);
+    use typeset_model::style::{BOLD, ITALIC, SUP};
+    assert_eq!((on(SUP), on(ITALIC), on(BOLD)), (vec!["1".into()], vec!["Cat".into()], vec!["Sat".into()]));
+}
+
+#[test]
+fn a_heading_in_capitals_among_others_that_are_not_is_as_written() {
+    let titles = |md: &str| -> Vec<String> {
+        typeset_ingest::any(md.as_bytes(), "a.md").unwrap().sections.iter().map(|s| s.title.clone()).collect()
+    };
+    assert_eq!(titles("# Install\n\nWords.\n\n# FAQ\n\nMore.\n"), ["Install", "FAQ"]);
+    assert_eq!(titles("# FAQ\n\nWords.\n"), ["FAQ"]);
+    // a manuscript whose headings are all in capitals
+    assert_eq!(titles("# THE HARBOUR\n\nWords.\n\n# A STORM\n\nMore.\n"), ["The Harbour", "A Storm"]);
 }

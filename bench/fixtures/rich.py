@@ -1,14 +1,15 @@
-"""Writes an EPUB of what the press cannot set from text, as publishers make it: a
-genealogy drawn as a table (its tree's lines are cells' borders, from a style sheet), a
-figure in SVG, a formula in MathML; and a table of figures that stays a table.
-   python3 bench/fixtures/rich.py out.epub"""
+"""Writes an EPUB with what the reader keeps as rich blocks: a genealogy whose lines are the borders
+of a table's cells, a figure in SVG and a formula in MathML. It also has a table of figures, which
+stays a table.
+
+    python3 bench/fixtures/rich.py bench/fixtures/rich.epub
+"""
 import sys, zipfile
 
 para = ('The houses that contended for the crown descended alike from the third Edward, and '
         'the claims of each were argued at length by the heralds of the other. ') * 3
 
-# a family tree as a layout tool exports one: names in cells, the lines between them
-# drawn by borders on otherwise empty cells
+# a family tree as layout programs export it: the lines are the borders of empty cells
 def tree():
     rows = [
         ['', '', 'Edward III', '', ''],
@@ -64,7 +65,7 @@ with zipfile.ZipFile(out, 'w') as z:
     z.writestr('OEBPS/content.opf', f'''<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
 <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">typeset-fixture-rich</dc:identifier>
-<dc:title>Houses and Figures</dc:title><dc:creator>Volumen</dc:creator><dc:language>en</dc:language></metadata>
+<dc:title>Houses and Figures</dc:title><dc:creator>Ada Morrow</dc:creator><dc:language>en</dc:language></metadata>
 <manifest>{items}<item id="css" href="style.css" media-type="text/css"/></manifest><spine>{spine}</spine></package>''')
     z.writestr('OEBPS/style.css', css)
     for i, (t, b) in enumerate(chapters):

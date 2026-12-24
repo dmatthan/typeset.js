@@ -1,6 +1,7 @@
-/** The text set again (a size, a face, the window): the place kept, the change seen at once. */
-import { type Page } from '@playwright/test';
-import { expect, laidOut, openSample, settled, test, toChapterOne } from './fixtures';
+/** Tests a new layout after a change of text size, font or window: the place in the book is kept,
+ *  and the page changes in one step. */
+import type { Page } from '@playwright/test';
+import { expect, laidOut, laidOutWhole, openSample, settled, test, toChapterOne } from './fixtures';
 
 const anchor = (p: Page) =>
   p.evaluate(() => {
@@ -8,36 +9,35 @@ const anchor = (p: Page) =>
     return JSON.stringify(r.strip.anchorAt(r.cur));
   });
 
-/** Set again for a window `w` wide: measured, the whole book laid out, landed. */
+/** Waits until the whole book is laid out for a window `w` wide and nothing moves. */
 const laidAt = async (p: Page, w: number) => {
   await p.waitForFunction(w => (window as any).__typeset.reader.M?.W === w, w);
   await p.evaluate(() => (window as any).__typeset.reader.whole);
   await settled(p);
 };
 
-/** Set again at another size than `fs`: measured, the whole book laid out, landed. */
+/** Waits until the whole book is laid out at another text size than `fs` and nothing moves. */
 const fsChanged = async (p: Page, fs: number) => {
   await p.waitForFunction(fs => (window as any).__typeset.reader.M.fs !== fs, fs);
   await p.evaluate(() => (window as any).__typeset.reader.whole);
   await settled(p);
 };
 
-test('set again (a size, a face, the window): the page as it was until the new one is set, then both at once; nothing held over it meanwhile', async ({
-  page: p,
-}) => {
-  // (a window where the first pass's page count is not the book's)
+test('a change of size, font or window keeps the old page until the new one is ready', async ({ page: p }) => {
+  // In a window of this size, the first estimate of the number of pages is wrong.
   await p.setViewportSize({ width: 1000, height: 640 });
   await openSample(p);
-  // (in a chapter whose pages the first pass guesses wrongly at this size)
+  // The numbers of the pages in this chapter are estimated wrongly too.
   await p.evaluate(() => (window as any).__typeset.reader.jump(14));
   await settled(p);
   await p.mouse.move(500, 300);
-  // every frame: the page shown whole (each line within its column, the columns apart);
-  // the page as it was drawn as it was (a size, a face, spacing come with the page set for
-  // them, never before it); a copy fading over the page only once the new one is under it
-  // (never over one still being set: it would hide the page, and what is done to it, for
-  // the wait); while the window changes size, the page in its middle (read once the reader
-  // has heard of the size: resize observers run in the order they were made)
+  // Checks every frame during a new layout:
+  // - The columns do not overlap, and each line is within its column.
+  // - The old page is never drawn with the new size, font or spacing.
+  // - A fading copy covers the page only when the new page is under it. Over the old page it would
+  //   hide that page, and what the user does there, for as long as the layout takes.
+  // - While the window changes size, the page is in its middle. This is read in a ResizeObserver
+  //   that is made after the reader's own, because observers run in the order they were made.
   const watch = () =>
     p.evaluate(() => {
       const w = window as any;
@@ -71,7 +71,7 @@ test('set again (a size, a face, the window): the page as it was until the new o
             const g = document.createRange();
             g.selectNodeContents(ln);
             const b = g.getBoundingClientRect();
-            // (a mark at a line's end hangs in the margin, some 4 px of it)
+            // A mark at the end of a line hangs in the margin by about 4 px.
             if (b.width && b.right > rs[i].right + 6) {
               w.bad.push(`a line past its column by ${Math.round(b.right - rs[i].right)}`);
               break;
@@ -104,15 +104,16 @@ test('set again (a size, a face, the window): the page as it was until the new o
       return { bad: [...new Set(w.bad)], held: w.held, settling: w.settling };
     });
 
-  // a size: the page's number, the old then the last (the whole book's layout as slow as a
-  // phone's, so that the first pass's estimate would show)
+  // Changes the text size. The page's number may only be the old one or the final one, never an
+  // estimate. The first call is for the section in view. The calls for the rest take 300 ms longer
+  // here, as on a phone.
   await p.evaluate(() => {
     const core = (window as any).__typeset.reader.core,
       layout = core.layout.bind(core);
     core.layout = (id: string, secs: number[], ...how: unknown[]) =>
-      secs.length
+      secs.length === 1
         ? layout(id, secs, ...how)
-        : new Promise(r => setTimeout(r, 500)).then(() => layout(id, secs, ...how));
+        : new Promise(r => setTimeout(r, 300)).then(() => layout(id, secs, ...how));
   });
   await expect(p.locator('.bar')).toHaveClass(/away/, { timeout: 10_000 });
   const was = await p.locator('.pn').allTextContents();
@@ -142,7 +143,7 @@ test('set again (a size, a face, the window): the page as it was until the new o
   ).toEqual([]);
   expect((await seen()).bad).toEqual([]);
 
-  // a face, as the panel changes it (the setting at once, the text set again 60 ms later)
+  // Changes the font as the panel does: the setting at once, and the text 60 ms later.
   await watch();
   await p.evaluate(async () => {
     const w = window as any;
@@ -154,14 +155,14 @@ test('set again (a size, a face, the window): the page as it was until the new o
   await expect(p.locator('.hold')).toHaveCount(0);
   expect((await seen()).bad).toEqual([]);
 
-  // the window made narrower in steps: the page kept in its middle, set again once it rests
+  // Makes the window narrower in steps. The page stays in its middle until the new layout.
   await watch();
   for (const w of [900, 820, 760]) {
     await p.setViewportSize({ width: w, height: 640 });
     await p.waitForTimeout(40);
   }
-  // set again once it rests: the page within the window (the columns in view: those built
-  // ahead lie under the paper beside them)
+  // After the new layout the page is within the window. Only the columns in view count, because
+  // those built ahead are under the curtains at the sides.
   const inside = () =>
     p.evaluate(() => {
       const r = (window as any).__typeset.reader;
@@ -170,12 +171,15 @@ test('set again (a size, a face, the window): the page as it was until the new o
         .map(c => c.getBoundingClientRect())
         .every(b => b.left >= 0 && b.right <= innerWidth);
     });
+  // The layout starts 140 ms after the last size that the reader has seen, which on a busy machine
+  // may be the second of the three.
+  await p.waitForTimeout(200);
   await expect.poll(inside).toBe(true);
   await laidOut(p);
   await expect(p.locator('.hold')).toHaveCount(0);
   expect((await seen()).bad).toEqual([]);
 
-  // a few pixels' change of height that sets nothing again (a phone's bars): nothing at all
+  // A change of height by a few pixels, as from a phone's bars, starts no layout.
   await watch();
   await p.setViewportSize({ width: 760, height: 636 });
   await p.waitForTimeout(400);
@@ -183,19 +187,17 @@ test('set again (a size, a face, the window): the page as it was until the new o
   expect(still).toEqual({ bad: [], held: 0, settling: 0 });
 });
 
-test('set again, the line being read travels to its new place as the old page fades into the new', async ({
-  page: p,
-}) => {
+test('a change of size moves the top line to its new place as the old page fades', async ({ page: p }) => {
   await openSample(p);
   await toChapterOne(p);
-  // where the reader is: the line at the head of the page
+  // The user's place is the line at the top of the page.
   const at = await p.evaluate(() => {
     const r = (window as any).__typeset.reader,
       a = r.strip.anchorAt(r.cur),
       h = r.strip.keyIndex.get(a.key);
     return { off: a.off, sec: h[0], b: h[1] };
   });
-  // the fade, caught at its last frame and kept there
+  // Stops the fade at its last frame.
   await p.evaluate(() => {
     const w = window as any;
     w.caught = false;
@@ -221,7 +223,8 @@ test('set again, the line being read travels to its new place as the old page fa
   await expect.poll(() => p.evaluate(() => (window as any).caught)).toBe(true);
   const [held, live] = await p.evaluate(at => {
     const r = (window as any).__typeset.reader;
-    // the copy's: the first line of the page it shows; the page's: the line with those words now
+    // `first` is the first line of the old page, in the copy. `ln` is the line that has its words
+    // on the new page.
     const first = document.querySelector('.held .col .ln:not(.brk)')!.getBoundingClientRect();
     const lines = [...document.querySelectorAll<HTMLElement>('.stage > .track .col')]
       .filter(c => {
@@ -240,7 +243,7 @@ test('set again, the line being read travels to its new place as the old page fa
   expect(Math.abs(held[1] - live[1]), `${held} ${live}`).toBeLessThanOrEqual(2);
 });
 
-test('resize and type size keep the sentence', async ({ page: p }) => {
+test('a change of window or text size keeps the place in the text', async ({ page: p }) => {
   await openSample(p);
   await toChapterOne(p);
   await p.keyboard.press('ArrowRight');
@@ -260,11 +263,10 @@ test('resize and type size keep the sentence', async ({ page: p }) => {
   expect(c.key).toBe(a.key);
 });
 
-test('a change made while the rest of the book is still being set goes first: the rest is asked of the engine a few chapters at a time, and a superseded change asks no more', async ({
-  page: p,
-}) => {
+test("a newer change stops the older one's layout of the rest of the book", async ({ page: p }) => {
   await openSample(p);
-  // every layout asked of the engine: its size, and how many chapters (none: all of them)
+  // Records each layout that the engine is asked for: its text size and its number of sections,
+  // where 0 means all of them.
   await p.evaluate(() => {
     const r = (window as any).__typeset.reader,
       core = r.core,
@@ -275,28 +277,22 @@ test('a change made while the rest of the book is still being set goes first: th
       return layout(id, secs, prm, files);
     };
   });
-  const step = () =>
-    p.evaluate(() => {
-      const v = (window as any).__typeset;
-      v.settings.step += 1;
-      v.reader.settingsChanged();
-    });
   const asked = () => p.evaluate(() => (window as any).__asked as [number, number][]);
-  // a step; once the engine is setting the rest of the book for it, another
-  await step();
+  // Makes a change, and another while the engine lays out the rest of the book for the first.
+  await step(p);
   await p.waitForFunction(() => (window as any).__asked.length >= 2);
   const first = (await asked())[0][0];
-  await step();
+  await step(p);
   await p.evaluate(() => (window as any).__typeset.reader.whole);
   const all = await asked(),
     second = all.find(([s]) => s !== first)![0];
   const n = (await p.evaluate(() => (window as any).__typeset.reader.book.sections.length)) as number;
-  // never the whole book at once
+  // The engine is never asked for the whole book at once.
   expect(all.filter(([, k]) => k === 0 || k >= n)).toEqual([]);
-  // the first change asks nothing once the second has begun
+  // After the second change has begun, nothing is asked for the first.
   const from = all.findIndex(([s]) => s === second);
   expect(all.slice(from).filter(([s]) => s === first)).toEqual([]);
-  // and the second's book is whole
+  // The whole book is laid out for the second change.
   expect(
     await p.evaluate(() => {
       const r = (window as any).__typeset.reader;
@@ -305,9 +301,7 @@ test('a change made while the rest of the book is still being set goes first: th
   ).toBe(second);
 });
 
-test("what waits for the whole book set (a page's goto, a test) is answered when a newer change sets it, not left waiting", async ({
-  page: p,
-}) => {
+test('reader.whole resolves when a newer change replaces the one it waited for', async ({ page: p }) => {
   await openSample(p);
   const answered = await p.evaluate(async () => {
     const v = (window as any).__typeset,
@@ -323,7 +317,7 @@ test("what waits for the whole book set (a page's goto, a test) is answered when
   expect(answered).toBe(true);
 });
 
-test('a change of type is not lost when the window is laid out again before it is on the page', async ({ page: p }) => {
+test('a change of type is kept when another layout starts before it is on the page', async ({ page: p }) => {
   await openSample(p);
   const bold = () => p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--wb'));
   const was = await bold();
@@ -336,8 +330,8 @@ test('a change of type is not lost when the window is laid out again before it i
   await expect.poll(bold).not.toBe(was);
 });
 
-/** The sizes the engine is asked for, one after another; with `held`, its first answer waits for
- *  `window.__let`. */
+/** Records the text sizes that the engine is asked for, in order. With `held`, the engine's first
+ *  answer waits until `window.__let` is called. */
 const sizesAsked = (p: Page, held = false) =>
   p.evaluate(held => {
     const w = window as any,
@@ -361,7 +355,7 @@ const step = (p: Page) =>
   });
 const size = (p: Page) => p.evaluate(() => (window as any).__typeset.reader.M.fs as number);
 
-test('a press of the size control is answered at once: nothing waits for a timer', async ({ page: p }) => {
+test('a key for the text size takes effect without waiting for a timer', async ({ page: p }) => {
   await openSample(p);
   await p.keyboard.press('s');
   await expect(p.getByRole('dialog')).toBeVisible();
@@ -371,7 +365,7 @@ test('a press of the size control is answered at once: nothing waits for a timer
   await expect.poll(() => size(p)).toBeGreaterThan(was);
 });
 
-test('changes made while the text is being set for one wait for it, and go in together', async ({ page: p }) => {
+test('changes made during a layout wait for it and are applied together', async ({ page: p }) => {
   await openSample(p);
   await sizesAsked(p, true);
   const was = await size(p);
@@ -379,16 +373,16 @@ test('changes made while the text is being set for one wait for it, and go in to
   await p.evaluate(() => (window as any).__let());
   await p.evaluate(() => (window as any).__typeset.reader.whole);
   await expect.poll(() => size(p)).toBeGreaterThan(was + 1);
-  // (the first, then the last of them: none between)
+  // The engine is asked for the first size and the last, and for none between.
   const asked = await p.evaluate(() => (window as any).__sizes as number[]);
   expect(asked).toHaveLength(2);
   expect(asked[1]).toBe(await size(p));
 });
 
-test('a typeface still on its way holds up no change made after', async ({ page: p }) => {
+test('a font that is still loading does not delay a later change', async ({ page: p }) => {
   let fetched = () => {};
   const asked = new Promise<void>(r => (fetched = r));
-  await p.route('**/fonts/Fraunces.ttf', () => fetched()); // (never answered)
+  await p.route('**/fonts/Fraunces.ttf', () => fetched()); // the request never gets an answer
   await openSample(p);
   const was = await size(p);
   const choose = (theme: string) =>
@@ -402,4 +396,44 @@ test('a typeface still on its way holds up no change made after', async ({ page:
   await choose('book');
   await step(p);
   await expect.poll(() => size(p)).toBeGreaterThan(was);
+});
+
+test('a layout that fails part way ends, and the next one completes the book', async ({ page: p }) => {
+  await openSample(p);
+  await p.evaluate(() => {
+    const v = (window as any).__typeset,
+      core = v.reader.core,
+      layout = core.layout.bind(core);
+    let calls = 0;
+    core.layout = (...a: unknown[]) => (++calls === 2 ? Promise.reject(new Error('no typeface')) : layout(...a));
+    v.settings.step += 1;
+    void v.reader.settingsChanged();
+  });
+  await expect(p.locator('.toast')).toContainText('no typeface');
+  const settledWhole = await p.evaluate(() =>
+    Promise.race([
+      (window as any).__typeset.reader.whole.then(() => true),
+      new Promise(r => setTimeout(() => r(false), 2000)),
+    ]),
+  );
+  expect(settledWhole).toBe(true);
+  // Any new layout completes the book. Here the size has not changed.
+  await p.evaluate(() => void (window as any).__typeset.reader.relayout());
+  await laidOutWhole(p);
+});
+
+test('with reduced motion, a new layout makes no copy of the page', async ({ page: p }) => {
+  await openSample(p);
+  const copies = await p.evaluate(async () => {
+    const v = (window as any).__typeset;
+    v.settings.motion = 'reduce';
+    let copies = 0;
+    new MutationObserver(ms => {
+      for (const m of ms) for (const n of m.addedNodes) if (n instanceof Element && n.matches('.hold')) copies++;
+    }).observe(document.querySelector('.stage')!, { childList: true });
+    v.settings.step += 1;
+    await v.reader.settingsChanged();
+    return copies;
+  });
+  expect(copies).toBe(0);
 });

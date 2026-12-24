@@ -1,15 +1,13 @@
-/** A book's notebook: its highlights and their notes in reading order, as the contents list
- *  them and as they are exported. */
-import type { BookData } from '../core/types';
+/** The notebook of a book: the highlights and their notes in reading order, for the contents and
+ *  for export. */
+import type { BookData, NoteAnchor } from '../core/types';
 import { quoteOf, type Annotation } from './annotations';
 import type { Anchor } from './strip';
-import { highlightNote, type FileNote } from './notesfile';
 import { chapTitle } from './render';
 import { readingOrder, type KeyIndex } from '../core/book';
 
-/** One entry in a notebook: a highlight, with or without a note.
- *  `at` is where it is in the book, independent of layout; `order` sorts a book's entries
- *  into reading order; `file` is the note as it is exported. */
+/** A highlight in the notebook, with or without a note. `at` is its place in the text, and `order`
+ *  a number that sorts the entries into reading order. */
 export interface NoteEntry {
   id: string;
   sec: number;
@@ -19,15 +17,20 @@ export interface NoteEntry {
   color: number;
   at: Anchor;
   order: number;
-  file: FileNote;
+  ranges: NoteAnchor[];
+  created: number;
+  updated: number;
 }
 
-/** Everything the reader has added to a book, in reading order. */
+/** The text of a highlight as it is in the book, with a blank line between paragraphs. */
+export const passageOf = (e: NoteEntry) => e.ranges.map(r => r.quote).join('\n\n');
+
+/** The highlights of a book in reading order, without those whose text was not found. */
 export function notebookOf(book: BookData, keyIndex: KeyIndex, ownNotes: Annotation[]): NoteEntry[] {
   const out: NoteEntry[] = [];
   for (const a of ownNotes) {
     if (a.lost) continue;
-    // (a highlight over several blocks is listed where it begins)
+    // A highlight over several blocks is listed at its first.
     const first = a.ranges[0],
       hit = keyIndex.get(first.key);
     if (!hit) continue;
@@ -40,13 +43,16 @@ export function notebookOf(book: BookData, keyIndex: KeyIndex, ownNotes: Annotat
       color: a.color,
       at: { key: first.key, off: first.s },
       order: readingOrder(hit[0], hit[1], first.s),
-      file: highlightNote(book, keyIndex, a),
+      ranges: a.ranges,
+      created: a.created,
+      updated: a.updated,
     });
   }
   return out.sort((a, z) => a.order - z.order);
 }
 
-/** Text as find matches it: case, accents, curly quotes and dashes folded away. */
+/** Text for the filter of the contents: without differences in case, accents, quotation marks and
+ *  dashes. The search in the book does the same in the engine (find.rs). */
 export function fold(s: string): string {
   return s
     .normalize('NFKD')
