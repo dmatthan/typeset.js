@@ -20,6 +20,11 @@ for the reader's folder. These defaults and requirements have changed:
   scrolls near it.
 - **Notes:** a note is opened from the dot beside its line. The notes beside the text and their `;`
   key are removed.
+- **Themes:** the reader's theme editor is removed, and themes that users made with it are no longer
+  listed. `setTheme()` still accepts a theme object, whose fields are now documented in the
+  package's README.
+- **Held keys:** holding an arrow key turns one page. It used to scroll on through the book if the
+  user had turned Less motion off.
 - **Node.js:** `npx typeset.js` requires version 22 or later.
 
 ### Added
