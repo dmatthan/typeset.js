@@ -257,6 +257,25 @@ test('a phone: a finger held on the text and lifted is not a tap (the system sel
     expect(await p.locator('.bar').getAttribute('class')).toBe(away);
   }
 });
+test('a phone: a tap outside the menu, the settings or a note only closes it', async ({ page: p }) => {
+  await open(p);
+  const k = await cur(p),
+    st = (await p.locator('.stage').boundingBox())!;
+  const middle = [st.x + st.width / 2, st.y + st.height * 0.2] as const,
+    edge = [st.x + st.width * 0.95, st.y + st.height * 0.2] as const;
+  await expect(p.locator('.bar')).toHaveClass(/away/, { timeout: 10_000 });
+  await p.touchscreen.tap(...middle);
+  await p.getByRole('button', { name: 'More' }).tap();
+  await expect(p.getByRole('menu')).toBeVisible();
+  await p.touchscreen.tap(...edge);
+  await expect(p.getByRole('menu')).toHaveCount(0);
+  await settled(p);
+  expect(await cur(p)).toBe(k);
+  // the next tap there turns the page
+  await p.touchscreen.tap(...edge);
+  await expect.poll(() => cur(p)).toBe(k + 1);
+});
+
 test("a phone: a picture tapped opens large and stays (the tap's own click does not close it)", async ({ page: p }) => {
   test.setTimeout(120000);
   await openFile(p, '../bench/fixtures/beagle.epub');

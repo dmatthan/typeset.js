@@ -4,6 +4,8 @@
    *  is the same at any size and on any device (only what the page offers). It shows with the bar
    *  and goes with it; open, it holds them. The keys: the arrows go through it, Escape puts
    *  it away (back to its button), any other key does what it does in the reader. */
+  import { on } from 'svelte/events';
+  import { closeOnPressOutside } from './focus';
   import Icon, { type Sign } from './Icon.svelte';
   import { features } from '../core/embed';
   import type { Contents } from '../reader/contents.svelte';
@@ -86,25 +88,24 @@
     // (Enter and Space press the item; any other key is the reader's, the menu put away)
     if (e.key !== 'Enter' && e.key !== ' ') hide();
   }
-  // a press anywhere else puts it away; Escape does from the moment it opens (its first
-  // item takes focus a frame later, and a key before then was the reader's)
+  // Escape is heard on the window: the first item takes the focus a frame after the menu opens.
   $effect(() => {
     if (!open) return;
-    const away = (e: PointerEvent) => {
-      if (!el?.contains(e.target as Node)) hide();
-    };
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+    const stop = closeOnPressOutside(t => !!el?.contains(t), hide);
+    const stopKeys = on(
+      window,
+      'keydown',
+      e => {
+        if (e.key !== 'Escape') return;
         e.preventDefault();
         e.stopPropagation();
         hide(true);
-      }
-    };
-    addEventListener('pointerdown', away, true);
-    addEventListener('keydown', esc, true);
+      },
+      { capture: true },
+    );
     return () => {
-      removeEventListener('pointerdown', away, true);
-      removeEventListener('keydown', esc, true);
+      stop();
+      stopKeys();
     };
   });
 </script>

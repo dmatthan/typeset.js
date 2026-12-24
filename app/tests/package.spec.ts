@@ -242,9 +242,9 @@ for (const [attrs, opens] of [
         document.querySelector('.pick') && 'a paragraph chosen',
         document.querySelector('.ribbon') && 'a bookmark',
         document.fullscreenElement && 'full screen',
+        !document.documentElement.classList.contains('boxed') && 'expanded',
       ]);
-      const expanded = await p.evaluate(() => (document.querySelector('typeset-book') as any).place === 'window');
-      return [...inside, expanded && 'expanded'].filter(Boolean).join(', ');
+      return inside.filter(Boolean).join(', ');
     };
     for (const key of KEYS) if (!opens[key]) await p.keyboard.press(key);
     // what a key opens shows within a few frames; nothing tells that none did anything

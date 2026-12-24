@@ -5,7 +5,6 @@
   import { ui } from '../state.svelte';
   import { chapTitle } from '../reader/render';
   import { quoteOf } from '../reader/annotations';
-  import { touchUI } from './touch';
 
   let { reader }: { reader: Reader } = $props();
   // svelte-ignore state_referenced_locally
@@ -15,7 +14,7 @@
   // the field ready to write in (on a touch screen a note already written is there to read
   // first: its keyboard comes when the field is tapped)
   $effect(() => {
-    if (!a?.note || !touchUI()) ta?.focus();
+    if (!a?.note || !ui.touch) ta?.focus();
   });
   // svelte-ignore state_referenced_locally
   const key = a?.ranges[0].key;

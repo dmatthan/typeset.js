@@ -7,6 +7,7 @@ import type { LayoutParams } from '../core/types';
 import { metrics, type Look, type Metrics } from './geometry';
 import { calibrate } from './calibrate';
 import { facesReady } from './faces';
+import { whenIdle } from '../core/env';
 import { settings, SIZES } from './settings.svelte';
 import { themeById, resolve, type Resolved } from './themes.svelte';
 import { paletteVars, PALETTE, setVars, typeVars } from './paint';
@@ -141,8 +142,7 @@ export class Appearance {
     const book = this.r.book;
     const i = SIZES.indexOf(this.r.M.fs);
     const next = [SIZES[i - 1], SIZES[i + 1]].filter((s): s is number => s !== undefined && i >= 0);
-    const idle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 400));
-    idle(() => void this.calibrateSizes(book, next));
+    whenIdle(() => void this.calibrateSizes(book, next), 400);
   }
 
   /** Calibrates for each of `sizes` in turn, while `book` is still the one open. */

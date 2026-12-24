@@ -11,7 +11,7 @@
  *  the page's own colour (the top one seen, in the band under the status bar: tokens.css);
  *  Safari is asked to look again when the colour changes (a strip that appears is sampled
  *  anew). */
-import { isSafari } from './env';
+import { isSafari, whenIdle } from './env';
 import { tellPage } from './embed';
 
 let meta: HTMLMetaElement | null = null;
@@ -47,8 +47,7 @@ export function edges(color: string, ms: number) {
       });
     }, ms + 60);
   // theme-color, when the browser is idle (reading the colour back makes it restyle now)
-  const idle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 200));
-  idle(() => {
+  whenIdle(() => {
     if (!meta) {
       for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.remove();
       meta = document.createElement('meta');

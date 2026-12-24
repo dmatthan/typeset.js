@@ -24,9 +24,6 @@
  *                   file { file } (the book, a Blob, where the address says one is given)
  *  The page names its origin in the address (`host`); without it the frame says nothing
  *  and takes no commands. */
-import { stale, type BookData, type Core } from './types';
-import { kv } from './kv';
-import { visited } from './db';
 
 /** The messages' version: raised when their meaning changes, so the two sides can tell. */
 export const PROTOCOL = 1;
@@ -232,7 +229,7 @@ export type Command =
 
 /** Whether a message is the page's: from the frame's own parent and its named origin only, in
  *  this version of the messages. */
-const fromPage = (e: MessageEvent) =>
+export const fromPage = (e: MessageEvent) =>
   e.source === window.parent &&
   e.origin === embedOpts.host &&
   !!e.data &&
@@ -273,128 +270,4 @@ export function onCommand(run: (c: Command) => void) {
     else if (d.type === 'set' && typeof d.as === 'string') run({ type: 'set', as: d.as });
     else if (d.type === 'place' && (d.place === 'box' || d.place === 'window')) run({ type: 'place', place: d.place });
   });
-}
-
-/** Where the reader is (its CFI is the engine's to say), and the end, told to the page a moment
- *  after they change. */
-let told = '',
-  ended = false,
-  tellT = 0;
-export function embedMoved(where: { at: number }, end: boolean, cfi: () => Promise<string | null>) {
-  clearTimeout(tellT);
-  const tell = async () => {
-    const here = { ...where, cfi: await cfi() };
-    // (moved on while it was asked for: that is told in its turn)
-    if (mine !== tellT) return;
-    // (fine enough to tell one page of the longest book from the next)
-    here.at = Math.round(here.at * 1e5) / 1e5;
-    const now = JSON.stringify(here);
-    if (now !== told) tellPage('progress', here);
-    told = now;
-    if (end && !ended) {
-      ended = true;
-      tellPage('end');
-    }
-  };
-  const mine = (tellT = window.setTimeout(() => void tell(), 250));
-}
-
-/** A book on its way: what it is called and where, as its reader is told of it, the state it is
- *  in there, if that can be told without the whole of it, and its bytes. */
-interface Source {
-  name: string;
-  where: string;
-  tag: string;
-  bytes: () => Promise<ArrayBuffer>;
-  /** It will not be needed after all. */
-  leave?: () => void;
-}
-
-/** The book at an address, or why it cannot be had. */
-async function fetched(src: string): Promise<Source | { error: string }> {
-  const host = new URL(src).host;
-  let r: Response;
-  try {
-    r = await fetch(src, { mode: 'cors' });
-  } catch {
-    return {
-      error: `The book at ${host} cannot be read from here: its site has to allow other sites to read it (Access-Control-Allow-Origin).`,
-    };
-  }
-  if (!r.ok) return { error: `The book is not at the address given (${host} answered ${r.status}).` };
-  let name = new URL(src).pathname.split('/').pop() || 'book.epub';
-  try {
-    name = decodeURIComponent(name);
-  } catch {
-    // (a % that escapes nothing: "100%.epub", as an address may have it, is the name itself)
-  }
-  return {
-    name,
-    where: `The file at ${host}`,
-    tag:
-      r.headers.get('etag') ??
-      (r.headers.get('last-modified') ? `${r.headers.get('last-modified')}/${r.headers.get('content-length')}` : ''),
-    bytes: () => r.arrayBuffer(),
-    leave: () => void r.body?.cancel().catch(() => {}),
-  };
-}
-
-/** A file the page has, asked of it. */
-const given = (name: string): Promise<Source> =>
-  new Promise(res => {
-    addEventListener('message', function got(e) {
-      if (!fromPage(e) || e.data.type !== 'file' || !(e.data.file instanceof Blob)) return;
-      removeEventListener('message', got);
-      const { file } = e.data;
-      res({ name, where: `“${name}”`, tag: '', bytes: () => file.arrayBuffer() });
-    });
-    tellPage('file');
-  });
-
-/** Gets the book (or finds it, unchanged since last time and read by this importer) and
- *  gives its id, and the book as its reader last had it (`old`) if it is another now, or
- *  was read again; or why it cannot. */
-export async function embeddedBook(core: Core): Promise<{ id: string; old?: BookData } | { error: string }> {
-  const { src, file, chapters } = embedOpts;
-  if (!src && !file)
-    return {
-      error: 'No book is named: the address should end with #src= and the address of an EPUB, Word or Markdown file.',
-    };
-  const memo = 'embed.' + (file ? `file:${file}` : src) + (chapters ? `#${chapters.join('-')}` : '');
-  const known = kv.get<{ id: string; tag: string } | null>(memo, null);
-  // (what the browser has of it is brought out while its address is asked whether it is the same;
-  // if it is not, the old one is still wanted, for what its reader left in it)
-  if (known) core.expect(known.id);
-  const kept = core.kept();
-  const from = file ? await given(file) : await fetched(src!);
-  if ('error' in from) return from;
-  const before = await kept;
-  const had = before.find(e => e.id === known?.id);
-  // the same file as last time: no need to have it again
-  if (from.tag && known?.tag === from.tag && had && !stale(had)) {
-    from.leave?.();
-    return { id: had.id };
-  }
-  core.expectFile();
-  try {
-    const bytes = new Uint8Array(await from.bytes());
-    // (as it is kept now: read again, it takes its own place)
-    const old = had && (await core.open(had.id).catch(() => undefined));
-    const here = before.filter(e => !stale(e)).map(e => e.id);
-    const { id, stored } = await core.importFile(bytes, from.name, chapters, here);
-    kv.set(memo, { id, tag: from.tag });
-    // (read already: where the browser stores nothing it is only read again the next time, which
-    // matters to a page that asked for its reader to be remembered)
-    stored
-      .then(() => visited(id, embedOpts.remember, before))
-      .catch(
-        e =>
-          embedOpts.remember &&
-          console.warn(`typeset.js: this browser remembers nothing here (${(e as Error).message}).`),
-      );
-    // (an address has its book in every version; two files of one name may be two books)
-    return file && old?.id !== id ? { id } : { id, old };
-  } catch (e) {
-    return { error: `${from.where} could not be read as a book (${(e as Error).message}).` };
-  }
 }

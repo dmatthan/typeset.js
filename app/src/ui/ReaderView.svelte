@@ -22,10 +22,9 @@
   let {
     reader,
     contents,
-    hidden,
     chip = $bindable(),
     findBar = $bindable(),
-  }: { reader: Reader; contents: ContentsCtl; hidden: boolean; chip?: Chip; findBar?: FindBar } = $props();
+  }: { reader: Reader; contents: ContentsCtl; chip?: Chip; findBar?: FindBar } = $props();
   let stage: HTMLElement, track: HTMLElement;
   // (none when the page around an embedded reader shows no bar)
   let bar: HTMLElement | undefined = $state();
@@ -101,7 +100,7 @@
   // (at the foot, once the pointer rests there a moment, off the arrows: it goes to them to
   // turn pages, one after another, and crosses the band on its way)
   function onMove(e: PointerEvent) {
-    if (hidden || e.buttons) return;
+    if (!ui.open || e.buttons) return;
     over = e.pointerType === 'mouse';
     const r = stage?.getBoundingClientRect(),
       arrow = (e.target as Element | null)?.closest?.('.arrow');
@@ -126,7 +125,7 @@
   );
   // a book opening shows the bar for a moment, then it steps aside
   $effect(() => {
-    if (!hidden && !ui.dialog) {
+    if (ui.open && !ui.dialog) {
       show(1800);
     }
   });
@@ -152,7 +151,7 @@
 <div class="look">
   <section
     class="reader"
-    {hidden}
+    hidden={!ui.open}
     aria-label="Reader"
     ondragover={e => {
       // (the book takes no files: refused, so the browser opens none in its place either)
@@ -237,7 +236,7 @@
       <div class="track" lang={ui.lang} bind:this={track}></div>
       <div class="curtain l"></div>
       <div class="curtain r"></div>
-      <Chip {reader} bind:this={chip} />
+      <Chip {reader} {contents} bind:this={chip} />
       {#if ui.bookNote && reader.book}<BookNote {reader} />{/if}
     </div>
     {#if embedOpts.ui !== 'none'}<Progress {reader} shown={!away} bind:el={foot} />{/if}
@@ -254,12 +253,12 @@
     {#each marked as x (x)}<span class={['ribbon', { hid: !stepped }]} style:left="{x - 22}px" aria-hidden="true"
       ></span>{/each}
     {#if ui.lightbox && reader.book}<Lightbox {reader} />{/if}
-    {#if !hidden && reader.finder.open}<FindBar {reader} bind:this={findBar} />{/if}
+    {#if ui.open && reader.finder.open}<FindBar {reader} bind:this={findBar} />{/if}
   </section>
 
   {#if features.contents}<Contents {contents} {reader} />{/if}
 
-  {#if !hidden}<ReaderDialogs {reader} />{/if}
+  {#if ui.open}<ReaderDialogs {reader} />{/if}
 </div>
 
 <style>

@@ -3,10 +3,9 @@
    *  they do in a few words: only what the page around the book offers. */
   import { features, type Features } from '../core/embed';
   import Dialog from './Dialog.svelte';
-  import { touchUI } from './touch';
   import { ui } from '../state.svelte';
   let { onclose }: { onclose: () => void } = $props();
-  const touch = $derived(touchUI());
+  const touch = $derived(ui.touch);
   /** A row: its keys (alternatives parted by " | ", keys pressed together by a space, a
    *  range as "1–4"), or on a touch screen a gesture; what it does; the
    *  feature it needs, if the page may turn it off. */

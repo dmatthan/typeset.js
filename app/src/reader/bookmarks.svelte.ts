@@ -5,7 +5,7 @@
  *  when. Kept per book (`bm.<id>`). */
 import { kv } from '../core/kv';
 import type { BookData, Core, NoteAnchor } from '../core/types';
-import { CTX } from './annotations';
+import { anchorOver } from './annotations';
 import type { Strip } from './strip';
 import type { Reader } from './reader.svelte';
 
@@ -39,14 +39,10 @@ export function bookmarkAt(book: BookData, strip: Strip, col: number): Bookmark 
   if (!at) return null;
   const h = strip.keyIndex.get(at.key)!;
   const t = book.sections[h[0]].blocks[h[1]].t;
-  const e = Math.min(t.length, at.off + WORDS);
+  const { key, s: off, quote, prefix, suffix } = anchorOver(t, at.key, at.off, Math.min(t.length, at.off + WORDS));
   return {
     id: 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-    key: at.key,
-    off: at.off,
-    quote: t.slice(at.off, e),
-    prefix: t.slice(Math.max(0, at.off - CTX), at.off),
-    suffix: t.slice(e, e + CTX),
+    ...{ key, off, quote, prefix, suffix },
     at: Date.now(),
   };
 }

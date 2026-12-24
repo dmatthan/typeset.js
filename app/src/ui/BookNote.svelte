@@ -2,9 +2,11 @@
   /** A book's footnote or endnote, beside its marker, in the book's own type. Esc or a
    *  click elsewhere closes it; G or Enter goes to where the note is printed. */
   import { onMount } from 'svelte';
+  import { on } from 'svelte/events';
   import type { Reader } from '../reader/reader.svelte';
   import { ui } from '../state.svelte';
   import { noteHTML } from '../reader/render';
+  import { closeOnPressOutside } from './focus';
 
   let { reader }: { reader: Reader } = $props();
   let card: HTMLElement;
@@ -24,28 +26,20 @@
       void reader.travelTo(col);
     }
   }
+  function key(e: KeyboardEvent) {
+    const go = e.key === 'g' || e.key === 'Enter';
+    if (e.key !== 'Escape' && !(go && home != null)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (go) goHome();
+    else close();
+  }
   onMount(() => {
-    const away = (e: PointerEvent) => {
-      if (!card.contains(e.target as Node)) close();
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        close();
-      } else if ((e.key === 'g' || e.key === 'Enter') && home != null) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        goHome();
-      }
-    };
-    // (after the press that opened it)
-    const later = setTimeout(() => window.addEventListener('pointerdown', away, true));
-    window.addEventListener('keydown', key, true);
+    const stop = closeOnPressOutside(t => card.contains(t), close);
+    const stopKeys = on(window, 'keydown', key, { capture: true });
     return () => {
-      clearTimeout(later);
-      window.removeEventListener('pointerdown', away, true);
-      window.removeEventListener('keydown', key, true);
+      stop();
+      stopKeys();
     };
   });
 </script>

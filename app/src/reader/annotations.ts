@@ -55,8 +55,18 @@ export interface Stretch {
   e: number;
 }
 
-/** Characters of context kept either side of a highlight, to find it again. */
-export const CTX = 32;
+/** Characters of context stored on either side of an anchor's text. */
+const CONTEXT = 32;
+/** An anchor for [s, e) of a block's text `t`: the text and its context, by which it is found again
+ *  in another version of the book. */
+export const anchorOver = (t: string, key: string, s: number, e: number): NoteAnchor => ({
+  key,
+  s,
+  e,
+  quote: t.slice(s, e),
+  prefix: t.slice(Math.max(0, s - CONTEXT), s),
+  suffix: t.slice(e, e + CONTEXT),
+});
 
 export class Annotations {
   list: Annotation[] = [];
@@ -76,18 +86,9 @@ export class Annotations {
     return hit ? this.book.sections[hit[0]].blocks[hit[1]] : null;
   }
 
-  /** A range over [s, e) of a block, with its words and their context. */
+  /** An anchor for [s, e) of a block, with how far through the book it is. */
   range(key: string, s: number, e: number): NoteAnchor {
-    const t = this.block(key)!.t;
-    return {
-      key,
-      s,
-      e,
-      quote: t.slice(s, e),
-      prefix: t.slice(Math.max(0, s - CTX), s),
-      suffix: t.slice(e, e + CTX),
-      pos: shareOf(this.book, this.keyIndex, key),
-    };
+    return { ...anchorOver(this.block(key)!.t, key, s, e), pos: shareOf(this.book, this.keyIndex, key) };
   }
   private at = (r: { key: string; s: number }) => {
     const h = this.keyIndex.get(r.key);
