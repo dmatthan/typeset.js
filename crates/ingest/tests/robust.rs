@@ -166,8 +166,7 @@ fn the_publishers_styles_hide_what_they_hide_and_style_what_they_style() {
 #[test]
 fn what_the_press_cannot_set_is_kept_as_drawn_and_tables_of_data_stay_tables() {
     let path = format!("{}/../../bench/fixtures/rich.epub", env!("CARGO_MANIFEST_DIR"));
-    let Ok(bytes) = std::fs::read(&path) else { return };
-    let b = typeset_ingest::any(&bytes, "rich.epub").unwrap();
+    let b = typeset_ingest::any(&std::fs::read(path).unwrap(), "rich.epub").unwrap();
     let blocks: Vec<_> = b.sections.iter().flat_map(|s| &s.blocks).collect();
     let rich: Vec<_> = blocks
         .iter()
