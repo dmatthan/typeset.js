@@ -9,7 +9,7 @@ import { flushKV, kv, readAgain } from '../core/kv';
 import { nearest } from '../core/book';
 import { embedMoved, embedOpts } from '../core/embed';
 import { metrics, insets, type Metrics } from './geometry';
-import { Strip, parseLayout, type Anchor } from './strip';
+import { Strip, parseLayout, type Anchor, type SecLayout } from './strip';
 import { columnHTML, leafHTML, chapName } from './render';
 import { cfisOf, whereabouts } from './told';
 import { Surface } from './surface';
@@ -96,6 +96,8 @@ export class Reader {
    *  arrives for older parameters is dropped, one for the current ones always applies. */
   private paramGen = 0;
   private wholeLaid: (() => void) | null = null;
+  /** Called once the track is at rest (`setRest`). */
+  private rested: (() => void) | null = null;
   /** Over when the text being set is on the page, or another layout has taken its place; until
    *  its typefaces have come (a download, perhaps), nothing waits for it. */
   private showing: Promise<unknown> = Promise.resolve();
@@ -410,10 +412,26 @@ export class Reader {
       return;
     }
     performance.mark('open:all-layout');
-    const keep = this.motion.moving ? null : strip.anchorAt(this.cur);
-    strip.layouts = all;
-    this.recompose(keep ?? strip.anchorAt(this.cur), true);
+    // (a turn under way ends first)
+    if (this.motion.moving) await new Promise<void>(r => (this.rested = r));
+    if (pg !== this.paramGen || this.strip !== strip) return;
+    this.join(all);
     this.laid();
+  }
+
+  /** The rest of the book takes its place around the page in view, which stays as it is, with
+   *  what is open or selected on it. Its number changes: the sections before it were estimated. */
+  private join(all: Map<number, SecLayout>) {
+    const strip = this.strip!;
+    const laid = new Map([...this.surface.rendered()].flatMap(([col, el]) => (strip.isLaid(col) ? [[el, col]] : [])));
+    const at = this.focusCols().find(col => strip.isLaid(col)) ?? this.cur;
+    const now = strip.complete(all),
+      by = now(at) - at;
+    this.cur = Math.max(0, Math.min(strip.N - this.M.N, this.cur + by));
+    this.motion.renumber(this.cur);
+    this.surface.renumber(by, this.cur, el => laid.has(el) && now(laid.get(el)!) === laid.get(el)! + by);
+    this.arrive(this.cur, true);
+    ui.layoutVersion++;
   }
 
   private recompose(anchor: Anchor | null, quiet = false) {
@@ -566,6 +584,8 @@ export class Reader {
 
   private arrive(col: number, quiet = false) {
     const strip = this.strip!;
+    this.rested?.();
+    this.rested = null;
     this.shownCol = col;
     // (the way back stays while the reader is where the trip ended)
     if (this.trip && strip.resolve(this.trip.to) !== col) this.trip = null;

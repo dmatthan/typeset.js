@@ -125,6 +125,25 @@ export class Strip {
     return this.items[this.colItem[col]];
   }
 
+  /** Whether what column `col` shows is known, not an estimate. */
+  isLaid(col: number) {
+    const it = this.itemAt(col);
+    return !!it && (it.type !== 'sect' || this.layouts.has(it.sec));
+  }
+
+  /** Takes the layout of the whole book in place of the estimates. Gives where a column of
+   *  before is now (the last of its section at most). */
+  complete(layouts: Map<number, SecLayout>): (col: number) => number {
+    const { items, colItem } = this;
+    this.layouts = layouts;
+    this.compose();
+    return col => {
+      const i = colItem[col],
+        now = this.items[i];
+      return now.start + Math.min(col - items[i].start, now.n - 1);
+    };
+  }
+
   /** The lines of global column col, if it is a laid-out text column. */
   linesAt(col: number): { sl: SecLayout; from: number; to: number; sec: number; local: number } | null {
     const it = this.itemAt(col);

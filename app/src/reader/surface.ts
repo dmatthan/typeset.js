@@ -227,6 +227,23 @@ export class Surface {
     this.cols.clear();
   }
 
+  /** The columns are numbered anew, `by` further on. Those `stays` says are the same are kept as
+   *  they are; the others, and what is missing around `pos`, are made. */
+  renumber(by: number, pos: number, stays: (el: HTMLElement) => boolean) {
+    const was = [...this.cols];
+    this.cols.clear();
+    this.base += by;
+    for (const [col, el] of was) {
+      if (!stays(el)) {
+        el.remove();
+        continue;
+      }
+      el.dataset.col = String(col + by);
+      this.cols.set(col + by, el);
+    }
+    this.place(pos);
+  }
+
   /** Every column in view made again (after a relayout). */
   reset(pos: number) {
     this.clear();

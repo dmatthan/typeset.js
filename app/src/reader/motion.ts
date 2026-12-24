@@ -249,6 +249,11 @@ export class Motion {
     this.host.frame(this.p, 0);
   }
 
+  /** The column the track rests at has the number `col` from now on. */
+  renumber(col: number) {
+    this.p = col;
+  }
+
   /** Moves to `target` from the current state over `T` seconds. */
   toward(target: number, T?: number, kick = false) {
     this.sync();
