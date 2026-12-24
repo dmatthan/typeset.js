@@ -102,6 +102,7 @@ impl Engine {
     }
 
     /// The same, but keeps only the chapters `from` to `to`, counted from 1.
+    #[wasm_bindgen(js_name = importChapters)]
     pub fn import_chapters(&mut self, bytes: &[u8], name: &str, from: u32, to: u32) -> Result<String, JsError> {
         self.0.import_chapters(bytes, name, from as usize, to as usize).map_err(|e| JsError::new(&e))
     }

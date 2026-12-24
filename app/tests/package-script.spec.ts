@@ -68,6 +68,12 @@ test('find() returns the matches, and goTo() shows one, marked in the book', asy
     expect(r.match).toMatch(/rusticus/i);
     expect(contents).toContainEqual({ section: r.section, chapter: r.chapter, title: r.title });
   }
+  // If the query is not found as a phrase, every match of each word is counted.
+  const words: any = await call(p, 'find', 'Rusticus from');
+  expect(words.results.length).toBeGreaterThan(1);
+  expect(words.total).toBe(words.results.length);
+  expect(new Set(words.results.map((r: any) => r.match.toLowerCase())).size).toBeGreaterThan(1);
+  await call(p, 'find', 'Rusticus');
   // goTo() shows the part of the book with the match, and the match is marked.
   const last = found.results.at(-1);
   await call(p, 'goTo', { result: last.result });
