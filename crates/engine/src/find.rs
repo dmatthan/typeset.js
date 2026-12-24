@@ -31,12 +31,23 @@ pub struct Hit {
 
 pub struct Found {
     pub hits: Vec<Hit>,
-    /// The number of matches in the whole book, or of paragraphs if the query was not found as a
-    /// phrase. `hits` has at most `limit` entries.
+    /// The number of matches in the whole book. `hits` has at most `limit` of them.
     pub total: u32,
     /// Whether the query was found as a phrase. If not, the hits are in paragraphs that have all
     /// its words.
     pub phrase: bool,
+}
+
+impl Found {
+    /// Adds the matches of one block.
+    fn add(&mut self, fb: &FoldedBlock, ranges: impl IntoIterator<Item = (u32, u32)>, limit: usize) {
+        for (s, e) in ranges {
+            self.total += 1;
+            if self.hits.len() < limit {
+                self.hits.push(Hit { sec: fb.sec, block: fb.block, s, e });
+            }
+        }
+    }
 }
 
 /// Appends the folded form of a character to `out`.
@@ -140,12 +151,7 @@ impl Index {
             return out;
         }
         for fb in &self.blocks {
-            for (s, e) in phrase_in(&fb.text, &fb.map, &q) {
-                out.total += 1;
-                if out.hits.len() < limit {
-                    out.hits.push(Hit { sec: fb.sec, block: fb.block, s, e });
-                }
-            }
+            out.add(fb, phrase_in(&fb.text, &fb.map, &q), limit);
         }
         let words: Vec<&str> = q.split(' ').filter(|w| !w.is_empty()).collect();
         if out.total > 0 || words.len() < 2 {
@@ -154,16 +160,7 @@ impl Index {
         // The phrase was not found, so paragraphs with all the words are searched for.
         out.phrase = false;
         for fb in &self.blocks {
-            let found = words_in(&fb.text, &fb.map, &words);
-            if found.is_empty() {
-                continue;
-            }
-            out.total += 1;
-            for (s, e) in found {
-                if out.hits.len() < limit {
-                    out.hits.push(Hit { sec: fb.sec, block: fb.block, s, e });
-                }
-            }
+            out.add(fb, words_in(&fb.text, &fb.map, &words), limit);
         }
         out
     }
@@ -239,7 +236,9 @@ mod tests {
         assert_eq!(s(&ix.find("\"pain,\" he", 10).hits[0]), "“Pain,” he");
         // The phrase is not found, so the result is the paragraph with both words.
         let near = ix.find("said spain", 10);
-        assert!(!near.phrase && near.total == 1 && near.hits.len() == 2);
+        assert!(!near.phrase && near.total == 2 && near.hits.len() == 2);
+        // `total` counts the matches that are over the limit too.
+        assert_eq!(ix.find("said spain", 1).total, 2);
     }
 
     /// In a script without spaces between words, a match may start at any letter.
