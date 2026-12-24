@@ -1,11 +1,12 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, fillWindow, openSample, test } from './fixtures';
 
-// The focus ring: drawn while the keyboard moves focus (Tab, or an arrow key that moved
-// it), never for a click, a tap or focus put somewhere by script; one ring everywhere, set
-// inside a scrolling list so it is never cut; text fields answer with their border.
+// The focus ring is drawn when the keyboard has moved the focus (Tab, or an arrow key). It is not
+// drawn after a click, a tap or a call of `focus()`. It is the same everywhere, except that in a
+// scrolling list it is drawn inside the row, so that the list does not clip it. A text field shows
+// its focus by its border.
 
-/** The ring on what has focus, or on anything inside it: its style and offset, or null. */
+/** The focus ring on the focused element or on anything inside it, or null. */
 const ring = (p: Page) =>
   p.evaluate(() => {
     const el = document.activeElement;
@@ -20,26 +21,24 @@ const ring = (p: Page) =>
 
 const accent = (p: Page, at: Locator) => at.evaluate(e => getComputedStyle(e).getPropertyValue('--accent').trim());
 
-test('the ring follows the keyboard: none when a dialog opened by the mouse gives focus back, one at Tab, none again after a click', async ({
-  page: p,
-}) => {
+test('the focus ring shows after Tab and not after a click', async ({ page: p }) => {
   await openSample(p);
   const more = p.getByRole('button', { name: 'More' });
   const keys = p.getByRole('menuitem', { name: 'Keys and gestures' });
-  // the mouse opens the menu, then a dialog; Escape closes it, and focus is not left ringed
+  // The mouse opens the menu and then a dialog. Escape closes the dialog, and no ring is drawn.
   await more.click();
   await keys.click();
   await expect(p.getByRole('dialog')).toBeVisible();
   await p.keyboard.press('Escape');
   await expect(p.getByRole('dialog')).toHaveCount(0);
   expect(await ring(p)).toBeNull();
-  // Tab: the keyboard moves focus, and it shows
+  // Tab moves the focus, and the ring is drawn.
   await more.focus();
   await p.keyboard.press('Shift+Tab');
   await p.keyboard.press('Tab');
   await expect(more).toBeFocused();
   expect(await ring(p)).toEqual(expect.objectContaining({ width: '2px', offset: '2px' }));
-  // the mouse again: the same dialog, the same way back, no ring
+  // With the mouse again, no ring is drawn.
   await more.click();
   await keys.click();
   await expect(p.getByRole('dialog')).toBeVisible();
@@ -48,7 +47,7 @@ test('the ring follows the keyboard: none when a dialog opened by the mouse give
   expect(await ring(p)).toBeNull();
 });
 
-test('a dialog opened from the menu gives focus back to its button', async ({ page: p }) => {
+test("closing a dialog that the menu opened returns focus to the menu's button", async ({ page: p }) => {
   await openSample(p);
   const more = p.getByRole('button', { name: 'More' });
   for (const name of ['Keys and gestures', 'Type and appearance']) {
@@ -61,20 +60,20 @@ test('a dialog opened from the menu gives focus back to its button', async ({ pa
   }
 });
 
-test('the ring is one ring: every button reached by Tab has the same', async ({ page: p }) => {
+test('every button reached by Tab has the same focus ring', async ({ page: p }) => {
   await openSample(p);
   await fillWindow(p);
   const seen: Awaited<ReturnType<typeof ring>>[] = [];
   for (let i = 0; i < 8; i++) {
     await p.keyboard.press('Tab');
-    // (the place in the book shows its handle instead: below)
+    // The slider "Place in the book" shows its handle instead; a test below checks it.
     if (await p.evaluate(() => document.activeElement?.tagName === 'BUTTON')) seen.push(await ring(p));
   }
   expect(seen.length).toBeGreaterThan(2);
   expect(new Set(seen.map(r => r && `${r.width} ${r.offset}`))).toEqual(new Set(['2px 2px']));
 });
 
-test('inside a scrolling list the ring is drawn within the row, where the list cannot cut it', async ({ page: p }) => {
+test('in a scrolling list the focus ring is drawn inside the row', async ({ page: p }) => {
   await openSample(p);
   await p.keyboard.press('m');
   const rows = p.locator('.contents .list .row');
@@ -85,9 +84,7 @@ test('inside a scrolling list the ring is drawn within the row, where the list c
   expect(await ring(p)).toEqual(expect.objectContaining({ width: '2px', offset: '-2px' }));
 });
 
-test('a text field answers focus with its border, by the mouse or the keyboard, never the ring', async ({
-  page: p,
-}) => {
+test('a focused text field has a border in the accent colour and no ring', async ({ page: p }) => {
   await openSample(p);
   await p.keyboard.press('m');
   await p.getByRole('button', { name: 'Highlights' }).click();
@@ -98,7 +95,7 @@ test('a text field answers focus with its border, by the mouse or the keyboard, 
   const border = () => filter.evaluate(e => getComputedStyle(e).borderTopColor);
   const want = await filter.evaluate(
     (e, a) => {
-      // the accent as the browser resolves a colour
+      // The accent as the browser computes a colour.
       const probe = document.createElement('i');
       probe.style.color = a;
       e.parentElement!.append(probe);
@@ -109,7 +106,7 @@ test('a text field answers focus with its border, by the mouse or the keyboard, 
     await accent(p, filter),
   );
   expect(await border()).toBe(want);
-  // by the keyboard: the same
+  // With the keyboard it is the same.
   await p.keyboard.press('Shift+Tab');
   await p.keyboard.press('Tab');
   await expect(filter).toBeFocused();
@@ -117,12 +114,10 @@ test('a text field answers focus with its border, by the mouse or the keyboard, 
   expect(await border()).toBe(want);
 });
 
-test('the place in the book, reached by the keyboard, shows its handle, not a box across the page', async ({
-  page: p,
-}) => {
+test('the slider for the place in the book shows its handle on focus, not a ring', async ({ page: p }) => {
   await openSample(p);
   const slider = p.getByRole('slider', { name: 'Place in the book' });
-  // the keyboard in use, then focus on the slider (as Tab from the control before it)
+  // After a Tab, the browser treats the focus on the slider as the keyboard's.
   await p.keyboard.press('Tab');
   await slider.focus();
   await expect(slider).toBeFocused();

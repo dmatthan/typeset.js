@@ -1,14 +1,12 @@
-/** One's own notes on the page: a dot beside the line, and found again when the text has
- *  moved. */
+/** Tests the user's own notes: the dot beside a line, how a note is found again after the text has
+ *  changed, and the export. */
 import { comeBack, cur, expect, openSample, savedName, settled, test, toChapterOne } from './fixtures';
 
-test('a note is a dot in the gutter beside its line: a press opens it, to read, change or take away', async ({
-  page: p,
-}) => {
+test('a note shows as a dot beside its line, and a click on the dot edits it', async ({ page: p }) => {
   await openSample(p);
   await toChapterOne(p);
   const k = await cur(p);
-  // two noted highlights in the column in view
+  // Adds two highlights with notes to the column in view.
   await p.evaluate(k => {
     const r = (window as any).__typeset.reader;
     const lines = [...document.querySelectorAll<HTMLElement>(`.col[data-col="${k}"] .ln[data-b]`)];
@@ -26,11 +24,11 @@ test('a note is a dot in the gutter beside its line: a press opens it, to read, 
   }, k);
   const dots = p.locator(`.col[data-col="${k}"] .nd`);
   await expect(dots).toHaveCount(2);
-  // in the gutter: past the column's edge, never over its text
+  // The dots are in the gutter, past the column's edge.
   const right = (await p.locator(`.col[data-col="${k}"]`).evaluate(c => c.getBoundingClientRect().right)) as number;
   for (const x of await dots.evaluateAll(ds => ds.map(d => d.getBoundingClientRect().left)))
     expect(x).toBeGreaterThan(right);
-  // pressed, its note with its passage, to change; the page stays where it is
+  // A click on a dot opens the note with its passage, and the page does not turn.
   const dialog = p.getByRole('dialog', { name: 'Note' }),
     field = dialog.getByRole('textbox', { name: 'Your note' });
   await dots.first().click();
@@ -48,9 +46,7 @@ test('a note is a dot in the gutter beside its line: a press opens it, to read, 
   await expect(field).toHaveValue('A second, longer thought about the passage.');
 });
 
-test('notes find their words again when the text has moved; notes whose words are gone are kept out of sight', async ({
-  page: p,
-}) => {
+test('a note is found again in changed text, and is hidden if its words are gone', async ({ page: p }) => {
   await openSample(p);
   await toChapterOne(p);
   await p.keyboard.press('ArrowRight');
@@ -63,13 +59,13 @@ test('notes find their words again when the text has moved; notes whose words ar
     const a = (window as any).__typeset.reader.ownNotes.list[0].ranges[0];
     return { key: a.key, s: a.s, e: a.e, id: (window as any).__typeset.reader.book.id };
   });
-  // as a later draft would have it: the note's key is another paragraph's, its offsets
-  // are off; and a second note whose words are nowhere in this book
+  // Imitates a later draft of the book: the note's key belongs to another paragraph, and its
+  // offsets are wrong. The words of a second note are nowhere in the book.
   await p.evaluate(b => {
     const r = (window as any).__typeset.reader,
       blocks = r.book.sections.flatMap((s: any) => s.blocks);
     const other = blocks.find((x: any) => x.key !== b.key && x.t.length > 200).key;
-    // (kept as earlier versions kept a highlight, its one range at its top)
+    // Earlier versions stored the single range of a highlight at its top level.
     const list = r.ownNotes.list.map(({ ranges: [x], ...a }: any) => ({
       ...a,
       ...x,
@@ -106,17 +102,15 @@ test('notes find their words again when the text has moved; notes whose words ar
     lost: false,
   });
   expect(after.find((a: any) => a.id === 'gone')).toMatchObject({ lost: true });
-  // the lost one is neither in the notebook nor drawn
+  // The lost note is neither in the list of highlights nor on the page.
   const nb = await p.evaluate(() => (window as any).__typeset.reader.marking.notebook().map((e: any) => e.id));
   expect(nb).not.toContain('gone');
   await expect(p.locator('mark.hl[data-a="gone"]')).toHaveCount(0);
 });
 
-test("one's highlights are taken away as Markdown to read, and as Web Annotations for other tools", async ({
-  page: p,
-}) => {
+test('highlights are exported as Markdown and as Web Annotations', async ({ page: p }) => {
   await openSample(p);
-  // one over two paragraphs, with a note
+  // Adds one highlight with a note over two paragraphs.
   const words: string[] = await p.evaluate(() => {
     const r = (window as any).__typeset.reader,
       bs = r.book.sections[3].blocks;
@@ -137,14 +131,14 @@ test("one's highlights are taken away as Markdown to read, and as Web Annotation
   const md = await saved('Export…');
   expect(md.name).toBe('The Man Who Was Thursday — notes.md');
   expect(md.text).toContain('# The Man Who Was Thursday');
-  // both paragraphs quoted, a quoted blank line between, and the note under them
+  // Both paragraphs are quoted, with a quoted blank line between them. The note is below them.
   const lines = md.text.split('\n');
   const [one, two] = words.map(w => lines.findIndex(l => l.startsWith('> ') && w.startsWith(l.slice(2, 22))));
   expect(one).toBeGreaterThan(0);
   expect(two).toBeGreaterThan(one);
   expect(lines.slice(one + 1, two)).toContain('>');
   expect(lines.indexOf('Both of them.')).toBeGreaterThan(two);
-  // a target for each paragraph, found by its words
+  // Each paragraph has a target of its own, with its words and a CFI range.
   const anno = JSON.parse((await saved('As annotations…')).text);
   expect(anno.first.items).toHaveLength(1);
   const [{ target, body }] = anno.first.items;
