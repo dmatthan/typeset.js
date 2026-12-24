@@ -107,10 +107,12 @@ export class Annotations {
 
   /** Looks for the ranges whose text has changed or moved (crates/engine/src/anchor.rs). In an
    *  unchanged book there are none, and the engine is not called. A range that is not found is
-   *  removed. If none of a highlight's ranges is found, the highlight is lost. */
+   *  removed. If none of a highlight's ranges is found, the highlight is lost, and is looked for
+   *  again when the book is next opened. */
   async place(core: Core) {
     const off: { a: Annotation; r: NoteAnchor }[] = [];
-    for (const a of this.list) for (const r of a.ranges) if (!unmoved(this.block(r.key)?.t, r)) off.push({ a, r });
+    for (const a of this.list)
+      for (const r of a.ranges) if (a.lost || !unmoved(this.block(r.key)?.t, r)) off.push({ a, r });
     if (!off.length) return;
     const placed = await core.place(
       this.book.id,

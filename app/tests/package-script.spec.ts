@@ -249,15 +249,17 @@ test('a script can add, change, list, show and remove highlights', async ({ page
 test('in a Markdown book, places and highlights have no CFI', async ({ page: p }) => {
   await hostPage(p, '<typeset-book style="height: 560px"></typeset-book>');
   await p.evaluate(() => {
-    const file = new Blob(['# One\n\nThe first words.\n\n# Two\n\nThe second words.']);
+    const file = new Blob(['# One\n\nThe first words.\n\n# Two\n\nThe second words.\n\nNow / then.']);
     (document.querySelector('typeset-book') as any).load(file, 'notes.md');
   });
   await ready(p);
   await call(p, 'goTo', { chapter: 2 });
   await expect.poll(() => where(p)).toMatchObject({ title: 'Two', cfi: null });
   // A short text without `before` and `after` is found if it occurs once in the book.
-  const [kept]: any = await call(p, 'setHighlights', [{ text: 'second words' }]);
+  const [kept, slash]: any = await call(p, 'setHighlights', [{ text: 'second words' }, { text: 'Now / then' }]);
   expect(kept).toMatchObject({ text: 'second words', title: 'Two', before: 'The ', after: '.', cfi: null });
+  // " / " also stands for a line break in the text of a highlight.
+  expect(slash).toMatchObject({ text: 'Now / then', title: 'Two' });
 });
 
 test('setHighlights() restores highlights by CFI or words, and a click sends an event', async ({ page: p }) => {

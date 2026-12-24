@@ -198,7 +198,8 @@ test('a file dropped on the book is refused, and the browser does not open it', 
 });
 
 // Keys that open something. A test below names what each opens there. All others must do nothing.
-const KEYS = ['s', 'm', '/', 'Control+f', '?', 'b', 'v', 'f'];
+// 'F' is the same key as 'f', with Caps Lock on.
+const KEYS = ['s', 'm', '/', 'Control+f', '?', 'b', 'v', 'f', 'F'];
 for (const [attrs, opens] of [
   [
     '',
@@ -211,11 +212,12 @@ for (const [attrs, opens] of [
       b: 'a bookmark',
       v: 'a paragraph chosen',
       f: 'expanded',
+      F: 'expanded',
     },
   ],
   ['ui="minimal"', {}],
   ['ui="none"', {}],
-  ['off="contents settings find highlights"', { '?': 'Keyboard shortcuts', f: 'expanded' }],
+  ['off="contents settings find highlights"', { '?': 'Keyboard shortcuts', f: 'expanded', F: 'expanded' }],
 ] as [string, Record<string, string>][])
   test(`keys do nothing for features the page has turned off: ${attrs || 'none turned off'}`, async ({ page: p }) => {
     await hostPage(

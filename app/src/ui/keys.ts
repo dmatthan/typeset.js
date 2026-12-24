@@ -88,8 +88,9 @@ const KEYS: Partial<Record<string, { need?: keyof Features; run: (k: Keyed) => v
  *  selection handle their own keys. Other keys go to reader/input.ts first, then to `KEYS`. */
 export function readerKey(e: KeyboardEvent, k: Keyed): boolean {
   if (e.metaKey || e.altKey || ui.lightbox) return false;
+  const name = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (e.ctrlKey) {
-    const find = (e.key === 'f' || e.key === 'F') && ui.open && features.find;
+    const find = name === 'f' && ui.open && features.find;
     if (find) openFind(k);
     return find;
   }
@@ -99,7 +100,7 @@ export function readerKey(e: KeyboardEvent, k: Keyed): boolean {
     k.reader.stage?.focus({ preventScroll: true });
     return true;
   }
-  if (features.fullscreen && (e.key === 'F11' || (e.key === 'f' && !ui.dialog))) {
+  if (features.fullscreen && (name === 'F11' || (name === 'f' && !ui.dialog))) {
     bigger();
     return true;
   }
@@ -112,7 +113,7 @@ export function readerKey(e: KeyboardEvent, k: Keyed): boolean {
     closeOut();
     return true;
   }
-  const key = KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+  const key = KEYS[name];
   if (!key || (key.need && !features[key.need])) return false;
   key.run(k);
   return true;

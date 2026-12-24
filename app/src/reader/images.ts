@@ -50,10 +50,14 @@ export class BookImages {
         ? this.richOf(book, i).then(t => richURL(t, im[0] || 600, im[1] || 400))
         : this.core.imageURL(book.id, i);
     this.urls.set(i, '');
-    void u.then(url => {
-      this.urls.set(i, url);
-      for (const img of document.querySelectorAll<HTMLImageElement>(`.col img[data-i="${i}"]`)) img.src = url;
-    });
+    void u.then(
+      url => {
+        this.urls.set(i, url);
+        for (const img of document.querySelectorAll<HTMLImageElement>(`img[data-i="${i}"]`)) img.src = url;
+      },
+      // It is requested again when the image is next drawn.
+      () => this.urls.delete(i),
+    );
     return '';
   };
 }

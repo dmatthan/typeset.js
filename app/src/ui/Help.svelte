@@ -163,8 +163,6 @@
   }
   dd {
     align-self: center;
-  }
-  dd {
     margin: 0;
     font: 400 var(--t-s) / 1.35 var(--f-ui);
     color: var(--ink);
