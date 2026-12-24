@@ -99,10 +99,8 @@ pub fn of_section(s: &Section) -> Faces {
             m.text(REGULAR, &t.to_uppercase());
         }
     }
-    // (drawn at the regular weight, and measured at the text's)
     for l in s.head.iter().flat_map(|h| &h.lines) {
         m.block(&l.block, 0, REGULAR);
-        m.block(&l.block, 0, 0);
     }
     m.take()
 }

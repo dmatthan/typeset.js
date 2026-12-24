@@ -10,8 +10,9 @@
 
 use crate::hang::{Hang, hangs};
 use crate::hyph::Patterns;
-use crate::items::{INF, Item, K, Spans, items, opportunities};
+use crate::items::{INF, Item, K, Spans, items, opportunities, unspaced};
 use crate::shape::Measurer;
+use unicode_linebreak::BreakOpportunity;
 
 const LINE_PENALTY: f64 = 10.0;
 const DOUBLE_HYPHEN_DEMERITS: f64 = 3000.0;
@@ -306,6 +307,39 @@ pub fn unbroken(m: &mut Measurer, text: &str, spans: &[(usize, usize, u8)]) -> f
         }
     }
     widest
+}
+
+/// How many lines the browser sets `text` in, in a box `measure` wide: each as full as it can be,
+/// a word wider than the box begun on a line of its own and divided at any character
+/// (`overflow-wrap: anywhere`).
+pub fn count_lines(m: &mut Measurer, text: &str, spans: &[(usize, usize, u8)], measure: f32) -> usize {
+    let sp = Spans { spans };
+    let (mut lines, mut x, mut from) = (1, 0.0, 0);
+    for (to, op) in opportunities(text) {
+        let end = from + unspaced(&text[from..to]).len();
+        let word = sp.width(m, text, from, end);
+        if x > 0.0 && x + word > measure {
+            (lines, x) = (lines + 1, 0.0);
+        }
+        if word <= measure {
+            x += word;
+        } else {
+            for (i, c) in text[from..end].char_indices() {
+                let w = sp.width(m, text, from + i, from + i + c.len_utf8());
+                if x + w > measure {
+                    (lines, x) = (lines + 1, 0.0);
+                }
+                x += w;
+            }
+        }
+        if op == BreakOpportunity::Mandatory && to < text.len() {
+            (lines, x) = (lines + 1, 0.0);
+        } else {
+            x += sp.width(m, text, end, to);
+        }
+        from = to;
+    }
+    lines
 }
 
 /// Breaks one paragraph of `text` into lines.
