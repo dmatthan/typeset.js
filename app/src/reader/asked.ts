@@ -192,12 +192,15 @@ export class Asked {
         .map(({ s, b, from, to }) => ownNotes.range(book.sections[s].blocks[b].key, from, to));
       if (there.length && (!text || text === quoteOf({ ranges: there }))) return there;
     }
+    // `quoteOf` writes a line break inside a block as " / ", which a text can also contain itself.
+    const inBook = (quote: string) => book.sections.some(s => s.blocks.some(b => b.t.includes(quote)));
+    const lines = (quote: string) => (quote.includes(' / ') && !inBook(quote) ? quote.replaceAll(' / ', '\n') : quote);
     const words = (text ?? '').split('\n\n').filter(Boolean);
     return words.map((quote, i) => ({
       key: from?.key ?? '',
       s: 0,
       e: 0,
-      quote: quote.replace(/ \/ /g, '\n'),
+      quote: lines(quote),
       prefix: i === 0 ? g.before : '',
       suffix: i === words.length - 1 ? g.after : '',
     }));
