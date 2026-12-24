@@ -22,11 +22,11 @@ pub(super) fn displayed(e: &ElementRef) -> bool {
     !in_cell && (e.attr("display") == Some("block") || e.descendent_elements().any(|d| is(&d, "mtable")) || alone())
 }
 
-pub(super) fn text(e: ElementRef, b: &mut TextBuilder, st: u8) {
+pub(super) fn text(e: ElementRef, b: &mut Text, st: u8) {
     let name = e.value().name().to_ascii_lowercase();
     let kids: Vec<ElementRef> = e.child_elements().collect();
     let words = || e.text().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ");
-    let all = |b: &mut TextBuilder| kids.iter().for_each(|&k| text(k, b, st));
+    let all = |b: &mut Text| kids.iter().for_each(|&k| text(k, b, st));
     match (name.as_str(), kids.as_slice()) {
         ("mi", _) => {
             let w = words();
@@ -82,7 +82,7 @@ pub(super) fn text(e: ElementRef, b: &mut TextBuilder, st: u8) {
 
 /// An operator, spaced where it stands between two things (not a sign before one); those
 /// that only mean something to a machine (invisible times, function application) left out.
-fn operator(e: ElementRef, w: &str, b: &mut TextBuilder, st: u8) {
+fn operator(e: ElementRef, w: &str, b: &mut Text, st: u8) {
     let w = if w == "-" { "−" } else { w };
     let beside = |s: Option<ElementRef>| s.is_some_and(|s| !s.value().name().eq_ignore_ascii_case("mo"));
     let before = beside(e.prev_siblings().find_map(ElementRef::wrap));
@@ -98,7 +98,7 @@ fn operator(e: ElementRef, w: &str, b: &mut TextBuilder, st: u8) {
 }
 
 /// A part of a fraction or a root, in parentheses if it is more than one thing.
-fn grouped(e: ElementRef, b: &mut TextBuilder, st: u8) {
+fn grouped(e: ElementRef, b: &mut Text, st: u8) {
     let many = e.value().name().eq_ignore_ascii_case("mrow") && e.child_elements().count() > 1;
     b.push(if many { "(" } else { "" }, st);
     text(e, b, st);

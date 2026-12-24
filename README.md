@@ -23,7 +23,7 @@ and methods, and how to serve the reader from your site. For a demo, see
 | Path | |
 | --- | --- |
 | `crates/model` | Document model: sections, blocks, style runs, stable block keys |
-| `crates/ingest` | Reads EPUB 2 and 3 (including publisher CSS), Word, Markdown and plain text; writes EPUB 3 |
+| `crates/ingest` | Reads EPUB 2 and 3 (including publisher CSS), Word, Markdown and plain text |
 | `crates/press` | Typesetting: shaping (HarfRust), line breaking, hyphenation, columns |
 | `crates/engine` | The API the reader calls: layout, search, note anchoring, EPUB CFIs |
 | `crates/wasm` | WebAssembly bindings for the engine (wasm-bindgen) |

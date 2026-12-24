@@ -153,6 +153,9 @@ fn a_heading_with_nothing_under_it_is_the_next_ones_part() {
     assert_eq!(firsts, want);
     // (one at the end has no next: it is the last line)
     assert_eq!(got[2].1[1], "H The End");
+    // a heading with no words adds nothing to the part
+    let got = told(b"# Part One\n\n#\n\n# Chapter 1\n\nWords.\n", "a.md");
+    assert_eq!(got[0].0, "Part One / Chapter 1");
     let txt = "Someone called.\n\nHELP!\n\nCOME HERE!\n\nNobody came.";
     let got = told(txt.as_bytes(), "a.txt");
     assert_eq!(got[1], ("Help! / Come Here!".into(), vec!["P Nobody came.".into()]));
@@ -187,6 +190,62 @@ fn markdowns_html_and_tables_are_read() {
     let t = b.sections[0].blocks[3].table.as_ref().unwrap();
     assert_eq!((t.cols, t.header_rows, &t.spans[..]), (2, 1, &[1, 1, 1, 1, 1, 1][..]));
     assert_eq!(styled(md.as_bytes(), "a.md", typeset_model::style::SUP), ["up"]);
+}
+
+#[test]
+fn a_scene_break_is_known_by_its_signs_in_every_format() {
+    let stars = "*       *       *       *       *";
+    let word = [stars, "One.", "#", "Two.", "~", "Three.", "* * *"].map(|t| para(&run(t))).concat();
+    let word = common::docx(&word, "T", "A");
+    let txt = format!("CHAPTER I\n\n{stars}\n\nOne.\n\n#\n\nTwo.\n\n---\n\nThree.\n\n* * *\n\nCHAPTER II\n\nFour.");
+    for (bytes, name) in [(&word[..], "a.docx"), (txt.as_bytes(), "a.txt")] {
+        // those at a chapter's start and end part nothing
+        assert_eq!(blocks(bytes, name), ["P One.", "Break ", "P Two.", "Break ", "P Three."], "{name}");
+    }
+}
+
+#[test]
+fn a_book_without_a_title_is_called_by_its_files_name() {
+    for (file, title) in [
+        ("moby-dick", "moby dick"),
+        ("the_well-known_man", "the well-known man"),
+        ("The Well-Known Man", "The Well-Known Man"),
+        ("Vol. 2", "Vol. 2"),
+    ] {
+        for extension in ["txt", "md"] {
+            let book = typeset_ingest::any(b"Words.", &format!("texts/{file}.{extension}")).unwrap();
+            assert_eq!(book.meta.title, title, "{extension}");
+        }
+    }
+    assert_eq!(typeset_ingest::any(b"Words.", "Vol. 2").unwrap().meta.title, "Vol. 2");
+}
+
+#[test]
+fn a_text_without_headings_is_cut_into_parts_by_its_length_in_words() {
+    let short = "A line of talk.\n\n".repeat(100);
+    let long = ("Words of a paragraph. ".repeat(50) + "\n\n").repeat(30);
+    for name in ["a.txt", "a.md"] {
+        assert_eq!(told(short.as_bytes(), name).len(), 1, "{name}");
+        let parts: Vec<String> = told(long.as_bytes(), name).into_iter().map(|(part, _)| part).collect();
+        assert_eq!(parts, ["Part 1", "Part 2", "Part 3"], "{name}");
+    }
+}
+
+#[test]
+fn a_long_text_under_one_heading_keeps_it_over_its_first_part() {
+    let long = ("Words of a paragraph. ".repeat(50) + "\n\n").repeat(30);
+    let heads = |txt: &str| -> Vec<[String; 3]> {
+        let b = typeset_ingest::any(txt.as_bytes(), "a.txt").unwrap();
+        b.sections.into_iter().map(|s| [s.part, s.label, s.title]).collect()
+    };
+    let part = |part: &str, label: &str| [part.to_string(), label.to_string(), String::new()];
+    let rest = [part("", "Part 2"), part("", "Part 3")];
+    let named = heads(&format!("THE YELLOW WALLPAPER\n\n{long}"));
+    assert_eq!((&named[0], &named[1..]), (&part("The Yellow Wallpaper", "Part 1"), &rest[..]));
+    // without a heading there is nothing to keep, and a short text has no made-up one
+    let bare = heads(&long);
+    assert_eq!((&bare[0], &bare[1..]), (&part("", "Part 1"), &rest[..]));
+    assert_eq!(heads("Words of a paragraph."), [part("", "")]);
 }
 
 #[test]

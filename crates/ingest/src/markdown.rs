@@ -9,7 +9,7 @@ use crate::builder::TextBuilder;
 use crate::doc::{Doc, Para, assemble};
 use crate::lists::{BULLET, DEEPEST};
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
-use typeset_model::{Item, Meta, TableShape, style};
+use typeset_model::{Item, Meta, TableShape, Target, style};
 
 pub fn parse(bytes: &[u8], name: &str) -> Result<crate::Book, Error> {
     let src = crate::text::decode(bytes).ok_or(Error::Unreadable("it is not text"))?.replace("\r\n", "\n");
@@ -47,7 +47,7 @@ struct Reader {
     quote: usize,
     /// The lists it is in: the number of each one's next item, if it counts.
     lists: Vec<Option<u64>>,
-    /// The items it is in, and what marks the last begun, until its first text takes it.
+    /// How many list items are open, and the marker of the newest one until its first text uses it.
     item: usize,
     marker: Option<String>,
     in_note: Option<usize>,
@@ -111,7 +111,7 @@ impl Reader {
             Event::FootnoteReference(l) => {
                 let (i, st) = (self.note_of(&l), self.st | style::SUP);
                 let b = self.text();
-                b.begin_link(format!("n:{i}"));
+                b.begin_link(Target::Note(i as u32));
                 b.push(&(i + 1).to_string(), st);
                 b.end_link();
             }
@@ -254,7 +254,7 @@ impl Reader {
             Tag::Strong => self.st |= style::BOLD,
             Tag::Strikethrough => self.st |= style::STRUCK,
             Tag::Link { dest_url, .. } if typeset_model::outward(&dest_url) => {
-                self.text().begin_link(format!("u:{dest_url}"));
+                self.text().begin_link(Target::Url(dest_url.into_string()));
                 self.linked = true;
             }
             _ => {}
@@ -322,7 +322,7 @@ impl Reader {
                 nb.newline();
             }
             let (t, r, l) = b.finish_with_links();
-            nb.append(&t, &r, &l);
+            nb.append(&t, &r, l);
         } else if self.quote > 0 {
             self.paras.push(Para::Quote(b));
         } else if self.item > 0 {

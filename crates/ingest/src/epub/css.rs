@@ -1,21 +1,19 @@
-//! The publisher's styles, as far as they change what the press sets: what is hidden
-//! (`display: none`, `visibility: hidden`: a Kindle-only heading, a layout note, a page
-//! number kept for print), and italic, bold, small capitals, superscript and subscript
-//! given by class rather than by tag (InDesign, Calibre and most commercial EPUBs); and
-//! for a chapter's head, its size and the space above it. The book's structure is its
-//! own (its heads, as Apple Books' Original keeps them); its texture (faces, the text's
-//! size, colours) is the theme's, but for the leading the text is set in, which a theme
-//! may take as the book's own (as Original does).
+//! Reads the declarations of a publisher's style sheets that the reader follows: what is hidden,
+//! such as a heading for Kindle only or a page number for print; italic, bold, small capitals and
+//! raised or lowered text, which most commercial EPUBs give by class and not by tag; alignment,
+//! indents, margins, list markers and the size of headings; and the line height, which a theme may
+//! use. Typefaces, colours and the size of the text are the reader's own.
 //!
-//! Selectors are matched by the HTML parser's own engine (scraper), so they mean what
-//! they mean in a browser; the cascade is specificity, then source order, then the
-//! element's own `style`. `@media` rules for print or for Kindle are left out; rules on
-//! pseudo-elements (`::before`, `:first-letter`) cannot change text and are skipped.
+//! Selectors are matched by scraper, the HTML parser, and mean what they mean in a browser. Rules
+//! are applied by specificity, then by their order, then the element's own `style` attribute.
+//! `@media` rules for print or for Kindle are left out, and so are rules on pseudo-elements such as
+//! `::before`, which do not change the text.
 
 use super::state::ById;
 use crate::lists::{Marks, Numerals};
 use scraper::{ElementRef, Html, Selector};
 use std::collections::HashMap;
+use std::rc::Rc;
 
 /// What a rule (or the cascade) says of an element; `None` where it says nothing.
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
@@ -75,19 +73,20 @@ impl Props {
     }
 }
 
-/// A rule of a style sheet: what it is about, how far that counts against another's, and what it
-/// says.
+/// A rule of a style sheet: its selector, the selector's specificity, and what it declares.
 pub(crate) struct Rule {
     about: Selector,
     weight: (u16, u16, u16),
     says: Props,
 }
 
-/// A style sheet's rules that matter here, kept by what the last part of a selector asks of an
-/// element, a class or else a name, so that only those are tried on it. The rest, which ask for
-/// neither or are not told apart here, are tried on them all.
+/// A sheet's rules, indexed by the class or element name in the last part of the selector, so that
+/// only likely rules are tried on an element. `rest` holds the others.
 #[derive(Default)]
 pub(crate) struct Sheet {
+    /// Every style rule as written, as (selector, declarations), for rich blocks (`rich.rs`).
+    pub written: Vec<(String, String)>,
+    /// Those that declare something the reader follows, one for each selector.
     rules: Vec<Rule>,
     names: HashMap<String, Vec<usize>>,
     classes: HashMap<String, Vec<usize>>,
@@ -113,7 +112,7 @@ impl Sheet {
         self.rules.push(Rule { about, weight: specificity(selector), says });
     }
 
-    /// The rules about `e`, but for the rest.
+    /// The rules matching `e`, except those in `rest`.
     fn about<'a>(&'a self, e: &'a ElementRef) -> impl Iterator<Item = usize> + 'a {
         let name = self.names.get(&e.value().name().to_ascii_lowercase());
         let classes = e.value().classes().filter_map(|c| self.classes.get(c));
@@ -124,7 +123,13 @@ impl Sheet {
 /// Reads a style sheet (a file's, or a `<style>` element's).
 pub(crate) fn parse_sheet(src: &str) -> Sheet {
     let mut out = Sheet::default();
-    rules(&strip_comments(src), &mut out);
+    each_rule(&strip_comments(src), &mut |selectors, inside| {
+        out.written.push((selectors.to_string(), inside.trim().to_string()));
+        let props = declarations(inside);
+        if props.any() {
+            selectors.split(',').map(str::trim).filter(|s| of_elements(s)).for_each(|s| out.add(s, props));
+        }
+    });
     out
 }
 
@@ -183,26 +188,13 @@ fn group_applies(rule: &str) -> bool {
     rule.strip_prefix("media").is_some_and(media_applies) || rule.starts_with("supports")
 }
 
-fn rules(s: &str, out: &mut Sheet) {
-    each_rule(s, &mut |prelude, inside| {
-        let props = declarations(inside);
-        if !props.any() {
-            return;
-        }
-        for sel in prelude.split(',') {
-            let sel = sel.trim();
-            let l = sel.to_ascii_lowercase();
-            if sel.is_empty()
-                || l.contains("::")
-                || [":before", ":after", ":first-letter", ":first-line", ":hover", ":focus", ":active", ":visited"]
-                    .iter()
-                    .any(|p| l.contains(p))
-            {
-                continue;
-            }
-            out.add(sel, props);
-        }
-    });
+/// Whether a selector is about elements as they are printed: not about a pseudo-element, or about
+/// what the user points at or has visited.
+fn of_elements(selector: &str) -> bool {
+    const NOT: &[&str] =
+        &["::", ":before", ":after", ":first-letter", ":first-line", ":hover", ":focus", ":active", ":visited"];
+    let selector = selector.to_ascii_lowercase();
+    !selector.is_empty() && !NOT.iter().any(|p| selector.contains(p))
 }
 
 /// `@media` for screens (or all): not print, not Kindle (`amzn-kf8`, `amzn-mobi`).
@@ -393,10 +385,43 @@ fn specificity(sel: &str) -> (u16, u16, u16) {
     (a, b, c)
 }
 
-/// The cascade over one document: what applies to each element that any rule touches
-/// (each element's own; inheritance is the reader's: italic flows into children as the
-/// text is gathered).
-pub(crate) fn cascade(doc: &Html, sheets: &[&Sheet]) -> ById<Props> {
+/// The styles of a document: its sheets, and what they say of each of its elements.
+#[derive(Default)]
+pub(crate) struct Styles {
+    sheets: Vec<Rc<Sheet>>,
+    of: ById<Props>,
+}
+
+impl Styles {
+    pub fn new(doc: &Html, sheets: Vec<Rc<Sheet>>) -> Styles {
+        Styles { of: cascade(doc, &sheets), sheets }
+    }
+
+    /// What the styles say of an element itself, without what it inherits.
+    pub fn of(&self, e: &ElementRef) -> Props {
+        self.of.get(&e.id()).copied().unwrap_or_default()
+    }
+
+    /// An inherited property: that of the element, or else of the nearest one around it that has
+    /// it.
+    pub fn inherited<T>(&self, e: &ElementRef, property: impl Fn(Props) -> Option<T>) -> Option<T> {
+        std::iter::once(*e).chain(e.ancestors().filter_map(ElementRef::wrap)).find_map(|a| property(self.of(&a)))
+    }
+
+    /// Whether the element is not shown (`display: none`, `visibility: hidden`).
+    pub fn hidden(&self, e: &ElementRef) -> bool {
+        self.of(e).hidden == Some(true)
+    }
+
+    /// The rules of the sheets as written, as (selector, declarations).
+    pub fn written(&self) -> impl Iterator<Item = &(String, String)> {
+        self.sheets.iter().flat_map(|s| &s.written)
+    }
+}
+
+/// What the rules that match an element say of it, for each element that has any. Inheritance is
+/// left to the caller.
+fn cascade(doc: &Html, sheets: &[Rc<Sheet>]) -> ById<Props> {
     // (each rule by its place among all of them)
     let from: Vec<usize> = sheets
         .iter()
@@ -433,6 +458,43 @@ pub(crate) fn cascade(doc: &Html, sheets: &[&Sheet]) -> ById<Props> {
         }
     }
     out
+}
+
+/// A style (typeset_model::style) as an element's own declarations change it.
+pub(crate) fn apply(st: u8, p: Props) -> u8 {
+    use typeset_model::style::*;
+    let mut st = st;
+    let mut set = |on: Option<bool>, bit: u8| match on {
+        Some(true) => st |= bit,
+        Some(false) => st &= !bit,
+        None => {}
+    };
+    set(p.italic, ITALIC);
+    set(p.bold, BOLD);
+    set(p.smcp, SMALLCAPS);
+    set(p.struck, STRUCK);
+    match p.va {
+        Some(1) => st = (st | SUP) & !SUB,
+        Some(-1) => st = (st | SUB) & !SUP,
+        Some(_) => st &= !(SUP | SUB),
+        None => {}
+    }
+    st
+}
+
+/// The markers that a word of a `list-style` stands for. None for a word that is not a type, such
+/// as `inside`, and for numerals that the reader does not write.
+fn marks(v: &str) -> Option<Marks> {
+    Some(match v {
+        "none" => Marks::None,
+        "disc" | "circle" | "square" => Marks::Bullet,
+        "decimal" | "decimal-leading-zero" => Marks::Number(Numerals::Decimal),
+        "lower-alpha" | "lower-latin" => Marks::Number(Numerals::Letters),
+        "upper-alpha" | "upper-latin" => Marks::Number(Numerals::Capitals),
+        "lower-roman" => Marks::Number(Numerals::SmallRoman),
+        "upper-roman" => Marks::Number(Numerals::Roman),
+        _ => return None,
+    })
 }
 
 #[cfg(test)]
@@ -478,7 +540,7 @@ mod tests {
         let sheet = parse_sheet(
             "p.a { font-style: italic } .a { font-style: normal } #p { display: none } .a.b { font-style: normal }",
         );
-        let c = cascade(&doc, &[&sheet]);
+        let c = cascade(&doc, &[sheet.into()]);
         let ps: Vec<_> = doc.select(&Selector::parse("p").unwrap()).collect();
         assert_eq!(c[&ps[0].id()], Props { hidden: Some(true), italic: Some(false), ..Props::default() });
         // p.a (0,1,1) beats .a (0,1,0); the style attribute beats both
@@ -525,76 +587,11 @@ mod tests {
         ];
         for sel in selectors {
             let sheet = parse_sheet(&format!("{sel} {{ font-style: italic }}"));
-            let mut found: Vec<_> = cascade(&doc, &[&sheet]).into_keys().collect();
+            let mut found: Vec<_> = cascade(&doc, &[sheet.into()]).into_keys().collect();
             let mut are: Vec<_> = doc.select(&Selector::parse(sel).unwrap()).map(|e| e.id()).collect();
             found.sort();
             are.sort();
             assert_eq!(found, are, "{sel}");
         }
     }
-}
-
-thread_local! {
-    /// The cascade of the document being read (set per spine document by `epub/`).
-    static NOW: std::cell::RefCell<ById<Props>> = std::cell::RefCell::default();
-}
-
-/// Makes `c` the cascade of the document being read.
-pub(crate) fn set(c: ById<Props>) {
-    NOW.with(|n| *n.borrow_mut() = c);
-}
-
-/// What the publisher's styles say of an element of the document being read.
-pub(crate) fn of(e: &ElementRef) -> Props {
-    NOW.with(|n| n.borrow().get(&e.id()).copied().unwrap_or_default())
-}
-
-/// The element is not shown (`display: none`, `visibility: hidden`).
-pub(crate) fn hidden(e: &ElementRef) -> bool {
-    of(e).hidden == Some(true)
-}
-
-/// A style (typeset_model::style) as an element's own declarations change it.
-pub(crate) fn apply(st: u8, p: Props) -> u8 {
-    use typeset_model::style::*;
-    let mut st = st;
-    let mut set = |on: Option<bool>, bit: u8| match on {
-        Some(true) => st |= bit,
-        Some(false) => st &= !bit,
-        None => {}
-    };
-    set(p.italic, ITALIC);
-    set(p.bold, BOLD);
-    set(p.smcp, SMALLCAPS);
-    set(p.struck, STRUCK);
-    match p.va {
-        Some(1) => st = (st | SUP) & !SUB,
-        Some(-1) => st = (st | SUB) & !SUP,
-        Some(_) => st &= !(SUP | SUB),
-        None => {}
-    }
-    st
-}
-
-/// A style sheet's rules as written, (selector, declarations), for what is drawn by the
-/// browser as it is (a rich block: `rich.rs`). Only plain style rules: no at-rules.
-pub(crate) fn raw_rules(src: &str) -> Vec<(String, String)> {
-    let mut out = Vec::new();
-    each_rule(&strip_comments(src), &mut |prelude, inside| out.push((prelude.to_string(), inside.trim().to_string())));
-    out
-}
-
-/// A `list-style-type` a list is marked by here; none for a word that is no type (`inside`), or
-/// a type of numerals the reader does not write.
-fn marks(v: &str) -> Option<Marks> {
-    Some(match v {
-        "none" => Marks::None,
-        "disc" | "circle" | "square" => Marks::Bullet,
-        "decimal" | "decimal-leading-zero" => Marks::Number(Numerals::Decimal),
-        "lower-alpha" | "lower-latin" => Marks::Number(Numerals::Letters),
-        "upper-alpha" | "upper-latin" => Marks::Number(Numerals::Capitals),
-        "lower-roman" => Marks::Number(Numerals::SmallRoman),
-        "upper-roman" => Marks::Number(Numerals::Roman),
-        _ => return None,
-    })
 }

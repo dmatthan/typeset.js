@@ -31,7 +31,7 @@ pub(super) struct Table {
 struct Cell {
     /// The columns it takes.
     span: u8,
-    /// It goes on from the cell above: the space is its, the text that one's.
+    /// A vertically merged cell that continues the one above; its own content is ignored.
     goes_on: bool,
     paras: Vec<Para>,
 }

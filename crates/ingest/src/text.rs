@@ -1,15 +1,13 @@
-//! Plain text: paragraphs are separated by blank lines; chapter headings are short
-//! lines like "CHAPTER IV" or all-capital titles. Gutenberg's licence is cut off.
+//! Reads plain text. Blank lines separate paragraphs, and short lines such as "CHAPTER IV" or in
+//! capitals are chapter headings. The licence of a Project Gutenberg text is left out.
 
-use crate::builder::{TextBuilder, apply_lead_in};
-use crate::heads;
-use crate::{Error, finish_book, fnv64};
+use crate::builder::TextBuilder;
+use crate::{Error, block_key, doc, fnv64, heads};
 use typeset_model::{Block, Kind, Meta, Section, SectionKind, style};
 
-/// A text file's characters: UTF-8 (with or without its mark; a damaged byte costs one
-/// character), UTF-16 with its mark, or else Windows-1252 (old text files, Latin-1 among
-/// them). Nothing if it is not text: NUL bytes, or more than one character in a hundred a
-/// control character.
+/// Decodes a text file: UTF-8, in which a damaged byte loses one character, UTF-16 with a byte
+/// order mark, or else Windows-1252, which includes Latin-1. None if it is not text: it has NUL
+/// bytes, or more than one character in a hundred is a control character.
 pub(crate) fn decode(bytes: &[u8]) -> Option<String> {
     let s = if let Some(b) = bytes.strip_prefix(b"\xff\xfe").or_else(|| bytes.strip_prefix(b"\xfe\xff")) {
         let le = bytes[0] == 0xff;
@@ -53,27 +51,15 @@ pub fn parse(bytes: &[u8], name: &str) -> Result<crate::Book, Error> {
         .ok_or(Error::Unreadable("it is not a book in a supported format (EPUB, Word, Markdown or plain text)"))?;
     let raw = raw.replace("\r\n", "\n").replace('\r', "\n");
     let (meta, text) = header(&raw, name);
-    let paras = paragraphs(text);
-    let mut sections = crate::parted(chapters(&paras, fnv64(name.as_bytes())));
-    // one long unbroken text: cut it into parts of about 2,600 words
-    if sections.len() < 2 && paras.len() > 60 {
-        let all: Vec<Block> = sections.drain(..).flat_map(|s| s.blocks).collect();
-        sections = crate::parts(all, true);
-    }
-    if sections.is_empty() {
-        return Err(Error::Empty);
-    }
-    for s in &mut sections {
-        if let Some(b) = s.blocks.iter_mut().find(|b| b.kind == Kind::P) {
-            apply_lead_in(b);
-        }
-    }
-    Ok(finish_book(bytes, meta, sections))
+    let sections = chapters(&paragraphs(text), fnv64(name.as_bytes()));
+    // one section with text is not a division of it
+    let whole = sections.iter().filter(|s| s.blocks.iter().any(|b| b.kind != Kind::Break)).count() < 2;
+    doc::finished(bytes, meta, sections, whole)
 }
 
-/// The text's metadata ("Title:" and "Author:" in its header; else the title from the
-/// file's name), and the text itself: after the header, and between Gutenberg's start and
-/// end markers, where it has them.
+/// The title and author, from lines such as "Title: …" in the header, and the text after the
+/// header. A Project Gutenberg text is between two markers. Without a title, the file's name is
+/// used.
 fn header<'a>(raw: &'a str, name: &str) -> (Meta, &'a str) {
     let mut meta = Meta { lang: "en".into(), ..Meta::default() };
     let (head, mut text) = match find_marker(raw, "*** START OF") {
@@ -91,15 +77,13 @@ fn header<'a>(raw: &'a str, name: &str) -> (Meta, &'a str) {
         text = &text[..e];
     }
     if meta.title.is_empty() {
-        let stem = name.rsplit('/').next().unwrap_or(name);
-        let stem = stem.trim_end_matches(".txt").trim_end_matches(".text");
-        meta.title = stem.replace(['_', '-'], " ");
+        meta.title = doc::title_of(name);
     }
     (meta, text)
 }
 
-/// Where the header a text opens with ends: its first lines, each a field ("Title: …",
-/// "Date: …"), the title or the author among them; 0 if it has none.
+/// The length of the header: lines at the start that are fields such as "Date: …", with a title or
+/// an author among them. 0 if there is none.
 fn fields(raw: &str) -> usize {
     let field = |l: &str| {
         l.split_once(": ").is_some_and(|(k, v)| {
@@ -110,7 +94,7 @@ fn fields(raw: &str) -> usize {
     let (mut at, mut end, mut parted) = (0, 0, false);
     for l in raw.split_inclusive('\n') {
         at += l.len();
-        // (a blank line may part the title from the author, nothing else)
+        // after a blank line, only the title or the author still belong to the header
         if ours(l) || (field(l) && !parted) {
             end = at;
         } else if !l.trim().is_empty() {
@@ -121,8 +105,8 @@ fn fields(raw: &str) -> usize {
     if raw[..end].lines().any(ours) { end } else { 0 }
 }
 
-/// The text's paragraphs: parted by blank lines, their lines joined; in a text with
-/// hardly a blank line, one a line.
+/// The paragraphs, which blank lines separate, each as one line. In a text with hardly any blank
+/// lines, each line is a paragraph.
 fn paragraphs(text: &str) -> Vec<String> {
     let lines: Vec<&str> = text.lines().collect();
     let blank = lines.iter().filter(|l| l.trim().is_empty()).count() as f32 / lines.len().max(1) as f32;
@@ -145,8 +129,8 @@ fn paragraphs(text: &str) -> Vec<String> {
     paras
 }
 
-/// A paragraph that is a chapter's head: short, and a head by its words ("CHAPTER IV",
-/// "IV." alone), or in capitals.
+/// Whether a paragraph is a chapter heading: a short one in capitals, or that reads as one, such as
+/// "Chapter 4" or "IV.".
 fn is_head(p: &str) -> bool {
     p.len() < 70 && {
         let h = heads::parse(p);
@@ -158,27 +142,19 @@ fn is_head(p: &str) -> bool {
     }
 }
 
-/// The paragraphs as chapters: each head starts one (a number alone taking the short line
-/// after it as its title), the text before the first an "Opening"; a line of asterisks is
-/// a break. Block keys from the file's (`file`) and each block's place.
+/// The paragraphs as chapters. Each heading starts one, and a short line after a heading without a
+/// title is its title. The text before the first heading is an "Opening". A text that has no
+/// headings is one chapter without a title. Block keys are made from `file` and each block's place.
 fn chapters(paras: &[String], file: u64) -> Vec<Section> {
     let mut ord = 0u64;
-    let mut block = |kind: Kind, s: &str| {
+    let mut block = |s: &str| {
         ord += 1;
         let mut b = TextBuilder::new();
         push_marked(&mut b, &smart_quotes(s));
         let (t, r) = b.finish();
-        Block::new(file ^ ord.wrapping_mul(0x9e3779b97f4a7c15), kind, t, r)
+        Block::new(block_key(file, ord), Kind::P, t, r)
     };
-    let chapter = |label: String, num: String, title: String| Section {
-        kind: SectionKind::Chapter,
-        part: String::new(),
-        label,
-        num,
-        title,
-        blocks: Vec::new(),
-        head: None,
-    };
+    let chapter = |label, num, title| doc::section(SectionKind::Chapter, label, num, title);
     let mut sections: Vec<Section> = Vec::new();
     let mut i = 0;
     while i < paras.len() {
@@ -200,10 +176,10 @@ fn chapters(paras: &[String], file: u64) -> Vec<Section> {
             continue;
         }
         if sections.is_empty() {
-            sections.push(chapter(String::new(), "1".into(), "Opening".into()));
+            let title = if paras.iter().any(|p| is_head(p)) { "Opening" } else { "" };
+            sections.push(chapter(String::new(), "1".into(), title.into()));
         }
-        let kind = if p.trim().chars().all(|c| c == '*' || c.is_whitespace()) { Kind::Break } else { Kind::P };
-        let b = if kind == Kind::Break { Block::new(0, Kind::Break, String::new(), vec![]) } else { block(Kind::P, p) };
+        let b = if doc::is_break(p) { Block::new(0, Kind::Break, String::new(), vec![]) } else { block(p) };
         sections.last_mut().unwrap().blocks.push(b);
         i += 1;
     }
@@ -217,8 +193,8 @@ fn find_marker(t: &str, m: &str) -> Option<usize> {
         .filter(|&i| t[i..].lines().next().is_some_and(|l| l.contains("PROJECT GUTENBERG")))
 }
 
-/// _underscored_ text is italic: from an underscore before a word to the next one after a
-/// word (those in a file's name, or a line to write on, are what they are).
+/// Appends text in which _underscores_ mark italic, from one before a word to the next one after a
+/// word. Other underscores, as in a file's name or in a line to write on, are kept.
 fn push_marked(b: &mut TextBuilder, s: &str) {
     let cs: Vec<char> = s.chars().collect();
     let around = |i: usize| (if i == 0 { ' ' } else { cs[i - 1] }, *cs.get(i + 1).unwrap_or(&' '));
