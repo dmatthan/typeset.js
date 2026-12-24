@@ -61,7 +61,6 @@ export class Contents {
   bookmarks(): BookmarkItem[] {
     const r = this.r,
       strip = r.strip;
-    if (!strip) return [];
     return r.bookmarks
       .here()
       .map(b => {
@@ -76,7 +75,6 @@ export class Contents {
   chapter(d: 1 | -1) {
     const r = this.r,
       strip = r.strip;
-    if (!strip) return;
     const here = strip.itemAt(r.cur)?.sec ?? 0,
       n = strip.secStart.length;
     const sec = d > 0 ? Math.min(n - 1, here + 1) : r.cur > strip.secStart[here] ? here : Math.max(0, here - 1);
@@ -102,7 +100,6 @@ export class Contents {
   /** The chapters: each by the page it starts on, the one the reader is in, those read. */
   chapters(): Chapter[] {
     const { strip, book, cur, progress } = this.r;
-    if (!strip || !book) return [];
     const here = strip.itemAt(cur)?.sec;
     return book.sections.map((s, sec) => {
       let n = 0,
@@ -125,17 +122,17 @@ export class Contents {
   /** Everything the reader has added to this book, in reading order. */
   notebook(): NoteItem[] {
     const { strip, marking } = this.r;
-    return strip ? marking.notebook().map(e => ({ ...e, col: strip.resolve(e.at) })) : [];
+    return marking.notebook().map(e => ({ ...e, col: strip.resolve(e.at) }));
   }
 
   /** The notebook as Markdown, grouped by chapter. */
   markdown(items: NoteItem[]): string {
-    return notesMarkdown(this.r.book!, items);
+    return notesMarkdown(this.r.book, items);
   }
 
   /** The same as Web Annotations, a JSON text. */
   async annotations(items: NoteItem[]): Promise<string> {
-    const book = this.r.book!;
+    const { book } = this.r;
     const cfis = await Promise.all(
       items.map(it =>
         cfisOf(
@@ -153,7 +150,7 @@ export class Contents {
 
   /** One highlight to paste anywhere: its words, where they are from, the note. */
   citeEntry(it: NoteItem): string {
-    const book = this.r.book!;
+    const { book } = this.r;
     return `“${passageOf(it)}”\n— ${book.author ? book.author + ', ' : ''}${book.title}, ${it.where.replace(/\s+·\s+/g, ': ')}${it.note ? '\n\n' + it.note : ''}`;
   }
 

@@ -35,7 +35,7 @@ export class Host {
       tellPage('error', { message: error });
       return error;
     }
-    const book = this.r.book!,
+    const { book } = this.r,
       contents = contentsOf(book);
     tellPage('ready', { title: book.title, chapters: contents.filter(c => c.chapter).length, contents });
   }
@@ -64,8 +64,8 @@ export class Host {
 
   private async findCfi(cfi: string): Promise<Anchor | null> {
     const { core, book, strip } = this.r;
-    const spots = await core.findCfi(book!.id, cfi).catch(() => null);
-    if (spots) return anchorOf(strip!, spots[0]);
+    const spots = await core.findCfi(book.id, cfi).catch(() => null);
+    if (spots) return anchorOf(strip, spots[0]);
     console.warn(`typeset.js: ${cfi} leads nowhere in the book: it is no EPUB CFI, or the book no EPUB.`);
     return null;
   }
@@ -96,7 +96,7 @@ export class Host {
       this.place = c.place;
       return this.placed();
     }
-    if (!r.book || !r.strip) return;
+    if (!r.opened) return;
     if (c.type === 'turn') return r.step(c.by);
     if (c.type === 'theme') {
       if (useTheme(c.theme)) await r.settingsChanged();
@@ -109,7 +109,6 @@ export class Host {
     }
     // Before the whole book is laid out, the columns of other chapters are estimates.
     await r.whole;
-    if (!r.strip) return;
     if (c.type === 'goto') return this.goTo(c);
     const answer = await this.asked.answer(c.what, c.detail).then(
       value => ({ value }),
@@ -120,7 +119,7 @@ export class Host {
 
   private async goTo(c: Command & { type: 'goto' }) {
     const { r } = this,
-      strip = r.strip!;
+      { strip } = r;
     if (c.result !== undefined) {
       if (c.result >= 1 && c.result <= r.finder.hits.length) r.finder.go(c.result - 1);
       return;
@@ -128,10 +127,10 @@ export class Host {
     if (c.highlight !== undefined) return this.asked.goTo(c.highlight);
     if (c.cfi !== undefined) {
       const at = await this.findCfi(c.cfi);
-      if (at && r.strip) this.asked.show(at);
+      if (at) this.asked.show(at);
       return;
     }
-    const part = contentsOf(r.book!).find(p =>
+    const part = contentsOf(r.book).find(p =>
       c.chapter !== undefined ? p.chapter === c.chapter : p.section === c.section,
     );
     if (part) void r.travelTo(strip.secStart[part.section - 1], false);

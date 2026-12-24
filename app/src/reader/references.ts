@@ -10,7 +10,7 @@ export class References {
 
   /** Shows note `i` beside its marker. */
   openNote(i: number, at: HTMLElement) {
-    if (!this.r.book?.notes[i]) return;
+    if (!this.r.book.notes[i]) return;
     const rect = at.getBoundingClientRect(),
       st = this.r.stage.getBoundingClientRect();
     const below = rect.bottom - st.top < st.height * 0.6;
@@ -26,8 +26,8 @@ export class References {
   /** Where a note is printed in the book, as a column to go to. */
   noteHome(i: number): number | null {
     const { book, strip } = this.r;
-    const at = book?.notes[i]?.at;
-    return at && strip ? strip.resolve({ key: at, off: 0 }) : null;
+    const at = book.notes[i]?.at;
+    return at ? strip.resolve({ key: at, off: 0 }) : null;
   }
 
   /** A link out of the book: asked about first, naming the address (a press on a word is
@@ -47,7 +47,6 @@ export class References {
 
   /** Travels to the block a reference names. */
   follow(key: string) {
-    if (!this.r.strip) return;
     ui.bookNote = null;
     void this.r.travelTo(this.r.strip.resolve({ key, off: 0 }));
   }

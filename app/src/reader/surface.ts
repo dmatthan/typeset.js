@@ -149,8 +149,6 @@ export class Surface {
     const want: number[] = [];
     for (let d = 1; d <= Math.min(M.N + 1, 4); d++) want.push(hi + d, lo - d);
     const next = () => {
-      // (the book may have closed, or another opened, while it waited)
-      if (this.src().strip !== strip) return;
       const col = want.find(c => c >= 0 && c < strip.N && !this.cols.has(c));
       if (col === undefined) return;
       this.make(col);
