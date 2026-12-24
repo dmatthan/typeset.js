@@ -1,5 +1,5 @@
-/** The files highlights are exported as: Markdown (reader/notesmd.ts) and W3C Web Annotations
- *  (reader/webanno.ts). */
+/** Unit tests of the files that highlights are exported to: Markdown (reader/notesmd.ts) and W3C
+ *  Web Annotations (reader/webanno.ts). */
 import { expect, test, vi } from 'vitest';
 import { keyIndexOf } from '../src/core/book';
 import type { BookData } from '../src/core/types';
@@ -52,7 +52,7 @@ const own: Annotation[] = [
 ];
 const entries = notebookOf(book, keyIndexOf(book), own);
 
-test('highlights exported as Markdown', () => {
+test('highlights are exported as Markdown', () => {
   expect(notesMarkdown(book, entries)).toMatchInlineSnapshot(`
     "# A Book -- <of> Notes
 
@@ -75,7 +75,7 @@ test('highlights exported as Markdown', () => {
   `);
 });
 
-test('and as Web Annotations', () => {
+test('highlights are exported as Web Annotations', () => {
   const cfis = [['epubcfi(/6/2!/4/2,/1:6,/1:18)'], [null, null]];
   expect(JSON.stringify(toWebAnno(book, entries, cfis), null, 1)).toMatchInlineSnapshot(`
     "{

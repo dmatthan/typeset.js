@@ -1,5 +1,5 @@
-/** A book opening, and what the reader does meanwhile: leave it, change the page, open
- *  another. Where they were in it is never lost. */
+/** Tests what happens while a book opens: the user leaves it, changes a setting or turns the page.
+ *  The place in the book is kept in every case. */
 import type { Page } from '@playwright/test';
 import { epubOf } from './epub';
 import {
@@ -17,8 +17,8 @@ import {
   turn,
 } from './fixtures';
 
-/** The sample left some way in, then come back to with the engine kept from setting a line:
- *  the typeface it measures by is held until `go`. */
+/** Leaves the sample some way in and opens it again. The engine cannot lay out any line, because
+ *  the font that it measures with is held back until `go` is called. */
 async function leftThenSlow(p: Page) {
   await openSample(p);
   await toChapterOne(p);
@@ -30,9 +30,9 @@ async function leftThenSlow(p: Page) {
     await going;
     await r.continue();
   });
-  // (not till it has loaded: Firefox holds a page's load for the faces it is fetching)
+  // It does not wait for the load event, which Firefox delays while fonts are being fetched.
   await p.reload({ waitUntil: 'commit' });
-  // the book is open but not a line of it set
+  // The book is open, but no line of it is laid out.
   await p.waitForFunction(() => {
     const { reader, ui } = (window as any).__typeset ?? {};
     return ui?.open && reader.strip && !reader.strip.layouts.size;
@@ -48,18 +48,18 @@ const kept = (p: Page) =>
     return kv.get(kv.keys('pos.')[0], null);
   });
 
-test('a book left before a line of it is set keeps its place', async ({ page: p }) => {
+test('a book left before any line is laid out keeps its place', async ({ page: p }) => {
   const { at, pos, go } = await leftThenSlow(p);
   await p.evaluate(() => window.dispatchEvent(new Event('pagehide')));
   expect(await kept(p)).toEqual(pos);
-  // and come back to, it is where it was
+  // Opened again, the book is at the same place.
   go();
   await comeBack(p);
   await settled(p);
   expect(await cur(p)).toBe(at);
 });
 
-test('the page changed while a book opens: it opens at its place, as the page was changed to', async ({ page: p }) => {
+test('a setting changed while a book opens is applied, and the place is kept', async ({ page: p }) => {
   const { pos, go } = await leftThenSlow(p);
   const size = await p.evaluate(() => {
     const { settings, reader } = (window as any).__typeset;
@@ -79,7 +79,7 @@ test('the page changed while a book opens: it opens at its place, as the page wa
   expect(now).toBe(col);
 });
 
-test('a book known here is in the engine by the time its address says it is the same', async ({ page: p }) => {
+test('a stored book is loaded into the engine while its address is still being checked', async ({ page: p }) => {
   await openSample(p);
   await laidOutWhole(p);
   let answer = () => {};
@@ -88,7 +88,8 @@ test('a book known here is in the engine by the time its address says it is the 
     await asked;
     await r.continue();
   });
-  // (what the engine is asked and has answered: the book is given it by `take`, core/worker.ts)
+  // Records the calls to the engine and its answers. The call that gives it a book is `take`
+  // (core/worker.ts).
   await p.addInitScript(() => {
     const { Worker } = window;
     window.Worker = class extends Worker {
@@ -112,7 +113,7 @@ test('a book known here is in the engine by the time its address says it is the 
   await laidOut(p);
 });
 
-test('a typeface that did not come is said, and comes the next time it is chosen', async ({ page: p }) => {
+test('a font that failed to load is reported, and is requested again when chosen', async ({ page: p }) => {
   let down = true;
   await p.route('**/fonts/Newsreader*.ttf', r => (down ? r.fulfill({ status: 503, body: 'down' }) : r.continue()));
   await openSample(p);
@@ -127,13 +128,13 @@ test('a typeface that did not come is said, and comes the next time it is chosen
   const before = await face();
   await choose('slate');
   await expect(p.locator('.toast')).toContainText('typeface');
-  // the page is as it was, its number shown
+  // The page has not changed, and its number shows.
   expect(await face()).toBe(before);
   expect(await p.evaluate(() => (window as any).__typeset.ui.settling)).toBe(false);
   down = false;
   await choose('slate');
   await expect.poll(face).toContain('Newsreader');
-  // drawn in it, not only measured in it
+  // The text is drawn in the font, not only measured with it.
   const widths = await p.evaluate(() => {
     const c = document.createElement('canvas').getContext('2d')!;
     const w = (f: string) => ((c.font = `40px ${f}`), c.measureText('Hamburgefons').width);
@@ -142,8 +143,8 @@ test('a typeface that did not come is said, and comes the next time it is chosen
   expect(widths[0]).not.toBe(widths[1]);
 });
 
-test('a book opens with the faces its first page is set in; the rest come with the rest of it', async ({ page: p }) => {
-  // (the site's sample: its notes each end in an arrow back, which Literata has not got)
+test('a book opens with only the fonts of its first page, and the others load later', async ({ page: p }) => {
+  // The website's sample book. Its notes end in an arrow, which Literata does not have.
   await openFile(p, '../site/public/sample.epub');
   await laidOutWhole(p);
   const { first, rest } = await p.evaluate(() => {
@@ -155,11 +156,11 @@ test('a book opens with the faces its first page is set in; the rest come with t
     return { first: named(true), rest: named(false) };
   });
   expect(first).toEqual(['Literata.ttf']);
-  // (of Inter, only its symbols, in the upright the arrows are in)
+  // Only Inter's file of symbols is needed, for the arrows, in its upright form.
   expect(rest).toEqual(['Inter.sym.ttf', 'Literata-Italic.ext.ttf', 'Literata-Italic.ttf']);
 });
 
-test('Linen, whose face has a file for each weight, fetches those it sets and no others', async ({ page: p }) => {
+test('the Linen theme loads only those weights of its font that the text uses', async ({ page: p }) => {
   const fetched = new Set<string>();
   p.on('request', r => {
     const file = /\/fonts\/(Charis.*\.ttf)/.exec(r.url());
@@ -174,7 +175,7 @@ test('Linen, whose face has a file for each weight, fetches those it sets and no
       v.setOption(v.themeById('linen'), 'boldText', bold);
       return v.reader.settingsChanged();
     }, bold);
-  // (this book has no character beyond a face's core, and nothing in it is bold and italic)
+  // This book has no characters outside a font's core file, and no text in bold italic.
   const of = (...names: string[]) => names.map(n => `Charis-${n}.ttf`);
   await linen(false);
   await laidOut(p);
@@ -184,7 +185,8 @@ test('Linen, whose face has a file for each weight, fetches those it sets and no
   await expect.poll(() => [...fetched].sort()).toEqual(of('Bold', 'Italic', 'Medium', 'MediumItalic', 'Regular'));
 });
 
-/** The engine is asked for the first section alone, and for the others once `__rest` is called. */
+/** Lets the engine lay out only the first section it is asked for. The other requests are held back
+ *  until `__rest` is called. */
 const holdTheRest = (p: Page) =>
   p.addInitScript(() => {
     const { Worker } = window;
@@ -199,8 +201,8 @@ const holdTheRest = (p: Page) =>
     };
   });
 
-/** A book of eight chapters, the later the longer, each with a note in its first paragraph,
- *  opened at the sixth with the others still to come. */
+/** Opens a book of eight chapters at the sixth, with the layout of the others held back. Each
+ *  chapter is longer than the one before and has a note in its first paragraph. */
 async function openAtTheSixth(p: Page) {
   const text = '<p>The suburb lay on the sunset side of London, as red and ragged as a cloud of sunset.</p>';
   const chapter = (n: number) =>
@@ -212,9 +214,7 @@ async function openAtTheSixth(p: Page) {
   await expect(p.locator('.stage .ln', { hasText: 'Chapter 6 has a note' })).toBeVisible();
 }
 
-test('the rest of the book arriving leaves the page as it is, with a note open and text selected', async ({
-  page: p,
-}) => {
+test('when the rest of the book is laid out, the page, a note and a selection stay', async ({ page: p }) => {
   await openAtTheSixth(p);
   await p.locator('.stage a.nr').first().click();
   const note = p.getByText('What chapter 6 notes.');
@@ -227,7 +227,7 @@ test('the rest of the book arriving leaves the page as it is, with a note open a
   const was = await cur(p);
   await p.evaluate(() => (window as any).__rest());
   await laidOutWhole(p);
-  // the chapters before it were longer or shorter than their estimate: the page has another number
+  // The lengths of the chapters before this one were estimates, so the page now has another number.
   expect(await cur(p)).not.toBe(was);
   await expect(p.locator('.pn').first()).toHaveText(String((await cur(p)) + 1));
   const [same, selected] = await p.evaluate(() => {
@@ -240,13 +240,13 @@ test('the rest of the book arriving leaves the page as it is, with a note open a
   expect(same).toBe(true);
   expect(selected).toContain('Chapter 6');
   await expect(note).toBeVisible();
-  // and the pages either side of it follow on
+  // The page before it is now the end of chapter 5.
   await p.keyboard.press('Escape');
   await turn(p, 'ArrowLeft');
   await expect(p.locator(`.col[data-col="${(await cur(p)) + 1}"]`)).toContainText('Chapter 6 has a note');
 });
 
-test('a turn under way as the rest of the book arrives ends on the next page', async ({ page: p }) => {
+test('a turn under way when the rest of the book is laid out ends on the next page', async ({ page: p }) => {
   await openAtTheSixth(p);
   const next = await p.evaluate(() => {
     const w = window as any,
@@ -273,7 +273,7 @@ test('a book can be read as soon as its first section is laid out', async ({ pag
   await expect(p.locator('.stage .track .leaf, .stage .track .ln').first()).toBeVisible();
   await expect(p.locator('.busy')).toHaveCount(0);
   await expect(p.locator('.stage')).toBeFocused();
-  // its arrows and keys work, and a new size of the window is taken up
+  // The arrows and keys work, and a new window size is applied.
   await p.getByRole('button', { name: 'Next page' }).click();
   await expect.poll(() => cur(p)).toBe(1);
   await p.keyboard.press('ArrowRight');
@@ -283,7 +283,7 @@ test('a book can be read as soon as its first section is laid out', async ({ pag
   await expect(dialog).toBeVisible();
   await p.setViewportSize({ width: 900, height: 700 });
   await expect.poll(() => p.evaluate(() => (window as any).__typeset.reader.M.W)).toBe(900);
-  // the rest arriving takes the focus from nothing
+  // When the rest has been laid out, the focus is still in the dialog.
   await p.evaluate(() => (window as any).__rest());
   await laidOutWhole(p);
   await expect(dialog).toBeVisible();

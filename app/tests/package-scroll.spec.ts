@@ -1,16 +1,17 @@
-/** A page scrolled past a book in its box: up and down is the page's, across is the book's;
- *  bigger than its box, both are the book's again. And a book not yet scrolled to. */
+/** Tests a book on a page that scrolls. Over a book in its box, a vertical scroll moves the page
+ *  and a horizontal one turns the book. Over a book that fills the window, both turn the book. A
+ *  book far down the page loads when the user scrolls near it. */
 import type { Page } from '@playwright/test';
 import { expect, test } from './base';
 import { fullButton, heardOf, hostPage, place, ready, readerFrame } from './page';
 
 const BOOK = '<typeset-book src="/books/meditations.epub" style="height: 500px"></typeset-book>';
-/** The book with 600 px of page above it and plenty below. */
+/** Opens the book on a page with 600 px above it and 3000 px below it, and scrolls to it. */
 const open = async (p: Page) => {
   await hostPage(p, `<div style="height: 600px"></div>${BOOK}<div style="height: 3000px"></div>`);
   await ready(p);
   await p.evaluate(() => scrollTo(0, 500));
-  // (a page of text, away from either end)
+  // Goes to a page of text that is far from both ends of the book.
   await p.evaluate(() => (document.querySelector('typeset-book') as any).goTo({ at: 0.3 }));
   await expect.poll(() => page(p)).toBeGreaterThan(20);
 };
@@ -27,17 +28,17 @@ const middle = async (p: Page) => {
   return [b.x + b.width / 2, b.y + b.height / 2] as const;
 };
 
-test('the wheel down over a book in its box scrolls the page; across, it turns the book', async ({ page: p }) => {
+test('over a book in its box the wheel scrolls the page, and sideways it turns pages', async ({ page: p }) => {
   await open(p);
   const at = await page(p);
   await p.mouse.move(...(await middle(p)));
   await p.mouse.wheel(0, 120);
   await expect.poll(() => scrolled(p)).toBe(620);
-  await p.waitForTimeout(250); // (that gesture over: input.ts, GESTURE)
+  await p.waitForTimeout(250); // after GESTURE ms (input.ts) the next wheel event begins a new gesture
   await p.mouse.wheel(120, 0);
   await expect.poll(() => page(p)).toBe(at + 1);
   expect(await scrolled(p)).toBe(620);
-  // a scroll begun on the page above goes on when the book comes under the pointer
+  // A scroll that begins above the book continues when the book moves under the pointer.
   await p.evaluate(() => scrollTo(0, 0));
   await p.mouse.move(400, 500);
   for (let y = 120; y <= 720; y += 120) {
@@ -47,11 +48,11 @@ test('the wheel down over a book in its box scrolls the page; across, it turns t
   expect(await page(p)).toBe(at + 1);
 });
 
-test("a trackpad's scroll that wavers sideways goes on scrolling, and turns nothing", async ({ page: p }) => {
+test("a trackpad's scroll that drifts sideways scrolls the page and turns nothing", async ({ page: p }) => {
   await open(p);
   const at = await page(p);
   await p.mouse.move(...(await middle(p)));
-  // (one gesture: its events a few ms apart)
+  // The events are a few milliseconds apart, so they belong to one gesture.
   for (const [x, y] of [
     [4, 40],
     [0, 30],
@@ -61,21 +62,21 @@ test("a trackpad's scroll that wavers sideways goes on scrolling, and turns noth
   ])
     await p.mouse.wheel(x, y);
   await expect.poll(() => scrolled(p)).toBe(640);
-  await p.waitForTimeout(300); // (nothing comes: no event says so)
+  await p.waitForTimeout(300); // no event says that the page was not turned
   expect(await page(p)).toBe(at);
 });
 
-test('filling the window, the wheel turns the book; back in its box it scrolls the page again', async ({ page: p }) => {
+test('the wheel turns a book that fills the window, until it is back in its box', async ({ page: p }) => {
   await open(p);
   const [, count] = await pages(p);
   await fullButton(p, 'Expand');
   await p.mouse.move(640, 400);
-  // (its pages are other ones there, two side by side)
+  // In the window the book has other pages, two side by side.
   await expect.poll(async () => (await pages(p))[1]).not.toBe(count);
   const wide = await page(p);
   await p.mouse.wheel(0, 120);
   await expect.poll(() => page(p)).toBe(wide + 1);
-  // (the bar gone by itself, so that it is the pointer that brings it back)
+  // Waits until the bar has hidden, so that the pointer can show it again.
   await expect(p.frameLocator('typeset-book iframe').locator('.bar')).toHaveClass(/away/);
   await fullButton(p, 'Close');
   await expect.poll(() => scrolled(p)).toBe(500);
@@ -90,8 +91,8 @@ test('filling the window, the wheel turns the book; back in its box it scrolls t
 test.describe('a finger', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 800 } });
 
-  /** A finger's drag as the system sends it (events made in the page would skip what the
-   *  browser itself takes for a scroll). */
+  /** Drags a finger with events that come from the system, because the browser does not scroll for
+   *  touch events that are made in the page. */
   const drag = async (p: Page, dx: number, dy: number) => {
     const [x, y] = await middle(p);
     const cdp = await p.context().newCDPSession(p);
@@ -102,9 +103,7 @@ test.describe('a finger', () => {
     await send('touchEnd', []);
   };
 
-  test('up and down over a book in its box scrolls the page, and leaves what is selected; across, it turns', async ({
-    page: p,
-  }) => {
+  test('a vertical drag over a book in its box scrolls the page, a sideways one turns it', async ({ page: p }) => {
     await open(p);
     const at = await page(p);
     const fr = readerFrame(p);
@@ -122,7 +121,8 @@ test.describe('a finger', () => {
     expect(await selected()).toBeGreaterThan(5);
     expect(await page(p)).toBe(at);
     await fr.evaluate(() => getSelection()!.removeAllRanges());
-    // (a flick glides on, the book out of the window: at rest, and back to it)
+    // The page glides on after the drag, until the book is out of the window. The test waits for
+    // the end of that and scrolls back.
     let y = -1;
     await expect.poll(async () => y === (y = await scrolled(p)), { intervals: [100] }).toBe(true);
     await p.evaluate(() => scrollTo(0, 500));
@@ -132,7 +132,7 @@ test.describe('a finger', () => {
   });
 });
 
-test('a book far down a page is fetched as the reader nears it, and opens as any other', async ({ page: p }) => {
+test('a book far down a page loads only when the user scrolls near it', async ({ page: p }) => {
   const asked: string[] = [];
   p.on('request', r => {
     if (/\/typeset\/(?!(typeset|steady)\.js)|\/books\//.test(r.url())) asked.push(r.url());

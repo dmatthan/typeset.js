@@ -1,14 +1,13 @@
-/** typeset.js on a page: what the page can ask of the reader, turn off and hear from it. */
+/** Tests typeset.js on a page: the methods of <typeset-book>, its events, and the attributes that
+ *  change the reader's interface. */
 import { expect, test } from './base';
 import { still } from './audit';
 import { OTHER, barUp, heardOf, hostPage, kitSite, near, ready, readerFrame } from './page';
 
-// (the storage as a visitor's: base.ts)
+// No setting is stored before the page loads (base.ts).
 test.use({ motion: null });
 
-test('the page hears the reader open and moves it: to a chapter, to a place, into a theme of its own', async ({
-  page: p,
-}) => {
+test('goTo() moves the book to a chapter or a place, and setTheme() sets a theme', async ({ page: p }) => {
   await hostPage(p, '<typeset-book id="b" src="/books/meditations.epub" style="height: 600px"></typeset-book>');
   await ready(p);
   expect((await heardOf(p, 'ready'))[0].chapters).toBeGreaterThan(3);
@@ -19,7 +18,8 @@ test('the page hears the reader open and moves it: to a chapter, to a place, int
   });
   await p.evaluate(() => (document.getElementById('b') as any).goTo({ at: 1 }));
   await expect.poll(() => heardOf(p, 'progress').then(a => a.at(-1)?.at), { timeout: 10000 }).toBe(1);
-  // a theme the page made, as the reader exports one: checked as any theme file is
+  // A theme made by the page, in the format that the reader exports. It is checked like any theme
+  // file.
   await p.evaluate(() =>
     (document.getElementById('b') as any).setTheme({
       format: 'typeset-theme/1',
@@ -33,10 +33,8 @@ test('the page hears the reader open and moves it: to a chapter, to a place, int
     .toMatch(/^#f4ecd8|#1d1a16$/);
 });
 
-test('the page turns the pages with buttons of its own, and brings a reader back to just where they were', async ({
-  page: p,
-}) => {
-  // (wide enough for two pages side by side, whose last is what the page hears)
+test('next() and prev() turn the page, and goTo() returns to an exact place', async ({ page: p }) => {
+  // The box is wide enough for two pages side by side. The progress event is about the second one.
   await hostPage(
     p,
     '<typeset-book id="b" ui="none" src="/books/meditations.epub" style="height: 600px"></typeset-book>',
@@ -58,7 +56,7 @@ test('the page turns the pages with buttons of its own, and brings a reader back
   await expect.poll(at, { timeout: 10000 }).toBe(here);
 });
 
-test('a page shows as much of the reader as it wants, and turns off what it does not offer', async ({ page: p }) => {
+test("ui and off remove parts of the reader's interface", async ({ page: p }) => {
   await hostPage(p, '<typeset-book src="/books/meditations.epub" ui="none" style="height: 600px"></typeset-book>');
   await ready(p);
   const f = p.frameLocator('typeset-book iframe');
@@ -78,15 +76,13 @@ test('a page shows as much of the reader as it wants, and turns off what it does
   await expect(f.getByRole('button', { name: /^Contents$|Type and appearance|Find in the book/ })).toHaveCount(0);
   await p.locator('typeset-book').click({ position: { x: 300, y: 300 } });
   for (const k of ['m', 's', '/']) await p.keyboard.press(k);
-  // (what they would open would show within two frames)
+  // What the keys open would show within two frames.
   await f.locator('body').evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
   await expect(f.locator('.contents')).toHaveCount(0);
   await expect(f.locator('[role=dialog], [role=search]')).toHaveCount(0);
 });
 
-test("a page's paper, or a theme of its own, is a layer for the visit, not another theme: Aa offers six, Book on the page's paper; a page's theme in Book's place", async ({
-  page: p,
-}) => {
+test("a page's paper or theme replaces Book's and adds nothing to the list of themes", async ({ page: p }) => {
   await hostPage(
     p,
     '<div style="background: #f3ece0; padding: 20px"><typeset-book src="/books/meditations.epub" paper="page" style="height: 600px; width: 900px"></typeset-book></div>',
@@ -100,19 +96,19 @@ test("a page's paper, or a theme of its own, is a layer for the visit, not anoth
   const names = () => f.locator('.panel .th .nm').allInnerTexts();
   expect(await names()).toEqual(['Book', 'Slate', 'Linen', 'Clear', 'Warm', 'Open']);
   await expect(f.locator('.th[aria-pressed="true"] .nm')).toHaveText('Book');
-  // Book's swatch as the book looks here: on the page's paper
+  // Book's preview in the panel has the page's paper.
   const swatch = (name: string) =>
     f
       .locator('.th', { hasText: name })
       .locator('.aa')
       .evaluate(e => getComputedStyle(e).getPropertyValue('--pp').trim());
   expect(near(await swatch('Book'), '#f3ece0')).toBe(true);
-  // another theme its own paper; Book, the page's again
+  // Another theme has its own paper, and Book has the page's again.
   await f.locator('.th', { hasText: 'Slate' }).click();
   await expect.poll(async () => near(await paper(), '#f3ece0')).toBe(false);
   await f.locator('.th', { hasText: 'Book' }).click();
   await expect.poll(async () => near(await paper(), '#f3ece0')).toBe(true);
-  // a theme the page made, in Book's place: still six
+  // The page's theme takes the place of Book, so there are still six.
   await p.evaluate(() =>
     (document.querySelector('typeset-book') as any).setTheme({
       format: 'typeset-theme/1',
@@ -124,16 +120,14 @@ test("a page's paper, or a theme of its own, is a layer for the visit, not anoth
   );
   await expect.poll(names).toEqual(['Harbour', 'Slate', 'Linen', 'Clear', 'Warm', 'Open']);
   await expect(f.locator('.th[aria-pressed="true"] .nm')).toHaveText('Harbour');
-  // it is the page's: a new theme can be made from it, but it is not the reader's to change
+  // The user can make a new theme from the page's theme, but cannot change it.
   await p.keyboard.press('c');
   await expect(f.getByRole('button', { name: 'New theme from this' })).toBeVisible();
   for (const name of ['Edit', 'Export', 'Delete']) await expect(f.getByRole('button', { name })).toHaveCount(0);
 });
 
-test("on an author's page: the page's own paper, Back only when asked for, full screen; nothing of the site's own", async ({
-  page: p,
-}) => {
-  // inline, as most pages have it: the page is the way back, and the reader carries no brand
+test("the reader takes the page's paper, and has Back only with the back attribute", async ({ page: p }) => {
+  // Without `back` the reader has no Back.
   await hostPage(
     p,
     '<div style="background: #f3ece0; padding: 20px"><typeset-book src="/books/meditations.epub" paper="page" style="height: 600px"></typeset-book></div>',
@@ -143,7 +137,7 @@ test("on an author's page: the page's own paper, Back only when asked for, full 
   await expect(f.locator('.col .ln').first()).toBeVisible();
   await expect(f.getByRole('link', { name: 'Back' })).toHaveCount(0);
   await expect(f.getByRole('button', { name: 'Back' })).toHaveCount(0);
-  // a highlight's exports
+  // A highlight can be exported.
   await p.locator('typeset-book').click({ position: { x: 300, y: 300 } });
   for (const k of ['ArrowRight', 'ArrowRight', 'v', 'h', 'Escape']) await p.keyboard.press(k);
   await p.keyboard.press('m');
@@ -151,11 +145,12 @@ test("on an author's page: the page's own paper, Back only when asked for, full 
   await expect(f.getByRole('button', { name: 'Copy as Markdown' })).toBeVisible();
   await expect(f.getByRole('button', { name: 'Export…' })).toHaveCount(1);
   await p.keyboard.press('Escape');
-  // the paper the book sits on is the page's own, behind the element (read light on it)
+  // The paper is the page's own colour behind the element. It is light, so the book is set in dark
+  // ink.
   const paper = () => f.locator('.reader').evaluate(el => getComputedStyle(el).getPropertyValue('--paper').trim());
   await expect.poll(async () => near(await paper(), '#f3ece0')).toBe(true);
   expect(await f.locator('.reader').evaluate(el => el.classList.contains('dark-paper'))).toBe(false);
-  // a dark page's: the book reads dark on it, its ink light enough to read
+  // On a dark paper the book is set in light ink.
   await hostPage(
     p,
     '<typeset-book src="/books/meditations.epub" paper="#1e1c19" style="height: 600px"></typeset-book>',
@@ -163,12 +158,12 @@ test("on an author's page: the page's own paper, Back only when asked for, full 
   await ready(p);
   await expect.poll(async () => near(await paper(), '#1e1c19')).toBe(true);
   expect(await f.locator('.reader').evaluate(el => el.classList.contains('dark-paper'))).toBe(true);
-  // Back to an address the page names: a link out of the frame, in the page's own window
+  // With an address, Back is a link that opens in the page's window and not in the frame.
   await hostPage(p, '<typeset-book src="/books/meditations.epub" back="/shelf" style="height: 600px"></typeset-book>');
   await ready(p);
   await expect(f.getByRole('link', { name: 'Back' })).toHaveAttribute('href', /\/shelf$/);
   await expect(f.getByRole('link', { name: 'Back' })).toHaveAttribute('target', '_top');
-  // Back where the reader came from: the page is told, and may go its own way ...
+  // Without an address, the page gets an event, and may prevent the default.
   await hostPage(
     p,
     '<typeset-book src="/books/meditations.epub" back style="height: 600px"></typeset-book><script>addEventListener("typeset-back", e => e.preventDefault())</script>',
@@ -178,7 +173,7 @@ test("on an author's page: the page's own paper, Back only when asked for, full 
   await f.getByRole('button', { name: 'Back' }).click();
   await expect.poll(() => heardOf(p, 'back')).toHaveLength(1);
   expect(p.url()).toMatch(/\/t\/page\.html$/);
-  // ... or, left to typeset.js, it goes back in the page's history
+  // If it does not, typeset.js goes back in the page's history.
   await p.goto('/');
   await hostPage(p, '<typeset-book src="/books/meditations.epub" back style="height: 600px"></typeset-book>');
   await ready(p);
@@ -187,14 +182,14 @@ test("on an author's page: the page's own paper, Back only when asked for, full 
   await expect(p).toHaveURL(/:8791\/$/);
 });
 
-test('a file dropped on the book is refused, and the browser opens none in its place', async ({ page: p }) => {
+test('a file dropped on the book is refused, and the browser does not open it', async ({ page: p }) => {
   await hostPage(p, '<typeset-book src="/books/meditations.epub" style="height: 600px"></typeset-book>');
   await ready(p);
   const book = p.frameLocator('typeset-book iframe').getByRole('region', { name: /^Book text/ });
   const taken = await book.evaluate(el => {
     const dt = new DataTransfer();
     dt.items.add(new File(['# Notes'], 'notes.md', { type: 'text/markdown' }));
-    // (an event whose default is prevented is not the browser's to act on)
+    // When an event's default is prevented, the browser does nothing with the file.
     return ['dragover', 'drop'].map(
       type => !el.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true })),
     );
@@ -202,7 +197,7 @@ test('a file dropped on the book is refused, and the browser opens none in its p
   expect(taken).toEqual([true, true]);
 });
 
-// The keys that open something, and what they open. All the others of KEYS must do nothing.
+// Keys that open something. A test below names what each opens there. All others must do nothing.
 const KEYS = ['s', 'm', '/', 'Control+f', '?', 'b', 'v', 'f'];
 for (const [attrs, opens] of [
   [
@@ -247,7 +242,7 @@ for (const [attrs, opens] of [
       return inside.filter(Boolean).join(', ');
     };
     for (const key of KEYS) if (!opens[key]) await p.keyboard.press(key);
-    // what a key opens shows within a few frames; nothing tells that none did anything
+    // What a key opens shows within a few frames. No event says that a key did nothing.
     await p.waitForTimeout(300);
     expect(await open()).toBe('');
     for (const [key, what] of Object.entries(opens)) {
@@ -258,17 +253,17 @@ for (const [attrs, opens] of [
     }
   });
 
-test('the reader opened as a page of its own: Back goes where the reader came from', async ({ page: p }) => {
+test('when the reader is a page of its own, Back returns to the page before it', async ({ page: p }) => {
   await p.goto('/');
   await p.goto('/typeset/embed.html#src=' + encodeURIComponent('http://127.0.0.1:8791/books/meditations.epub'));
   const back = p.getByRole('button', { name: 'Back' });
-  // (the bar steps aside soon after a book opens: the pointer to its band first, as a reader's)
+  // The bar hides soon after a book opens. The pointer at the top shows it again.
   const seekBar = async () => {
     await p.mouse.move(640, 10);
     await expect(p.locator('.bar')).not.toHaveClass(/away/);
   };
   await expect(back).toBeVisible({ timeout: 30000 });
-  // (no page around it to scroll: the wheel turns it)
+  // There is no page around the reader to scroll, so the wheel turns the book.
   await expect(p.locator('.col .ln, .col .tl-title').first()).toBeVisible();
   await expect(p.locator('.busy')).toHaveCount(0);
   await p.mouse.move(640, 400);
@@ -277,7 +272,7 @@ test('the reader opened as a page of its own: Back goes where the reader came fr
   await seekBar();
   await back.click();
   await expect(p).toHaveURL(/:8791\/$/);
-  // the same with `back` asked for and no page around it to ask: its own history
+  // With `back=history` and no page around the reader, Back uses the reader's own history.
   await p.goto(
     '/typeset/embed.html#back=history&src=' + encodeURIComponent('http://127.0.0.1:8791/books/meditations.epub'),
   );
@@ -287,7 +282,7 @@ test('the reader opened as a page of its own: Back goes where the reader came fr
   await expect(p).toHaveURL(/:8791\/$/);
 });
 
-test("Ctrl+F is the browser's own where the page has turned the reader's Find off", async ({ page: p }) => {
+test("Ctrl+F is left to the browser when the page has turned the reader's find off", async ({ page: p }) => {
   for (const [off, taken] of [
     ['', true],
     ['off="find"', false],
@@ -304,7 +299,7 @@ test("Ctrl+F is the browser's own where the page has turned the reader's Find of
   }
 });
 
-test('Help lists the keys of what the page offers, and only those', async ({ page: p }) => {
+test('the help lists the keys of the features that the page offers, and no others', async ({ page: p }) => {
   await hostPage(
     p,
     '<typeset-book src="/books/meditations.epub" off="contents settings find highlights" style="height: 600px"></typeset-book>',
@@ -318,8 +313,9 @@ test('Help lists the keys of what the page offers, and only those', async ({ pag
   await expect(help).toContainText('Next or previous column');
   for (const gone of ['Contents', 'Find in the book', 'Columns', 'Highlight', 'Select a paragraph'])
     await expect(help).not.toContainText(gone);
-  // and the keys themselves do nothing (C changes the columns, a setting): the columns in
-  // view stay as they were (all the columns would not: those either side are built at rest)
+  // The keys themselves do nothing either. C would change the number of columns in view. Columns
+  // out of view are not counted, because the reader builds some beside the page while nothing
+  // moves.
   await p.keyboard.press('Escape');
   const inView = () =>
     f.locator('.col').evaluateAll(
@@ -331,22 +327,20 @@ test('Help lists the keys of what the page offers, and only those', async ({ pag
     );
   const before = await inView();
   await p.keyboard.press('c');
-  // (an ignored key leaves nothing to wait for: a heard one shows in tens of milliseconds)
+  // No event says that a key was ignored. The effect of a key shows within tens of milliseconds.
   await p.waitForTimeout(500);
   await expect(f.locator('.toast.show')).toHaveCount(0);
   expect(await inView()).toBe(before);
 });
 
-test('while a book is on its way: one waiting text in the middle of the frame, in its own words throughout, after a beat; the first page fading in', async ({
-  page: p,
-}) => {
+test('a loading message is in the middle of the frame until the first page fades in', async ({ page: p }) => {
   let release!: () => void;
   const held = new Promise<void>(r => (release = r));
   await p.route('**/books/meditations.epub', async r => {
     await held;
     await r.continue();
   });
-  // (every waiting text the frame shows, and every fade begun on the reader's track)
+  // Records every loading message in the frame, and counts the fades of the reader's track.
   await p.addInitScript(() => {
     if (window === window.top) return;
     (window as any).__said = [];
@@ -365,7 +359,8 @@ test('while a book is on its way: one waiting text in the middle of the frame, i
   const f = p.frameLocator('typeset-book iframe');
   const busy = f.locator('.busy');
   await expect(busy).toHaveText('Opening the book…');
-  // in the middle of the frame, not its corner; after a beat (a quick open shows nothing)
+  // The message is in the middle of the frame. It shows after a delay, so that a book that opens
+  // quickly shows none.
   const at = await busy.evaluate(b => {
     const r = b.getBoundingClientRect();
     return [r.left + r.width / 2 - innerWidth / 2, r.top + r.height / 2 - innerHeight / 2].map(Math.round);
@@ -384,16 +379,14 @@ test('while a book is on its way: one waiting text in the middle of the frame, i
   expect(await fr.evaluate(() => (window as any).__faded)).toBeGreaterThan(0);
 });
 
-test('a book that cannot be read is said so, to the reader and the page', async ({ page: p }) => {
+test('a book that cannot be read is reported to the user and to the page', async ({ page: p }) => {
   await hostPage(p, '<typeset-book src="/books/missing.epub" style="height: 400px"></typeset-book>');
   await expect.poll(() => heardOf(p, 'error'), { timeout: 30000 }).toHaveLength(1);
   expect((await heardOf(p, 'error'))[0].message).toMatch(/answered 404/);
   await expect(p.frameLocator('typeset-book iframe').locator('.embed-wait')).toHaveText(/answered 404/);
 });
 
-test('across sites: the page hears its reader, and a reader obeys only the page it was told of', async ({
-  page: p,
-}) => {
+test('a reader on another site answers only the page that is named as its host', async ({ page: p }) => {
   await kitSite(p);
   await hostPage(
     p,
@@ -405,7 +398,7 @@ test('across sites: the page hears its reader, and a reader obeys only the page 
   await expect(
     p.frameLocator('typeset-book iframe').getByRole('slider', { name: 'Place in the book' }),
   ).toHaveAttribute('aria-valuetext', /Book III/, { timeout: 10000 });
-  // a frame that names another page: it says nothing to this one, and takes no orders from it
+  // This frame names another page as its host. It sends this page nothing and ignores its commands.
   const said = await p.evaluate(
     site =>
       new Promise<number>(res => {
@@ -438,14 +431,13 @@ test('across sites: the page hears its reader, and a reader obeys only the page 
       '*',
     ),
   );
-  // (an ignored command leaves nothing to wait for: the time one heard takes to move it)
+  // No event says that a command was ignored. The wait is as long as a command takes to move the
+  // book.
   await p.waitForTimeout(1500);
   await expect(other.getByRole('slider', { name: 'Place in the book' })).toHaveAttribute('aria-valuetext', before!);
 });
 
-test('a book changed on the page (its src, by a script or a framework) opens in place of the last, and is moved again', async ({
-  page: p,
-}) => {
+test('a new src opens another book in place of the last', async ({ page: p }) => {
   await hostPage(p, '<typeset-book src="/books/meditations.epub" style="height: 460px"></typeset-book>');
   await ready(p);
   const steps = await p.evaluate(() => history.length);
@@ -454,13 +446,11 @@ test('a book changed on the page (its src, by a script or a framework) opens in 
   expect((await heardOf(p, 'ready')).map((d: any) => d.title)).toEqual(['Meditations', 'Tables and Figures']);
   await p.evaluate(() => (document.querySelector('typeset-book') as any).goTo({ at: 1 }));
   await expect.poll(() => heardOf(p, 'progress').then(a => a.at(-1)?.at), { timeout: 10000 }).toBe(1);
-  // the browser's Back is still the page's own
+  // The history has no new step, so the browser's Back is still the page's.
   expect(await p.evaluate(() => history.length)).toBe(steps);
 });
 
-test('a book that is read but cannot be set (its faces do not come) is an error to the page, never ready', async ({
-  page: p,
-}) => {
+test('a book whose fonts do not load is an error for the page, and is never ready', async ({ page: p }) => {
   await p.route('**/typeset/fonts/**', r => r.abort());
   await hostPage(p, '<typeset-book src="/books/meditations.epub" style="height: 400px"></typeset-book>');
   await expect
@@ -470,7 +460,7 @@ test('a book that is read but cannot be set (its faces do not come) is an error 
   await expect(p.frameLocator('typeset-book iframe').locator('.embed-wait')).toHaveText(/could not be opened/);
 });
 
-test('a book whose file name has a bare % in it opens', async ({ page: p }) => {
+test('a book whose file name contains a bare % opens', async ({ page: p }) => {
   await p.route('**/books/100%.epub', async r =>
     r.fulfill({ response: await r.fetch({ url: 'http://127.0.0.1:8791/books/meditations.epub' }) }),
   );

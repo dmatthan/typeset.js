@@ -1,8 +1,8 @@
-/** Colours (reader/color.ts), over many of them. */
+/** Unit tests of the colour functions (reader/color.ts), each on hundreds of colours. */
 import { expect, test } from 'vitest';
 import { contrast, fitContrast, fromOklch, hexToRgb, toOklch } from '../src/reader/color';
 
-/** The same colours each run. */
+/** Pseudo-random colours, the same in every run. */
 function* colours(n: number) {
   let x = 7;
   for (let i = 0; i < n; i++) {
@@ -11,14 +11,14 @@ function* colours(n: number) {
   }
 }
 
-test('a colour taken to OKLCH and back is the same colour', () => {
+test('a colour converted to OKLCH and back is the same', () => {
   for (const c of colours(400)) {
     const back = hexToRgb(fromOklch(...toOklch(hexToRgb(c)!)))!;
     hexToRgb(c)!.forEach((v, i) => expect(Math.abs(v - back[i]) * 255, c).toBeLessThan(3));
   }
 });
 
-test('ink fitted to any paper has the contrast asked for, where black or white can give it', () => {
+test('fitContrast() reaches the contrast asked for where black or white ink could', () => {
   const inks = [...colours(120)];
   [...colours(120)].reverse().forEach((paper, i) => {
     const most = Math.max(contrast(paper, '#000000'), contrast(paper, '#ffffff'));
