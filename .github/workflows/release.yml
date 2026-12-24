@@ -1,5 +1,5 @@
 # Creates the GitHub release for a release tag, `v<version>`: typeset.js.zip, which has the reader's
-# files for sites that do not use npm, and notes made from the commits (cliff.toml). The file name has
+# files for sites that do not use npm, and the version's section of CHANGELOG.md. The file name has
 # no version, so that releases/latest/download/typeset.js.zip is always the newest. Started by hand,
 # it makes a draft. npm.yml publishes the package from the same tag.
 name: Release
@@ -22,7 +22,6 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-        with: { fetch-depth: 0 }
       - if: github.ref_type == 'tag'
         uses: ./.github/actions/release-gate
       - uses: ./.github/actions/setup
@@ -33,10 +32,9 @@ jobs:
       - run: |
           mkdir -p zip/typeset && cp -r packages/typeset.js/reader/* zip/typeset/
           (cd zip && zip -qr ../typeset.js.zip typeset)
-      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
-        with: { tool: git-cliff }
+      # Each paragraph is put on one line, because GitHub shows the line breaks of a release's notes.
       - run: |
-          git cliff ${{ github.ref_type == 'tag' && '--latest' || '--unreleased' }} --strip all > notes.md
+          node scripts/notes.mjs | app/node_modules/.bin/prettier --parser markdown --prose-wrap never > notes.md
           gh release create "$TAG" typeset.js.zip --draft --title "$TAG" --notes-file notes.md --target "$GITHUB_SHA"
         env: { GH_TOKEN: "${{ github.token }}" }
       - if: github.ref_type == 'tag'

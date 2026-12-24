@@ -4,6 +4,7 @@
 //   - `env(safe-area-inset-*)` appears only in tokens.css; other files use the `--edge-*`
 //     variables, which are 0 when the book is not at the edge of the screen.
 //   - The lists of bundled fonts agree (fonts.mjs), as do those of hyphenation patterns (hyph.mjs).
+//   - CHANGELOG.md has a section for the package's version.
 //   - A source file has at most 800 lines. Tests inside a Rust file and the <style> of a Svelte
 //     file are not counted.
 //   - A comment line has at most 100 characters, unless it contains a brace (quoted code or data).
@@ -12,6 +13,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { fontBreaches } from './fonts.mjs';
 import { hyphBreaches } from './hyph.mjs';
+import { notes } from './notes.mjs';
 import { sharedBreaches } from './shared.mjs';
 import { SHIPPED } from './shipped.mjs';
 import { join, relative } from 'node:path';
@@ -63,6 +65,7 @@ for (const f of files(src, ['.ts', '.svelte', '.css']))
 bad.push(...sharedBreaches(root));
 bad.push(...(await fontBreaches(root)));
 bad.push(...hyphBreaches(root));
+if (!notes(root)) bad.push('CHANGELOG.md: no section for the version in packages/typeset.js/package.json');
 
 for (const b of bad) console.error(b);
 process.exit(bad.length ? 1 : 0);

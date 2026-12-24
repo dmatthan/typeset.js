@@ -19,7 +19,8 @@ replaces the reader's files and keeps any others in the folder. It requires Node
 
 To install without npm, download `typeset.js.zip` from a
 [release](https://github.com/dmatthan/typeset.js/releases) and unzip it into the folder your site is
-served from. It contains the `typeset` folder.
+served from. It contains the `typeset` folder. The [guide](https://volumen.page/guide) describes
+each step.
 
 ## Usage
 

@@ -15,8 +15,8 @@ npm install typeset.js && npx typeset.js public/typeset
 ```
 
 The [package README](packages/typeset.js/README.md) documents the elements, their attributes, events
-and methods, and how to serve the reader from your site. For a demo, see
-[volumen.page](https://volumen.page).
+and methods, and how to serve the reader from your site. [volumen.page](https://volumen.page) has a
+demo, and a [guide](https://volumen.page/guide) to adding a book to a site without npm.
 
 ## Repository
 

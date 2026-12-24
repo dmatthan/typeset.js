@@ -202,8 +202,9 @@ These commands show how the crates read and lay out a file, without a browser:
 
 The npm package and `typeset.js.zip` share one version, in `packages/typeset.js/package.json`.
 
-1. Open a pull request titled `chore(repo): release X.Y.Z` that raises the version and regenerates
-   the changelog: `npx git-cliff@2 --tag vX.Y.Z -o CHANGELOG.md`.
+1. Open a pull request titled `chore(repo): release X.Y.Z` that raises the version and adds its
+   section to `CHANGELOG.md`: the changes that affect sites and their users. It becomes the text of
+   the GitHub release. `git log --oneline vA.B.C..` lists the commits since the last release.
 2. After it is merged and CI has passed on `main`, tag that commit:
    `git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z`.
 
