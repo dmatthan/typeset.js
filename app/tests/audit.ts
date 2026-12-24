@@ -1,4 +1,4 @@
-import { type Frame, type Page } from '@playwright/test';
+import type { Frame, Page } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
 
 /** What a view must hold to at any size, checked on the page as it is drawn:
@@ -17,6 +17,8 @@ import { AxeBuilder } from '@axe-core/playwright';
  *  Returns what is wrong, each naming the element. */
 export async function layout(p: Page | Frame, roots: string[], touch: boolean, clear = ''): Promise<string[]> {
   return p.evaluate(
+    // One function, because it runs in the page and cannot call others of this file.
+    // eslint-disable-next-line complexity
     ({ roots, touch, clear }) => {
       const out: string[] = [];
       const W = innerWidth,

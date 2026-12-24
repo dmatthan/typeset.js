@@ -1,9 +1,5 @@
-# Every push and pull request, in jobs that run side by side: the fast gate (scripts/lint.sh)
-# and what a page with typeset.js downloads; the crates' tests; the browser tests by suite
-# (the reader in Chromium, in Firefox and in Safari's engine; the site, and the package on an
-# ordinary one), the longest shared between machines. `check` passes
-# once all of them have: it is the check the branch protection requires, so the jobs can
-# change without changing the rule. The suites with the CPU slowed run nightly (nightly.yml).
+# Runs on every push to main and every pull request. Branch protection requires only the `check`
+# job, which passes when all the others have. Slower tests run nightly (nightly.yml).
 name: CI
 
 on:
@@ -11,7 +7,7 @@ on:
     branches: [main]
   pull_request:
 
-# (a newer push to a pull request cancels its older run; every run on main finishes)
+# A new push to a pull request cancels its previous run. Runs on main always finish.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -25,7 +21,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      # (wasm-opt gives the engine its released size)
+      # wasm-opt, because sizes.mjs measures the engine as released
       - uses: ./.github/actions/setup
         with: { wasm-opt: "true" }
       - run: scripts/build-wasm.sh
@@ -40,7 +36,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: cargo test --workspace
-      # the importers given damaged copies of the fixtures: an error each, never a panic
+      # damaged copies of the fixtures: the importers may return an error but must not panic
       - run: cargo run -q -p typeset-ingest --example fuzz -- 300 bench/fixtures/*.epub bench/fixtures/*.docx bench/fixtures/manuscript.md
 
   browsers:
@@ -54,7 +50,8 @@ jobs:
           - { suite: reader 1 of 3, browser: chromium, projects: "--project=chromium --shard=1/3" }
           - { suite: reader 2 of 3, browser: chromium, projects: "--project=chromium --shard=2/3" }
           - { suite: reader 3 of 3, browser: chromium, projects: "--project=chromium --shard=3/3" }
-          - { suite: site, browser: chromium, projects: "--project=site --project=package" }
+          - { suite: site and package 1 of 2, browser: chromium, projects: "--project=site --project=package --shard=1/2" }
+          - { suite: site and package 2 of 2, browser: chromium, projects: "--project=site --project=package --shard=2/2" }
           - { suite: firefox 1 of 2, browser: firefox, projects: "--project=firefox --shard=1/2" }
           - { suite: firefox 2 of 2, browser: firefox, projects: "--project=firefox --shard=2/2" }
           - { suite: webkit 1 of 2, browser: webkit, projects: "--project=webkit --shard=1/2" }
@@ -63,7 +60,6 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with: { wasm-opt: "true" }
-      # (with the hook the tests make the engine fail by)
       - run: TYPESET_TEST_HOOKS=1 scripts/build-wasm.sh
       - run: npm --prefix app ci
       - uses: ./.github/actions/browsers
@@ -73,7 +69,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with: { name: "test-results-${{ matrix.suite }}", path: app/test-results, retention-days: 7 }
 
-  # the package's command on the oldest Node its `engines` allows
+  # the package's command, on the oldest version of Node in its `engines`
   package-node:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -84,7 +80,11 @@ jobs:
         run: echo "node=$(node -p "require('./packages/typeset.js/package.json').engines.node.replace(/[^0-9.]/g, '')")" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v7
         with: { node-version: "${{ steps.floor.outputs.node }}" }
-      - run: node packages/typeset.js/bin/typeset.mjs --help
+      - name: Copy a placeholder reader into a folder, then update it
+        run: |
+          mkdir packages/typeset.js/reader && touch packages/typeset.js/reader/{embed.html,typeset.js}
+          for _ in 1 2; do node packages/typeset.js/bin/typeset.mjs out; done
+          test -f out/embed.html -a -f out/typeset.js
 
   check:
     if: always()

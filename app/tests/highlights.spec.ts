@@ -1,4 +1,4 @@
-import { type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { comeBack, expect, laidOutWhole, openSample, settled, test } from './fixtures';
 
 // A highlight is one thing however many paragraphs it runs over: one note, one colour, made

@@ -1,10 +1,9 @@
-// Changing the type size: from the change to the sentence set again on screen (the
-// budget: under 100 ms), a step at a time, with when the fonts, the calibration, the first
-// layout and the page came.
+// The time from a change of type size until the page shows the new text, which should be under 100
+// ms, with the times of the steps in between.
 //
 //   node bench/resize.mjs [chromium|webkit] [book.epub]
 //
-// Needs the dev server (npm --prefix app run dev). Without a book, the sample.
+// Needs the dev server (npm --prefix app run dev). Uses the sample book unless another is given.
 import { chromium, webkit, read, server, book } from './needs.mjs';
 import path from 'node:path';
 const eng = process.argv[2] === 'webkit' ? webkit : chromium;
@@ -19,19 +18,18 @@ await p.evaluate(() => {
 });
 await p.waitForTimeout(800);
 const out = [];
-// one step at a time, as the size control moves
-for (const size of [21, 22, 21, 20, 19, 20]) {
+for (const step of [1, 2, 1, 0, -1, 0]) {
   out.push(
-    await p.evaluate(async size => {
+    await p.evaluate(async step => {
       const v = window.__typeset,
         r = v.reader;
       const t0 = performance.now();
-      v.settings.size = size;
-      await r.settingsChanged('layout');
+      v.settings.step = step;
+      await r.settingsChanged();
       await new Promise(res => requestAnimationFrame(() => requestAnimationFrame(res)));
       const at = n => Math.round((performance.getEntriesByName(n).at(-1)?.startTime ?? t0) - t0);
-      return `${Math.round(performance.now() - t0)} (fonts ${at('open:fonts')}, calibrated ${at('open:calibrated')}, laid out ${at('open:first-layout')}, shown ${at('open:shown')})`;
-    }, size),
+      return `${at('open:shown')} (fonts ${at('open:fonts')}, calibrated ${at('open:calibrated')}, laid out ${at('open:first-layout')})`;
+    }, step),
   );
   await p.waitForTimeout(1500);
 }

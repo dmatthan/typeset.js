@@ -1,23 +1,21 @@
-// The bundled fonts are listed wherever a side needs them, and held here to one inventory,
-// app/src/core/fonts.ts (what the engine loads):
+// Checks the lists of bundled fonts against app/src/core/fonts.ts, which the engine loads them by:
 //
-//   - app/src/styles/fonts.css: what the page declares (scripts/subset-fonts.py writes it):
-//     each file's family, style and weight;
-//   - assets/fonts: the files themselves, none missing and none unlisted;
-//   - scripts/font-parts.txt: which part of a face each character is in: every character a file
-//     is declared for (its unicode-range) is one of that part's.
+//   - app/src/styles/fonts.css (written by subset-fonts.py) has each file with the same family,
+//     style and weight;
+//   - assets/fonts has the same files;
+//   - each file is declared only for characters of its own part (scripts/font-parts.txt).
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const CUT = 'scripts/font-parts.txt';
 
-/** Each disagreement, as a line to print. */
+/** A line for each problem. */
 export async function fontBreaches(root) {
   const read = f => readFileSync(join(root, f), 'utf8');
   const { BUNDLED, partWith } = await import(join(root, 'app/src/core/fonts.ts'));
   const bad = [];
 
-  // the inventory: file → its family, style and weights
+  // file → family, style and weights
   const faces = new Map();
   for (const fam of Object.keys(BUNDLED))
     for (const f of BUNDLED[fam]) faces.set(f.file, `${fam} ${f.italic ? 'italic' : 'normal'} ${f.weight.join('-')}`);
@@ -42,10 +40,10 @@ export async function fontBreaches(root) {
     for (const file of new Set([...want.keys(), ...have.keys()]))
       if (want.get(file) !== have.get(file))
         bad.push(
-          `fonts: ${file} is ${want.get(file) ?? 'not listed'} in app/src/core/fonts.ts, ${have.get(file) ?? 'not listed'} in ${where} (the same, always)`,
+          `fonts: ${file} is ${want.get(file) ?? 'not listed'} in app/src/core/fonts.ts, ${have.get(file) ?? 'not listed'} in ${where}; they must match`,
         );
   };
-  // (a face has a file for a part only where it has characters of it: those that are declared)
+  // A face has a file for a part only if it has characters of that part.
   for (const file of css.keys()) {
     const core = file.replace(/\.\w+\.ttf$/, '.ttf');
     if (faces.has(core)) faces.set(file, faces.get(core));
@@ -53,7 +51,7 @@ export async function fontBreaches(root) {
   against(faces, css, 'app/src/styles/fonts.css');
   against(new Map([...faces.keys()].map(f => [f, 'there'])), disk, 'assets/fonts');
 
-  // the cut: a file's characters are all of its own part, and tell which that is
+  // the parts
   const parts = new Map();
   let ranges;
   for (const line of read(CUT).split('\n')) {
@@ -70,10 +68,10 @@ export async function fontBreaches(root) {
     const stray = [...has].find(c => part(c) !== own);
     if (stray !== undefined)
       bad.push(
-        `fonts: ${file} is declared for U+${stray.toString(16).toUpperCase()} in app/src/styles/fonts.css, which is of the part "${part(stray)}" (${CUT})`,
+        `fonts: ${file} is declared for U+${stray.toString(16).toUpperCase()} in app/src/styles/fonts.css, which belongs to the part "${part(stray)}" (${CUT})`,
       );
     if ((partWith(has) || 'core') !== own)
-      bad.push(`fonts: ${file} is not told by its characters (partWith, app/src/core/fonts.ts)`);
+      bad.push(`fonts: partWith() in app/src/core/fonts.ts does not recognise the part of ${file} from its characters`);
   }
   return bad;
 }

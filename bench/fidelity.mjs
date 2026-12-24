@@ -23,7 +23,7 @@ for (const theme of themes) {
     const v = window.__typeset,
       r = v.reader;
     v.settings.theme = theme;
-    await r.settingsChanged('layout');
+    await r.settingsChanged();
     while (r.strip.layouts.size !== r.book.sections.length) await new Promise(f => setTimeout(f, 30));
     const N = r.strip.N;
     v.resetFitStats();

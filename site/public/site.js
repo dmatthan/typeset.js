@@ -52,13 +52,14 @@
       b.type = 'button';
       b.className = 'copy';
       b.textContent = 'Copy';
+      b.setAttribute('aria-live', 'polite');
       b.onclick = async () => {
         try {
           await navigator.clipboard.writeText(/** @type {HTMLElement} */ (pre.querySelector('code')).textContent);
+          b.textContent = 'Copied';
         } catch {
-          return;
+          b.textContent = 'Not copied';
         }
-        b.textContent = 'Copied';
         b.classList.add('done');
         setTimeout(() => {
           b.textContent = 'Copy';

@@ -1,5 +1,5 @@
 /** The text as set: every line in its box, chapters' heads, margins, leading, right to left. */
-import { type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { arabic, epubOf, hebrew, korean } from './epub';
 import { cur, expect, fillWindow, laidOut, openFile, openSample, settled, test, toChapterOne } from './fixtures';
 

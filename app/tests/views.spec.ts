@@ -2,10 +2,9 @@ import { devices, type Page } from '@playwright/test';
 import { expect, firstCol, openFile, openSample, test } from './fixtures';
 import { layout, access, still } from './audit';
 
-// Every view, at every size it may be met at: a wide screen to a small phone held either
-// way, light and dark. Each must hold to the layout's rules (tests/audit.ts) and, at three
-// of the sizes, pass an accessibility audit. SHOTS=dir keeps a picture of each view, to
-// look at: what the rules cannot see.
+// Every view at sizes from a wide screen to a small phone, light and dark: the layout rules in
+// audit.ts and, at three of the sizes, an accessibility audit. With SHOTS=dir it saves a screenshot
+// of each view, and also runs in Firefox and WebKit.
 const SHOTS = process.env.SHOTS;
 const device = (n: string) => {
   const { defaultBrowserType: _, ...d } = devices[n];
@@ -62,7 +61,10 @@ for (const { size, use, axe, books } of SIZES)
     const touch = !!(use as { hasTouch?: boolean }).hasTouch;
 
     test(`every view holds its shape (${size})`, async ({ page: p, browserName }) => {
-      test.skip(browserName !== 'chromium', 'the layout is checked in one engine; the others run the interactions');
+      test.skip(
+        browserName !== 'chromium' && !SHOTS,
+        'the layout is checked in one engine; the others run the interactions',
+      );
       test.setTimeout(240_000);
       const found: string[] = [];
       const check = async (where: string, roots: string[], clear = '') => {
@@ -208,7 +210,10 @@ for (const { size, use, axe, books } of SIZES)
     });
 
     test(`a book's notes and pictures hold their shape (${size})`, async ({ page: p, browserName }) => {
-      test.skip(browserName !== 'chromium' || !books, 'the layout is checked in one engine, at a few sizes');
+      test.skip(
+        (browserName !== 'chromium' && !SHOTS) || !books,
+        'the layout is checked in one engine, at a few sizes',
+      );
       test.setTimeout(240_000);
       const found: string[] = [];
       const check = async (where: string, roots: string[]) => {

@@ -1,7 +1,7 @@
 /** A page of an ordinary site with the reader on it, for the package's specs: typeset.js put
  *  in a folder of the site (served by Python's http.server, nothing of ours) and placed on
  *  its pages. The pages are the repository's examples/. */
-import { type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { expect } from './base';
 
 /** A page of this site (or of another, at `origin`, with the package from OTHER) with `body` on

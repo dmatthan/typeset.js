@@ -97,8 +97,12 @@ npm --prefix app test            # the browser tests, in Chromium (app/tests)
 npm --prefix app run test:firefox
 npm --prefix app run test:webkit
 (cd app && npx playwright test notes.spec --project=chromium)   # one file of browser tests
+npm --prefix app run test:slow   # the browser tests with the CPU slowed 4x, as the nightly run does
 scripts/check.sh                 # lint.sh, the crates' tests, and the browser tests in Chromium
 ```
+
+To review how the reader looks, `SHOTS=dir npx playwright test views.spec --project=chromium` (in
+`app/`) saves a screenshot of every view at nine sizes.
 
 The pre-commit hook runs the checks in `scripts/lint.sh` that apply to the staged files. It takes
 from a few seconds to half a minute, and a few minutes the first time, while Rust compiles.
@@ -169,23 +173,16 @@ checks. To update a font or the patterns, change the version pinned in the scrip
 
 ## Measurements
 
-The scripts in `bench/` measure speed, memory and layout accuracy, and take screenshots for review.
-They are not run in CI. Each starts with a comment that describes it and its options. Books come
-from `bench/fixtures` unless you name another file. The `webkit` option, and `phone-shots.mjs` by
-default, need WebKit ([Setup](#setup)).
+The scripts in `bench/` measure speed, memory and layout accuracy. They are not run in CI. Each
+starts with a comment that describes it and its options. Books come from `bench/fixtures` unless you
+name another file. The `webkit` option needs WebKit ([Setup](#setup)).
 
 | Script | Measures | Needs |
 | --- | --- | --- |
 | `node bench/fidelity.mjs [book] [themes] [dpr] [chromium\|firefox]` | whether each line of a book fits its column in the browser, in each theme | dev server |
-| `node bench/fidelity-diag.mjs` | the difference between the engine's and the browser's line widths | dev server |
 | `node bench/resize.mjs [chromium\|webkit] [book]` | time from a change of type size to the new text on screen | dev server |
-| `node bench/layers.mjs [w h dpr]` | the compositor's layers while reading | dev server |
 | `node bench/memory.mjs [chromium\|webkit] [book]` | memory of each process over a reading session | dev server; Linux |
-| `node bench/memory-infra.mjs` | memory of a Chromium renderer, by allocator | dev server |
 | `node bench/budgets.mjs [chromium\|webkit]` | the built reader: first and second visit, frame times, memory. `NET=10` limits the network to 10 Mbit/s; `PHONE=1 CPU=4` emulates a slow phone | reader built (`npm --prefix app run build`); Linux |
-| `node bench/shots.mjs outdir [panel,find]` | screenshots of the type panel and of search | dev server |
-| `node bench/content-shots.mjs outdir` | screenshots of an image, the lightbox and a note | dev server |
-| `node bench/phone-shots.mjs outdir [webkit\|chromium] [device] [light\|dark]` | screenshots of each view on an emulated phone | dev server |
 | `node bench/wasm-import.mjs [rounds] [file...]` | imports with the WebAssembly engine, optionally of damaged copies | engine built (`scripts/build-wasm.sh`) |
 
 The dev server is `npm --prefix app run dev`, in another terminal.
