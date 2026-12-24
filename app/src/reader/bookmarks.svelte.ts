@@ -69,6 +69,8 @@ export const anchorOfBookmark = (b: Bookmark): NoteAnchor => ({
 export class Bookmarks {
   /** All stored bookmarks, in the order in which they were made. */
   list: Bookmark[] = $state([]);
+  /** The ids of those whose text is not in this version of the book. */
+  private lost = new Set<string>();
 
   constructor(private r: Reader) {}
 
@@ -77,16 +79,18 @@ export class Bookmarks {
   }
 
   /** Looks for the bookmarks whose text has changed or moved, as `Annotations.place` does. One that
-   *  is not found keeps its old place. */
+   *  is not found keeps its old place, for another version of the book, and is not shown. */
   async place(core: Core) {
     const { book, strip } = this.r;
     const off = this.list.filter(b => {
       const h = strip.keyIndex.get(b.key);
       return !unmoved(h && book.sections[h[0]].blocks[h[1]].t, anchorOfBookmark(b));
     });
+    this.lost.clear();
     if (!off.length) return;
     const placed = await core.place(book.id, off.map(anchorOfBookmark));
     const now = new Map(off.map((b, i) => [b, placed[i]]));
+    for (const [b, p] of now) if (p.how === 'lost') this.lost.add(b.id);
     this.list = this.list.map(b => {
       const p = now.get(b);
       return p && p.how !== 'lost' ? { ...b, key: p.key, off: p.s } : b;
@@ -94,10 +98,10 @@ export class Bookmarks {
     saveBookmarks(book.id, this.list);
   }
 
-  /** The bookmarks whose block exists in this version of the book. Only these are shown. */
+  /** The bookmarks whose text is in this version of the book. Only these are shown. */
   here(): Bookmark[] {
     const { strip } = this.r;
-    return this.list.filter(b => strip.keyIndex.has(b.key));
+    return this.list.filter(b => strip.keyIndex.has(b.key) && !this.lost.has(b.id));
   }
 
   /** The bookmarks on the columns in view. */
