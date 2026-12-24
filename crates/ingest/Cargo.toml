@@ -7,7 +7,7 @@ license.workspace = true
 
 [dependencies]
 pulldown-cmark = { version = "0.13", default-features = false }
-quick-xml = "0.42"
+quick-xml = "0.43"
 ego-tree = "0.11"
 # The image formats that the importers accept (src/pictures.rs).
 imagesize = { version = "0.15", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
