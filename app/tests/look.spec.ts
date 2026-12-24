@@ -382,7 +382,7 @@ test('a theme whose face only the machine has is set, and drawn, in the next one
   await p.getByLabel('Theme to import').fill(JSON.stringify(theme));
   await p.getByRole('button', { name: 'Use this theme' }).click();
   // (said where the theme is made, whose preview is drawn as the book will be)
-  await expect(p.locator('.hint.warn')).toBeVisible();
+  await expect(p.locator('.hint')).toBeVisible();
   await p.getByRole('button', { name: 'Save theme' }).click();
   await expect(p.locator('.th[aria-pressed="true"] .nm')).toHaveText('Elsewhere');
   await p.keyboard.press('Escape');

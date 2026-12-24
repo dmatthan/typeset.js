@@ -1,6 +1,6 @@
 // <typeset-book>: a book in a box on the page, its reader in a frame.
 import { behind, painted } from './colour.js';
-import { Over } from './over.js';
+import { Over, takeStepBack } from './over.js';
 import { Base, reader, tell } from './page.js';
 
 // the messages between this page and the reader's frame: their version (app/src/core/embed.ts)
@@ -74,7 +74,7 @@ export class TypesetBook extends Base {
     this.asked = new Map();
     // where the book is: in its box, or filling the page's window
     this.place = 'box';
-    this.over = new Over(this, () => this.collapse(true));
+    this.over = new Over(this, byHistory => this.collapse(byHistory));
     /** a book opened over the page (`open()`): what takes it away once it is back in its box
      *  @type {(() => void) | null} */
     this.closing = null;
@@ -260,8 +260,8 @@ export class TypesetBook extends Base {
     // (put back on the page, the frame loads again)
     this.ready = false;
     if (this.place === 'window') {
-      this.closing = null;
       this.collapse(true);
+      takeStepBack();
     }
   }
   /** Several changed together are one change. Of an address and a file, the last named is the book.
