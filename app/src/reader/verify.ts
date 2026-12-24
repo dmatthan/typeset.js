@@ -1,36 +1,34 @@
-/** The page's guarantee that no line crosses its margin, but for the marks hung there.
+/** Makes sure that no line extends past its margin, except for hanging punctuation.
  *
- *  The press breaks lines from a model of how the browser draws text, and the model is
- *  very good (see calibrate.ts), but no model covers every font, renderer and version a
- *  reader may bring. So each column is checked as it is built (ahead of any motion, one
- *  column per frame) and a line that came out wider than its box is brought back inside
- *  by the smallest change that cannot be seen: its word spaces a little tighter, then its
- *  letters a hair closer, and only past both limits a horizontal squeeze. Lines are read
- *  in one pass and written in another, and columns are layout-contained, so the check
- *  costs one layout of one column.
+ *  The engine breaks lines with a model of how the browser draws text (calibrate.ts). The model
+ *  does not cover every font, renderer and browser version. So each column is measured when it is
+ *  built, and a line wider than its box is made narrower: first with smaller word spaces, then with
+ *  smaller letter spaces, and beyond the limits of both with a horizontal scale. All lines are
+ *  measured first and changed afterwards, and a column is layout-contained, so the check needs one
+ *  layout of one column.
  *
- *  A line it corrects has how far it was past its box, in px, as `data-past`, which the tests and
- *  bench/fidelity.mjs read. */
+ *  A corrected line has the attribute `data-past`: by how many px it was too wide. The tests and
+ *  bench/fidelity.mjs read it. */
 
-/** Word spaces may tighten by up to this many em each (justification varies them more). */
+/** The most that each word space is reduced, in em. Justified text varies its spaces by more. */
 const MAX_WS_EM = 0.12;
-/** Letters may close up by up to this many em each. */
+/** The most that each letter space is reduced, in em. */
 const MAX_LS_EM = 0.025;
 
 export function fitColumn(col: HTMLElement, fs: number) {
   const lines = col.querySelectorAll<HTMLElement>('.ln:not(.brk)');
-  // read: which lines are wider than their box, and by how much
+  // Measure: which lines are wider than their box, and by how much.
   const over: [HTMLElement, number][] = [];
   for (const ln of lines) {
-    // scrollWidth is whole px (rounded up): a candidate is measured exactly
+    // `scrollWidth` is a whole number, rounded up, so a line that may be too wide is measured
+    // exactly.
     if (ln.scrollWidth > ln.clientWidth) {
       const d = past(ln);
       if (d > 0) over.push([ln, d]);
     }
   }
-  // display type (chapter heads, title pages, leaves) wraps on its own, but a single word
-  // can still be wider than the column: it is set smaller until its text lies within the
-  // column's edges (rare: the read below runs only for display type, once per column)
+  // Chapter heads and title pages wrap in the browser, but a single word can still be wider than
+  // the column. Its type size is reduced until it fits.
   const disp = col.querySelectorAll<HTMLElement>(
     '.chead .title, .chead .label, .chead .part, .leaf .tl-title, .leaf .tl-sub, .leaf .co-finis, .leaf .co-title',
   );
@@ -47,10 +45,10 @@ export function fitColumn(col: HTMLElement, fs: number) {
         el.style.fontSize = parseFloat(getComputedStyle(el).fontSize) * 0.95 + 'px';
     }
   }
-  // write: spacing first
+  // Change: spacing first.
   const again: HTMLElement[] = [];
   for (const [ln, d0] of over) {
-    // a little more than the deficit, so the line ends inside its box, never on its edge
+    // A little more than needed, so that rounding cannot leave the line on the edge of its box.
     const d = d0 + 0.25;
     ln.dataset.past = d0.toFixed(2);
     const text = ln.textContent || '';
@@ -69,9 +67,9 @@ export function fitColumn(col: HTMLElement, fs: number) {
       again.push(ln);
     }
   }
-  // a line its word spaces could not save is measured again as it now stands, and squeezed by
-  // exactly what remains: letters spaced at all lose their ligatures (whose letters
-  // apart can be wider), and one unbreakable string may be past both limits
+  // A line that needed letter spacing is measured again, and scaled by what remains. Letter spacing
+  // turns off ligatures, whose separate letters can be wider, and a long string without spaces can
+  // be past both limits.
   for (const ln of again) {
     const d = past(ln),
       w = widthOf(ln);
@@ -81,8 +79,8 @@ export function fitColumn(col: HTMLElement, fs: number) {
   }
 }
 
-/** Where a line's text is drawn, the hyphen of a hyphenated one with it: no range reaches a
- *  pseudo-element, nor is its width ever said, so the same hyphen stands in for it. */
+/** The box of a line's text, including the hyphen at its end. The hyphen is a pseudo-element, which
+ *  a range cannot include, so a real hyphen replaces it while the line is measured. */
 function drawn(ln: HTMLElement): DOMRect {
   const r = document.createRange();
   if (!ln.classList.contains('hy')) {
@@ -100,17 +98,17 @@ function drawn(ln: HTMLElement): DOMRect {
   return box;
 }
 
-/** The width a line was given (at a fractional display scale its box's is not quite it). */
+/** The width that the line was given. At a fractional display scale its box has another width. */
 const widthOf = (ln: HTMLElement) => parseFloat(ln.style.width) || ln.offsetWidth;
 
-/** How far a line's text ends past its box, px, as drawn (less than 0: inside it): on the
- *  right, or the left where it is written right to left. (From where the line starts, which
- *  a squeeze keeps; a bullet hangs before that, and is no part of it.) */
+/** How far a line's text extends past the end of its box, in px. Negative if it ends inside. The
+ *  end is on the right, or on the left for text written from right to left. It is measured from the
+ *  start of the box, so a bullet before it is not included. */
 function past(ln: HTMLElement): number {
   const box = ln.getBoundingClientRect(),
     text = drawn(ln);
   return (ln.classList.contains('rtl') ? box.right - text.left : text.right - box.left) - widthOf(ln);
 }
 
-/** What the reader would see of it. Zero for every line is the rule. */
+/** How far a line still extends past its box, in px. It should be 0 for every line. */
 export const residual = (ln: HTMLElement): number => Math.max(0, past(ln));

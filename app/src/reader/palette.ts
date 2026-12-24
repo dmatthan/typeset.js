@@ -1,5 +1,4 @@
-/** The colours of a theme: paper, ink and accent, and the interface's colours computed from
- *  them. */
+/** The colours of a theme, and the colours of the interface, which are computed from them. */
 import { contrast, fitContrast, fromOklch, hexToRgb, mix, toOklch } from './color';
 
 export interface Palette {
@@ -7,23 +6,22 @@ export interface Palette {
   ink: string;
   accent: string;
 }
-/** The reader's own palette (the default theme's: `tokens.css`, which CSS keeps), as colours
- *  for what needs one written down: a theme exported or begun from the default, a book on a
- *  page's own paper. The two are held to agree (tests/look.spec.ts). */
+/** The colours of the default theme. CSS has them in tokens.css; this copy is for code that needs
+ *  their values, such as the export of a theme. tests/look.spec.ts checks that the two agree. */
 export const STOCK = {
   light: { paper: fromOklch(0.982, 0.006, 80), ink: fromOklch(0.23, 0.008, 70), accent: fromOklch(0.5, 0.11, 255) },
   dark: { paper: fromOklch(0.205, 0.006, 80), ink: fromOklch(0.88, 0.012, 84), accent: fromOklch(0.76, 0.1, 262) },
 };
 
-/** A palette on `paper`: `from`'s ink and accent kept where they read on it, else moved,
- *  hue kept, until they do (7:1 for the text, 3.2:1 for the accent). */
+/** A palette with the paper `paper`, and the ink and accent of `from`. Where their contrast
+ *  with the paper is below 7:1 (the ink) or 3.2:1 (the accent), their lightness is changed. */
 export function onto(paper: string, from: Palette): Palette {
   return { paper, ink: fitContrast(paper, from.ink, 7, 21), accent: fitContrast(paper, from.accent, 3.2, 21) };
 }
 
-/** The same palette by night (a theme made from a paper alone): a dim paper of the day's
- *  hue, barely coloured, as the stock night's; a soft light ink of the day ink's hue; the
- *  accent lifted; fitted as `onto` fits. */
+/** A dark palette computed from a light one, for a theme made from a paper alone. The dark paper
+ *  and light ink keep the hues of `day` with little chroma, as in the default dark palette. The
+ *  accent is made lighter. The contrasts are those of `onto`. */
 export function nightOf(day: Palette): Palette {
   const lch = (c: string) => toOklch(hexToRgb(c)!);
   const [, pc, ph] = lch(day.paper),
@@ -37,20 +35,20 @@ export function nightOf(day: Palette): Palette {
   });
 }
 
-/** What a theme's palette gives the interface on its page: a surface for what lies on it
- *  (a menu, a card, a panel; `dialog`, a dialog), the paper a step lighter (by day toward
- *  white, by night toward the ink, as the reader's own are), and a ground a step darker for
- *  what sits beside it (the contents); and the quieter inks, `ink2` for
- *  what is secondary, `ink3` for what is quietest (the running head, the page's number),
- *  set toward the paper but never below 4.5:1 (WCAG AA) on the paper or any of these,
- *  which a mix alone does not promise. `more`: more contrast asked for. */
+/** The interface's colours for a theme.
+ *
+ *  `surface` (menus, cards, panels) and `dialog` are a little lighter than the paper: mixed with
+ *  white, or with the ink in a dark theme. `ground`, beside the page (the contents), is a little
+ *  darker. `ink2` is for secondary text and `ink3` for the running head and the page number. They
+ *  are the ink mixed with paper, with a contrast of at least 4.5:1 (WCAG AA) on all these
+ *  backgrounds. `more` is for users who ask for more contrast. */
 export function uiPalette(p: Palette, dark: boolean, more = false) {
   const surface = dark ? mix(p.paper, p.ink, 0.03) : mix(p.paper, '#ffffff', 0.4);
   const dialog = dark ? mix(p.paper, p.ink, 0.05) : mix(p.paper, '#ffffff', 0.25);
   const ground = dark ? mix(p.paper, '#000000', 0.2) : mix(p.paper, p.ink, 0.035);
   const worst = (c: string) => Math.min(...[p.paper, surface, dialog, ground].map(g => contrast(c, g)));
-  // the most of the way to the paper (at most `t`) that still reads at 4.5:1 (4.6, for
-  // rounding): the ink itself reads (7:1 and more), so the search has an answer
+  // The largest share of paper, up to `t`, that leaves a contrast of 4.5:1 on every background. The
+  // test is 4.6, to allow for rounding.
   const quiet = (t: number) => {
     if (worst(mix(p.ink, p.paper, t)) >= 4.6) return t;
     let lo = 0,
@@ -74,10 +72,9 @@ export function uiPalette(p: Palette, dark: boolean, more = false) {
   };
 }
 
-/** The highlights' colours (yellow, green, blue, pink), by day a pastel and by night a
- *  jewel tone laid thinly on the paper, as much of each as leaves the ink over it reading
- *  at 4.5:1 (it is closest under the yellow, on a grey paper with a dim ink: Slate's by
- *  night). The default theme's are its tokens' (tokens.css), the same. */
+/** The highlight colours (yellow, green, blue, pink) as lightness, chroma, hue and opacity. The
+ *  opacity is reduced where needed to keep the contrast of the ink over the highlight at 4.5:1. The
+ *  contrast is lowest on yellow in dark Slate. tokens.css has the colours of the default theme. */
 export const HIGHLIGHTS = {
   light: [
     [0.9, 0.12, 95, 0.55],

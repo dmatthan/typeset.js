@@ -1,5 +1,5 @@
-/** The themes: the built-in ones, the user's own, and the options changed in each; resolved for
- *  light or dark into the type and colours to use. */
+/** The themes: the built-in ones, the user's own, and the options that the user changed in each.
+ *  `resolve` gives the type and colours of a theme for light or dark. */
 import { kv } from '../core/kv';
 import { BUNDLED, BUNDLED_SMCP } from '../core/fonts';
 import { hexToRgb, luminance } from './color';
@@ -7,51 +7,48 @@ import { onto, STOCK, type Palette } from './palette';
 
 export interface Options {
   boldText: boolean;
-  /** Line height as a multiple of the size. */
+  /** Line height as a multiple of the type size. */
   lineSpacing: number;
-  /** Letter spacing and extra word spacing, in hundredths of the size (%). */
+  /** Letter spacing, and what is added to the word spaces, in percent of the type size. */
   charSpacing: number;
   wordSpacing: number;
-  /** The reader's margin steps, −10 to +10 (geometry.ts `spread`): each 8% of a page's
-   *  tenth, positive wider margins and a shorter line. */
+  /** The user's steps for the margins, −10 to +10. Each step is 8% of the normal margin (`spread`
+   *  in geometry.ts). Positive steps make the margins wider and the lines shorter. */
   margins: number;
   justify: boolean;
   hyphenate: boolean;
-  /** The face the text is set in, when the reader has chosen another than the theme's
-   *  own: a family a built-in theme is designed around (`typeOf`). */
+  /** The typeface that the user chose in place of the theme's own. It is one of those of the
+   *  built-in themes (`typeOf`). */
   face?: string;
 }
 export interface TypeSpec {
   family: string;
-  /** Which bundled faces set the characters the family lacks. */
+  /** Which bundled typefaces are used for characters that the family does not have. */
   fallback: 'serif' | 'sans';
   weight: number;
-  /** `<b>` and headings. */
+  /** The weight of bold text and headings. */
   bold: number;
-  /** Body weight with Bold Text on. */
+  /** The weight of the text when Bold Text is on. */
   boldText: number;
   axes: Record<string, number>;
 }
-/** A theme: a typeface with its own settings, the layout options it is designed for, and
- *  a light and a dark palette. The reader may change any option; the change is kept per
- *  theme as a difference from its design, so resetting is deleting it. */
+/** A theme: a typeface with its settings, the layout options, and a light and a dark palette. The
+ *  user may change any option. Only the differences from the theme are stored, per theme. */
 export interface Theme {
   id: string;
   name: string;
-  /** The type's size on a phone, the theme's own design (as each of Apple's themes has its
-   *  own): the face chosen in it does not change it; a larger screen and the reader's steps
-   *  are counted from it (`sizeOf`). */
+  /** The type size on a phone. On a larger screen the text is larger, and the user's steps are
+   *  counted from there (`sizeOf`). A typeface that the user chooses does not change it. */
   size: number;
   type: TypeSpec;
   options: Options;
-  /** null: the reader's own paper (Book). */
+  /** Null for the default colours in tokens.css (the theme Book). */
   light: Palette | null;
   dark: Palette | null;
 }
 
-/** A theme's setting, of two kinds as Apple's themes are: compact as a book (close leading,
- *  justified) or open (more leading, ragged); each matched to its Apple counterpart by the
- *  space between lines a reader sees, in our faces. Always hyphenated. */
+/** The layout options of a built-in theme. The line spacings were chosen so that the space between
+ *  the lines looks like that of the corresponding theme in Apple Books. All are hyphenated. */
 const opts = (lineSpacing: number, justify: boolean, boldText = false): Options => ({
   boldText,
   lineSpacing,
@@ -119,9 +116,8 @@ export const BUILTIN: Theme[] = [
   },
 ];
 
-/** A book on another site's page, on that page's own paper (hosted.ts): the palette
- *  of the theme the page chose, read light or dark as the paper is, the paper exactly the
- *  page's, the theme's ink and accent kept where they read on it (`onto`). */
+/** The palette of a theme on the host page's paper (hosted.ts), with the theme's ink and accent,
+ *  changed where their contrast is too low (`onto`). Whether it is dark is decided by the paper. */
 export function onPaper(t: Theme, paper: string): { palette: Palette; dark: boolean } | null {
   const rgb = hexToRgb(paper);
   if (!rgb) return null;
@@ -131,11 +127,11 @@ export function onPaper(t: Theme, paper: string): { palette: Palette; dark: bool
 
 const SANS =
   /sans|grotesk|grotesque|gothic|inter|helvetica|arial|figtree|manrope|mulish|nunito|jakarta|montserrat|lato|roboto|ubuntu|cantarell|noto sans|dejavu sans|liberation sans/i;
-/** Whether a font family is a sans-serif, judged by its name. */
+/** Whether a font family is a sans-serif, guessed from its name. */
 export const kindOf = (family: string): 'serif' | 'sans' => (SANS.test(family) ? 'sans' : 'serif');
 
-/** The type a face is set in: a bundled face as its theme tunes it (weights, axes), or one a
- *  theme file names with a book's usual weights, serif or sans by its name. */
+/** The type settings for a family: those of the built-in theme that uses it, or the usual weights
+ *  for a family that only a theme file names. */
 export function typeFor(family: string): TypeSpec {
   const f = FACES.find(x => x.family === family);
   return f
@@ -146,27 +142,25 @@ export function typeFor(family: string): TypeSpec {
 export const themes = $state({
   user: kv.get<Theme[]>('themes', []),
   opts: kv.get<Record<string, Partial<Options>>>('themeOpts', {}),
-  /** What a page around an embedded reader chose, for the visit, never kept (hosted.ts): its
-   *  paper over one theme (by night or by day, as the paper reads), a theme it made, standing in
-   *  the default's place, and its options, whatever the theme. Layers on the themes, not themes
-   *  of their own. */
+  /** What the host page set, for the visit (hosted.ts): its paper for one theme, a theme of its own
+   *  (`mine`), which replaces Book in the list, and options for every theme (`asked`). None of it
+   *  is stored. */
   paper: null as { of: string; dark: boolean; palette: Palette } | null,
   mine: null as Theme | null,
   asked: {} as Partial<Options>,
-  /** The open book's own leading, where it sets one (reader.svelte.ts): Book's, as Apple
-   *  Books' Original keeps a book's. A layer for the book, never kept. */
+  /** The line spacing of the open book's own styles, or null. The theme Book uses it, as the theme
+   *  Original does in Apple Books. It is not stored. */
   leading: null as number | null,
 });
 
-/** Every theme, in the order they are offered: the built-in ones (the default's place a
- *  theme an embedding page made, if it made one), then the reader's own. */
+/** Every theme in the order in which they are listed: the built-in ones, then the user's own. A
+ *  theme made by the host page replaces Book. */
 export const allThemes = (): Theme[] => [...BUILTIN.map(t => (t.id === 'book' && themes.mine) || t), ...themes.user];
 export const themeById = (id: string): Theme => allThemes().find(t => t.id === id) ?? BUILTIN[0];
 
-/** The options a theme is designed with; Book's leading is the open book's where it sets one, to
- *  the panel's step and within what the themes' own span (1.2 to 1.6: a book set double for a
- *  manuscript, or solid, reads as neither), so that the reader's own change is a change from it
- *  and a reset goes back to it. */
+/** The options of a theme before the user's changes. Book takes the line spacing of the open book,
+ *  rounded to the steps of the settings panel and limited to 1.2 to 1.6, the range of the built-in
+ *  themes. The user's changes are differences from these, and a reset returns to them. */
 export const designOf = (t: Theme): Options => ({
   ...t.options,
   ...(t.id === 'book' && themes.leading
@@ -211,10 +205,10 @@ export function deleteUserTheme(id: string) {
   kv.set('themeOpts', themes.opts);
 }
 
-/** The faces a reader may set any theme in: those the built-in themes are designed around,
- *  each with its theme's sizing and weights (made for it, and measured). */
+/** The typefaces that the user may choose for any theme: those of the built-in themes, with the
+ *  weights set for each. */
 export const FACES = BUILTIN.map(t => t.type);
-/** The type a theme is set in: its own, or the face the reader chose for it. */
+/** The type of a theme: its own, or the typeface that the user chose for it. */
 export function typeOf(t: Theme): TypeSpec {
   const face = optionsOf(t).face;
   return face === t.type.family ? t.type : (FACES.find(f => f.family === face) ?? t.type);
@@ -222,9 +216,9 @@ export function typeOf(t: Theme): TypeSpec {
 
 /* ---------- resolving a theme for the reader ---------- */
 
-/** The family chain the press and the CSS use: the theme's face, then bundled faces for
- *  whatever it lacks. A face the reader does not ship is not in it: the page may find that one
- *  installed, and would draw with it lines measured in another. */
+/** The font families for the engine and the CSS: the theme's typeface, then bundled ones for the
+ *  characters it does not have. A family that the reader does not include is left out: if it
+ *  is installed on the device, the browser would use it, but the engine cannot measure with it. */
 export function chainOf(t: TypeSpec): string[] {
   const rest = t.fallback === 'sans' ? ['Inter', 'Literata'] : ['Literata', 'Inter'];
   return [t.family, ...rest.filter(f => f !== t.family)].filter(f => BUNDLED[f]);
@@ -240,13 +234,13 @@ export interface Resolved {
   options: Options;
   chain: string[];
   css: string;
-  /** The theme's size (`Theme.size`). */
+  /** The size of the theme (`Theme.size`). */
   size: number;
   wght: number;
   bold: number;
   axes: [string, number][];
   synthSc: boolean;
-  /** Colours for the current appearance; null keeps the reader's own paper. */
+  /** The colours for the current appearance, or null for those in tokens.css. */
   palette: Palette | null;
 }
 
@@ -257,7 +251,7 @@ export function resolve(t: Theme, dark: boolean): Resolved {
   const bold = Math.min(1000, ty.bold + (wght - ty.weight));
   const chain = chainOf(ty);
   let palette: Palette | null = dark ? t.dark : t.light;
-  // (an embedding page's paper, over the theme it chose)
+  // The host page's paper, if it is for this theme and this appearance.
   const pp = themes.paper;
   if (pp && pp.of === t.id && pp.dark === dark) palette = pp.palette;
   return {
