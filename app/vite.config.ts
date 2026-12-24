@@ -1,12 +1,12 @@
 import { build, defineConfig, type Plugin } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 
-/** The elements that put the reader on a page. */
+/** The entry module of the package's custom elements. */
 const ELEMENTS = new URL('../packages/typeset.js/src/typeset.js', import.meta.url).pathname;
 
-/** typeset.js, beside the reader's page: the elements' modules in one file, since a page that
- *  loads it waits for each file it names in turn; what only some pages need (an EPUB's cover, a
- *  box on a touch screen) in files of their own, by their names. */
+/** Builds typeset.js next to the reader's page. The modules of the elements are put into one file,
+ *  because a page loads imported files one after the other. What only some pages need (the cover of
+ *  an EPUB, the box on a touch screen) stays in files of its own, with their own names. */
 function elements(): Plugin {
   return {
     name: 'elements',
@@ -25,8 +25,9 @@ function elements(): Plugin {
             output: {
               entryFileNames: '[name].js',
               chunkFileNames: '[name].js',
-              // (not compressed: `new URL('embed.html', import.meta.url)`, folded into one, is a
-              // file for a site's own bundler to copy; packages/typeset.js/src/page.js)
+              // Not compressed: the minifier would join the parts of the URL in
+              // packages/typeset.js/src/page.js into `new URL('embed.html', import.meta.url)`,
+              // which a site's bundler takes for a file to copy.
               minify: { compress: false, mangle: true, codegen: true },
             },
           },
@@ -38,7 +39,7 @@ function elements(): Plugin {
   };
 }
 
-/** The dev server's front door: the reader's page, which says what its address is missing. */
+/** Redirects the root of the dev server to the reader's page. */
 function frontDoor(): Plugin {
   return {
     name: 'front-door',
@@ -51,9 +52,9 @@ function frontDoor(): Plugin {
   };
 }
 
-// The reader: one page (embed.html) and what it loads, addressed from where it is, so it
-// works in any folder of any site. Built into the npm package, from which `npx typeset.js`
-// copies it into a site; volumen.page is built from it too (scripts/site.sh).
+// The reader is one page (embed.html) and the files that it loads. Their URLs are relative, so it
+// works in any folder of a site. It is built into the npm package, from which `npx typeset.js`
+// copies it into a site. volumen.page is built from it too (scripts/site.sh).
 export default defineConfig({
   plugins: [svelte(), elements(), frontDoor()],
   base: './',
