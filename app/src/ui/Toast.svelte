@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** A short message at the foot of the window, gone by itself. */
+  /** A short message at the bottom of the window, which disappears after a few seconds. */
   import { ui } from '../state.svelte';
 </script>
 
@@ -7,8 +7,8 @@
 
 <style>
   .toast {
-    /* centred by its margins, so a long message has the window's width to wrap in, and
-       any word (a file name, a path) may break */
+    /* It is centred by its margins, so that a long message can use the width of the window. Any
+       word may break, because messages can contain file names. */
     position: absolute;
     left: 0;
     right: 0;

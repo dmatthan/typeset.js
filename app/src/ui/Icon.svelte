@@ -1,6 +1,6 @@
 <script module lang="ts">
-  // Every sign of the interface, drawn once, on a square of 20: the size it is shown at, so
-  // that a straight line set on a half lies on whole pixels and is as dark as a slanting one.
+  // The paths of the interface's icons, on a grid of 20 by 20. Straight strokes are at half units.
+  // At 20 px that is the middle of a pixel, which makes them as dark as slanted strokes.
   const SIGNS = {
     left: 'M12 4.5 6.5 10l5.5 5.5',
     right: 'M8 4.5l5.5 5.5L8 15.5',
@@ -23,7 +23,7 @@
 </script>
 
 <script lang="ts">
-  /** `filled`: a sign that is on (a marked page's bookmark). */
+  /** `filled` draws an icon as switched on, such as the bookmark of a page that has one. */
   let { sign, size = 20, filled = false }: { sign: Sign; size?: number; filled?: boolean } = $props();
 </script>
 
@@ -40,7 +40,7 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  /* (points, not lines) */
+  /* The three dots are filled shapes, not strokes. */
   .points {
     fill: currentColor;
     stroke: none;

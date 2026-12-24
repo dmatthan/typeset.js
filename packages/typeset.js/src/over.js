@@ -1,25 +1,26 @@
-// The page while a book fills its window: held still behind the book, with a step in its history
-// that the browser's Back takes back, and its edges, which a browser colours its bars from, in
-// the reader's paper.
+// Changes the page while a book fills the window. Scrolling is turned off, an entry is added to the
+// history so that the browser's Back closes the book, and the page gets the reader's paper as its
+// colour, because browsers take the colour of their bars from it.
 import { beside } from './colour.js';
 
-/** While a closed book's step back is on its way (the browser takes it later, and says so by
- *  popstate): the books opened meanwhile, which would hear it as their own Back; each has
- *  its step once that one is taken.
+/** The books opened while the `history.back()` of a closed book is pending, or null if none is.
+ *  Each adds its own history entry after that popstate event, because it would otherwise take the
+ *  event for the user's Back.
  *  @type {Set<Over> | null} */
 let leaving = null;
-/** The book that fills the window, if one does: one at a time.
+/** The book that fills the window, or null.
  *  @type {Over | null} */
 let filling = null;
 
-/** Takes back the step of a book that was removed from the page while it filled the window. Not
- *  if the page has added a step since, as a router may that removed the book. */
+/** Removes the history entry of a book whose element was removed while it filled the window. If the
+ *  page has added an entry since, as a router does that changes the view, nothing is removed. */
 export function takeStepBack() {
   setTimeout(() => {
     if (!leaving && !filling && history.state?.typeset === 'place') leave();
   });
 }
 
+/** Goes back over a book's history entry. */
 function leave() {
   /** @type {Set<Over>} */
   const next = (leaving = new Set());
@@ -35,26 +36,26 @@ function leave() {
 }
 
 export class Over {
-  /** @param {HTMLElement} book the element, which takes the paper as `--paper`
-   *  @param {(byHistory: boolean) => void} close puts the book back in its box, for the browser's
-   *    Back (`byHistory`) or for another book that takes the window */
+  /** @param {HTMLElement} book the element, on which `--paper` is set
+   *  @param {(byHistory: boolean) => void} close returns the book to its box. It is called for the
+   *    browser's Back (`byHistory`), and when another book is to fill the window */
   constructor(book, close) {
     this.book = book;
     this.close = close;
     this.on = false;
-    /** the reader's paper, as it last said it */
+    /** The colour of the reader's paper. */
     this.paper = '';
-    /** the page's theme-colors and background, as they were
+    /** The page's own theme-color elements and background.
      *  @type {{ metas: [HTMLMetaElement, string | null][], root: string }} */
     this.colours = { metas: [], root: '' };
-    /** the page's overflow and scroll, as they were */
+    /** The page's own overflow and scroll position. */
     this.held = { overflow: '', x: 0, y: 0 };
-    /** the strips at the window's edges (`tint`)
+    /** The strips at the edges of the window (`tint`).
      *  @type {HTMLElement[]} */
     this.strips = [];
     this.onPop = () => close(true);
-    // the window at another size (a phone turned): its edges tinted anew once it has settled,
-    // by way of a colour a shade off (`tint`)
+    // After a phone is turned, the edges are coloured again once the size is final. See `tint` for
+    // the colour in between.
     this.turning = 0;
     this.onTurn = () => {
       clearTimeout(this.turning);
@@ -65,7 +66,7 @@ export class Over {
     };
   }
 
-  /** The book fills the window from now on. */
+  /** Changes the page for a book that fills the window. */
   begin() {
     filling?.close(false);
     filling = this;
@@ -90,14 +91,13 @@ export class Over {
     else this.step();
   }
 
-  /** The step in the page's history that the browser's Back takes back. */
+  /** Adds the history entry that the browser's Back removes. */
   step() {
     history.pushState({ typeset: 'place' }, '');
     addEventListener('popstate', this.onPop);
   }
 
-  /** The page as it was. Its step in the history is taken back too, unless that is how the book
-   *  was closed (`byHistory`).
+  /** Restores the page, and removes the history entry unless the browser's Back has (`byHistory`).
    *  @param {boolean} byHistory */
   end(byHistory) {
     this.on = false;
@@ -114,23 +114,22 @@ export class Over {
     }
     root.backgroundColor = this.colours.root;
     this.edged([]);
-    // (closed before it had its step: none to take back)
+    // A book in `leaving` has no history entry yet.
     if (leaving) leaving.delete(this);
     else if (!byHistory && history.state?.typeset === 'place') leave();
   }
 
-  /** While the book fills the window, the page's edges take its paper: the page's theme-color
-   *  (most browsers colour their bars from it), its background, and, for Safari on an iPhone, a
-   *  strip at the top and the foot.
+  /** Colours the edges of the page with the reader's paper: theme-color, from which most browsers
+   *  colour their bars, the page's background, and two strips for Safari on the iPhone.
    *
-   *  Safari colours a bar from the fixed box it finds 4 px inside that edge (WebKit's
-   *  `fixedContainerEdges`), and looks again when a fixed box comes or goes; from one the window's
-   *  size, as the frame is, it takes a colour only once. So each paper has new strips, and they go
-   *  with the book, or their colour would stay.
+   *  Safari takes the colour of a bar from the fixed element that it finds 4 px inside that edge
+   *  (WebKit's `fixedContainerEdges`). It looks again when a fixed element is added or removed.
+   *  From an element of the window's size, such as the frame, it takes the colour only once. The
+   *  strips are therefore replaced for each paper, and removed with the book.
    *
-   *  A phone turned on its side and back has the page's own colour in its bar, and strips of the
-   *  same paper as before do not change it (Safari on iOS 27). `onTurn` therefore gives the paper
-   *  in a shade no eye tells apart, then the paper itself.
+   *  After a phone is turned to its side and back, Safari on iOS 27 shows the page's own colour,
+   *  and ignores new strips that have the same colour as the last ones. `onTurn` therefore first
+   *  sets a colour that differs by one step of blue (`beside`), and then the paper.
    *  @param {string} paper */
   tint(paper = this.paper) {
     if (!this.on || !paper) return;
@@ -139,7 +138,8 @@ export class Over {
     document.documentElement.style.backgroundColor = paper;
     this.edged(['top', 'foot']);
   }
-  /** @param {string[]} sides */
+  /** Replaces the strips. An empty list removes them.
+   *  @param {string[]} sides */
   edged(sides) {
     for (const strip of this.strips) strip.remove();
     this.strips = sides.map(side => {

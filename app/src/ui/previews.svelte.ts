@@ -1,11 +1,11 @@
-/** The bundled faces as Aa's cards and lists of faces show them: previews with a few letters
- *  each (styles/previews.css, by scripts/subset-fonts.py), fetched all together when first
- *  shown, so that a choice of faces never waits for the faces themselves. */
+/** Small previews of the bundled faces, for the theme cards and the lists of faces. Each has only a
+ *  few letters (styles/previews.css, written by scripts/subset-fonts.py). They are fetched together
+ *  when they are first needed, so that the lists do not wait for the full font files. */
 import { chainOf, cssFamily, FACES, type TypeSpec } from '../reader/themes.svelte';
 
 let here = $state(false);
 
-/** The previews fetched, once. (If they cannot be, the faces themselves stand in.) */
+/** Loads the previews, once. If that fails, the faces themselves are used. */
 export async function loadPreviews() {
   await import('../styles/previews.css').catch(() => {});
   here = true;
@@ -14,12 +14,12 @@ export const previewsHere = () => here;
 
 const bundled = (family: string) => FACES.some(b => b.family === family);
 
-/** The one family a face's "Aa" is drawn in: its preview, or a reader's own face itself. */
+/** The family for a face's "Aa": its preview, or the face itself if it is not bundled. */
 export const previewFace = (t: TypeSpec) => cssFamily([bundled(t.family) ? `${t.family} preview` : t.family]);
 
-/** A face's CSS families, each bundled one's preview (only the letters of "Aa" and of its
- *  name) before it. Until the previews are here, the interface's own: a preview not yet
- *  known would send the browser for the face itself. */
+/** The CSS families for a face, with the preview of each bundled one before it. A preview has only
+ *  the letters of "Aa" and of the face's name. Until the previews are loaded, the interface's font
+ *  is used, because the browser would otherwise fetch the face itself. */
 export const previewFamily = (t: TypeSpec) =>
   here
     ? cssFamily(

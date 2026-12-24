@@ -1,6 +1,6 @@
-/** The layout parameters' fields held to the engine's: `LayoutParams` has exactly the keys
- *  of the record the engine's test reads (crates/engine/tests/layout-params.json), so a field
- *  dropped, added or renamed on one side fails type checking here or that test there. */
+/** Checks that `LayoutParams` has the same fields as the engine's parameters. The JSON file is also
+ *  read by a test of the engine (crates/engine/tests/layout-params.json). If a field is added,
+ *  removed or renamed on one side only, type checking fails here, or that test fails. */
 import type record from '../../../crates/engine/tests/layout-params.json';
 import type { LayoutParams } from './types';
 

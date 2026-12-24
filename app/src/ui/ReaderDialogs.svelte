@@ -1,6 +1,5 @@
 <script lang="ts">
-  /** The reader's own dialogs, each by its id (`ui.dialog`), where the page offers what they
-   *  are for. */
+  /** The dialog that `ui.dialog` names, if the page offers the feature that it is for. */
   import { features } from '../core/embed';
   import type { Reader } from '../reader/reader.svelte';
   import { ui } from '../state.svelte';

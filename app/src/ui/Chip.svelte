@@ -1,17 +1,18 @@
 <script module lang="ts">
-  /** The menu for a selection or a highlight: its colours, a note, and (a highlight's)
-   *  copy with the reference and remove; placed clear of what it is for. */
+  /** The menu for a selection or a highlight: the colours and a note, and for a highlight also
+   *  copying it with its reference and removing it. */
   const GAP = 12,
     EDGE = 10;
   type Band = [number, number];
-  /** Where the menu goes, in the stage's coordinates, kept inside it. A mouse's: above what
-   *  it is for (below, under the bar's band), its middle over the selection's. A finger's
-   *  selection has the system's menu beside it (Copy, Look Up), above it or below it as the
-   *  system decides (iOS and Android both choose by their own measure, and say nothing of it):
-   *  ours goes in whichever band of the reader's own (`bands`: above the text, where the bar
-   *  is; below it, where the page's number is) is farther from the selection, in the middle
-   *  across, over no text. The system's hugs the selection, so it is never there. A
-   *  highlight a finger taps has its menu there too, the one place a phone's menu is. */
+  /** The menu's position in the stage, in px.
+   *
+   *  Opened with a mouse, it is above that text and centred on it, or below the text if there is no
+   *  room above. Opened by touch, it is centred across the page, in one of the two bands without
+   *  text (`bands`): above the text of the page, where the bar is, or below it, where the page
+   *  number is. The band farther from the selection is taken. The system shows its own menu (Copy,
+   *  Look Up) next to a selection, above or below it. iOS and Android do not report which, so the
+   *  reader's menu is kept away from the selection. The menu of a tapped highlight is placed in the
+   *  same way. */
   function place(
     c: { x: number; y: number; b?: number; finger?: boolean },
     w: number,
@@ -42,8 +43,8 @@
   import { unselect } from '../reader/selection';
 
   let { reader, contents }: { reader: Reader; contents: Contents } = $props();
-  /** The menu put away, and the selection it was for (the selection changing puts only the
-   *  menu away: input.ts). */
+  /** Closes the menu and clears the selection. When the user changes the selection, input.ts closes
+   *  only the menu. */
   const done = () => {
     ui.chip = null;
     unselect(reader.stage);
@@ -67,7 +68,7 @@
       ui.dialog = 'note';
     }
   }
-  /** Copies the highlight. (A selection is copied by the browser.) */
+  /** Copies the highlight. A selection is copied by the browser. */
   function copy() {
     const it = contents.notebook().find(n => n.id === ann?.id);
     if (it) void contents.copy(contents.citeEntry(it));
@@ -77,7 +78,7 @@
     if (ui.chip?.ann) reader.marking.unhighlight(ui.chip.ann);
     done();
   }
-  /** Keys while the chip is up. */
+  /** Handles a key while the menu is open. Returns whether the key was used. */
   export function key(e: KeyboardEvent): boolean {
     const k = e.key;
     if (k >= '1' && k <= '4') {
@@ -102,7 +103,7 @@
     }
     return false;
   }
-  // where it goes, once its size is known (hidden until then)
+  // The position depends on the menu's size, so the menu is hidden until it has been measured.
   let pop: HTMLElement | undefined = $state();
   let at: { left: number; top: number } | null = $state(null);
   $effect(() => {
@@ -114,7 +115,7 @@
       const r = pop?.getBoundingClientRect(),
         M = reader.M,
         ins = insets();
-      // (the bands the text never uses: above it, where the bar is; below it, the page's number)
+      // The bands above and below the text of the page, which never contain text.
       if (r && st && M)
         at = place(c, r.width, r.height, st.clientWidth, st.clientHeight, {
           top: [ins.t, M.y0],
@@ -144,8 +145,6 @@
       ></button>
     {/each}
     <span class="sep"></span>
-    <!-- (the actions as glyphs, named for a screen reader and a pointer's tooltip: the menu
-         in one row on a phone) -->
     <button
       class="act"
       onclick={note}
@@ -166,8 +165,8 @@
 {/if}
 
 <style>
-  /* the selection's menu beside it (where: `place`), on the surface every menu of the
-     reader's has (the theme's paper, softened: appearance.ts) */
+  /* `place` computes the position. The background is the same as that of the reader's other menus:
+     a little lighter than the theme's paper (`uiPalette` in reader/palette.ts). */
   .chip-pop {
     position: absolute;
     z-index: 27;

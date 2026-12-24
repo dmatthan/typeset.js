@@ -1,8 +1,8 @@
 <script lang="ts">
-  /** Type and appearance, one small panel rising from the menu at the foot (on a
-   *  phone, from the screen's edge): the size, the themes and the appearance first; everything else
-   *  about the type one step in (Style), each a change from the theme's design that resets on its
-   *  own. Nothing here blurs. */
+  /** The type and appearance panel. It opens above the menu button, and on a phone at the bottom of
+   *  the screen. The first page has the size, the themes and the choice of light or dark. The
+   *  second (Style) has the typeface, the spacing and the layout. Its options are changes to the
+   *  current theme, and Reset removes them all. */
   import Icon from './Icon.svelte';
   import { copyText } from '../core/clipboard';
   import { closeOnPressOutside, wrapTab } from './focus';
@@ -49,9 +49,9 @@
 
   onMount(() => {
     focusFirst();
-    // (`.wrap` is a dialog, which the panel can open)
+    // `.wrap` is a dialog, which the panel can open.
     const stop = closeOnPressOutside(t => panel.contains(t) || !!t.closest('.wrap'), close);
-    // the panel takes its keys wherever the focus is
+    // The panel handles its keys wherever the focus is.
     const stopKeys = on(window, 'keydown', key, { capture: true });
     return () => {
       stop();
@@ -72,7 +72,8 @@
   }
 
   const relayout = () => void reader.settingsChanged();
-  // (a step from the theme's size, carried to every theme; none past either end of the scale)
+  // The size is a number of steps from the theme's size, and applies to every theme. Nothing
+  // happens at either end of the scale.
   function setSize(d: number) {
     if (sizeOf(reader.appearance.look.size, settings.step + d) === sizeOf(reader.appearance.look.size)) return;
     settings.step += d;
@@ -90,15 +91,15 @@
     setOption(theme, k, v);
     relayout();
   }
-  /** The sliders: each option's range and step. */
-  // (the design at 0 in the middle of each change; line spacing the theme's own number)
+  /** The range and the step of each slider. The theme's own value is 0, except for line spacing,
+   *  which is an absolute number. */
   const R = {
     lineSpacing: [1, 2, 0.05],
     charSpacing: [-10, 10, 1],
     wordSpacing: [-50, 50, 5],
     margins: [-10, 10, 1],
   } as const;
-  /** The faces this theme may be set in: the bundled ones, and its own if it is not one. */
+  /** The faces to choose from: the bundled ones, and the theme's own if it is not one of them. */
   const faces = $derived(FACES.some(f => f.family === theme.type.family) ? FACES : [theme.type, ...FACES]);
   const pct = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + '%';
 
@@ -121,7 +122,7 @@
     shell.saveText(`${theme.name}.theme.json`, text, 'json');
   }
   function deleteIt() {
-    // (read before `theme` is another)
+    // Read now, because `theme` changes with the setting.
     const { id, name } = theme;
     set('theme', 'book');
     deleteUserTheme(id);
@@ -132,8 +133,8 @@
   const APPEAR: Settings['appearance'][] = ['auto', 'light', 'dark'];
   const LAYOUTS: Layout[] = ['auto', 1, 2, 3];
 
-  /** The panel's keys, each what it does (every one listed in Help). Case matters: T and
-   *  Shift+T go opposite ways. */
+  /** The panel's keys. Help.svelte lists them. T and Shift+T go in opposite directions, so the case
+   *  of a letter matters. */
   const KEYS: Partial<Record<string, () => void>> = {
     Escape: () => (page !== 'main' ? void go('main') : close()),
     s: close,
@@ -155,13 +156,13 @@
     y: () => opt('hyphenate', !o.hyphenate),
     n: newTheme,
   };
-  /** Back to the panel's first page, from one further in. */
+  /** The keys that go back from the second page to the first. */
   const BACK = new Set(['Backspace', 'ArrowLeft', 'h']);
 
   function key(e: KeyboardEvent) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key;
-    // (a field's keys are its own, and a slider's arrows move it)
+    // A text field handles its own keys, and the arrow keys move a slider.
     const typing = (e.target as Element).closest?.(
       'input[type=text], input[type=range], input:not([type]), textarea, [contenteditable]',
     );
@@ -194,8 +195,8 @@
     const ax = r.axes.map(([k, v]) => `"${k}" ${v}, `).join('');
     return `font-family:${previewFamily(typeOf(t))};font-weight:${r.wght};font-variation-settings:${ax}"wght" ${r.wght}`;
   };
-  // the cards' faces come in together once all have (or after a moment, for a reader's own
-  // face slow to come), not one by one as each arrives; at once where all are here already
+  // The "Aa" of all the cards appears at the same time, once all their faces have loaded, or after
+  // 1 s if one is slow. If all have loaded already, it is shown at once.
   const cardFaces = () =>
     allThemes().map(t => {
       const r = resolve(t, dark);
@@ -368,7 +369,7 @@
             'B',
             optionChanged(theme, 'boldText'),
           )}
-          <!-- (a phone shows one page, whatever the columns) -->
+          <!-- A window as narrow as a phone's has room for one column only. -->
           {#if !ui.phone}
             <div class="row">
               <span class="lbl">Columns</span>
@@ -406,7 +407,7 @@
 
 <style>
   .panel {
-    /* rising from the menu's button at the end of the foot, where it was asked for */
+    /* Above the menu button at the end of the foot. */
     position: absolute;
     z-index: 45;
     bottom: calc(var(--edge-bottom) + 64px);
@@ -414,8 +415,8 @@
     width: 344px;
     max-width: calc(100% - 20px);
     box-sizing: border-box;
-    /* never past the window: the page scrolls inside the still frame (whose shadow is an
-       image, so scrolling repaints nothing costly) */
+    /* The panel is never taller than the window: its page scrolls inside it. The shadow is an
+       image, so scrolling does not repaint it. */
     max-height: calc(100% - 76px);
     display: flex;
     flex-direction: column;
@@ -567,7 +568,7 @@
   .themes.in .th .aa {
     color: var(--pi);
   }
-  /* (a line as tall as its face: the ellipsis clips, and 1.2 lost the foot of a p) */
+  /* The element is clipped for the ellipsis, and at a line height of 1.2 that cuts off a p. */
   .th .nm {
     font: 500 13px/1.4 var(--f-ui);
     max-width: 100%;
@@ -607,7 +608,7 @@
     font: 400 var(--t-s) / 1 var(--f-ui);
     color: var(--ink-3);
   }
-  /* the faces, each named in itself */
+  /* The list of faces, each name in its own face. */
   .faces {
     display: grid;
     padding: 3px;
@@ -640,7 +641,7 @@
     grid-template-columns: 96px minmax(0, 1fr) 44px;
     gap: 10px;
   }
-  /* its value at a glance, as Apple's: a number, or the change from the design */
+  /* The slider's value: a number, or the change from the theme's value in percent. */
   .val {
     font: 500 var(--t-s) / 1 var(--f-ui);
     color: var(--ink-2);
@@ -748,7 +749,7 @@
   .foot .sp {
     flex: 1;
   }
-  /* short windows (a laptop at 200%): denser, so it still fits without scrolling */
+  /* In a low window (a laptop at 200%) the rows are closer, so that the panel need not scroll. */
   @media (max-height: 700px) {
     .page {
       gap: 6px;
@@ -767,8 +768,8 @@
       height: 32px;
     }
   }
-  /* a phone: along the bottom edge, the width of the screen, above the home
-     indicator; controls a finger can hit (44 px) */
+  /* On a phone the panel is at the bottom edge, as wide as the screen, above the home indicator.
+     Its controls are 44 px high, for touch. */
   @media (max-width: 640px) {
     .panel {
       top: auto;

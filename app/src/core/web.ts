@@ -58,7 +58,7 @@ export function webCore(): Core & {
   return {
     expectFile: () => void (started ??= importer()),
     importFile,
-    // (an error is reported when the book is opened)
+    // An error here is reported when the book is opened.
     expect: id =>
       void (expected = {
         id,
@@ -90,7 +90,7 @@ export function webCore(): Core & {
     probe: (p, texts, files) => call('probe', [p, texts, files]),
     setImageSizes: async (id, sizes) => {
       const now = await call('setImageSizes', [id, sizes.flat()]);
-      // (without storage the sizes are measured again on the next visit)
+      // If the book is not stored, the sizes are measured again on the next visit.
       books.save(id, now).catch(() => {});
     },
     imageBytes: async (id, idx) => (await books.image(id, idx))?.bytes ?? new Uint8Array(0),
