@@ -1,7 +1,7 @@
 /** What the reader keeps in the browser: with no room for all of it, and with the same site
  *  open in two tabs. */
 import { type Page } from '@playwright/test';
-import { comeBack, expect, openFile, openSample, test } from './fixtures';
+import { comeBack, expect, openFile, openSample, test, toChapterOne } from './fixtures';
 
 const BEAGLE = new URL('../../bench/fixtures/beagle.epub', import.meta.url).pathname;
 
@@ -149,3 +149,16 @@ for (const [how, refuse, why] of [
     });
     expect(after).toBe('ok');
   });
+
+test('the place is saved when the window is hidden, before any timer runs', async ({ page: p }) => {
+  await openSample(p);
+  await toChapterOne(p);
+  const { saved, at } = await p.evaluate(() => {
+    const r = (window as any).__typeset.reader;
+    r.jump(r.cur + 3);
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    return { saved: localStorage.getItem(`typeset.pos.${r.book.id}`), at: JSON.stringify(r.strip.anchorAt(r.cur)) };
+  });
+  expect(saved).toBe(at);
+});

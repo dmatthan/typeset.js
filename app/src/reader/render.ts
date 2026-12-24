@@ -362,10 +362,10 @@ export function leafHTML(strip: Strip, it: Item): string {
         </div>
       </section>`;
     case 'colophon':
-      // an extract on someone else's page, with a way on (typeset.js: end-href)
+      // with a link that the page gave (end-href)
       if (embedOpts.endHref)
         return `<section class="leaf colophon">
-        <p class="eyebrow" lang="en">The end of this extract</p>
+        <p class="eyebrow" lang="en">${embedOpts.chapters ? 'The end of this extract' : 'The end'}</p>
         <p class="co-title">${esc(b.title)}</p>
         <p class="co-way"${embedOpts.endLabel ? '' : ' lang="en"'}><a class="btn primary" href="${esc(embedOpts.endHref)}" target="_top" rel="noopener">${esc(embedOpts.endLabel ?? 'Continue reading')}</a></p>
       </section>`;

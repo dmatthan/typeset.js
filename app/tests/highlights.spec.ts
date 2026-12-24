@@ -1,5 +1,5 @@
 import { type Page } from '@playwright/test';
-import { comeBack, expect, openSample, settled, test } from './fixtures';
+import { comeBack, expect, laidOutWhole, openSample, settled, test } from './fixtures';
 
 // A highlight is one thing however many paragraphs it runs over: one note, one colour, made
 // and changed and removed as one; and so it is exported.
@@ -214,4 +214,38 @@ test('a highlight over two paragraphs goes out whole: as Markdown, as Web Annota
   const text = await (await dl.createReadStream()).toArray().then(c => Buffer.concat(c).toString());
   const target = JSON.parse(text).first.items[0].target;
   expect(target.map((t: any) => t.selector[0].exact)).toEqual(made.words);
+});
+
+test('the list of highlights leads to them after the text is laid out again', async ({ page: p }) => {
+  await openSample(p);
+  await p.evaluate(() => {
+    const v = (window as any).__typeset,
+      r = v.reader;
+    const b = r.book.sections[6].blocks.filter((x: any) => x.t.length > 120)[5];
+    r.ownNotes.add([{ key: b.key, s: 0, e: 40 }], 1, '');
+  });
+  await p.keyboard.press('m');
+  await p.getByRole('tab', { name: 'Highlights' }).click();
+  await expect(p.locator('.contents .item')).toHaveCount(1);
+  await p.evaluate(() => {
+    const v = (window as any).__typeset;
+    v.settings.step += 4;
+    return v.reader.settingsChanged();
+  });
+  await p.locator('.contents .item .quote').click();
+  const { at, was } = await p.evaluate(() => {
+    const r = (window as any).__typeset.reader,
+      { key, s } = r.ownNotes.list[0].ranges[0];
+    return { at: r.strip.resolve({ key, off: s }), was: r.cur };
+  });
+  expect(at).toBeGreaterThan(was);
+  await expect.poll(() => cur(p)).toBe(at);
+});
+
+test('off="highlights" removes the lists of highlights and bookmarks from the contents', async ({ page: p }) => {
+  await p.goto('/embed.html#src=/sample.epub&off=highlights');
+  await laidOutWhole(p);
+  await p.keyboard.press('m');
+  await expect(p.locator('.contents .row').first()).toBeVisible();
+  for (const name of ['Highlights', 'Bookmarks']) await expect(p.getByRole('tab', { name })).toHaveCount(0);
 });

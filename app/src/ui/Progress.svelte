@@ -108,29 +108,29 @@
 </script>
 
 <div class={['progress', { shown: shown || dragging }]} bind:this={el}>
-  <!-- (nothing until the book has pages: a place in nothing means nothing) -->
+  {#if capsule}
+    <div class="capsule" style:left="{capsule.mid}px" style:width="{capsule.width}px">
+      <!-- (a page at a time, as an arrow key) -->
+      {#each ['left', 'right'] as const as side (side)}
+        {const on = $derived((side === 'right') !== ui.rtl)}
+        {const name = $derived(on ? 'Next page' : 'Previous page')}
+        <button
+          class={['arrow', side, { gone: dragging }]}
+          onclick={() => reader.step(on ? 1 : -1, 1)}
+          disabled={on ? ui.page + ui.cols - 1 >= ui.pages : ui.page <= 1}
+          aria-label={name}
+          title="{name} ({side === 'left' ? '←' : '→'})"
+        >
+          <Icon sign={side} />
+        </button>
+      {/each}
+    </div>
+  {/if}
+  <!-- the numbers and the line, once the number of pages is known -->
   {#if pages}
     {#each mids as x, i}{#if page + i <= pages}<span class="pn" style:left="{x}px" aria-hidden="true">
           {page + i}
         </span>{/if}{/each}
-    {#if capsule}
-      <div class="capsule" style:left="{capsule.mid}px" style:width="{capsule.width}px">
-        <!-- (a page at a time, as an arrow key) -->
-        {#each ['left', 'right'] as const as side (side)}
-          {const on = $derived((side === 'right') !== ui.rtl)}
-          {const name = $derived(on ? 'Next page' : 'Previous page')}
-          <button
-            class={['arrow', side, { gone: dragging }]}
-            onclick={() => reader.step(on ? 1 : -1, 1)}
-            disabled={on ? page + ui.cols - 1 >= pages : page <= 1}
-            aria-label={name}
-            title="{name} ({side === 'left' ? '←' : '→'})"
-          >
-            <Icon sign={side} />
-          </button>
-        {/each}
-      </div>
-    {/if}
     <!-- (the line in the grip, the hand's room around it: a press on either is the grip's) -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div

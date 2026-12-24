@@ -41,7 +41,6 @@ export interface RenderSource {
 export class Surface {
   private cols = new Map<number, HTMLElement>();
   private base = 0;
-  private dpr = Math.min(3, window.devicePixelRatio || 1);
 
   /** A move the compositor is drawing (`glide`). */
   private anim: Animation | null = null;
@@ -62,7 +61,8 @@ export class Surface {
   /** The track's transform at `pos`; at a whole column the text lands on device pixels. */
   private at(pos: number) {
     let x = this.x(pos);
-    if (Math.abs(pos - Math.round(pos)) < 1e-4) x = Math.round(x * this.dpr) / this.dpr;
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    if (Math.abs(pos - Math.round(pos)) < 1e-4) x = Math.round(x * dpr) / dpr;
     return `translate3d(${x.toFixed(3)}px,0,0)`;
   }
 

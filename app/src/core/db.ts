@@ -51,8 +51,6 @@ function changing<T>(s: IDBObjectStore, key: string, f: (was: T | undefined) => 
   q.onsuccess = () => s.put(f(q.result), key);
   return q;
 }
-/** Changes to the list of the books kept. */
-export const changeList = (f: (list: Kept[]) => Kept[]) => change<Kept[]>('library', list => f(list ?? []));
 
 const imagesOf = (id: string) => IDBKeyRange.bound(`${id}/`, `${id}/\uffff`);
 export const image = (id: string, idx: number) =>
@@ -71,13 +69,12 @@ export const keep = ({ kept: k, saved, images }: Read) =>
   });
 
 /** A book and everything kept with it: its model, its images, its place in the list. */
-export async function removeBook(id: string) {
-  await tx('books', 'readwrite', s => s.delete(id));
-  await tx('sources', 'readwrite', s => s.delete(id));
-  await tx('covers', 'readwrite', s => s.delete(id));
-  await tx('images', 'readwrite', s => s.delete(imagesOf(id)));
-  await changeList(list => list.filter(e => e.id !== id));
-}
+export const removeBook = (id: string) =>
+  all<Kept[] | undefined>(['books', 'sources', 'covers', 'images', 'meta'], 'readwrite', s => {
+    for (const store of ['books', 'sources', 'covers']) s(store).delete(id);
+    s('images').delete(imagesOf(id));
+    return changing<Kept[]>(s('meta'), 'library', list => (list ?? []).filter(e => e.id !== id));
+  });
 
 /** How long a book opened where its reader is not remembered stays (a page read again the
  *  same day finds it). */

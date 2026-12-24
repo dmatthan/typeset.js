@@ -9,6 +9,7 @@ import {
   laidOutWhole,
   openFile,
   openSample,
+  reading,
   settled,
   test,
   toChapterOne,
@@ -180,4 +181,39 @@ test('Linen, whose face has a file for each weight, fetches those it sets and no
   await linen(true);
   await laidOut(p);
   await expect.poll(() => [...fetched].sort()).toEqual(of('Bold', 'Italic', 'Medium', 'MediumItalic', 'Regular'));
+});
+
+test('a book can be read as soon as its first section is laid out', async ({ page: p }) => {
+  // (the engine is asked for the other sections only once `__rest` is called)
+  await p.addInitScript(() => {
+    const { Worker } = window;
+    const rest = new Promise<void>(r => ((window as any).__rest = r));
+    window.Worker = class extends Worker {
+      laid = 0;
+      override postMessage(m: { op: string }, ...others: any[]) {
+        const send = () => super.postMessage(m, ...others);
+        if (m.op === 'layout' && this.laid++) void rest.then(send);
+        else send();
+      }
+    };
+  });
+  await p.goto(reading('/sample.epub'));
+  await expect(p.locator('.stage .track .leaf, .stage .track .ln').first()).toBeVisible();
+  await expect(p.locator('.busy')).toHaveCount(0);
+  await expect(p.locator('.stage')).toBeFocused();
+  // its arrows and keys work, and a new size of the window is taken up
+  await p.getByRole('button', { name: 'Next page' }).click();
+  await expect.poll(() => cur(p)).toBe(1);
+  await p.keyboard.press('ArrowRight');
+  await expect.poll(() => cur(p)).toBe(2);
+  await p.keyboard.press('s');
+  const dialog = p.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await p.setViewportSize({ width: 900, height: 700 });
+  await expect.poll(() => p.evaluate(() => (window as any).__typeset.reader.M.W)).toBe(900);
+  // the rest arriving takes the focus from nothing
+  await p.evaluate(() => (window as any).__rest());
+  await laidOutWhole(p);
+  await expect(dialog).toBeVisible();
+  expect(await dialog.evaluate(d => d.contains(document.activeElement))).toBe(true);
 });

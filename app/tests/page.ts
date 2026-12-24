@@ -68,7 +68,11 @@ export async function fullButton(p: Page, name: string, touch = false) {
   await p.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2);
 }
 
+/** The book has opened: its first section is on the page. */
 export const ready = (p: Page) => expect.poll(() => heardOf(p, 'ready'), { timeout: 30000 }).toHaveLength(1);
+/** The whole book is laid out: its pages are counted, and their numbers shown. */
+export const counted = (p: Page) =>
+  expect(p.frameLocator('typeset-book iframe').locator('.pn').first()).toBeAttached({ timeout: 30000 });
 
 /** A colour as its three channels, from a hex or what a page computes (rgb()). */
 const channels = (c: string) =>
