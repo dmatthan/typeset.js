@@ -1,29 +1,30 @@
-//! Hyphenation by Liang's patterns, compiled to the compact automata of the `hypher`
-//! crate (Laurenz Mädje, MIT/Apache; its algorithm is reproduced here). `hypher` builds
-//! every language into the binary — 600 KB for the fifteen we offer, 40% of the web
-//! engine — so here the automata are data: the reader fetches only the book's
-//! language (`assets/hyph/<code>.bin`, hypher's own tries, which scripts/hyph.mjs takes
-//! from a pinned version of the crate).
+//! Hyphenation with Liang's patterns, in the compact automata of the `hypher` crate (Laurenz Mädje,
+//! MIT/Apache), whose algorithm is reproduced here. The crate builds every language into the
+//! binary, which is 600 KB for the fifteen languages here, or 40% of the engine in WebAssembly.
+//! Here the automata are data files instead (`assets/hyph/<code>.bin`), and the reader fetches only
+//! the one for the book's language. scripts/hyph.mjs takes the files from a pinned version of the
+//! crate.
 
 use std::rc::Rc;
 
-/// One language's patterns.
+/// The patterns of one language.
 #[derive(Clone)]
 pub struct Patterns {
     data: Rc<[u8]>,
-    /// The least letters a word takes to the next line.
+    /// The least number of letters after a hyphen.
     least: usize,
 }
 
-/// The languages we have patterns for, by ISO 639-1 code.
+/// The languages that have patterns, by ISO 639-1 code.
 pub const LANGS: &[&str] = &["en", "de", "fr", "es", "it", "pt", "nl", "sv", "da", "no", "fi", "pl", "cs", "ru", "la"];
 
-/// The languages whose words take three letters at least to the next line, as their patterns'
-/// makers say (hyph-utf8, `hyphenmins`); the others two. All leave two behind.
+/// The languages that need at least three letters after a hyphen, according to the authors of the
+/// patterns (`hyphenmins` in hyph-utf8). The others need two. All need two before it.
 const THREE: &[&str] = &["en", "pt", "cs"];
 
-/// The patterns a book's language takes, by its two-letter code or a three-letter one (a
-/// language's own or a library's), if we have them; English when a book does not say.
+/// The patterns for a book's language, as a code in `LANGS`. `lang` may have a two-letter code or
+/// either three-letter code of ISO 639-2 (deu, ger). A book that gives no language is taken to be
+/// English. None if there are no patterns.
 pub fn lang_code(lang: &str) -> Option<&'static str> {
     let primary = lang.split(['-', '_']).next().unwrap_or("").to_ascii_lowercase();
     let code = match primary.as_str() {
@@ -48,16 +49,16 @@ pub fn lang_code(lang: &str) -> Option<&'static str> {
 }
 
 impl Patterns {
-    /// The patterns of `lang` (one of `LANGS`), if that is what `bytes` are: a host may answer
-    /// with a page of its own in their place.
+    /// Reads the patterns of `lang` (one of `LANGS`). None if `bytes` is another kind of file: some
+    /// hosts answer with an HTML page and status 200 when a file is missing.
     pub fn new(lang: &str, bytes: Vec<u8>) -> Option<Patterns> {
         let least = if THREE.contains(&lang) { 3 } else { 2 };
         State::root(&bytes)?;
         Some(Patterns { data: bytes.into(), least })
     }
 
-    /// The syllables of `word`, as it may be broken: none shorter at its ends than its
-    /// language allows.
+    /// Divides `word` where it may be hyphenated. The first and last pieces have at least as many
+    /// letters as the language needs.
     pub fn syllables<'w>(&self, word: &'w str) -> Vec<&'w str> {
         let data = &self.data[..];
         let Some(root) = State::root(data) else { return vec![word] };
@@ -81,7 +82,7 @@ impl Patterns {
                 }
             }
         }
-        // odd levels are breaks
+        // A break is allowed where the level is odd.
         let mut out = Vec::new();
         let mut from = 0;
         for (i, &l) in levels.iter().enumerate() {
@@ -101,7 +102,8 @@ fn lowercase_and_dot(word: &str) -> Vec<u8> {
     for mut c in word.chars() {
         let mut lower = c.to_lowercase();
         if let (Some(l), None) = (lower.next(), lower.next()) {
-            // only where the lowercase takes the same bytes, so offsets stay the word's
+            // Only if the lower case takes the same number of bytes, so that offsets are also valid
+            // in `word`.
             if l.len_utf8() == c.len_utf8() {
                 c = l;
             }
@@ -123,7 +125,7 @@ fn is_char_boundary(b: u8) -> bool {
     (b as i8) >= -0x40
 }
 
-/// A node of the automaton: its levels, its transitions and where they lead.
+/// A node of the automaton, with its levels, its transitions and their targets.
 #[derive(Clone, Copy)]
 struct State<'a> {
     data: &'a [u8],
@@ -135,12 +137,13 @@ struct State<'a> {
 }
 
 impl<'a> State<'a> {
-    /// The first node, whose address the file begins with.
+    /// The first node, whose address is at the start of the file.
     fn root(data: &'a [u8]) -> Option<Self> {
         Self::at(data, u32::from_be_bytes(*data.first_chunk()?) as usize)
     }
 
-    /// The node at `addr`; none where the file has none there (it is damaged, or another file).
+    /// The node at `addr`. None if there is no complete node, because the file is damaged or of
+    /// another kind.
     fn at(data: &'a [u8], addr: usize) -> Option<Self> {
         let node = data.get(addr..)?;
         let mut pos = 0;
@@ -214,7 +217,7 @@ mod tests {
             ("deu", Some("de")),
             ("fra-CA", Some("fr")),
             ("", Some("en")),
-            // Filipino is not Finnish, Estonian not Spanish
+            // fil is Filipino and not Finnish, est is Estonian and not Spanish.
             ("fil", None),
             ("est", None),
             ("enm", None),
@@ -224,7 +227,8 @@ mod tests {
         }
     }
 
-    /// A host that answers any path with its own page, a file cut short, one damaged.
+    /// Files that are not patterns: an HTML page from the host, a truncated file, and a damaged
+    /// one.
     #[test]
     fn a_file_that_is_not_patterns_is_refused_or_hyphenates_nothing_that_panics() {
         assert!(Patterns::new("en", b"<!doctype html><title>Not here</title>".to_vec()).is_none());
@@ -250,7 +254,7 @@ mod tests {
         assert_eq!(h("recognize"), "rec-og-nize");
         let de = patterns("de");
         assert_eq!(de.syllables("Eingabeaufforderung").join("-"), "Ein-ga-be-auf-for-de-rung");
-        // (two letters go to the next line in German, and not in English)
+        // German allows two letters after a hyphen, and English needs three.
         assert_eq!(de.syllables("Straße").join("-"), "Stra-ße");
         assert_eq!(h("nobody"), "no-body");
         assert_eq!(lang_code("en-GB"), Some("en"));

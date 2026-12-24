@@ -1,15 +1,16 @@
-//! Placing a note on a book: the same book, or a later draft of it. A note keeps where
-//! it was (block key, UTF-16 offsets), the words it covers (`quote`) and a little on
-//! either side (`prefix`, `suffix`), and optionally how far through the book it was
-//! (`pos`, 0–1). In order, it is placed:
+//! Finds the place of a highlight in a book, or in a later version of the book. Bookmarks and the
+//! reading position are found in the same way.
 //!
-//! 1. **same**: its words are where it says;
-//! 2. **moved**: its words are found exactly (folded as find folds) elsewhere in its
-//!    block, or anywhere in the book — the occurrence whose surroundings and position
-//!    agree best;
-//! 3. **changed**: the words were reworded; the stretch of a paragraph sharing most of
-//!    its words, if it shares enough and clearly more than any other stretch;
-//! 4. **lost**: nowhere. A note left unplaced is better than one put on the wrong words.
+//! An anchor has the place where the highlight was (block key, UTF-16 offsets), its text (`quote`),
+//! a few characters before and after it (`prefix`, `suffix`), and optionally its position in the
+//! book (`pos`, 0 to 1). There are four outcomes, tried in this order:
+//!
+//! 1. **same**: the quote is at the stored place.
+//! 2. **moved**: the exact quote, folded as for searching, is elsewhere in its block or in the
+//!    book. Of several occurrences, the one whose context and position agree best is taken.
+//! 3. **changed**: the quote was reworded. The place is the stretch of a paragraph that has most of
+//!    its words, if it has enough of them and agrees clearly better than any other stretch.
+//! 4. **lost**: the quote was not found. This is preferred to a place that is probably wrong.
 
 use crate::find::{fold_block, fold_str};
 use serde::{Deserialize, Serialize};
@@ -19,7 +20,7 @@ use typeset_model::{Book, unspaced, weight, within_word};
 #[derive(Deserialize, Serialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Anchor {
-    /// Block key, hex (as the reader's anchors name blocks).
+    /// Block key in hex, as in the reader's own anchors.
     pub key: String,
     pub s: u32,
     pub e: u32,
@@ -28,7 +29,7 @@ pub struct Anchor {
     pub prefix: String,
     #[serde(default)]
     pub suffix: String,
-    /// How far through the book it was, by blocks (0–1), if known.
+    /// Position in the book, counted in blocks (0 to 1), if known.
     #[serde(default)]
     pub pos: Option<f32>,
 }
@@ -54,14 +55,14 @@ struct Folded {
     key: u64,
     /// Index of the block in reading order.
     n: usize,
-    /// Index among the blocks with text (its words in `Index::words`).
+    /// Index among the blocks with text, as in `Index::words`.
     w: usize,
     text: String,
     map: Vec<u32>,
 }
 
-/// A book made ready to place notes on: blocks by key, and (when first needed) every
-/// block's folded text.
+/// Finds places in one book. It has the blocks by key and, once it is needed, an index of the
+/// folded text.
 pub struct Anchorer<'a> {
     book: &'a Book,
     by_key: HashMap<u64, (usize, usize)>,
@@ -69,20 +70,20 @@ pub struct Anchorer<'a> {
     index: std::cell::OnceCell<Index>,
 }
 
-/// Every block's folded text and words, and for each word the blocks that have it.
+/// The folded text and the words of every block, and for each word the blocks that have it.
 struct Index {
     blocks: Vec<Folded>,
     words: Vec<Vec<(usize, usize)>>,
     postings: HashMap<String, Vec<u32>>,
 }
 
-/// How far the end of `a` agrees with the end of `b`, as a share of the shorter. Two
-/// empty ends (both at a paragraph's edge) agree only by half: many paragraphs start
-/// with the same word.
+/// How far the end of `a` agrees with the end of `b`: the number of equal characters, as a share of
+/// the shorter one. If both are empty (at the edge of a paragraph) the result is only 0.5, because
+/// many paragraphs start with the same word.
 fn tail_agree(a: &str, b: &str) -> f32 {
     let n = a.chars().rev().zip(b.chars().rev()).take_while(|(x, y)| x == y).count();
     let len = a.chars().count().min(b.chars().count());
-    // (a short context agrees for less: a few characters are weak evidence)
+    // A length under 12 counts as 12, because a few characters are weak evidence.
     if a.is_empty() && b.is_empty() {
         0.5
     } else if len == 0 {
@@ -103,24 +104,24 @@ fn head_agree(a: &str, b: &str) -> f32 {
     }
 }
 
-/// Context folded as the block text is, keeping a space at its start (folding alone
-/// drops a leading space, but in the block the space is there before the context).
+/// Folds a context in the same way as a block's text, but keeps a space at its start. Folding drops
+/// a leading space, and in the block there is one before the context.
 fn fold_ctx(s: &str) -> String {
     let f = fold_block(s).0;
     if s.starts_with(char::is_whitespace) { format!(" {f}") } else { f }
 }
 
-/// A quote this long (in letters: `weight`) is its own evidence; a shorter one needs its
-/// surroundings to agree.
+/// A quote of this length (in letters, see `weight`) is enough evidence by itself. For a shorter
+/// one the context has to agree.
 const LONG: usize = 24;
-/// How far a short paragraph marked whole may have moved, in paragraphs (or a tenth of the
-/// book, if that is more): it has no surroundings to tell it from another's same words.
+/// How far a highlight of a whole short paragraph may have moved, in paragraphs, or a tenth of the
+/// book if that is more. It has no context to distinguish it from the same words elsewhere.
 const NEAR: f32 = 20.0;
-/// Characters of context a note keeps either side (annotations.ts `CTX`): one with fewer
-/// reached its paragraph's edge.
+/// The length of context that the reader stores on each side, in characters (`CONTEXT` in
+/// app/src/reader/annotations.ts). A shorter one reached the edge of its paragraph.
 const EDGE: usize = 32;
 
-/// Words of folded text, with their byte ranges.
+/// The byte ranges of the words in folded text.
 fn words(t: &str) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut start = None;
@@ -137,7 +138,7 @@ fn words(t: &str) -> Vec<(usize, usize)> {
     out
 }
 
-/// Whether two characters side by side, if both are there, are in one word.
+/// Whether two adjacent characters are both there and belong to one word.
 fn joined(a: Option<char>, b: Option<char>) -> bool {
     a.zip(b).is_some_and(|(a, b)| within_word(a, b))
 }
@@ -187,7 +188,7 @@ impl<'a> Anchorer<'a> {
         Some(&self.book.sections[s].blocks[b].text)
     }
 
-    /// Where a note goes on this book, and how it was found (the module's four steps).
+    /// The place of an anchor in this book, and how it was found (the four steps of the module).
     pub fn place(&self, a: &Anchor) -> Placed {
         let lost = || Placed { key: a.key.clone(), s: a.s, e: a.e, how: How::Lost };
         if let Some(p) = self.same(a) {
@@ -198,8 +199,9 @@ impl<'a> Anchorer<'a> {
         self.moved(&note, ix).or_else(|| self.changed(&note, ix)).unwrap_or_else(lost)
     }
 
-    /// 1. Where it says — and, for a short quote, with its surroundings: in a later draft
-    ///    keys are by place, so another paragraph may now have this one's key.
+    /// 1. The stored place, if the quote is there and its context agrees. For a short quote the
+    ///    context has to agree almost completely: keys depend on the position of a block, so in a
+    ///    later version another paragraph may have this one's key.
     fn same(&self, a: &Anchor) -> Option<Placed> {
         let t = u64::from_str_radix(&a.key, 16).ok().and_then(|k| self.block_text(k))?;
         let u: Vec<u16> = t.encode_utf16().collect();
@@ -209,19 +211,20 @@ impl<'a> Anchorer<'a> {
         }
         let before = String::from_utf16_lossy(&u[..a.s as usize]);
         let after = String::from_utf16_lossy(&u[a.e as usize..]);
-        // (by characters only: nothing near it may have changed for this shortcut;
-        // otherwise the search below weighs every candidate)
+        // The context is compared by characters only. If anything near the quote has changed, the
+        // search below compares every candidate.
         let ctx = tail_agree(&before, &a.prefix) + head_agree(&after, &a.suffix);
         let long = weight(&a.quote) >= LONG;
         (ctx >= if long { 1.2 } else { 1.8 }).then(|| Placed { key: a.key.clone(), s: a.s, e: a.e, how: How::Same })
     }
 
-    /// 2. Its exact words, in its block or anywhere. Only blocks with its rarest word are looked
-    ///    in, where it is whole words and the book has each of them. A match is taken when:
-    ///    - it is the only one, and long enough to be no accident; or
-    ///    - the words around it agree (its old key is no evidence: in a later draft that may name
-    ///      another paragraph); or
-    ///    - it is a whole paragraph, the only one of its words, near its old place.
+    /// 2. The exact quote, in its block or anywhere else. If the quote is made of whole words, only
+    ///    the blocks with its rarest word are searched. A match is accepted in one of these cases:
+    ///
+    /// - It is the only match, and the quote is long.
+    /// - Its context agrees. The old key is not counted as evidence, because in a later version it
+    ///   may belong to another paragraph.
+    /// - It is a whole paragraph, the only one with this text, and near its old place.
     fn moved(&self, note: &Note, ix: &Index) -> Option<Placed> {
         let q = note.q.as_str();
         let qw = note.words();
@@ -233,10 +236,10 @@ impl<'a> Anchorer<'a> {
         };
         let mut best: Option<(f32, f32, &Folded, usize, usize)> = None;
         let mut count = 0;
-        // paragraphs that are the quote and nothing else, for a note on one
+        // Paragraphs with exactly the quote as their text, for a highlight of a whole paragraph.
         let mut alike: Vec<&Folded> = Vec::new();
         for f in look {
-            // (a quote is whole words: "a" is the word, not every letter a)
+            // The quote has to match whole words, so that "a" does not match every letter a.
             let at_edge = |i: usize, j: usize| {
                 !(note.starts_word && joined(f.text[..i].chars().next_back(), q.chars().next()))
                     && !(note.ends_word && joined(q.chars().next_back(), f.text[j..].chars().next()))
@@ -275,17 +278,16 @@ impl<'a> Anchorer<'a> {
         })
     }
 
-    /// 3. Reworded: the window of a block's words sharing most of the quote's. The stretches
-    ///    close to the best by words are told apart by their surroundings (and place): the
-    ///    one taken must agree well, and clearly better than the rest unless it is the only
-    ///    one close.
+    /// 3. The reworded quote: the stretch of a block that has most of its words. Stretches that
+    ///    have nearly as many are compared by their context and position. The best one is accepted
+    ///    if its context agrees well and, if there are others, clearly better than the next.
     fn changed(&self, note: &Note, ix: &Index) -> Option<Placed> {
         let qw = note.words();
         let n = qw.len();
         if n < 3 {
             return None;
         }
-        // the quote's distinct words, and how often each is wanted
+        // The distinct words of the quote, and how often each occurs in it.
         let mut distinct: Vec<&str> = Vec::new();
         let mut need: Vec<i32> = Vec::new();
         for w in &qw {
@@ -297,7 +299,7 @@ impl<'a> Anchorer<'a> {
                 }
             }
         }
-        // blocks that have enough of its distinct words at all
+        // The blocks that have enough of the distinct words.
         let mut hits: HashMap<u32, usize> = HashMap::new();
         for w in &distinct {
             for &b in ix.postings.get(*w).map(Vec::as_slice).unwrap_or(&[]) {
@@ -314,8 +316,8 @@ impl<'a> Anchorer<'a> {
                 Some((sim, f, i, j))
             })
             .collect();
-        // (best first; equal ones in reading order, so the outcome never depends on the
-        // order a hash map hands them over)
+        // The most similar first, and equal ones in reading order, so that the result does not
+        // depend on the order of the hash map.
         cands.sort_by(|x, y| y.0.total_cmp(&x.0).then(x.1.n.cmp(&y.1.n)));
         let &(top, ..) = cands.first()?;
         if top < 0.6 {
@@ -329,8 +331,8 @@ impl<'a> Anchorer<'a> {
         close.sort_by(|x, y| (y.0 * 2.0 + note.nearness(y.2)).total_cmp(&(x.0 * 2.0 + note.nearness(x.2))));
         let (c, _, f, i, j) = close[0];
         let next = close.get(1).map(|x| x.0).unwrap_or(0.0);
-        // (a reworded passage keeps most of the words around it; one whose surroundings are
-        // all different is somewhere else that happens to share its words)
+        // A reworded passage still has most of the words around it. A passage with a different
+        // context only happens to have the same words.
         (c >= if n <= 3 { 1.2 } else { 0.8 } && (close.len() == 1 || c - next >= 0.4)).then(|| Placed {
             key: format!("{:016x}", f.key),
             s: f.map[i],
@@ -340,40 +342,41 @@ impl<'a> Anchorer<'a> {
     }
 }
 
-/// A note made ready to be looked for: its quote and context folded as the blocks are, the
-/// context's words, and where it was.
+/// An anchor prepared for the search: its quote and context folded in the same way as the blocks,
+/// the words of the context, and the place where it was.
 struct Note {
     key: Option<u64>,
     pos: Option<f32>,
     total: f32,
-    /// A quote long enough to be its own evidence.
+    /// Whether the quote is long enough to be evidence by itself (`LONG`).
     long: bool,
-    /// The quote is all its paragraph says.
+    /// Whether the quote is the whole text of its paragraph.
     whole: bool,
-    /// Whether the quote began and ended where a word does (a reader may mark part of one).
+    /// Whether the quote starts and ends at the edge of a word. A user may select a part of one.
     starts_word: bool,
     ends_word: bool,
     q: String,
     pre: String,
     suf: String,
-    /// The context's words, nearest the quote first, five a side.
+    /// The words of the context, at most five on each side, from the quote outwards.
     pre_w: Vec<String>,
     suf_w: Vec<String>,
-    /// A context shorter than the context kept reached its paragraph's edge.
+    /// Whether the context reached the edge of its paragraph, which it did if it is shorter than
+    /// `EDGE`.
     pre_edge: bool,
     suf_edge: bool,
 }
 
 impl Note {
-    /// None for a quote with nothing in it once folded: it cannot be looked for.
+    /// None if nothing is left of the quote when it is folded, because it cannot be searched for.
     fn new(a: &Anchor, total: usize) -> Option<Note> {
         let q = fold_str(&a.quote);
         if q.is_empty() {
             return None;
         }
         let (pre, suf) = (fold_ctx(&a.prefix), fold_ctx(&a.suffix));
-        // (the note's own context words, nearest the quote first, split once; the block's
-        //  words are known by position, so nothing is split or allocated per candidate)
+        // The words of the context are split here once. Those of the blocks are in the index, so
+        // nothing is split or allocated for a candidate.
         let pick = |t: &str, before: bool| -> Vec<String> {
             let ws: Vec<&str> = t.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
             let it: Vec<&str> =
@@ -398,17 +401,16 @@ impl Note {
         })
     }
 
-    /// The quote's words.
+    /// The words of the quote.
     fn words(&self) -> Vec<&str> {
         words(&self.q).iter().map(|&(s, e)| &self.q[s..e]).collect()
     }
 
-    /// How well the words on one side of a place in a block (from `from`, `before` it or
-    /// after) agree with the note's context words there: the share of `want` found among
-    /// the block's six nearest words.
+    /// How well the words beside a place in a block agree with the context on that side: the share
+    /// of `want` that is among the block's six words nearest to `from`, before it or after it.
     fn agree_words(ix: &Index, f: &Folded, want: &[String], from: usize, before: bool) -> f32 {
         let ws = &ix.words[f.w];
-        // six words of the block on that side of the quote
+        // The six words of the block on that side.
         let near: Vec<&str> = if before {
             let k = ws.partition_point(|w| w.1 <= from);
             ws[k.saturating_sub(6)..k].iter().rev().map(|&(s, e)| &f.text[s..e]).collect()
@@ -430,9 +432,10 @@ impl Note {
         m as f32 / want.len().max(3) as f32
     }
 
-    /// How well an occurrence's surroundings, bytes `i..j` of a block, agree with the
-    /// note's (0–2): this decides. The same words edge to edge, where the note's context
-    /// reached its paragraph's edge, are whole agreement ("Oh!" said Syme.).
+    /// How well the context of the bytes `i..j` of a block agrees with that of the anchor, from 0
+    /// to 2. This decides whether a match is accepted. A side agrees completely if the stored
+    /// context reached the edge of its paragraph and the block has the same text up to its edge
+    /// ("Oh!" said Syme.).
     fn ctx(&self, ix: &Index, f: &Folded, i: usize, j: usize) -> f32 {
         let (pre, suf) = (&self.pre, &self.suf);
         let clip_b = &f.text[f.text.floor_char_boundary(i.saturating_sub(pre.len() + 8))..i];
@@ -450,8 +453,9 @@ impl Note {
         b + e
     }
 
-    /// Where a block is against where the note was: its old block, near its old place
-    /// (0–2). This only breaks ties.
+    /// How near a block is to the old place, from 0 to 2: one for the same key, and up to one for
+    /// the position in the book. It is used only to rank matches, with half the weight of the
+    /// context.
     fn nearness(&self, f: &Folded) -> f32 {
         let mut p = if self.key == Some(f.key) { 1.0 } else { 0.0 };
         if let Some(at) = self.pos {
@@ -460,14 +464,15 @@ impl Note {
         p
     }
 
-    /// The stretch of a block most like the reworded quote: a window of the quote's length
-    /// (and a little either side) slid over the block's words, counting as it goes the
-    /// quote's words it holds (`distinct`, each wanted `need` times); of windows equally
-    /// like it, the one whose surroundings agree most. Its likeness, context, and bytes.
+    /// The stretch of a block that is most like the reworded quote: its similarity, its context
+    /// (`ctx`) and its bytes. Windows with as many words as the quote, two fewer and two more are
+    /// moved over the block's words, and the quote's words in them are counted. `distinct` has
+    /// those words, and `need` how often each occurs in the quote. Of equally similar windows, the
+    /// one whose context agrees best is taken.
     fn window(&self, ix: &Index, f: &Folded, distinct: &[&str], need: &[i32]) -> Option<(f32, f32, usize, usize)> {
         let n = self.words().len();
         let ws = &ix.words[f.w];
-        // each word as the quote's word it is, if any
+        // For each word of the block, its index in `distinct`, if it has one.
         let ids: Vec<Option<usize>> =
             ws.iter().map(|&(s, e)| distinct.iter().position(|d| *d == &f.text[s..e])).collect();
         let mut top: Option<(f32, f32, usize, usize)> = None;
@@ -499,8 +504,8 @@ impl Note {
                         }
                     }
                 }
-                // shared words over the longer of the two, so a window is not rewarded for
-                // being longer
+                // The number of shared words is divided by the longer of the two lengths, so that a
+                // longer window has no advantage.
                 let sim = m as f32 / len.max(n) as f32;
                 let (i, j) = (ws[st].0, ws[st + len - 1].1);
                 if top.is_none_or(|t| sim > t.0 + 1e-6) {
@@ -572,7 +577,7 @@ mod tests {
         Anchor { key, s: 0, e, quote: quote.into(), prefix: prefix.into(), suffix: suffix.into(), pos: Some(pos) }
     }
 
-    /// Where a note lands: the number of its paragraph and the words it is on.
+    /// Where an anchor is placed: the number of the paragraph, and the text there.
     fn lands(texts: &[&str], a: &Anchor) -> Option<(usize, String)> {
         let p = Anchorer::new(&book(texts)).place(a);
         let n = u64::from_str_radix(&p.key, 16).unwrap() as usize;
@@ -587,24 +592,24 @@ mod tests {
         let a = anchor("“No, never.”", "", "", 0.5);
         let on = |n| Some((n, "“No, never.”".to_string()));
         assert_eq!(lands(&["One more line.", "Will you?", "“No, never.”", "He left."], &a), on(3));
-        // the words inside another paragraph are not it, nor do they stand in its way
+        // The same words inside another paragraph are not a match, and do not prevent one.
         assert_eq!(lands(&["“No, never.” He sat.", "Will you?", "“No, never.”", "He left."], &a), on(3));
         assert_eq!(lands(&["He said “No, never.” and left.", "Will you?", "He left."], &a), None);
-        // one of two alike: which is not known
+        // Of two equal paragraphs, the right one is not known.
         assert_eq!(lands(&["“No, never.”", "Will you?", "“No, never.”"], &a), None);
-        // far from where it was, it is more likely another's words
+        // Far from the old place, the words are more likely those of another paragraph.
         let mut far = vec!["Something else was said."; 80];
         far[79] = "“No, never.”";
         assert_eq!(lands(&far, &a), None);
     }
 
-    /// Chinese, Japanese and Thai put no spaces between words, so a quote's neighbours are
-    /// letters; and a reader may select part of a word.
+    /// Chinese, Japanese and Thai have no spaces between words, so there are letters directly
+    /// before and after a quote. In other scripts a user may select a part of a word.
     #[test]
     fn a_quote_inside_a_run_of_letters_is_followed() {
         let a = anchor("時習", "子曰：學而", "之，不亦說乎？", 0.0);
         assert_eq!(lands(&["新序。", "子曰：學而時習之，不亦說乎？"], &a), Some((2, "時習".into())));
-        // (though another paragraph has the words as a run of their own)
+        // Another paragraph has the first words as a separate run of letters.
         let a = anchor("猫、名前", "吾輩は", "はまだ無い。", 0.0);
         assert_eq!(lands(&["猫。", "吾輩は猫、名前はまだ無い。"], &a), Some((2, "猫、名前".into())));
         let a = anchor("graph", "It was a type set by photo", "ic means, as they said.", 0.0);
@@ -612,7 +617,7 @@ mod tests {
             lands(&["New.", "It was a type set by photographic means, as they said."], &a),
             Some((2, "graph".into()))
         );
-        // a whole word is still not found inside another
+        // A quote that is a whole word is not found inside another word.
         let a = anchor("he", "and then ", " went", 0.0);
         assert_eq!(lands(&["and then the went"], &a), None);
     }
