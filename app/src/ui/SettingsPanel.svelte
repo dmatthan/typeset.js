@@ -489,10 +489,10 @@
     background: var(--hover);
   }
   .a1 {
-    font: 600 14px/1 var(--f-book);
+    font: 600 14px/1 var(--f-text);
   }
   .a2 {
-    font: 600 22px/1 var(--f-book);
+    font: 600 22px/1 var(--f-text);
   }
 
   .themes {
