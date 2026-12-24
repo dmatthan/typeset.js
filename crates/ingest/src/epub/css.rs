@@ -139,56 +139,48 @@ fn strip_comments(s: &str) -> String {
     out
 }
 
-/// The block that starts after `open` (the index of a '{'): its inside, and where it ends.
-fn block(s: &str, open: usize) -> (&str, usize) {
-    let mut depth = 0;
-    for (i, c) in s[open..].char_indices() {
-        match c {
-            '{' => depth += 1,
-            '}' => {
-                depth -= 1;
-                if depth == 0 {
-                    return (&s[open + 1..open + i], open + i + 1);
-                }
-            }
-            _ => {}
+/// The inside of the block that `s` begins in, and what comes after the '}' that ends it.
+fn block(s: &str) -> (&str, &str) {
+    let mut depth = 1;
+    for (i, c) in s.match_indices(['{', '}']) {
+        depth = if c == "{" { depth + 1 } else { depth - 1 };
+        if depth == 0 {
+            return (&s[..i], &s[i + 1..]);
         }
     }
-    (&s[open + 1..], s.len())
+    (s, "")
 }
 
-/// Each style rule of a sheet, as (selector, declarations), in order: statement at-rules
-/// (@import, @charset, @namespace) are passed over, and group rules that apply to a
-/// screen (`@media`, `@supports`) are read into.
+/// Each style rule of a sheet, as (selector, declarations), in order. At-rules without a block
+/// (@import, @charset, @namespace) are skipped. The rules inside a group that applies to a screen
+/// (`@media`, `@supports`) are read as if they stood outside it: groups can be nested to any
+/// depth, so this neither recurses into one nor looks for its end.
 fn each_rule<'a>(s: &'a str, f: &mut impl FnMut(&'a str, &'a str)) {
-    let mut at = 0;
-    while at < s.len() {
-        let rest = s[at..].trim_start();
-        at = s.len() - rest.len();
-        if rest.is_empty() {
-            break;
-        }
-        let open = rest.find('{');
-        if rest.starts_with('@') {
-            let semi = rest.find(';');
-            if semi.is_some_and(|i| open.is_none_or(|o| i < o)) {
-                at += semi.unwrap() + 1;
-                continue;
+    let (mut rest, mut groups) = (s.trim_start(), 0);
+    loop {
+        let at_rule = rest.starts_with('@');
+        let ends = |c: char| c == '{' || (c == ';' && at_rule) || (c == '}' && groups > 0);
+        let Some(end) = rest.find(ends) else { return };
+        let (prelude, mut after) = (rest[..end].trim(), &rest[end + 1..]);
+        match (rest.as_bytes()[end], prelude.strip_prefix('@')) {
+            (b'}', _) => groups -= 1,
+            (b';', _) => {}
+            (_, Some(name)) if group_applies(&name.to_ascii_lowercase()) => groups += 1,
+            (_, name) => {
+                let (inside, left) = block(after);
+                after = left;
+                if name.is_none() {
+                    f(prelude, inside);
+                }
             }
         }
-        let Some(open) = open else { break };
-        let prelude = rest[..open].trim();
-        let (inside, end) = block(rest, open);
-        at += end;
-        if let Some(at_rule) = prelude.strip_prefix('@') {
-            let lower = at_rule.to_ascii_lowercase();
-            if (lower.starts_with("media") && media_applies(&lower[5..])) || lower.starts_with("supports") {
-                each_rule(inside, f);
-            }
-            continue;
-        }
-        f(prelude, inside);
+        rest = after.trim_start();
     }
+}
+
+/// Whether an at-rule, given in lower case without its '@', is a group whose rules are used.
+fn group_applies(rule: &str) -> bool {
+    rule.strip_prefix("media").is_some_and(media_applies) || rule.starts_with("supports")
 }
 
 fn rules(s: &str, out: &mut Sheet) {

@@ -385,13 +385,14 @@ impl Extractor {
         }
     }
 
-    /// Keeps `e` as notes to be opened from their references: itself, or each of what it
-    /// holds, when that is all it holds. Otherwise it is text like any other (false).
+    /// Keeps `e` as notes to be opened from their references: `e` itself, or the notes in it if it
+    /// has no text outside them. Returns false for anything else, which is text like any other.
     fn notes_apart(&mut self, e: ElementRef) -> bool {
         let own = |e: &ElementRef| matches!(e.value().name(), "aside" | "li") && e.value().id().is_some();
         let notes: Vec<ElementRef> =
             if own(&e) && notelike(&e) { vec![e] } else { e.descendent_elements().filter(own).collect() };
-        let within = |t: &NodeRef<Node>| t.ancestors().any(|a| notes.iter().any(|n| n.id() == a.id()));
+        let ids: HashSet<NodeId> = notes.iter().map(|n| n.id()).collect();
+        let within = |t: &NodeRef<Node>| t.ancestors().any(|a| ids.contains(&a.id()));
         let said = |t: &NodeRef<Node>| t.value().as_text().is_some_and(|s| !s.trim().is_empty());
         if notes.is_empty() || e.descendants().filter(said).any(|t| !within(&t)) {
             return false;
