@@ -1,8 +1,5 @@
-/** The book's contents, bookmarks and the reader's highlights, beside the text: the
- *  chapters by the page each starts on, where the reader is and what is read, the pages
- *  marked to come back to, and the notebook (their highlights and notes). Long trips start
- *  here or on the progress line, and the reader animates them across the distance
- *  (`Reader.travelTo`). */
+/** What the contents panel shows (ui/Contents.svelte): the chapters with their pages, the
+ *  bookmarks, and the highlights with their notes. Also exports the highlights. */
 import { copyText } from '../core/clipboard';
 import { BlockKind } from '../core/types';
 import { ui, toast } from '../state.svelte';
@@ -14,7 +11,7 @@ import { chapTitle } from './render';
 import { cfisOf } from './told';
 import { toWebAnno } from './webanno';
 
-/** A notebook entry with the column it is in now. */
+/** An entry of the notebook, with its current column. */
 export type NoteItem = NoteEntry & { col: number };
 export interface Chapter {
   sec: number;
@@ -23,7 +20,7 @@ export interface Chapter {
   read: boolean;
   current: boolean;
 }
-/** A bookmark as the contents list it: the page it marks now, its chapter, its words. */
+/** A bookmark in the list, with its current page, its chapter and its first words. */
 export interface BookmarkItem {
   id: string;
   col: number;
@@ -33,7 +30,7 @@ export interface BookmarkItem {
   at: number;
 }
 
-/** What the contents show, for the components. */
+/** The tab that is open. */
 export const cs = $state({
   tab: 'contents' as 'contents' | 'bookmarks' | 'highlights',
 });
@@ -56,8 +53,8 @@ export class Contents {
     this.r.stage?.focus({ preventScroll: true });
   }
 
-  /** The bookmarks in the book's order, each where it is now (reading `reader.bookmarks.list`:
-   *  a component deriving from this follows them). */
+  /** The bookmarks in the book's order. Reads the reactive `reader.bookmarks.list`, so a component
+   *  that derives from this is updated. */
   bookmarks(): BookmarkItem[] {
     const r = this.r,
       strip = r.strip;
@@ -70,8 +67,8 @@ export class Contents {
       .sort((a, z) => a.col - z.col);
   }
 
-  /** The start of the next chapter, or of this one or the one before (`d` -1: as a book's
-   *  back button does, to this chapter's start first). */
+  /** Moves to the start of the next chapter (`d` 1), or to the start of this one (-1). If this
+   *  one's start is already in view, -1 moves to the chapter before. */
   chapter(d: 1 | -1) {
     const r = this.r,
       strip = r.strip;
@@ -81,8 +78,8 @@ export class Contents {
     void r.travelTo(strip.secStart[sec]);
   }
 
-  /** Keys while the contents show: Esc or M puts them away (their own controls take the
-   *  rest, Tab among them). */
+  /** The keys while the contents are open: Escape and M close them. The controls in the panel
+   *  handle the others. */
   key(e: KeyboardEvent): boolean {
     if (e.key === 'Escape' || e.key === 'm' || e.key === 'M') {
       this.close();
@@ -91,13 +88,13 @@ export class Contents {
     return false;
   }
 
-  /** To a column, and the contents put away. */
+  /** Moves to a column and closes the contents. */
   go(col: number) {
     this.close();
     void this.r.travelTo(col);
   }
 
-  /** The chapters: each by the page it starts on, the one the reader is in, those read. */
+  /** The chapters, each with its first page, whether it is in view, and whether it is read. */
   chapters(): Chapter[] {
     const { strip, book, cur, progress } = this.r;
     const here = strip.itemAt(cur)?.sec;
@@ -119,18 +116,18 @@ export class Contents {
     });
   }
 
-  /** Everything the reader has added to this book, in reading order. */
+  /** The highlights with their notes, in reading order. */
   notebook(): NoteItem[] {
     const { strip, marking } = this.r;
     return marking.notebook().map(e => ({ ...e, col: strip.resolve(e.at) }));
   }
 
-  /** The notebook as Markdown, grouped by chapter. */
+  /** The highlights as Markdown, grouped by chapter. */
   markdown(items: NoteItem[]): string {
     return notesMarkdown(this.r.book, items);
   }
 
-  /** The same as Web Annotations, a JSON text. */
+  /** The highlights as Web Annotations, in JSON. */
   async annotations(items: NoteItem[]): Promise<string> {
     const { book } = this.r;
     const cfis = await Promise.all(
@@ -148,7 +145,7 @@ export class Contents {
     return JSON.stringify(toWebAnno(book, items, cfis), null, 1);
   }
 
-  /** One highlight to paste anywhere: its words, where they are from, the note. */
+  /** One highlight as text for copying: its text, author, title and chapter, and its note. */
   citeEntry(it: NoteItem): string {
     const { book } = this.r;
     return `“${passageOf(it)}”\n— ${book.author ? book.author + ', ' : ''}${book.title}, ${it.where.replace(/\s+·\s+/g, ': ')}${it.note ? '\n\n' + it.note : ''}`;

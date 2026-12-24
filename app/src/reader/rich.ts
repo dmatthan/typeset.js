@@ -1,21 +1,20 @@
-/** Rich blocks (ingest's epub/rich.rs): what the press cannot set from text (a genealogy drawn
- *  as a table, a figure in SVG, a formula), kept as XHTML and drawn here as a picture: an
- *  SVG whose `foreignObject` holds the markup, so the browser lays it out as the
- *  publisher made it, runs nothing in it, and scales it like any image (in the column,
- *  and large in the lightbox). Ink on transparent, in a common serif (a picture cannot
- *  load the reader's faces); dark papers invert it (reader.css). */
+/** Rich blocks: what the engine cannot lay out as text (a genealogy drawn as a table, an SVG
+ *  figure, a formula). The importer keeps them as XHTML (`epub/rich.rs` in ingest). Each is drawn
+ *  here as an image: an SVG with the markup in a `foreignObject`. The browser lays it out as the
+ *  publisher designed it, runs no scripts in it, and scales it like any image. The text is dark on
+ *  a transparent background, in a common serif, because an image cannot load the reader's fonts. On
+ *  dark paper CSS inverts it (reader.css). */
 
-/** An image's type when it is a rich block. */
+/** The type of an image that is a rich block. */
 export const RICH = 'application/xhtml+xml';
 
-/** Widest a rich block is laid out at before the column scales it down. */
+/** The greatest width that a rich block is laid out at. The column then scales it down. */
 const MAX_W = 900;
 const FACE = `font: 16px/1.4 Georgia, 'Times New Roman', serif; color: #111;`;
 
-/** Their natural sizes in CSS px: each as wide as it wants up to MAX_W, as tall as it
- *  then is. Laid out in a frame of their own that runs nothing and fetches nothing
- *  (sandboxed without scripts, under a policy of its own), never in this page: the markup
- *  is the book's, and only its drawing (`richURL`, an image) is inert by itself. */
+/** The natural sizes of rich blocks in CSS px: the width of the content up to `MAX_W`, and its
+ *  height at that width. The markup comes from the book, so it is laid out in a sandboxed iframe
+ *  that cannot run scripts or load anything, never in this page. */
 export async function measureRich(xhtmls: string[]): Promise<{ w: number; h: number }[]> {
   const frame = document.createElement('iframe');
   frame.sandbox.value = 'allow-same-origin';
@@ -31,8 +30,8 @@ export async function measureRich(xhtmls: string[]): Promise<{ w: number; h: num
     return xhtmls.map(x => {
       body.innerHTML = `<div style="${FACE} width:max-content;max-width:${MAX_W}px;display:flow-root">${x}</div>`;
       const box = body.firstElementChild as HTMLElement;
-      // (a drawing in SVG that gives no width of its own takes what there is, so it is given
-      // a column to fill: in a box as wide as what it holds, it would have none)
+      // An SVG without a width of its own takes the width of its box, and this box takes the width
+      // of its content. So the box gets a width.
       const svg = box.querySelector(':scope > .typeset-rich > svg');
       if (svg) box.style.width = `${MAX_W}px`;
       const r = (svg ?? box).getBoundingClientRect();
@@ -43,7 +42,7 @@ export async function measureRich(xhtmls: string[]): Promise<{ w: number; h: num
   }
 }
 
-/** The picture, as a blob URL. */
+/** The blob URL of a rich block's picture. */
 export function richURL(xhtml: string, w: number, h: number): string {
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">` +

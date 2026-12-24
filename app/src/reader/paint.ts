@@ -1,8 +1,8 @@
-/** The variables the page is drawn with, worked out apart from setting them: a new look or
- *  size is measured on a probe of its own while the page keeps its own, and both change
- *  together, in the frame that shows the text set for them (reader.svelte.ts, `commit`).
- *  A style that reached the page before its text did drew the lines already shown in a
- *  face, size or spacing they were not set for. */
+/** Computes the CSS variables for the type, the geometry and the colours. Computing them is
+ *  separate from setting them, so that a new look can be measured on a probe while the page keeps
+ *  its old style. The page's style and text then change in the same frame (`commit` in
+ *  reader.svelte.ts). If the style changed first, the old lines would be drawn in a type that they
+ *  were not laid out for. */
 import { FADE, type Metrics } from './geometry';
 import type { Resolved } from './themes.svelte';
 import { uiPalette, type Palette } from './palette';
@@ -13,15 +13,15 @@ export function setVars(el: HTMLElement, vars: Vars) {
   for (const [k, v] of Object.entries(vars)) el.style.setProperty(k, v);
 }
 
-/** The optical sizes of text set at `px`, of its raised and lowered figures and of small capitals
- *  made from its capitals: those the press measures them at (shape.rs, `opsz`). */
+/** The optical sizes for text of `px`, for its superscripts and subscripts, and for small capitals
+ *  made from capitals. The engine measures with the same sizes (`opsz` in shape.rs). */
 export function optical(px: number): Vars {
   const at = (v: number) => String(Math.min(144, Math.max(6, v)));
   return { '--opsz': at(px), '--opsz-s': at(px * 0.7), '--opsz-sc': at(px * 0.78) };
 }
 
-/** The type the lines are set in, at a size: on the root (so calibration probes anywhere
- *  are set as the lines are), or on a probe measuring a look not yet the page's. */
+/** The variables for the type of the lines at a size. They are set on the root, or on a probe that
+ *  measures a look before the page has it. */
 export function typeVars(L: Resolved, fs: number): Vars {
   const o = L.options;
   return {
@@ -37,8 +37,8 @@ export function typeVars(L: Resolved, fs: number): Vars {
   };
 }
 
-/** Where the text lies: on the reader. `--fl` and `--fr` are the paper either side of the
- *  spread (the curtains, reader.css). */
+/** The variables for the geometry, set on the reader. `--fl` and `--fr` are the edges of the paper
+ *  at the sides of the columns (the curtains in reader.css). */
 export function geomVars(M: Metrics): Vars {
   return {
     '--fs': M.fs + 'px',
@@ -55,7 +55,7 @@ export function geomVars(M: Metrics): Vars {
   };
 }
 
-/** The palette's tokens, set on the reader and all it shows (`.look`). */
+/** The colour variables of a theme, which are set on the element `.look`. */
 export const PALETTE = [
   '--paper',
   '--ink',
@@ -77,9 +77,9 @@ export const PALETTE = [
   '--hl4',
 ];
 
-/** A theme's colours as those tokens (none: the reader's own, `tokens.css`): what lies on the
- *  page (a menu, a card, a panel, a dialog) on the theme's paper, a step lighter, and the
- *  quieter inks reading on all of it (more contrast asked for: nearer the ink). */
+/** The values of the `PALETTE` variables for a theme's colours, or null for the default colours in
+ *  tokens.css. `more` is for users who ask for more contrast: the secondary inks are then closer to
+ *  the ink. */
 export function paletteVars(pal: Palette | null, dark: boolean, more: boolean): Vars | null {
   if (!pal) return null;
   const { paper, ink, accent } = pal,

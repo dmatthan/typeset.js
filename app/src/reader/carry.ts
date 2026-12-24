@@ -1,5 +1,6 @@
-/** Carries what the user left in an earlier version of a book to the present one: the reading
- *  position, highlights and bookmarks. The last two find their text again as the book opens. */
+/** Copies what the user stored for an earlier version of a book to the present one: the reading
+ *  position, highlights and bookmarks. When the book opens, highlights and bookmarks are placed in
+ *  its text again. */
 import { keyIndexOf } from '../core/book';
 import { kv } from '../core/kv';
 import { usedElsewhere } from '../core/source';
@@ -7,10 +8,10 @@ import type { BookData, Core } from '../core/types';
 import { anchorOver, type Annotation } from './annotations';
 import { loadBookmarks, saveBookmarks } from './bookmarks.svelte';
 
-/** How much text is used to find a reading position again (characters). */
+/** The number of characters by which the reading position is found again. */
 const WORDS = 48;
 
-/** Finds the reading position in `old` again in the book stored as `to`, by the text there. */
+/** Finds the reading position of `old` in the book stored as `to`, by the text at that position. */
 async function carryPosition(core: Core, old: BookData, to: string) {
   const pos = kv.get<{ key?: string; off?: number } | null>('pos.' + old.id, null);
   const hit = pos?.key ? keyIndexOf(old).get(pos.key) : undefined;
@@ -22,7 +23,7 @@ async function carryPosition(core: Core, old: BookData, to: string) {
   if (found && found.how !== 'lost') kv.set('pos.' + to, { key: found.key, off: found.s });
 }
 
-/** Carries everything from `old` to the book stored as `id`, which keeps what it already has. Then
+/** Copies everything from `old` to the book stored as `id`, which keeps what it already has. Then
  *  deletes `old`, unless it is the same book or another URL on this site uses it. */
 export async function carryOver(core: Core, old: BookData, id: string) {
   if (old.id === id) return carryPosition(core, old, id);
@@ -35,7 +36,7 @@ export async function carryOver(core: Core, old: BookData, id: string) {
   for (const k of kv.keys('')) if (k.endsWith('.' + old.id)) kv.del(k);
 }
 
-/** Both lists in one. An item with the same id in both is taken from the first. */
+/** Joins two lists. If both have an item with the same id, the one in the first is used. */
 function joined<T extends { id: string }>(has: T[], add: T[]): T[] {
   const ids = new Set(has.map(a => a.id));
   return [...has, ...add.filter(a => !ids.has(a.id))];

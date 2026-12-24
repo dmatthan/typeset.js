@@ -1,4 +1,4 @@
-/** Themes as files (`typeset-theme/1`): writing them, reading them, and a description of the format
+/** Themes as files in the format `typeset-theme/1`: export, import, and a description of the format
  *  for an AI. */
 import { BUNDLED } from '../core/fonts';
 import { contrast, fitContrast, hexToRgb } from './color';
@@ -41,8 +41,8 @@ export function exportTheme(t: Theme): string {
 
 const clamp = (v: unknown, lo: number, hi: number, d: number) =>
   typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d;
-/** Reads a theme file (or pasted text, a code fence around it is fine). Out-of-range
- *  numbers are clamped and colours too faint to read are darkened; each repair is noted. */
+/** Reads a theme from a file or pasted text, which may be in a code fence. Numbers out of range are
+ *  clamped. An ink or accent with too little contrast is changed, which `notes` reports. */
 export function parseTheme(text: string): { theme: Theme; notes: string[] } | { error: string } {
   let j: any;
   const body = text
@@ -113,7 +113,7 @@ export function parseTheme(text: string): { theme: Theme; notes: string[] } | { 
   return { theme, notes };
 }
 
-/** A brief another AI can follow to design a theme the reader imports as it is. */
+/** A prompt that asks an AI for a theme in this format. */
 export function aiBrief(): string {
   const fonts = Object.keys(BUNDLED).join(', ');
   return `Design a reading theme for an e-book reader. Reply with one JSON object and nothing else, in exactly this format:

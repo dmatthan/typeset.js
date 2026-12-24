@@ -1,12 +1,12 @@
-/** Highlights as Markdown: the book's title and author, then by chapter each quote, as a
- *  blockquote, and its note. */
+/** Exports highlights as Markdown: the book's title and author, then the highlights by chapter,
+ *  each as a blockquote followed by its note. */
 import type { BookData } from '../core/types';
 import { passageOf, type NoteEntry } from './notebook';
 
-/** A line Markdown would read as structure (a heading, a quote, a list), escaped. */
+/** Escapes a line that Markdown would read as a heading, a quote or a list. */
 const esc = (line: string) => (/^\s*(#|>|<!--|[-+*](\s|$)|\d+[.)](\s|$)|\\)/.test(line) ? '\\' + line : line);
 
-/** A chapter's name as a heading: "Chapter II: The Secret of Gabriel Syme". */
+/** The name of a chapter as a heading: "Chapter II: The Secret of Gabriel Syme". */
 const heading = (where: string) => where.replace(/\s+·\s+/g, ': ');
 
 export function notesMarkdown({ title, author }: BookData, entries: NoteEntry[]): string {

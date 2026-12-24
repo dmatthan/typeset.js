@@ -1,9 +1,9 @@
-/** Find in book: the query, its hits and the one in view, marked on the page. */
+/** Search in the book: the query, its results, and which of them is current. */
 import type { Reader } from './reader.svelte';
 import type { Piece } from './annotations';
 import { chapName } from './render';
 
-/** One match, at a UTF-16 range of a block. */
+/** A result: a range of a block, in UTF-16 offsets. */
 export interface Hit {
   sec: number;
   block: number;
@@ -12,9 +12,9 @@ export interface Hit {
   e: number;
 }
 
-/** Find in book, from the reader's own bar (`open`) or the page around it (ui/Embed.svelte).
- *  The engine does the matching; this keeps the query, the hits and which
- *  one is current, marks them on the page and travels between them. */
+/** Searches the book for the search bar (ui/FindBar.svelte) and for the host page (asked.ts). The
+ *  engine finds the matches. This class keeps the results, marks them on the page and moves between
+ *  them. `open` is whether the search bar is shown. */
 export class Finder {
   open = $state(false);
   query = $state('');
@@ -24,7 +24,7 @@ export class Finder {
    *  paragraphs that have all of them. */
   phrase = $state(true);
   cur = $state(-1);
-  /** Hits per block key, for the renderer. */
+  /** The results in each block, for the renderer. */
   private byKey = new Map<string, Piece[]>();
   private seq = 0;
   private t = 0;
@@ -36,7 +36,7 @@ export class Finder {
   }
   hide() {
     this.open = false;
-    // (a search on its way marks nothing now)
+    // Cancel a search that is waiting or in progress.
     clearTimeout(this.t);
     this.seq++;
     this.query = '';
@@ -47,8 +47,8 @@ export class Finder {
     this.reader.repaint();
   }
 
-  /** Runs the query a moment after typing pauses (a search costs a few ms; the wait
-   *  only spares the page from repainting on every key). */
+  /** Runs the search 70 ms after the last key. The search itself takes only a few ms, but the page
+   *  is rendered again after each. */
   type(q: string) {
     this.query = q;
     clearTimeout(this.t);
@@ -91,7 +91,7 @@ export class Finder {
       if (!arr) this.byKey.set(h.key, (arr = []));
       arr.push({ id: 'f' + i, s: h.s, e: h.e, color: 5, note: '', first: true, last: true });
     });
-    // the current hit: the first at or after the page in view
+    // The current result is the first one at or after the page in view.
     const here = r.cur;
     const k = hits.findIndex(h => this.colOf(h) >= here);
     this.cur = hits.length ? (k < 0 ? 0 : k) : -1;
@@ -108,7 +108,7 @@ export class Finder {
     return this.reader.strip.resolve({ key: h.key, off: h.s });
   }
 
-  /** Marks for one block: the hits in it, the current one stronger. */
+  /** The marks in one block. The current result has another colour. */
   of(key: string): Piece[] | undefined {
     return this.byKey.get(key);
   }
@@ -121,7 +121,8 @@ export class Finder {
     }
   }
 
-  /** To hit `i` (wrapping): it becomes current and comes into view. */
+  /** Makes result `i` the current one, and moves to it if it is not in view. Past either end of the
+   *  results it continues at the other. */
   go(i: number) {
     if (!this.hits.length) return;
     this.cur = (i + this.hits.length) % this.hits.length;
@@ -139,7 +140,7 @@ export class Finder {
     this.go(this.cur - 1);
   }
 
-  /** A hit's words, and some of those either side. */
+  /** The text of a result with some context. */
   around(h: Hit) {
     const t = this.reader.book.sections[h.sec].blocks[h.block].t;
     const a = Math.max(0, h.s - 48),
@@ -151,8 +152,7 @@ export class Finder {
     };
   }
 
-  /** The hits as the result list shows them: grouped by chapter, one row per block
-   *  (a block's hits share its row). */
+  /** The rows of the list of results: one for each block, with the number of results in it. */
   rows(limit = 400) {
     const { book } = this.reader;
     const out: {

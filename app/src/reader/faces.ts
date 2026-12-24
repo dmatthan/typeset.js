@@ -1,20 +1,19 @@
-/** The typeface files a stretch of a book is drawn with, chosen here for the page and the engine
- *  both: the engine says which faces a section is set in, and in what characters
- *  (crates/engine/src/faces.rs); the first file in the theme's chain that has a character is
- *  the one it is set in, as a browser chooses (fonts.css, `unicode-range`). None is fetched
- *  that nothing would be drawn in. */
+/** Chooses the font files for a stretch of a book. The page and the engine use the same list. The
+ *  engine reports which faces and characters a section uses (crates/engine/src/faces.rs). Each
+ *  character is drawn with the first file in the theme's chain that has it, as the browser chooses
+ *  (`unicode-range` in fonts.css). A file that no text needs is not loaded. */
 import { BUNDLED, bundledFiles, filesFor, partOf, partWith, type FontFile } from '../core/fonts';
 import { at } from '../core/root';
 import type { Faces } from '../core/types';
 import type { Resolved } from './themes.svelte';
 
-/** A file as the page has it: its face in the document, and the characters it is declared for. */
+/** A file as the page's style sheet declares it: its `FontFace`, and the characters it is for. */
 interface Declared {
   face: FontFace;
   has: Set<number>;
 }
 
-/** The bundled files by name, as fonts.css declares them (read once: it is the same all along). */
+/** The bundled files by name, as fonts.css declares them. They are read only once. */
 let declared: Map<string, Declared> | undefined;
 function files(): Map<string, Declared> {
   if (declared?.size) return declared;
@@ -38,10 +37,10 @@ function characters(range: string): Set<number> {
 }
 
 const UPRIGHT: Faces = [[0, '']];
-/** Waits until the browser has every file text of `faces` is drawn with in `look`, so nothing
- *  is drawn in a system font while one is on its way (WebKit measured an italic ʽ at 6.67 px
- *  for Inter's 5.16 that way); and gives them, for the engine to measure with. The theme's
- *  own upright face is always among them: the browser is calibrated by it. */
+/** Waits until the browser has loaded the files for text of `faces` in `look`, and returns their
+ *  list for the engine. Before a font has loaded, text is drawn in a system font with other widths
+ *  (WebKit measured an italic ʽ of Inter at 6.67 px instead of 5.16). The theme's upright typeface
+ *  is always in the list, because the calibration uses it. */
 export async function facesReady(look: Resolved, faces: Faces[]): Promise<FontFile[]> {
   const there = files();
   const all = filesFor(look, [UPRIGHT, ...faces].flat(), (file, c) => !!there.get(file)?.has.has(c));
@@ -49,10 +48,10 @@ export async function facesReady(look: Resolved, faces: Faces[]): Promise<FontFi
   return all;
 }
 
-/** A browser asks once for a face a style sheet names: one that did not come (the network was
- *  down for a moment) stays failed until the page is loaded again, and its text is drawn in
- *  another. It is fetched again as a face of our own. (One that still does not come, the
- *  engine says: it asks for the same file.) */
+/** Loads one file. A browser requests a font of a style sheet only once. If that fails, for example
+ *  because the network was down for a moment, the font stays failed until the page is reloaded, and
+ *  its text is drawn in another. So the file is requested again as a new `FontFace`. If that fails
+ *  too, the engine reports the error, because it requests the same file. */
 async function come(file: string, d: Declared | undefined) {
   if (!d || d.face.status === 'loaded') return;
   if (await loaded(d.face)) return;

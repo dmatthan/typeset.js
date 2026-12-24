@@ -1,31 +1,31 @@
-/** One's own highlights and notes on a book: kept, and found again when the text has moved. */
+/** The user's highlights and notes in a book: stores them, and finds their text again when the book
+ *  has changed. */
 import type { BookData, Core, NoteAnchor } from '../core/types';
 import { kv } from '../core/kv';
 import { readingOrder, shareOf, type KeyIndex } from '../core/book';
 
-/** A highlight (optionally with a note) over a passage: one range in each block it covers,
- *  in reading order, and one note and colour for all of it. Offsets are UTF-16
- *  into each block's text; each range's quote and its context let it find its text again
- *  if the book has changed and the blocks shift. */
+/** A highlight, with one colour and one note, which may be empty. It has a range in each block that
+ *  it covers, in reading order. The offsets are UTF-16. Each range has its text and some context,
+ *  by which it is found again if the book has changed. */
 export interface Annotation {
   id: string;
-  /** At least one; `pos` in each: how far through the book it is (0–1), to help place it
+  /** At least one. `pos` is how far through the book the range is (0 to 1), which helps to find it
    *  in a changed book. */
   ranges: NoteAnchor[];
-  /** 1–4: the theme's highlight colours. */
+  /** 1 to 4, the highlight colours of the theme. */
   color: number;
   note: string;
   created: number;
   updated: number;
-  /** Not found in this version of the book: kept, but not drawn or listed. */
+  /** The text was not found in this version of the book. The highlight is stored but not shown. */
   lost?: boolean;
 }
 
-/** The names of the colours 1–4 (`Annotation.color`). */
+/** The names of the colours 1 to 4 (`Annotation.color`). */
 export const COLOURS = ['yellow', 'green', 'blue', 'pink'];
 
-/** A highlight's part in one block, as the page draws it: its dot at the first part, its
- *  end (`nt`) at the last. */
+/** The part of a highlight in one block, as the renderer draws it. The dot of a note is at the
+ *  first part, and the class `nt` is on the last. */
 export interface Piece {
   id: string;
   s: number;
@@ -36,12 +36,11 @@ export interface Piece {
   last: boolean;
 }
 
-/** A highlight's words: each block's a blank line apart (a line broken within a block, as
- *  verse is, as ` / `). */
+/** The text of a highlight. Blocks are separated by a blank line, and line breaks within a block
+ *  (verse) by ` / `. */
 export const quoteOf = (a: Pick<Annotation, 'ranges'>) => a.ranges.map(r => r.quote.replace(/\n/g, ' / ')).join('\n\n');
 
-/** A highlight saved before one could run over blocks (`ann.<id>`) had one range at its top: read
- *  as its one range. */
+/** Converts a highlight stored by an older version, which has a single range and no `ranges`. */
 function normal(a: Annotation & Partial<NoteAnchor>): Annotation {
   if (a.ranges?.length) return a;
   const { key, s, e, quote, prefix, suffix, pos, ...rest } = a;
@@ -51,17 +50,17 @@ function normal(a: Annotation & Partial<NoteAnchor>): Annotation {
   };
 }
 
-/** A stretch of a block's text. */
+/** A range of a block's text. */
 export interface Stretch {
   key: string;
   s: number;
   e: number;
 }
 
-/** Characters of context stored on either side of an anchor's text. */
+/** The number of characters of context that are stored on either side of an anchor's text. */
 const CONTEXT = 32;
-/** An anchor for [s, e) of a block's text `t`: the text and its context, by which it is found again
- *  in another version of the book. */
+/** An anchor for [s, e) of a block's text `t`: its text and context, by which it is found again in
+ *  another version of the book. */
 export const anchorOver = (t: string, key: string, s: number, e: number) => ({
   key,
   s,
@@ -71,8 +70,8 @@ export const anchorOver = (t: string, key: string, s: number, e: number) => ({
   suffix: t.slice(e, e + CONTEXT),
 });
 
-/** Whether an anchor's text, and the context stored with it, are where they were in a block whose
- *  text is `t`. If not, `Core.place` looks for them. */
+/** Whether the text and context of an anchor are still at its offsets in the block's text `t`. If
+ *  not, `Core.place` looks for them. */
 export const unmoved = (t: string | undefined, a: NoteAnchor) =>
   t !== undefined &&
   t.slice(a.s, a.e) === a.quote &&
@@ -81,7 +80,7 @@ export const unmoved = (t: string | undefined, a: NoteAnchor) =>
 
 export class Annotations {
   list: Annotation[] = [];
-  /** Each block's parts of highlights, in order. */
+  /** The parts of highlights in each block, in order. */
   private byKey = new Map<string, Piece[]>();
 
   constructor(
@@ -97,7 +96,7 @@ export class Annotations {
     return hit ? this.book.sections[hit[0]].blocks[hit[1]] : null;
   }
 
-  /** An anchor for [s, e) of a block, with how far through the book it is. */
+  /** An anchor for [s, e) of a block, including how far through the book it is. */
   range(key: string, s: number, e: number): NoteAnchor {
     return { ...anchorOver(this.block(key)!.t, key, s, e), pos: shareOf(this.book, this.keyIndex, key) };
   }
@@ -172,17 +171,17 @@ export class Annotations {
     return this.byKey.get(key);
   }
 
-  /** A highlight over `spans` (one stretch of each block a selection covers, in reading
-   *  order), each taken to whole words. It absorbs every highlight it overlaps in any of
-   *  them: their ranges join its own, their notes its note (a blank line apart), and it
-   *  keeps the earliest one's id (`was`: the one it is, if it was kept before). */
+  /** Adds a highlight over `spans`, the range of each block that a selection covers, in reading
+   *  order. Each range is extended to whole words. Highlights that it overlaps are merged into it:
+   *  it takes their ranges and notes (separated by blank lines), and the id of the oldest. `was` is
+   *  the same highlight as it was stored before, if there is one. */
   add(spans: Stretch[], color = 1, note = '', was?: Annotation): Annotation | null {
     const word = (c: string | undefined) => !!c && /[\p{L}\p{N}’'-]/u.test(c);
     const got: Stretch[] = [];
     for (let { key, s, e } of spans) {
       const b = this.block(key);
       if (!b || e <= s) continue;
-      // trim spaces at the edges of a selection, then take whole words
+      // Remove spaces at the ends of the selection, then extend it to whole words.
       while (s < e && /\s/.test(b.t[s])) s++;
       while (e > s && /\s/.test(b.t[e - 1])) e--;
       while (s > 0 && word(b.t[s - 1]) && word(b.t[s])) s--;
@@ -217,7 +216,7 @@ export class Annotations {
     return a;
   }
 
-  /** These and no others, each found as `place` finds the reader's own. */
+  /** Replaces all highlights with `all`, and looks for their text as `place` does. */
   async set(core: Core, all: Annotation[]) {
     const had = this.list;
     this.list = all;
@@ -227,7 +226,7 @@ export class Annotations {
       this.list = had;
       throw e;
     }
-    // (one made elsewhere may overlap another, as none made here does)
+    // Highlights made elsewhere may overlap, so each is added with `add`, which merges them.
     const placed = this.list.filter(a => !a.lost);
     this.list = this.list.filter(a => a.lost);
     for (const a of placed) this.add(a.ranges, a.color, a.note, a);
@@ -246,12 +245,12 @@ export class Annotations {
     this.save();
   }
 
-  /** The sections a highlight is in. */
+  /** The sections that a highlight is in. */
   sections(a: Annotation): number[] {
     return [...new Set(a.ranges.map(r => this.keyIndex.get(r.key)?.[0] ?? -1))].filter(s => s >= 0);
   }
 
-  /** Reading order, by where each begins: section, block, offset. */
+  /** The highlights in reading order, by where each begins. */
   ordered(): Annotation[] {
     return [...this.list].sort((a, b) => this.at(a.ranges[0]) - this.at(b.ranges[0]));
   }
