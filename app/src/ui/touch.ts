@@ -1,5 +1,5 @@
-/** A touch screen, and a phone's own ways: what is a touch screen, the page never zooming,
- *  what a phone's keyboard covers. */
+/** Touch screens: detects one, prevents the page from being zoomed, and tracks the area that an
+ *  on-screen keyboard covers. */
 import { ui } from '../state.svelte';
 
 /** Sets `ui.touch`, and the class `touchui` that the styles use, on a device whose pointer is a
@@ -19,17 +19,17 @@ export function watchTouch() {
   addEventListener('touchstart', mark, { once: true, passive: true });
 }
 
-/** Safari zooms the page on a pinch whatever `touch-action` says on some elements (its own
- *  gesture events come first): the page never zooms (tokens.css). */
+/** Prevents pinch zoom in Safari. Its gesture events come first, so on some elements it zooms
+ *  whatever `touch-action` is (tokens.css). */
 export function noPageZoom() {
   for (const t of ['gesturestart', 'gesturechange'] as const)
     document.addEventListener(t, e => e.preventDefault(), { passive: false });
 }
 
-/** What a phone's keyboard covers: iOS leaves a fixed page its full height and lays the
- *  keyboard over its foot (and may scroll the view to the field being typed in). The
- *  part still visible is given as `--vv-top` and `--kb` (from the top and the bottom), so
- *  dialogs sit above the keyboard rather than under it. */
+/** Sets `--vv-top` and `--kb`: how much of the window is not visible at the top and at the bottom,
+ *  while an on-screen keyboard is open. iOS does not make a page with fixed height smaller for the
+ *  keyboard, which covers its bottom, and it may scroll the view to the focused field. Dialogs use
+ *  the two variables to stay above the keyboard. */
 export function followKeyboard() {
   const vv = window.visualViewport;
   if (!vv) return;
