@@ -1,7 +1,6 @@
 // Checks that are specific to this repository, run by scripts/lint.sh:
 //
-//   - The importer's version is the same in Rust and TypeScript.
-//   - The line height of a chapter's head is the same in the engine and in reader.css.
+//   - Values that are written both in Rust and in TypeScript or CSS are the same (shared.mjs).
 //   - `env(safe-area-inset-*)` appears only in tokens.css; other files use the `--edge-*`
 //     variables, which are 0 when the book is not at the edge of the screen.
 //   - The lists of bundled fonts agree (fonts.mjs), as do those of hyphenation patterns (hyph.mjs).
@@ -13,6 +12,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { fontBreaches } from './fonts.mjs';
 import { hyphBreaches } from './hyph.mjs';
+import { sharedBreaches } from './shared.mjs';
 import { SHIPPED } from './shipped.mjs';
 import { join, relative } from 'node:path';
 
@@ -54,28 +54,13 @@ for (const f of [...sources, ...files(src, ['.css']), ...files(join(root, 'scrip
         bad.push(`${relative(root, f)}:${i + 1}: a comment line of ${l.length} characters, at most ${MAX_COMMENT}`);
     });
 
-// the importer's version, which the reader compares saved books with
-const version = (f, re) => re.exec(readFileSync(join(root, f), 'utf8'))?.[1];
-const rust = version('crates/ingest/src/lib.rs', /pub const VERSION: u32 = (\d+);/);
-const ts = version('app/src/core/types.ts', /export const IMPORTER_VERSION = (\d+);/);
-if (!rust || rust !== ts)
-  bad.push(`importer version: ${rust} in crates/ingest/src/lib.rs, ${ts} in app/src/core/types.ts; they must match`);
-
-// The line height of a chapter's head: the engine reserves rows for the head with it, and the
-// browser draws the head with it.
-const pressLeading = version('crates/press/src/lib.rs', /pub const HEAD_LEADING: f32 = ([\d.]+);/);
-const cssLeading = version('app/src/styles/reader.css', /\n\.chead \.hline \{[^}]*?\bfont: [^;]*?\/ ([\d.]+) [^;]*;/);
-if (!pressLeading || Number(pressLeading) !== Number(cssLeading))
-  bad.push(
-    `head line height: ${pressLeading} in crates/press/src/lib.rs (HEAD_LEADING), ${cssLeading} in app/src/styles/reader.css (.chead .hline); they must match`,
-  );
-
 // the safe areas
 const EDGES = 'app/src/styles/tokens.css';
 for (const f of files(src, ['.ts', '.svelte', '.css']))
   if (relative(root, f) !== EDGES && /env\(\s*safe-area/.test(readFileSync(f, 'utf8')))
     bad.push(`${relative(root, f)}: use var(--edge-…) instead of env(safe-area-…)`);
 
+bad.push(...sharedBreaches(root));
 bad.push(...(await fontBreaches(root)));
 bad.push(...hyphBreaches(root));
 
