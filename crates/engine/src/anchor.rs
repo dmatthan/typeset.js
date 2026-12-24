@@ -25,10 +25,12 @@ pub struct Anchor {
     pub s: u32,
     pub e: u32,
     pub quote: String,
+    /// The text before and after the quote. Empty at the edge of a paragraph, and None if it is not
+    /// known, as for a highlight that a page gives only as text.
     #[serde(default)]
-    pub prefix: String,
+    pub prefix: Option<String>,
     #[serde(default)]
-    pub suffix: String,
+    pub suffix: Option<String>,
     /// Position in the book, counted in blocks (0 to 1), if known.
     #[serde(default)]
     pub pos: Option<f32>,
@@ -213,7 +215,7 @@ impl<'a> Anchorer<'a> {
         let after = String::from_utf16_lossy(&u[a.e as usize..]);
         // The context is compared by characters only. If anything near the quote has changed, the
         // search below compares every candidate.
-        let ctx = tail_agree(&before, &a.prefix) + head_agree(&after, &a.suffix);
+        let ctx = tail_agree(&before, a.prefix.as_deref()?) + head_agree(&after, a.suffix.as_deref()?);
         let long = weight(&a.quote) >= LONG;
         (ctx >= if long { 1.2 } else { 1.8 }).then(|| Placed { key: a.key.clone(), s: a.s, e: a.e, how: How::Same })
     }
@@ -221,7 +223,7 @@ impl<'a> Anchorer<'a> {
     /// 2. The exact quote, in its block or anywhere else. If the quote is made of whole words, only
     ///    the blocks with its rarest word are searched. A match is accepted in one of these cases:
     ///
-    /// - It is the only match, and the quote is long.
+    /// - It is the only match, and the quote is long or has no context.
     /// - Its context agrees. The old key is not counted as evidence, because in a later version it
     ///   may belong to another paragraph.
     /// - It is a whole paragraph, the only one with this text, and near its old place.
@@ -270,7 +272,7 @@ impl<'a> Anchorer<'a> {
         } else {
             1.2
         };
-        ((count == 1 && note.long) || c >= enough).then(|| Placed {
+        ((count == 1 && (note.long || note.bare())) || c >= enough).then(|| Placed {
             key: format!("{:016x}", f.key),
             s: f.map[i],
             e: f.map[j],
@@ -356,15 +358,33 @@ struct Note {
     starts_word: bool,
     ends_word: bool,
     q: String,
-    pre: String,
-    suf: String,
-    /// The words of the context, at most five on each side, from the quote outwards.
-    pre_w: Vec<String>,
-    suf_w: Vec<String>,
+    before: Option<Side>,
+    after: Option<Side>,
+}
+
+/// The context on one side of a quote.
+struct Side {
+    text: String,
+    /// At most five words, from the quote outwards.
+    words: Vec<String>,
     /// Whether the context reached the edge of its paragraph, which it did if it is shorter than
     /// `EDGE`.
-    pre_edge: bool,
-    suf_edge: bool,
+    edge: bool,
+}
+
+impl Side {
+    fn new(context: &str, before: bool) -> Side {
+        let text = fold_ctx(context);
+        // The words are split here once. Those of the blocks are in the index, so nothing is split
+        // or allocated for a candidate.
+        let mut words: Vec<String> =
+            text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_string).collect();
+        if before {
+            words.reverse();
+        }
+        words.truncate(5);
+        Side { edge: !text.is_empty() && context.chars().count() < EDGE, text, words }
+    }
 }
 
 impl Note {
@@ -374,31 +394,24 @@ impl Note {
         if q.is_empty() {
             return None;
         }
-        let (pre, suf) = (fold_ctx(&a.prefix), fold_ctx(&a.suffix));
-        // The words of the context are split here once. Those of the blocks are in the index, so
-        // nothing is split or allocated for a candidate.
-        let pick = |t: &str, before: bool| -> Vec<String> {
-            let ws: Vec<&str> = t.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
-            let it: Vec<&str> =
-                if before { ws.iter().rev().take(5).copied().collect() } else { ws.iter().take(5).copied().collect() };
-            it.into_iter().map(str::to_string).collect()
-        };
+        let (prefix, suffix) = (a.prefix.as_deref(), a.suffix.as_deref());
         Some(Note {
             key: u64::from_str_radix(&a.key, 16).ok(),
             pos: a.pos,
             total: total as f32,
             long: weight(&a.quote) >= LONG,
-            whole: a.prefix.is_empty() && a.suffix.is_empty(),
-            starts_word: !joined(a.prefix.chars().next_back(), a.quote.chars().next()),
-            ends_word: !joined(a.quote.chars().next_back(), a.suffix.chars().next()),
-            pre_w: pick(&pre, true),
-            suf_w: pick(&suf, false),
-            pre_edge: !pre.is_empty() && a.prefix.chars().count() < EDGE,
-            suf_edge: !suf.is_empty() && a.suffix.chars().count() < EDGE,
+            whole: prefix.unwrap_or_default().is_empty() && suffix.unwrap_or_default().is_empty(),
+            starts_word: !joined(prefix.and_then(|p| p.chars().next_back()), a.quote.chars().next()),
+            ends_word: !joined(a.quote.chars().next_back(), suffix.and_then(|s| s.chars().next())),
+            before: prefix.map(|p| Side::new(p, true)),
+            after: suffix.map(|s| Side::new(s, false)),
             q,
-            pre,
-            suf,
         })
+    }
+
+    /// Whether nothing is known of the text around the quote.
+    fn bare(&self) -> bool {
+        self.before.is_none() && self.after.is_none()
     }
 
     /// The words of the quote.
@@ -437,20 +450,22 @@ impl Note {
     /// context reached the edge of its paragraph and the block has the same text up to its edge
     /// ("Oh!" said Syme.).
     fn ctx(&self, ix: &Index, f: &Folded, i: usize, j: usize) -> f32 {
-        let (pre, suf) = (&self.pre, &self.suf);
-        let clip_b = &f.text[f.text.floor_char_boundary(i.saturating_sub(pre.len() + 8))..i];
-        let clip_a = &f.text[j..f.text.ceil_char_boundary((j + suf.len() + 8).min(f.text.len()))];
-        let b = if self.pre_edge && f.text[..i] == **pre {
-            1.0
-        } else {
-            tail_agree(clip_b, pre).max(Note::agree_words(ix, f, &self.pre_w, i, true))
-        };
-        let e = if self.suf_edge && f.text[j..] == **suf {
-            1.0
-        } else {
-            head_agree(clip_a, suf).max(Note::agree_words(ix, f, &self.suf_w, j, false))
-        };
-        b + e
+        let before = self.before.as_ref().map(|Side { text, words, edge }| {
+            if *edge && f.text[..i] == **text {
+                return 1.0;
+            }
+            let near = &f.text[f.text.floor_char_boundary(i.saturating_sub(text.len() + 8))..i];
+            tail_agree(near, text).max(Note::agree_words(ix, f, words, i, true))
+        });
+        let after = self.after.as_ref().map(|Side { text, words, edge }| {
+            if *edge && f.text[j..] == **text {
+                return 1.0;
+            }
+            let near = &f.text[j..f.text.ceil_char_boundary((j + text.len() + 8).min(f.text.len()))];
+            head_agree(near, text).max(Note::agree_words(ix, f, words, j, false))
+        });
+        // A side that is not known counts as the other one.
+        before.or(after).unwrap_or(0.0) + after.or(before).unwrap_or(0.0)
     }
 
     /// How near a block is to the old place, from 0 to 2: one for the same key, and up to one for
@@ -564,8 +579,8 @@ mod tests {
             s: 0,
             e: 13,
             quote: "It fastens up".into(),
-            prefix: "day costume is quite warm, sir. ".into(),
-            suffix: " to the chin.”".into(),
+            prefix: Some("day costume is quite warm, sir. ".into()),
+            suffix: Some(" to the chin.”".into()),
             pos: Some(0.5),
         };
         let p = Anchorer::new(&b).place(&a);
@@ -574,7 +589,8 @@ mod tests {
 
     fn anchor(quote: &str, prefix: &str, suffix: &str, pos: f32) -> Anchor {
         let (key, e) = (format!("{:016x}", 99u64), quote.encode_utf16().count() as u32);
-        Anchor { key, s: 0, e, quote: quote.into(), prefix: prefix.into(), suffix: suffix.into(), pos: Some(pos) }
+        let (prefix, suffix) = (Some(prefix.into()), Some(suffix.into()));
+        Anchor { key, s: 0, e, quote: quote.into(), prefix, suffix, pos: Some(pos) }
     }
 
     /// Where an anchor is placed: the number of the paragraph, and the text there.
@@ -601,6 +617,24 @@ mod tests {
         let mut far = vec!["Something else was said."; 80];
         far[79] = "“No, never.”";
         assert_eq!(lands(&far, &a), None);
+    }
+
+    /// A highlight that a page gives without its context. A short text is found if it occurs once.
+    #[test]
+    fn a_text_without_context_is_found_where_it_occurs_once() {
+        let a = |quote: &str, prefix: Option<&str>| Anchor {
+            key: "0".into(),
+            quote: quote.into(),
+            prefix: prefix.map(Into::into),
+            ..Anchor::default()
+        };
+        let texts = ["The first words.", "The second words, and others.", "The last words, and others."];
+        assert_eq!(lands(&texts, &a("second words", None)), Some((2, "second words".into())));
+        assert_eq!(lands(&texts, &a("words, and others", None)), None);
+        // The text on one side is enough to tell two places apart.
+        assert_eq!(lands(&texts, &a("words, and others", Some("The last "))), Some((3, "words, and others".into())));
+        // An empty context is that of a whole paragraph, and is not the same as none.
+        assert_eq!(lands(&texts, &anchor("second words", "", "", 0.5)), None);
     }
 
     /// Chinese, Japanese and Thai have no spaces between words, so there are letters directly
