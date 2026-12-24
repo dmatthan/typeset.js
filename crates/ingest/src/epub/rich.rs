@@ -493,7 +493,7 @@ fn write(n: NodeRef<Node>, out: &mut String, ns: &str) {
 /// The publisher's rules that apply inside `e`, made safe to draw on any paper: no
 /// faces, colours, backgrounds, positions fixed to the page or links out; a border's
 /// colour follows the ink.
-pub(crate) fn styles_for(e: &ElementRef, rules: &[(String, String)]) -> String {
+fn styles_for<'a>(e: &ElementRef, rules: impl IntoIterator<Item = &'a (String, String)>) -> String {
     let inside: Vec<ElementRef> = std::iter::once(*e).chain(e.descendent_elements()).collect();
     let mut out = String::new();
     for (sel, decls) in rules {
@@ -533,7 +533,7 @@ fn is_colour_name(w: &str) -> bool {
 }
 
 /// A rich block as stored: the element and its styles, in one XHTML fragment.
-pub(crate) fn fragment(e: &ElementRef, rules: &[(String, String)]) -> String {
+pub(crate) fn fragment<'a>(e: &ElementRef, rules: impl IntoIterator<Item = &'a (String, String)>) -> String {
     let css = styles_for(e, rules);
     format!("<div class=\"typeset-rich\"><style>{}</style>{}</div>", esc(&css, false).replace("&gt;", ">"), xhtml(e))
 }

@@ -83,7 +83,7 @@ pub(super) struct Extractor {
 
 /// What inline text collection notices besides the text.
 pub(super) struct Inl<'a, 'e> {
-    pub(super) path: &'a str,
+    pub(super) doc: &'a Doc,
     pub(super) ids: Vec<(String, bool)>,
     pub(super) met: Vec<Met<'e>>,
 }
@@ -314,7 +314,7 @@ impl Extractor {
                     if e.attr("id") == Some("pg-header")
                         || e.attr("id") == Some("pg-footer")
                         || has_class(&e, SKIP_CLASSES)
-                        || css::hidden(&e)
+                        || self.doc.styles.hidden(&e)
                     {
                         continue;
                     }
@@ -363,7 +363,7 @@ impl Extractor {
                             self.flush_para(ctx);
                             self.check_target(&e);
                         }
-                        let mut cx = Inl { path: &self.doc.path, ids: vec![], met: vec![] };
+                        let mut cx = Inl { doc: &self.doc, ids: vec![], met: vec![] };
                         let p = self.para.get_or_insert_with(TextBuilder::new);
                         inline_element(e, p, 0, &mut cx);
                         let Inl { ids, met, .. } = cx;
@@ -399,7 +399,7 @@ impl Extractor {
         }
         for n in notes {
             let mut b = TextBuilder::new();
-            let mut cx = Inl { path: &self.doc.path, ids: vec![], met: vec![] };
+            let mut cx = Inl { doc: &self.doc, ids: vec![], met: vec![] };
             inline(n, &mut b, 0, &mut cx);
             self.refs.asides.insert(self.doc.place(n.value().id().unwrap_or_default()), b.finish_with_links());
         }
@@ -408,8 +408,8 @@ impl Extractor {
 
     /// Text collected inline from `e`, with what it noticed absorbed.
     pub(super) fn collect(&mut self, e: ElementRef, b: &mut TextBuilder, st: u8) {
-        let st = css::apply(st, css::of(&e));
-        let mut cx = Inl { path: &self.doc.path, ids: vec![], met: vec![] };
+        let st = css::apply(st, self.doc.styles.of(&e));
+        let mut cx = Inl { doc: &self.doc, ids: vec![], met: vec![] };
         inline(e, b, st, &mut cx);
         let Inl { ids, met, .. } = cx;
         self.absorb(ids, met);
@@ -433,7 +433,7 @@ impl Extractor {
         });
         // (a quotation in a list's item is a quotation, a list in a quotation a list)
         let ctx = match name {
-            "li" => Ctx { quote: false, item: Some(self.lists.item(&e)), ..ctx },
+            "li" => Ctx { quote: false, item: Some(self.lists.item(&e, self.doc.styles.of(&e).marks)), ..ctx },
             "blockquote" => Ctx { quote: true, item: None, ..ctx },
             "hgroup" => Ctx { hgroup: true, ..ctx },
             _ => ctx,
@@ -446,8 +446,8 @@ impl Extractor {
             return self.flush_para(ctx);
         }
         // (a browser's own margins: an em around a list, none around one in another)
-        let (p, own) = (css::of(&e), if ctx.item.is_some() { 0.0 } else { 1.0 });
-        self.lists.begin(&e);
+        let (p, own) = (self.doc.styles.of(&e), if ctx.item.is_some() { 0.0 } else { 1.0 });
+        self.lists.begin(&e, p.marks);
         self.spacing.begin(p.margin_top.unwrap_or(own));
         self.walk(e, ctx);
         self.flush_para(ctx);
@@ -469,7 +469,7 @@ impl Extractor {
     /// An `hr`: a line of the width and alignment that the book gives, by default centred and as
     /// wide as the text, as in a browser. If its border is hidden, it is the reader's own break.
     fn rule(&mut self, e: ElementRef) {
-        let p = css::of(&e);
+        let p = self.doc.styles.of(&e);
         if self.push(Kind::Break, TextBuilder::new()).is_some() && p.border.unwrap_or(true) {
             let rule = typeset_model::Rule {
                 width: p.width.unwrap_or(1.0).clamp(0.05, 1.0),
@@ -489,11 +489,11 @@ impl Extractor {
             .collect::<Vec<_>>()
             .iter()
             .rev()
-            .fold(0, |st, a| css::apply(st, css::of(a)));
+            .fold(0, |st, a| css::apply(st, self.doc.styles.of(a)));
         let mut b = TextBuilder::new();
         self.collect(e, &mut b, inherited);
         if self.push(Kind::H, b).is_some() {
-            let m = head_metrics(&e);
+            let m = head_metrics(&e, &self.doc.styles);
             self.spacing.leave(m.below);
             self.last_raw().head = Some(m);
         }
@@ -525,9 +525,9 @@ impl Extractor {
     fn text(&mut self, e: ElementRef, name: &str, ctx: Ctx) {
         let mut b = TextBuilder::new();
         self.collect(e, &mut b, 0);
-        let kind = kind_of(e, ctx);
+        let p = self.doc.styles.of(&e);
+        let kind = kind_of(e, ctx, p.align);
         let pushed = self.push(kind, b).is_some();
-        let p = css::of(&e);
         if pushed && kind == Kind::P {
             self.setting(e, &p);
         }
@@ -543,24 +543,16 @@ impl Extractor {
     /// after margins collapse, and whether it is ragged in a justified text. Also counts its line
     /// height towards the book's.
     fn setting(&mut self, e: ElementRef, p: &css::Props) {
-        let indent = std::iter::once(e)
-            .chain(e.ancestors().filter_map(ElementRef::wrap))
-            .find_map(|a| css::of(&a).indent)
-            .unwrap_or(0.0);
+        let styles = &self.doc.styles;
+        let indent = styles.inherited(&e, |p| p.indent).unwrap_or(0.0);
+        let leading = styles.inherited(&e, |p| p.leading).unwrap_or(0.0);
         let above = self.spacing.above(p.margin_top.unwrap_or(1.0));
-        let aligned = |from: ElementRef| {
-            std::iter::once(from).chain(from.ancestors().filter_map(ElementRef::wrap)).find_map(|a| css::of(&a).align)
-        };
+        let aligned = |e: ElementRef| styles.inherited(&e, |p| p.align);
         let body = e.ancestors().filter_map(ElementRef::wrap).find(|a| a.value().name() == "body");
         let ragged = aligned(e) == Some(3) && body.is_some_and(|b| aligned(b) == Some(0));
         let block = self.last();
         block.set = Some(typeset_model::Setting { indent, above, ragged });
         let bytes = block.text.len();
-        // (line-height inherited too, from as far as the root)
-        let leading = std::iter::once(e)
-            .chain(e.ancestors().filter_map(ElementRef::wrap))
-            .find_map(|a| css::of(&a).leading)
-            .unwrap_or(0.0);
         self.spacing.count(leading, bytes);
     }
 }
@@ -571,7 +563,7 @@ impl Extractor {
 /// element it opens (a group, a section; their margins are dropped at the page's top, where
 /// a head is); below, the largest bottom margin (margins meet, as a browser's do) and every
 /// bottom padding, of the heading and of each element it closes. Each in its own em.
-fn head_metrics(e: &ElementRef) -> HeadMetrics {
+fn head_metrics(e: &ElementRef, styles: &css::Styles) -> HeadMetrics {
     // the browser's: size and margins, h1 to h6
     const UA: [(f32, f32); 6] = [(2.0, 0.67), (1.5, 0.83), (1.17, 1.0), (1.0, 1.33), (0.83, 1.67), (0.67, 2.33)];
     let ua = |el: &ElementRef| heading_level(el.value().name()).map(|d| UA[d - 1]);
@@ -584,7 +576,7 @@ fn head_metrics(e: &ElementRef) -> HeadMetrics {
     let mut sizes = vec![1.0f32; chain.len()];
     let mut acc = 1.0;
     for i in (0..chain.len()).rev() {
-        acc *= css::of(&chain[i]).size.or(ua(&chain[i]).map(|u| u.0)).unwrap_or(1.0);
+        acc *= styles.of(&chain[i]).size.or(ua(&chain[i]).map(|u| u.0)).unwrap_or(1.0);
         sizes[i] = acc;
     }
     // (an element opens its parent only as its first, and closes it only as its last)
@@ -592,21 +584,16 @@ fn head_metrics(e: &ElementRef) -> HeadMetrics {
     let closes = |i: usize| i == 0 || !chain[i - 1].next_siblings().any(|s| ElementRef::wrap(s).is_some());
     let above = (0..chain.len())
         .take_while(|&i| opens(i))
-        .map(|i| css::of(&chain[i]).padding_top.unwrap_or(0.0) * sizes[i])
+        .map(|i| styles.of(&chain[i]).padding_top.unwrap_or(0.0) * sizes[i])
         .sum();
     let (mut margin, mut padding) = (0f32, 0f32);
     for i in (0..chain.len()).take_while(|&i| closes(i)) {
-        let p = css::of(&chain[i]);
+        let p = styles.of(&chain[i]);
         margin = margin.max(p.margin_bottom.or(ua(&chain[i]).map(|u| u.1)).unwrap_or(0.0) * sizes[i]);
         padding += p.padding_bottom.unwrap_or(0.0) * sizes[i];
     }
-    // (text-align inherited, from as far as the root; the start where nothing says, or
-    // justified, which a heading's line cannot be)
-    let align = std::iter::once(*e)
-        .chain(e.ancestors().filter_map(ElementRef::wrap))
-        .find_map(|a| css::of(&a).align)
-        .filter(|a| matches!(a, 1 | 2))
-        .unwrap_or(0);
+    // at the start unless centred or at the end, as a heading's line is not justified
+    let align = styles.inherited(e, |p| p.align).filter(|a| matches!(a, 1 | 2)).unwrap_or(0);
     HeadMetrics { size: sizes[0], above, below: margin + padding, align }
 }
 
@@ -635,13 +622,13 @@ pub(super) fn inline<'e>(e: ElementRef<'e>, b: &mut TextBuilder, st: u8, cx: &mu
 fn inline_element<'e>(c: ElementRef<'e>, b: &mut TextBuilder, st: u8, cx: &mut Inl<'_, 'e>) {
     let n = c.value().name().to_ascii_lowercase();
     if let Some(id) = c.value().id() {
-        cx.ids.push((format!("{}#{}", cx.path, id), notelike(&c)));
+        cx.ids.push((cx.doc.place(id), notelike(&c)));
     }
     if n == "img" || n == "image" {
-        cx.met.extend(image_src(&c, cx.path).map(|p| Met::Picture(p, c.id())));
+        cx.met.extend(image_src(&c, &cx.doc.path).map(|p| Met::Picture(p, c.id())));
         return;
     }
-    if SKIP.contains(&n.as_str()) || has_class(&c, SKIP_CLASSES) || css::hidden(&c) {
+    if SKIP.contains(&n.as_str()) || has_class(&c, SKIP_CLASSES) || cx.doc.styles.hidden(&c) {
         return;
     }
     // a drawing, or the pictures an SVG only frames
@@ -649,7 +636,7 @@ fn inline_element<'e>(c: ElementRef<'e>, b: &mut TextBuilder, st: u8, cx: &mut I
         cx.met.extend(
             c.descendent_elements()
                 .filter(|d| d.value().name() == "image")
-                .filter_map(|d| image_src(&d, cx.path).map(|p| Met::Picture(p, d.id()))),
+                .filter_map(|d| image_src(&d, &cx.doc.path).map(|p| Met::Picture(p, d.id()))),
         );
         if rich::is_figure_svg(&c) {
             cx.met.push(Met::Drawn(c));
@@ -667,7 +654,7 @@ fn inline_element<'e>(c: ElementRef<'e>, b: &mut TextBuilder, st: u8, cx: &mut I
     }
     // (another kind of object gives way to what is inside it)
     if n == "object" && c.attr("type").is_some_and(|t| t.starts_with("image/")) {
-        cx.met.extend(image_src(&c, cx.path).map(|p| Met::Picture(p, c.id())));
+        cx.met.extend(image_src(&c, &cx.doc.path).map(|p| Met::Picture(p, c.id())));
         return;
     }
     // a reading (ruby) follows what it is over in parentheses, unless the book gives its own
@@ -705,8 +692,8 @@ fn inline_element<'e>(c: ElementRef<'e>, b: &mut TextBuilder, st: u8, cx: &mut I
         }
         _ => st,
     };
-    let s = css::apply(s, css::of(&c));
-    let link = if n == "a" { link_of(&c, cx.path) } else { None };
+    let s = css::apply(s, cx.doc.styles.of(&c));
+    let link = if n == "a" { link_of(&c, &cx.doc.path) } else { None };
     let linked = link.is_some();
     if let Some(l) = link {
         b.begin_link(l);
@@ -725,8 +712,7 @@ fn inline_element<'e>(c: ElementRef<'e>, b: &mut TextBuilder, st: u8, cx: &mut I
 
 /// What a block of text is: the publisher's alignment where a style sheet gives it, else
 /// what its class says.
-fn kind_of(e: ElementRef, ctx: Ctx) -> Kind {
-    let align = css::of(&e).align;
+fn kind_of(e: ElementRef, ctx: Ctx, align: Option<u8>) -> Kind {
     let class = |words: &[&str]| {
         e.value().classes().flat_map(|c| c.split(|c: char| !c.is_alphabetic())).any(|w| words.contains(&w))
     };

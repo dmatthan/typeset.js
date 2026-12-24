@@ -10,6 +10,7 @@ use ego_tree::{NodeId, NodeRef};
 use scraper::{ElementRef, Html, Node};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{Cursor, Read};
+use std::rc::Rc;
 use typeset_model::{Block, Head, HeadLine, Kind, Meta, Section, SectionKind, style};
 
 mod blocks;
@@ -265,8 +266,7 @@ fn extract(z: &mut Zip, spine: &[package::Spot], apart: &[package::Spot], toc: &
         m.entry(t.file.as_str()).or_default().push(t);
         m
     });
-    let mut sheets: HashMap<String, css::Sheet> = HashMap::new();
-    let mut raw_sheets: HashMap<String, Vec<(String, String)>> = HashMap::new();
+    let mut sheets = HashMap::new();
     for (i, package::Spot { path, source }) in spine.iter().chain(apart).enumerate() {
         let (apart, named) = (i >= spine.len(), toc_by_file.contains_key(path.as_str()));
         if apart && !named && !ex.refs.lead_to(path) {
@@ -278,39 +278,6 @@ fn extract(z: &mut Zip, spine: &[package::Spot], apart: &[package::Spot], toc: &
         if apart && !named && elements(&doc, "body").next().is_some_and(|b| text_of(b).is_empty()) {
             continue;
         }
-        // the publisher's styles, as far as they hide text or style it (css.rs): the
-        // sheets the document links, each read once, then its own <style> elements
-        let mut own: Vec<css::Sheet> = Vec::new();
-        let mut linked: Vec<String> = Vec::new();
-        for l in elements(&doc, "link") {
-            if l.attr("rel").is_some_and(|r| r.to_ascii_lowercase().contains("stylesheet"))
-                && let Some(h) = l.attr("href")
-            {
-                let p = resolve(path, split_href(h).0);
-                if !sheets.contains_key(&p) {
-                    let parsed = z.text(&p).map(|t| css::parse_sheet(&t)).unwrap_or_default();
-                    sheets.insert(p.clone(), parsed);
-                }
-                linked.push(p);
-            }
-        }
-        for st in elements(&doc, "style") {
-            own.push(css::parse_sheet(&st.text().collect::<String>()));
-        }
-        let all: Vec<&css::Sheet> = linked.iter().filter_map(|p| sheets.get(p)).chain(own.iter()).collect();
-        css::set(css::cascade(&doc, &all));
-        let mut rules: Vec<(String, String)> = linked
-            .iter()
-            .flat_map(|p| {
-                raw_sheets
-                    .entry(p.clone())
-                    .or_insert_with(|| z.text(p).map(|t| css::raw_rules(&t)).unwrap_or_default())
-                    .clone()
-            })
-            .collect();
-        for st in elements(&doc, "style") {
-            rules.extend(css::raw_rules(&st.text().collect::<String>()));
-        }
         let body = elements(&doc, "body").next().unwrap_or(doc.root_element());
         // the document's own semantics: its body's, or its first section's
         let matter = apart
@@ -320,7 +287,7 @@ fn extract(z: &mut Zip, spine: &[package::Spot], apart: &[package::Spot], toc: &
                 .filter_map(ElementRef::wrap)
                 .find(|e| matches!(e.value().name(), "section" | "article"))
                 .is_some_and(|e| matter_of(&e));
-        ex.doc = Doc::new(path, matter, rules);
+        ex.doc = Doc::new(path, matter, styles_of(z, &doc, path, &mut sheets));
         if let Some(es) = toc_by_file.get(path.as_str()) {
             for e in es {
                 match &e.frag {
@@ -337,8 +304,24 @@ fn extract(z: &mut Zip, spine: &[package::Spot], apart: &[package::Spot], toc: &
         ex.flush_para(Ctx::default());
         ex.sources.push(source::filled(source, &doc, &src, &ex.doc.origins));
     }
-    css::set(ById::default());
     ex
+}
+
+/// The styles of the document at `path`: the sheets it links, then its own `style` elements. Linked
+/// sheets are kept in `read` by path, as the documents of a book mostly link the same ones.
+fn styles_of(z: &mut Zip, doc: &Html, path: &str, read: &mut HashMap<String, Rc<css::Sheet>>) -> css::Styles {
+    let mut sheets = Vec::new();
+    for link in elements(doc, "link") {
+        if link.attr("rel").is_some_and(|r| r.to_ascii_lowercase().contains("stylesheet"))
+            && let Some(href) = link.attr("href")
+        {
+            let sheet = read.entry(resolve(path, split_href(href).0));
+            let sheet = sheet.or_insert_with_key(|file| css::parse_sheet(&z.text(file).unwrap_or_default()).into());
+            sheets.push(sheet.clone());
+        }
+    }
+    sheets.extend(elements(doc, "style").map(|e| css::parse_sheet(&e.text().collect::<String>()).into()));
+    css::Styles::new(doc, sheets)
 }
 
 fn split_href(h: &str) -> (&str, Option<String>) {

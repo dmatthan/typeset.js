@@ -1,7 +1,7 @@
 //! An EPUB's lists: the lists the walk is in, and what marks the item it is at, as a browser
 //! counts (HTML's `start`, `reversed`, `value` and `type`, the style sheets' `list-style`).
 
-use super::{ElementRef, css};
+use super::ElementRef;
 use crate::lists::{BULLET, DEEPEST, Marks, Numerals};
 use typeset_model::Item;
 
@@ -19,7 +19,8 @@ struct List {
 }
 
 impl Lists {
-    pub(super) fn begin(&mut self, e: &ElementRef) {
+    /// Begins a list, whose styles may give it markers (`styled`).
+    pub(super) fn begin(&mut self, e: &ElementRef, styled: Option<Marks>) {
         let number = |a: &str| e.attr(a).and_then(|v| v.trim().parse::<i32>().ok());
         let ordered = e.value().name() == "ol";
         let step = if ordered && e.attr("reversed").is_some() { -1 } else { 1 };
@@ -35,7 +36,7 @@ impl Lists {
         self.open.push(List {
             next: number("start").unwrap_or_else(|| if step < 0 { items() } else { 1 }),
             step,
-            marks: css::of(e).marks.unwrap_or(its_own),
+            marks: styled.unwrap_or(its_own),
         });
     }
 
@@ -43,14 +44,13 @@ impl Lists {
         self.open.pop();
     }
 
-    /// An item begun: how deep it is.
-    pub(super) fn item(&mut self, e: &ElementRef) -> u8 {
-        let said = css::of(e).marks;
+    /// Begins an item, whose own styles may give it a marker (`styled`). Returns its depth.
+    pub(super) fn item(&mut self, e: &ElementRef, styled: Option<Marks>) -> u8 {
         self.marker = Some(match self.open.last_mut() {
             Some(list) => {
                 let n = e.attr("value").and_then(|v| v.trim().parse().ok()).unwrap_or(list.next);
                 list.next = n.saturating_add(list.step);
-                said.unwrap_or(list.marks).of(n)
+                styled.unwrap_or(list.marks).of(n)
             }
             None => BULLET.into(),
         });

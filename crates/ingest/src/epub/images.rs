@@ -74,6 +74,6 @@ fn drawing(bytes: &[u8]) -> Option<String> {
     if [px("width"), px("height")].into_iter().flatten().any(|v| v < 24.0) {
         return None;
     }
-    let rules: Vec<_> = elements(&doc, "style").flat_map(|s| css::raw_rules(&s.text().collect::<String>())).collect();
-    Some(rich::fragment(&svg, &rules))
+    let own: Vec<_> = elements(&doc, "style").map(|s| css::parse_sheet(&s.text().collect::<String>())).collect();
+    Some(rich::fragment(&svg, own.iter().flat_map(|s| &s.written)))
 }

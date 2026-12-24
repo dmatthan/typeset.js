@@ -1,7 +1,7 @@
 //! What the walk through an EPUB's documents (xhtml.rs, `Extractor`) keeps as it goes, by
 //! what each part is for: the document being read, ids and the links to them, pictures, and
 //! the space between blocks. Each keeps its own rules in its methods.
-use super::rich;
+use super::{css, rich};
 use crate::builder::Origin;
 use ego_tree::NodeId;
 use scraper::ElementRef;
@@ -40,8 +40,7 @@ pub(super) struct Doc {
     pub(super) matter: bool,
     /// Ids where an entry of the table of contents begins → the entry's label, until met.
     pub(super) targets: HashMap<String, String>,
-    /// The rules of its styles, as written, for its rich blocks.
-    rules: Vec<(String, String)>,
+    pub(super) styles: css::Styles,
     /// The hash of its path and the number of blocks read so far, which block keys are made from.
     hash: u64,
     blocks: u64,
@@ -50,9 +49,9 @@ pub(super) struct Doc {
 }
 
 impl Doc {
-    pub(super) fn new(path: &str, matter: bool, rules: Vec<(String, String)>) -> Doc {
+    pub(super) fn new(path: &str, matter: bool, styles: css::Styles) -> Doc {
         let hash = crate::fnv64(path.as_bytes());
-        Doc { path: path.to_string(), matter, rules, hash, ..Doc::default() }
+        Doc { path: path.to_string(), matter, styles, hash, ..Doc::default() }
     }
 
     /// The key of the next block (its place in the document).
@@ -68,7 +67,7 @@ impl Doc {
 
     /// An element of it as XHTML of its own, with the rules that style it.
     pub(super) fn fragment(&self, e: &ElementRef) -> String {
-        rich::fragment(e, &self.rules)
+        rich::fragment(e, self.styles.written())
     }
 }
 
