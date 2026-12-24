@@ -1,5 +1,7 @@
 /** The surface: the columns in view on the page, a few built ahead of the motion, and the
  *  track that moves them. */
+import { across, slot, type Metrics } from './geometry';
+import type { Strip } from './strip';
 import { fitColumn } from './verify';
 
 /** How far ahead of the motion columns must exist, seconds: the compositor draws the move
@@ -26,8 +28,6 @@ function whenIdle(f: () => void): () => void {
     clearTimeout(t);
   };
 }
-import { across, slot, type Metrics } from './geometry';
-import type { Strip } from './strip';
 
 export interface RenderSource {
   strip: Strip;
@@ -178,13 +178,6 @@ export class Surface {
   private quiet() {
     clearTimeout(this.settle);
     this.unidle();
-  }
-
-  ensure(lo: number, hi: number) {
-    const { strip } = this.src();
-    lo = Math.max(0, lo);
-    hi = Math.min(strip.N - 1, hi);
-    for (let col = lo; col <= hi; col++) if (!this.cols.has(col)) this.make(col);
   }
 
   private make(col: number) {

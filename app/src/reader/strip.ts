@@ -143,14 +143,14 @@ export class Strip {
   }
 
   /** The lines of global column col, if it is a laid-out text column. */
-  linesAt(col: number): { sl: SecLayout; from: number; to: number; sec: number; local: number } | null {
+  linesAt(col: number): { sl: SecLayout; from: number; to: number; sec: number } | null {
     const it = this.itemAt(col);
     if (!it || it.type !== 'sect') return null;
     const sl = this.layouts.get(it.sec);
     if (!sl) return null;
     const local = col - it.start;
     if (local >= sl.cols) return null;
-    return { sl, from: sl.colStart[local], to: sl.colStart[local + 1], sec: it.sec, local };
+    return { sl, from: sl.colStart[local], to: sl.colStart[local + 1], sec: it.sec };
   }
 
   anchorAt(col: number): Anchor | null {
@@ -189,8 +189,6 @@ export class Strip {
     const it = this.items.find(i => i.type === a.leaf && i.sec === a.sec);
     if (it) return it.start + Math.min(Math.max(0, a.off || 0), it.n - 1);
     if (a.leaf === 'colophon') return this.N - 1;
-    // a place saved beside a leaf there is no more (a chapter's end): the next chapter
-    if (a.leaf !== 'sect' && a.leaf !== 'title') return this.secStart[a.sec + 1] ?? this.N - 1;
     return this.secStart[a.sec] ?? 0;
   }
 

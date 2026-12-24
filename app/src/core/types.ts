@@ -233,7 +233,7 @@ export interface Core {
   layout(id: string, sections: number[], p: LayoutParams, files: FontFile[]): Promise<ArrayBuffer>;
   /** A book, and all that is kept with it, removed. */
   remove(id: string): Promise<void>;
-  /** Find in book: `[total, phrase, (sec, block, s, e, near) × hits]`, UTF-16 offsets. */
+  /** Find in book: `[total, phrase, (sec, block, s, e) × hits]`, UTF-16 offsets. */
   find(id: string, query: string, limit: number): Promise<Uint32Array>;
   /** Places notes on a book as it is now (changed by its author, or read again): where
    *  each belongs and how it was found (see crates/engine/src/anchor.rs). */

@@ -9,9 +9,12 @@ mod letters;
 
 use rustc_hash::FxHashMap;
 use std::rc::Rc;
-use std::sync::Arc;
+use typeset_press::hyph::Patterns;
+use typeset_press::{Family, Press, SectionLayout, Typeface, Typo};
+
 pub use typeset_model::Book;
 pub use typeset_press::{Params, Ruler};
+
 /// What the importer makes of a file, as a number (`typeset_ingest::VERSION`).
 pub const IMPORTER_VERSION: u32 = typeset_ingest::VERSION;
 
@@ -20,8 +23,6 @@ pub fn book_id(bytes: &[u8], chapters: Option<(usize, usize)>) -> String {
     let id = typeset_ingest::id_of(bytes);
     chapters.map_or(id.clone(), |(from, to)| format!("{id}-{from}-{to}"))
 }
-use typeset_press::hyph::Patterns;
-use typeset_press::{Family, Press, SectionLayout, Typeface, Typo};
 
 /// What the reader asks a layout for: the page geometry and the theme's type. Every field,
 /// as `LayoutParams` sends it (app/src/core/types.ts): one missing, or one this does not
@@ -58,13 +59,6 @@ pub struct Request {
     pub link_runs: bool,
 }
 
-fn body() -> f32 {
-    typeset_press::shape::BODY_WGHT
-}
-fn bold() -> f32 {
-    typeset_press::shape::BOLD_WGHT
-}
-
 impl Request {
     pub fn plain(size: f32, measure: f32, rows: u32) -> Request {
         Request {
@@ -79,8 +73,8 @@ impl Request {
             app_units: false,
             font: vec![],
             sans: false,
-            wght: body(),
-            bold: bold(),
+            wght: typeset_press::shape::BODY_WGHT,
+            bold: typeset_press::shape::BOLD_WGHT,
             ls: 0.0,
             ws: 0.0,
             axes: vec![],
@@ -143,7 +137,7 @@ impl Layouts {
 }
 
 pub struct Engine {
-    families: FxHashMap<String, Arc<Family>>,
+    families: FxHashMap<String, Rc<Family>>,
     /// One press per typeface (fallback chain).
     presses: FxHashMap<Vec<String>, Press>,
     books: FxHashMap<String, Book>,
@@ -206,7 +200,7 @@ impl Engine {
     /// Adds a font file to a family (created on first use).
     pub fn add_font(&mut self, family: &str, bytes: Vec<u8>) -> Result<(), String> {
         let fam = self.families.entry(family.to_string()).or_default();
-        if !Arc::make_mut(fam).add(bytes) {
+        if !Rc::make_mut(fam).add(bytes) {
             return Err(format!("a font file for {family} could not be read"));
         }
         // anything set with this family is stale (another part changes every chain it joins)
@@ -322,15 +316,15 @@ impl Engine {
     }
 
     /// Finds `query` in a book. Encoded as u32s, offsets UTF-16 within the block:
-    /// `[total, phrase, (sec, block, s, e, near) × hits]`.
+    /// `[total, phrase, (sec, block, s, e) × hits]`.
     pub fn find(&mut self, id: &str, query: &str, limit: usize) -> Option<Vec<u32>> {
         let book = self.books.get(id)?;
         let ix = self.finders.entry(id.to_string()).or_insert_with(|| find::Index::build(book));
         let f = ix.find(query, limit);
-        let mut out = Vec::with_capacity(2 + f.hits.len() * 5);
+        let mut out = Vec::with_capacity(2 + f.hits.len() * 4);
         out.extend([f.total, f.phrase as u32]);
         for h in f.hits {
-            out.extend([h.sec, h.block, h.s, h.e, h.near as u32]);
+            out.extend([h.sec, h.block, h.s, h.e]);
         }
         Some(out)
     }

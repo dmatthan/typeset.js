@@ -1,7 +1,7 @@
 <script lang="ts">
   /** Before a link leaves the book: where it goes, and Open or Cancel (References.openLink). */
   import { shell } from '../core/shell';
-  import { toast, ui } from '../state.svelte';
+  import { ui } from '../state.svelte';
   import Dialog from './Dialog.svelte';
 
   const url = ui.leaving,
@@ -14,7 +14,7 @@
   };
   function open() {
     close();
-    if (!shell.openLink(url)) toast('This link can’t be opened.');
+    window.open(u!.href, '_blank', 'noopener,noreferrer');
   }
 </script>
 

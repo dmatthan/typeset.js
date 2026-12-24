@@ -24,7 +24,6 @@ export class Appearance {
   appUnits = false;
   spaceKern: 0 | 1 | 2 = 0;
   linkRuns = false;
-  calibErr = 0;
   constructor(private r: Reader) {}
 
   isDark() {
@@ -115,7 +114,6 @@ export class Appearance {
     this.appUnits = cal.appUnits;
     this.spaceKern = cal.spaceKern;
     this.linkRuns = cal.linkRuns;
-    this.calibErr = cal.err;
   }
 
   /** Calibrates `look` at `M` on a probe host of its own (the page keeps its style), in

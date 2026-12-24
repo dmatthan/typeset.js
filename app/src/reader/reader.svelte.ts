@@ -136,7 +136,6 @@ export class Reader {
       isLeaf: col => this.strip!.itemAt(col)?.type !== 'sect',
     }));
     this.motion = new Motion({
-      min: () => 0,
       max: () => Math.max(0, (this.strip?.N ?? 1) - (this.M?.N ?? 1)),
       spread: () => this.M?.N ?? 1,
       reduced: reduceMotion,
@@ -149,13 +148,13 @@ export class Reader {
     this.input = new ReaderInput(this);
     window.addEventListener('pagehide', () => {
       this.flush();
-      void flushKV();
+      flushKV();
     });
     // (a phone switching apps hides the page without leaving it)
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'hidden') return;
       this.flush();
-      void flushKV();
+      flushKV();
     });
     new ResizeObserver(() => this.placeChanged()).observe(stage);
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.coloursChanged());
@@ -257,7 +256,7 @@ export class Reader {
     try {
       const book = await this.core.open(id);
       performance.mark('open:book');
-      await readAgain(id);
+      readAgain(id);
       this.book = book;
       themes.leading = book.leading;
       await this.images.measure(book).catch(() => {});

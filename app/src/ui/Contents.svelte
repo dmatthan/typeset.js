@@ -273,7 +273,7 @@
     font-size: var(--t-m);
   }
   .row .p {
-    font-size: var(--t-xs);
+    font-size: var(--t-s);
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
   }
@@ -322,7 +322,7 @@
   }
   h3 {
     margin: 10px 10px 0;
-    font: 600 var(--t-xs) / 1.3 var(--f-ui);
+    font: 600 var(--t-s) / 1.3 var(--f-ui);
     color: var(--ink-3);
   }
   .item {
@@ -362,7 +362,7 @@
     border: 0;
     background: none;
     padding: 0;
-    font: 500 var(--t-xs) / 1.6 var(--f-ui);
+    font: 500 var(--t-s) / 1.6 var(--f-ui);
     color: var(--accent);
     cursor: pointer;
   }
@@ -410,7 +410,7 @@
   }
   .bmk .p,
   .bmk .d {
-    font-size: var(--t-xs);
+    font-size: var(--t-s);
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
   }
