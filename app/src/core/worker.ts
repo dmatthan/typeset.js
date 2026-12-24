@@ -69,8 +69,8 @@ async function ensure(id: string) {
 }
 
 const ops = {
-  /** Imports a file. This runs in a worker of its own, which is ended afterwards (web.ts). If the
-   *  book is one of those in `has`, it is not imported, and only its id is returned. */
+  /** Imports a file. This runs in a worker of its own, which is ended afterwards (engine.ts). If
+   *  the book is one of those in `has`, it is not imported, and only its id is returned. */
   async read(bytes: Uint8Array, name: string, chapters?: [number, number], has: string[] = []): Promise<Read | string> {
     await ready;
     if (has.length) {
@@ -160,7 +160,8 @@ self.onmessage = async (e: MessageEvent) => {
   } catch (err) {
     if (err instanceof Lacking) return (self as unknown as Worker).postMessage({ n, lacks: err.id });
     const f = fault(err);
-    // After a fault this WebAssembly instance is unusable. The page starts another worker (web.ts).
+    // After a fault this WebAssembly instance is unusable. The page starts another worker
+    // (engine.ts).
     (self as unknown as Worker).postMessage({
       n,
       ok: false,

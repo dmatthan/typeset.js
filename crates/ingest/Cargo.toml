@@ -9,7 +9,7 @@ license.workspace = true
 pulldown-cmark = { version = "0.13", default-features = false }
 quick-xml = "0.42"
 ego-tree = "0.11"
-# (the four kinds of picture a book may have: src/epub/images.rs)
+# The image formats that the importers accept (src/pictures.rs).
 imagesize = { version = "0.15", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 scraper = "0.29.0"
 typeset-model = { version = "0.1.0", path = "../model" }

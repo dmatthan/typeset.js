@@ -1,8 +1,9 @@
-"""Writes EPUBs of the kinds a reader meets less often, each made as its makers make it:
-right-to-left (Hebrew, Arabic), Japanese across and down the page, Chinese, locked by
-a shop (Adobe's and Readium's DRM), fonts merely obfuscated (not locked), fixed pages,
-pictures only, no table of contents, and a very long book.
-   python3 bench/fixtures/unusual.py outdir"""
+"""Writes EPUBs of less common kinds: right to left (Hebrew, Arabic), Japanese in rows and in
+columns, Chinese, with the copy protection of Adobe and Readium, with obfuscated fonts, with fixed
+pages, with pictures only, without a table of contents, and a very long one.
+
+    python3 bench/fixtures/unusual.py <folder>
+"""
 import io, os, sys, zipfile, random
 
 he = ('בראשית ברא אלהים את השמים ואת הארץ. והארץ היתה תהו ובהו וחשך על פני תהום ורוח אלהים '
@@ -30,7 +31,7 @@ def xhtml(title, body, lang='en', dir=None, head=''):
 
 
 def epub(path, title, lang, chapters, *, spine_dir=None, meta='', nav=True, extra=None, manifest_extra='', css=None):
-    """chapters: [(file, title, xhtml)]; extra: {name: bytes} written as is."""
+    """Writes a book. `chapters` is [(file, title, xhtml)]; `extra` is {name: bytes}, for other files."""
     with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
         z.writestr(zipfile.ZipInfo('mimetype'), 'application/epub+zip', compress_type=zipfile.ZIP_STORED)
         z.writestr('META-INF/container.xml', '''<?xml version="1.0"?>
@@ -73,12 +74,12 @@ out = sys.argv[1]
 os.makedirs(out, exist_ok=True)
 P = lambda n: os.path.join(out, n)
 
-# right to left: the spine runs right to left, the pages say so
+# right to left, by the spine and by each page
 for code, name, text in [('he', 'Hebrew', he), ('ar', 'Arabic', ar)]:
     ch = [(f'c{i}.xhtml', f'{i + 1}', xhtml(f'{i + 1}', f'<h1>{i + 1}</h1>' + f'<p>{text}</p>' * 6, code, 'rtl')) for i in range(3)]
     epub(P(f'rtl-{code}.epub'), f'{name} sample', code, ch, spine_dir='rtl')
 
-# Japanese across the page, and down it (as most Japanese novels are set)
+# Japanese in rows, and in columns, as most Japanese novels are set
 ch = [(f'c{i}.xhtml', f'第{i + 1}章', xhtml(f'第{i + 1}章', f'<h1>第{i + 1}章</h1>' + f'<p>{ja}</p>' * 6, 'ja')) for i in range(3)]
 epub(P('ja.epub'), '吾輩は猫である', 'ja', ch)
 vcss = 'html { writing-mode: vertical-rl; -epub-writing-mode: vertical-rl; }'
@@ -87,7 +88,7 @@ epub(P('ja-vertical.epub'), '吾輩は猫である（縦書き）', 'ja', ch, sp
 ch = [(f'c{i}.xhtml', f'學而第{i + 1}', xhtml(f'學而第{i + 1}', f'<h1>學而第{i + 1}</h1>' + f'<p>{zh}</p>' * 6, 'zh-Hant')) for i in range(3)]
 epub(P('zh.epub'), '論語', 'zh-Hant', ch)
 
-# locked by a shop: the chapters are ciphertext; encryption.xml names them
+# copy protection: the chapters are encrypted, and encryption.xml lists them
 rnd = random.Random(7)
 def locked(path, scheme):
     ch = [(f'c{i}.xhtml', f'Chapter {i + 1}', bytes(rnd.randrange(256) for _ in range(3000))) for i in range(3)]
@@ -102,7 +103,7 @@ def locked(path, scheme):
 locked(P('drm-adobe.epub'), 'adobe')
 locked(P('drm-lcp.epub'), 'lcp')
 
-# fonts obfuscated (the IDPF's algorithm, for the font's licence): not locked; reads
+# obfuscated fonts, by the IDPF's algorithm, which is not copy protection: the book opens
 font = b'\x00\x01\x00\x00' + bytes(rnd.randrange(256) for _ in range(2000))
 ch = [('c0.xhtml', 'One', xhtml('One', f'<h1>One</h1><p>{en * 8}</p>', head='<link rel="stylesheet" href="style.css" type="text/css"/>'))]
 epub(P('fonts-obfuscated.epub'), 'Obfuscated fonts', 'en', ch,
@@ -111,7 +112,7 @@ epub(P('fonts-obfuscated.epub'), 'Obfuscated fonts', 'en', ch,
      extra={'OEBPS/house.ttf': font, 'META-INF/encryption.xml': '''<?xml version="1.0"?><encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
 <EncryptedData xmlns="http://www.w3.org/2001/04/xmlenc#"><EncryptionMethod Algorithm="http://www.idpf.org/2008/embedding"/><CipherData><CipherReference URI="OEBPS/house.ttf"/></CipherData></EncryptedData></encryption>'''})
 
-# fixed pages: a picture book, each page a picture with its words placed over it
+# fixed pages: a picture book whose pages are pictures with text over them
 pages, imgs = [], {}
 for i in range(6):
     imgs[f'OEBPS/p{i}.png'] = png(600, 800, 40 * i, f'page {i + 1}')
@@ -120,14 +121,14 @@ for i in range(6):
 epub(P('fixed.epub'), 'Fixed pages', 'en', pages, meta='<meta property="rendition:layout">pre-paginated</meta><meta property="rendition:spread">auto</meta>',
      manifest_extra=''.join(f'<item id="i{i}" href="p{i}.png" media-type="image/png"/>' for i in range(6)), extra=imgs)
 
-# pictures only: a comic as many shops sell it (reflowable, one picture a page)
+# pictures only: a comic with one picture on each page, which is not marked as fixed
 pages, imgs = [], {}
 for i in range(8):
     imgs[f'OEBPS/i{i}.png'] = png(800, 1200, 30 * i, f'panel {i + 1}')
     pages.append((f'i{i}.xhtml', f'{i + 1}', xhtml(f'{i + 1}', f'<div><img src="i{i}.png" alt=""/></div>')))
 epub(P('pictures.epub'), 'Pictures only', 'en', pages, manifest_extra=''.join(f'<item id="i{i}" href="i{i}.png" media-type="image/png"/>' for i in range(8)), extra=imgs)
 
-# no table of contents: neither a nav document nor an NCX, no headings
+# no table of contents, neither as a nav document nor as an NCX, and no headings
 ch = [(f'c{i}.xhtml', '', xhtml('', f'<p>{en * 12}</p>' * 4)) for i in range(5)]
 epub(P('no-toc.epub'), 'No table of contents', 'en', ch, nav=False)
 

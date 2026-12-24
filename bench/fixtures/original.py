@@ -1,7 +1,9 @@
-"""Writes an EPUB styled as a small press styles its books, for what a theme takes from a
-book (Book, as Apple Books' Original, keeps the book's own): its text set at a leading of
-1.5, heads set left, a small italic credit under each, and a short rule before the text:
-   python3 bench/fixtures/original.py out.epub"""
+"""Writes an EPUB with the styles of a small press, to test which of a book's styles the themes use:
+a line height of 1.5, headings at the left, a small italic credit under each, and a short rule
+before the text.
+
+    python3 bench/fixtures/original.py bench/fixtures/original.epub
+"""
 import sys, zipfile
 
 css = '''body { font-family: "Baskerville", "Georgia", serif; line-height: 1.5; margin: 0 5%;
@@ -43,7 +45,7 @@ with zipfile.ZipFile(out, 'w') as z:
     z.writestr('OEBPS/content.opf', f'''<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
 <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">typeset-fixture-original</dc:identifier>
-<dc:title>The Gate</dc:title><dc:creator>Volumen</dc:creator><dc:language>en</dc:language></metadata>
+<dc:title>The Gate</dc:title><dc:creator>Ada Morrow</dc:creator><dc:language>en</dc:language></metadata>
 <manifest><item id="s" href="style.css" media-type="text/css"/>{items}</manifest><spine>{spine}</spine></package>''')
     z.writestr('OEBPS/style.css', css)
     for i, (t, b) in enumerate(chapters):

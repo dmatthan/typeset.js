@@ -1,8 +1,9 @@
 # Test fixtures
 
-The files the tests and benchmarks read. Every one is in the public domain or made here.
+The files that the tests and benchmarks read. They are in the public domain, or made for this
+repository.
 
-## Books, as their publishers made them
+## Published books
 
 | File | Book | Edition |
 |---|---|---|
@@ -12,17 +13,19 @@ The files the tests and benchmarks read. Every one is in the public domain or ma
 | `middlemarch.epub` | George Eliot, *Middlemarch* | [Project Gutenberg 145](https://www.gutenberg.org/ebooks/145): public domain in the USA |
 | `thursday.epub` | G. K. Chesterton, *The Man Who Was Thursday* | [Project Gutenberg 1695](https://www.gutenberg.org/ebooks/1695): public domain in the USA |
 
-Project Gutenberg's files carry its licence inside them, and are kept as they were
-downloaded.
+The files of Project Gutenberg contain its licence and are kept as they were downloaded.
 
-## Files made here
+## Files made for the tests
 
-Each is written by the script beside it, which says what it holds:
+Each is written by the script named here:
 
-- `manuscript.docx`, `manuscript.md`: `manuscript.py`, a short manuscript as a writer sends it.
-- `original.epub`: `original.py`, a book styled as a small press styles one.
-- `rich.epub`: `rich.py`, what the press cannot set from text (a table drawn as a tree, SVG, MathML).
-- `tables.epub`: `tables.py`, hard tables and preformatted text.
-- `word.docx`: `word.py`, a Word file's table, picture and links.
-- `unusual.py` writes, when run, the EPUBs a reader meets less often (right to left, vertical,
-  locked by a shop, fixed pages); the tests that need them make them.
+- `manuscript.docx`, `manuscript.md`: `manuscript.py`, a short manuscript with headings, footnotes
+  and scene breaks.
+- `original.epub`: `original.py`, a book with the styles of a small press.
+- `rich.epub`: `rich.py`, a genealogy drawn as a table, a figure in SVG and a formula in MathML,
+  which the reader keeps as rich blocks.
+- `tables.epub`: `tables.py`, wide tables and preformatted text.
+- `word.docx`: `word.py`, a table, a picture and links.
+- `unusual.py` writes EPUBs of less common kinds, such as right to left, with vertical text, with
+  copy protection or with fixed pages. They are for trying in the reader. The tests make smaller
+  ones of their own.

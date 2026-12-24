@@ -1,6 +1,6 @@
-// Does the browser draw the press's lines at the press's widths? For every column of a
-// book, in each theme: lines whose text overflows their box, and justified lines whose text
-// does not reach the right edge; with what the reader's own check corrected.
+// Compares the widths of lines as the browser draws them with those that the engine measured. For
+// each theme, counts the lines of a book whose text overflows their box, the justified lines whose
+// text ends before the right edge, and the lines that the reader's own check has corrected.
 //
 //   node bench/fidelity.mjs [book.epub] [theme,theme,…] [dpr] [chromium|firefox]
 //
@@ -9,9 +9,7 @@
 import { chromium, firefox, read, server, book } from './needs.mjs';
 const file = book(process.argv[2], 'middlemarch.epub');
 const themes = (process.argv[3] || 'book,slate,linen,clear,warm,open').split(',');
-// display scale (devicePixelRatio): node bench/fidelity.mjs book themes 1.5
 const dpr = +(process.argv[4] || 1);
-// browser: node bench/fidelity.mjs book themes dpr firefox
 const engine = process.argv[5] === 'firefox' ? firefox : chromium;
 await server();
 const b = await engine.launch();
