@@ -34,15 +34,13 @@
 
 <script lang="ts">
   import Icon from './Icon.svelte';
-  import { copyText } from '../core/clipboard';
+  import type { Contents } from '../reader/contents.svelte';
   import type { Reader } from '../reader/reader.svelte';
-  import { ui, toast } from '../state.svelte';
-  import { chapName } from '../reader/render';
+  import { ui } from '../state.svelte';
   import { insets } from '../reader/geometry';
   import { unselect } from '../reader/selection';
-  import { quoteOf } from '../reader/annotations';
 
-  let { reader }: { reader: Reader } = $props();
+  let { reader, contents }: { reader: Reader; contents: Contents } = $props();
   /** The menu put away, and the selection it was for (the selection changing puts only the
    *  menu away: input.ts). */
   const done = () => {
@@ -68,19 +66,10 @@
       ui.dialog = 'note';
     }
   }
-  /** A highlight copied with the book's reference (a selection is copied as anywhere, by the
-   *  system or the keys). */
-  async function copy() {
-    if (!ann) return;
-    const book = reader.book!,
-      sec = reader.strip!.keyIndex.get(ann.ranges[0].key)?.[0] ?? 0;
-    toast(
-      (await copyText(
-        `“${quoteOf(ann)}”\n— ${book.author ? book.author + ', ' : ''}${book.title}, ${chapName(book, sec)}`,
-      ))
-        ? 'Copied with reference'
-        : 'This browser would not copy.',
-    );
+  /** Copies the highlight. (A selection is copied by the browser.) */
+  function copy() {
+    const it = contents.notebook().find(n => n.id === ann?.id);
+    if (it) void contents.copy(contents.citeEntry(it));
     done();
   }
   function remove() {
@@ -99,7 +88,7 @@
       return true;
     }
     if ((k === 'c' || k === 'C') && ui.chip?.ann) {
-      void copy();
+      copy();
       return true;
     }
     if ((k === 'x' || k === 'Delete' || k === 'Backspace') && ui.chip?.ann) {

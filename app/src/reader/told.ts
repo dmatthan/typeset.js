@@ -1,6 +1,7 @@
 /** The book as the page around it is told of it, for an interface of its own: parts by their
  *  number in the contents, places by page and fraction, never the reader's own columns,
  *  sections from 0 and keys. */
+import { tellPage } from '../core/embed';
 import type { BookData, Core, Place, Spot } from '../core/types';
 import { chapTitle } from './render';
 import type { Anchor, Strip } from './strip';
@@ -11,21 +12,22 @@ export interface Part {
   chapter: number | null;
   title: string;
 }
-export function contentsOf(book: BookData): Part[] {
-  let chapters = 0;
-  return book.sections.map((s, i) => ({
-    section: i + 1,
-    chapter: s.k === 1 ? ++chapters : null,
-    title: chapTitle(book, i),
-  }));
-}
 const parts = new WeakMap<BookData, Part[]>();
-/** The part of the book a section is (from 0). */
-export function partOf(book: BookData, sec: number): Part {
+export function contentsOf(book: BookData): Part[] {
   let all = parts.get(book);
-  if (!all) parts.set(book, (all = contentsOf(book)));
-  return all[sec];
+  if (!all) {
+    let chapters = 0;
+    all = book.sections.map((s, i) => ({
+      section: i + 1,
+      chapter: s.k === 1 ? ++chapters : null,
+      title: chapTitle(book, i),
+    }));
+    parts.set(book, all);
+  }
+  return all;
 }
+/** The part of the book a section is (from 0). */
+export const partOf = (book: BookData, sec: number): Part => contentsOf(book)[sec];
 
 /** The part of the book something is in, or none. */
 export type Where = { [k in keyof Part]: Part[k] | null };
@@ -51,5 +53,27 @@ export function whereabouts(strip: Strip, cols: number[]) {
     page: cols[0] + 1,
     pages: strip.N,
     ...(part ?? NOWHERE),
+  };
+}
+
+let told = '',
+  ended = false,
+  tellT = 0;
+/** Sends `progress`, and `end` the first time the last page is reached, a moment after the last
+ *  change. `cfi` asks the engine for the CFI of the place. */
+export function tellProgress(where: ReturnType<typeof whereabouts>, end: boolean, cfi: () => Promise<string | null>) {
+  clearTimeout(tellT);
+  const mine = (tellT = window.setTimeout(() => void tell(), 250));
+  const tell = async () => {
+    // (five decimals: the longest book has fewer than 100,000 pages)
+    const here = { ...where, at: Math.round(where.at * 1e5) / 1e5, cfi: await cfi() };
+    if (mine !== tellT) return;
+    const now = JSON.stringify(here);
+    if (now !== told) tellPage('progress', here);
+    told = now;
+    if (end && !ended) {
+      ended = true;
+      tellPage('end');
+    }
   };
 }

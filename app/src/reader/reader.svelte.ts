@@ -7,11 +7,11 @@ import type { BookData, Core, LayoutParams, Place } from '../core/types';
 import type { FontFile } from '../core/fonts';
 import { flushKV, kv, readAgain } from '../core/kv';
 import { nearest } from '../core/book';
-import { embedMoved, embedOpts } from '../core/embed';
+import { embedOpts } from '../core/embed';
 import { metrics, insets, type Metrics } from './geometry';
 import { Strip, parseLayout, type Anchor, type SecLayout } from './strip';
 import { columnHTML, leafHTML, chapName } from './render';
-import { cfisOf, whereabouts } from './told';
+import { cfisOf, tellProgress, whereabouts } from './told';
 import { Surface } from './surface';
 import { Motion } from './motion';
 import { settings, reduceMotion } from './settings.svelte';
@@ -598,7 +598,7 @@ export class Reader {
     this.saveT = window.setTimeout(() => kv.set('pos.' + strip.book.id, strip.anchorAt(this.cur)), 400);
     // (by the view's last column: a spread ends with the book's last on its right)
     const last = focus[focus.length - 1] ?? col;
-    embedMoved(whereabouts(strip, focus.length ? focus : [col]), last >= strip.N - 1, async () => {
+    tellProgress(whereabouts(strip, focus.length ? focus : [col]), last >= strip.N - 1, async () => {
       const at = strip.anchorAt(focus[0] ?? col);
       if (!at || !('key' in at)) return null;
       const here: Place = [at.key, at.off];

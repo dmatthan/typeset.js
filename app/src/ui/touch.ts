@@ -2,17 +2,9 @@
  *  what a phone's keyboard covers. */
 import { ui } from '../state.svelte';
 
-/** A touch screen: key hints mean nothing there. One answer, the device's (`ui.touch`):
- *  the pointer coarse, or the screen touched; a narrow window, or a box on another site's
- *  page, still has the keyboard and mouse it had. The page marks itself `touchui` with it
- *  (tokens.css hides `kbd` then); what names a key asks this, and follows
- *  it (a tablet with a keyboard is touched while Help shows its keys: Help turns to the
- *  gestures, never keys without their caps). */
-export function touchUI(): boolean {
-  return ui.touch;
-}
-
-/** Marks the page as touch-driven (embed.ts calls this first thing). */
+/** Sets `ui.touch`, and the class `touchui` that the styles use, on a device whose pointer is a
+ *  finger, or once the screen is touched. It is about the device, not the window's width: a narrow
+ *  window can have a keyboard and a mouse. */
 export function watchTouch() {
   const html = document.documentElement;
   const mark = () => {

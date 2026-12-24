@@ -5,9 +5,9 @@
    *  own. Nothing here blurs. */
   import Icon from './Icon.svelte';
   import { copyText } from '../core/clipboard';
-  import { wrapTab } from './focus';
+  import { closeOnPressOutside, wrapTab } from './focus';
   import { onMount, tick } from 'svelte';
-  import { touchUI } from './touch';
+  import { on } from 'svelte/events';
   import type { Reader } from '../reader/reader.svelte';
   import { ui, toast } from '../state.svelte';
   import { settings, save, sizeOf, SIZES, type Settings, type Layout } from '../reader/settings.svelte';
@@ -49,19 +49,13 @@
 
   onMount(() => {
     focusFirst();
-    const away = (e: PointerEvent) => {
-      const t = e.target as Element;
-      if (panel.contains(t) || t.closest?.('.wrap')) return;
-      // a tap beside the panel only puts it away (on a phone it would turn the page too)
-      if (e.pointerType !== 'mouse') e.stopPropagation();
-      close();
-    };
-    window.addEventListener('pointerdown', away, true);
-    // keys reach the panel wherever focus is while it is open
-    window.addEventListener('keydown', key, true);
+    // (`.wrap` is a dialog, which the panel can open)
+    const stop = closeOnPressOutside(t => panel.contains(t) || !!t.closest('.wrap'), close);
+    // the panel takes its keys wherever the focus is
+    const stopKeys = on(window, 'keydown', key, { capture: true });
     return () => {
-      window.removeEventListener('pointerdown', away, true);
-      window.removeEventListener('keydown', key, true);
+      stop();
+      stopKeys();
       prev?.focus?.({ preventScroll: true });
     };
   });
@@ -324,7 +318,7 @@
               Font, spacing, margins <span class="chev"><Icon sign="right" size={18} /></span>
             </span>
           </button>
-          {#if touchUI()}
+          {#if ui.touch}
             <button class="row nav" onclick={() => (ui.dialog = 'help')}>
               <span class="lbl">Gestures</span>
               <span class="chev"><Icon sign="right" size={18} /></span>

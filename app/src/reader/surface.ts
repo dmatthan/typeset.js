@@ -1,5 +1,6 @@
 /** The surface: the columns in view on the page, a few built ahead of the motion, and the
  *  track that moves them. */
+import { whenIdle } from '../core/env';
 import { across, slot, type Metrics } from './geometry';
 import type { Strip } from './strip';
 import { fitColumn } from './verify';
@@ -12,22 +13,6 @@ const LEAD_S = 0.1;
 /** How long the track rests before the next turn's columns are built: past the end of
  *  whatever else was moving (a turn's last frames, the bar fading). */
 const SETTLE_MS = 250;
-
-/** Runs `f` when the page has a moment: in idle time where the browser says when that is,
- *  else just after a frame is drawn (Safari), the most time before the next. Returns how
- *  to call it off. */
-function whenIdle(f: () => void): () => void {
-  if (window.requestIdleCallback) {
-    const h = window.requestIdleCallback(f, { timeout: 400 });
-    return () => window.cancelIdleCallback(h);
-  }
-  let t = 0;
-  const raf = requestAnimationFrame(() => (t = window.setTimeout(f, 0)));
-  return () => {
-    cancelAnimationFrame(raf);
-    clearTimeout(t);
-  };
-}
 
 export interface RenderSource {
   strip: Strip;
