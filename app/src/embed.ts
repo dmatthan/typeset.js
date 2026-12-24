@@ -1,5 +1,5 @@
-/** The reader's page (embed.html), in a frame on another site's page (core/embed.ts): the
- *  engine, the stored state, then the reader. */
+/** The script of the reader's page (embed.html), which typeset.js loads in an iframe. It loads the
+ *  stored state, then starts the engine and the reader. */
 import { mount } from 'svelte';
 import './styles/tokens.css';
 import './styles/reader.css';
@@ -9,7 +9,8 @@ import { embedOpts, tellPage } from './core/embed';
 import { watchTouch, noPageZoom, followKeyboard } from './ui/touch';
 import { ringFollowsKeys } from './ui/ring';
 
-// (what the element on the page looks for: the reader is here, and has begun: book.js `arrived`)
+// The element on the host page checks for this attribute, to know that the reader has loaded
+// (`arrived` in book.js).
 document.documentElement.dataset.reader = '';
 watchTouch();
 noPageZoom();
@@ -18,13 +19,14 @@ ringFollowsKeys();
 
 const target = document.getElementById('app')!;
 try {
-  // (nothing of the reader's is kept unless the page asked for it; the book is, a day: `visited`)
+  // The user's state is stored only if the page sets `remember`. Without it, the book itself is
+  // still stored for a day (`visited` in core/db.ts).
   initKV({ memory: !embedOpts.remember });
-  // (loaded only once the state is: its modules read their stored settings as they load)
+  // Imported after the state is loaded, because its modules read the stored settings as they load.
   const { default: Embed } = await import('./ui/Embed.svelte');
   mount(Embed, { target, props: { core: webCore() } });
 } catch (e) {
-  // never a blank page: what went wrong, and what to try
+  // The page shows what went wrong and what to do.
   const message = `The reader could not start (${(e as Error)?.message || e}). Reloading the page usually helps.`;
   const p = document.createElement('p');
   p.className = 'failed';

@@ -2,10 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<!-- the policy a book on another site's page runs under, stated here only: the site's /embed
-     and the package's reader are both this page. The package's runs on its host's own origin,
-     where no server sends one. First, before anything it governs; less
-     frame-ancestors, which only a header can say (the site's: site/public/_headers) -->
+<!-- The content security policy of the reader. It is in the page because the package is served from
+     sites whose servers may not send one. It must come before everything that it applies to.
+     `frame-ancestors` is not here, because it works only as a header (site/public/_headers). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; connect-src 'self' https:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>A book</title>

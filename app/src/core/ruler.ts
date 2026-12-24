@@ -1,8 +1,8 @@
-/** How wide the browser draws words in letters none of the reader's faces has (Hebrew,
- *  Arabic, Thai): it sets them in a face of the device's own, which only it can measure. The
- *  engine asks for a word once at each size and style (crates/press/src/shape.rs), so that
- *  letters that join or stack are measured as they are drawn. In the worker, on a canvas;
- *  where a worker has none (Safari before 16.4) the answer is NaN, and the engine guesses. */
+/** Measures words in letters that no bundled font has (Hebrew, Arabic, Thai). The browser draws
+ *  them in a font of the device, whose widths only the browser can measure. The engine calls this
+ *  once for each word at each size and style (crates/press/src/shape.rs). Whole words are measured
+ *  because their letters can join or stack. It runs in the worker, on a canvas. Safari before 16.4
+ *  has no canvas in a worker: the result is NaN, and the engine estimates the width. */
 const canvas = typeof OffscreenCanvas === 'undefined' ? null : new OffscreenCanvas(1, 1).getContext('2d');
 let font = '';
 

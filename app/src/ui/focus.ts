@@ -1,7 +1,7 @@
 /** Focus and presses for menus, panels and dialogs. */
 import { on } from 'svelte/events';
 
-/** What Tab stops at. */
+/** The elements that Tab stops at. */
 const STOPS = 'button:not([disabled]), input, [tabindex="0"]';
 
 /** Keeps Tab inside `within`: from the last control to the first, and back. Call it on keydown. */

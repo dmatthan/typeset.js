@@ -1,8 +1,8 @@
 <script lang="ts">
-  /** A theme made or edited: a name, a face and a paper; the rest is ours (the face's
-   *  weights and axes, ink and accent fitted to the paper, its night, the size and settings
-   *  of the theme it began from). Or one read from a file, or from an AI's answer to the
-   *  brief. */
+  /** The dialog in which a theme is made or edited: its name, its typeface and its paper colour.
+   *  The ink, the accent and the dark palette are computed from the paper. The weights and axes
+   *  come from the typeface, and the size and options from the theme that it was started from. A
+   *  theme can also be read from a file or from pasted text (an AI's answer to the brief). */
   import { copyText } from '../core/clipboard';
   import Dialog from './Dialog.svelte';
   import type { Reader } from '../reader/reader.svelte';
@@ -22,13 +22,13 @@
   let fileInput = $state<HTMLInputElement>();
 
   void loadPreviews();
-  // (a face the reader has not got: another stands in)
+  // Whether the reader does not ship the face. Another one is then used instead.
   const missing = $derived(!chainOf(d.type).includes(d.type.family));
 
-  // (the reading faces, as Style lists them)
+  // The same faces as in the settings panel.
   const faces = FACES.map(f => f.family);
   const day = $derived(d.light ?? STOCK.light);
-  // (the preview as the theme will look now: by night where the reader is)
+  // The preview shows the theme in the present appearance, light or dark.
   const pal = $derived(reader.appearance.isDark() ? (d.dark ?? STOCK.dark) : day);
   const previewStyle = $derived.by(() => {
     const t = d.type,
@@ -37,7 +37,7 @@
     const ax = Object.entries(t.axes)
       .map(([k, v]) => `"${k}" ${v}, `)
       .join('');
-    // (as the reader would set it: the theme's size, this screen's, the reader's steps)
+    // The size in the book: the theme's size, plus the steps for the screen and those of the user.
     const fs = sizeOf(d.size);
     return [
       `background:${pal.paper}`,
@@ -57,7 +57,7 @@
   function pickFace(family: string) {
     d.type = typeFor(family);
   }
-  // the paper chosen, the rest fitted to it: the day's ink and accent kept where they read
+  // Only the paper is chosen. The ink and accent are kept if they have enough contrast on it.
   function pickPaper(paper: string) {
     d.light = onto(paper, day);
     d.dark = nightOf(d.light);
@@ -67,7 +67,7 @@
     const t = $state.snapshot(d);
     t.name = t.name.trim() || 'My theme';
     saveUserTheme(t);
-    // the design now carries any customisation it started from
+    // The user's changes to the theme's options are removed, so that it looks as it was saved.
     resetOptions(t);
     settings.theme = t.id;
     save();
@@ -147,7 +147,7 @@
     </div>
   </div>
 
-  <!-- a theme from elsewhere: a file, or an AI's answer to the brief -->
+  <!-- Reading a theme from a file or from pasted text. -->
   <button
     class="from"
     aria-expanded={importing}
@@ -265,7 +265,7 @@
     display: grid;
     gap: 12px;
   }
-  /* the faces, each named in itself (as Style lists them) */
+  /* The list of faces, each name in its own face, as in the settings panel. */
   .faces {
     display: grid;
     padding: 3px;
@@ -293,7 +293,7 @@
     font: 500 var(--t-s) / 1.4 var(--f-ui);
     color: var(--ink-2);
   }
-  /* the paper: its name and a round swatch to choose it */
+  /* The paper's label, and a round swatch that opens the colour picker. */
   .paper {
     display: flex;
     align-items: center;

@@ -1,8 +1,8 @@
-/** Where things are in a book's model: each paragraph's place, how far through the text
- *  it is, and reading order. By the text, never by columns (which depend on the layout). */
+/** Places in a book's model: the block that has a key, how far through the book a block is, and the
+ *  reading order. All are counted in blocks, so they do not change with the layout. */
 import type { BookData } from './types';
 
-/** Each block's key, as its section and its index there. */
+/** For each block's key, its section and its index in that section. */
 export type KeyIndex = Map<string, [number, number]>;
 
 export function keyIndexOf(book: BookData): KeyIndex {
@@ -11,7 +11,7 @@ export function keyIndexOf(book: BookData): KeyIndex {
   return m;
 }
 
-/** Where each section begins, counted in blocks, and how many there are. */
+/** The number of blocks before each section, and in the whole book. */
 const ordinals = new WeakMap<BookData, { start: number[]; total: number }>();
 export function blockOrdinals(book: BookData) {
   let o = ordinals.get(book);
@@ -34,17 +34,17 @@ export function shareAt(book: BookData, sec: number, bi: number): number {
   return ((start[sec] ?? 0) + bi) / total;
 }
 
-/** How far through the book a block is, by its key (none if the book has no such block). */
+/** How far through the book a block is, by its key. Undefined if the book has no such block. */
 export function shareOf(book: BookData, keyIndex: KeyIndex, key: string): number | undefined {
   const h = keyIndex.get(key);
   return h ? shareAt(book, h[0], h[1]) : undefined;
 }
 
-/** A number that sorts places into reading order: section, block, offset. */
+/** A number that sorts places into reading order: by section, block and offset. */
 export const readingOrder = (sec: number, block: number, off = 0) => sec * 1e9 + block * 1e4 + Math.min(off, 9999);
 
-/** A book's sections but `from`, in groups of `n`: those after it and before it in turn,
- *  nearest first (where the reader goes next comes first). */
+/** The sections of a book except `from`, in groups of `n`. The nearest to `from` come first,
+ *  because the user will probably read them next. */
 export function nearest(count: number, from: number, n: number): number[][] {
   const order: number[] = [];
   for (let d = 1; order.length < count - 1; d++) {
