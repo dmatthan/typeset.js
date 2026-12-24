@@ -517,21 +517,6 @@ impl Note {
     }
 }
 
-/// A block's position in reading order as a share of the book, for `Anchor::pos`.
-pub fn pos_of(book: &Book, key: u64) -> Option<f32> {
-    let mut n = 0;
-    let mut at = None;
-    for sec in &book.sections {
-        for b in &sec.blocks {
-            if b.key == key {
-                at = Some(n);
-            }
-            n += 1;
-        }
-    }
-    at.map(|a| a as f32 / n.max(1) as f32)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

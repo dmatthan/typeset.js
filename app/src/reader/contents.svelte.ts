@@ -7,11 +7,12 @@ import { copyText } from '../core/clipboard';
 import { BlockKind } from '../core/types';
 import { ui, toast } from '../state.svelte';
 import { openingOf } from './bookmarks.svelte';
-import type { NoteEntry } from './notebook';
-import { passageOf } from './notesfile';
+import { passageOf, type NoteEntry } from './notebook';
 import { notesMarkdown } from './notesmd';
 import type { Reader } from './reader.svelte';
 import { chapTitle } from './render';
+import { cfisOf } from './told';
+import { toWebAnno } from './webanno';
 
 /** A notebook entry with the column it is in now. */
 export type NoteItem = NoteEntry & { col: number };
@@ -53,12 +54,6 @@ export class Contents {
     if (!ui.contents) return;
     ui.contents = false;
     this.r.stage?.focus({ preventScroll: true });
-  }
-
-  toggle(tab?: typeof cs.tab) {
-    if (ui.contents && (!tab || tab === cs.tab)) this.close();
-    else if (ui.contents && tab) cs.tab = tab;
-    else this.open(tab);
   }
 
   /** The bookmarks in the book's order, each where it is now (reading `reader.bookmarks.list`:
@@ -138,10 +133,28 @@ export class Contents {
     return notesMarkdown(this.r.book!, items);
   }
 
+  /** The same as Web Annotations, a JSON text. */
+  async annotations(items: NoteItem[]): Promise<string> {
+    const book = this.r.book!;
+    const cfis = await Promise.all(
+      items.map(it =>
+        cfisOf(
+          this.r.core,
+          book,
+          it.ranges.map(({ key, s, e }) => [
+            [key, s],
+            [key, e],
+          ]),
+        ),
+      ),
+    );
+    return JSON.stringify(toWebAnno(book, items, cfis), null, 1);
+  }
+
   /** One highlight to paste anywhere: its words, where they are from, the note. */
   citeEntry(it: NoteItem): string {
     const book = this.r.book!;
-    return `“${passageOf(it.file)}”\n— ${book.author ? book.author + ', ' : ''}${book.title}, ${it.where.replace(/\s+·\s+/g, ': ')}${it.note ? '\n\n' + it.note : ''}`;
+    return `“${passageOf(it)}”\n— ${book.author ? book.author + ', ' : ''}${book.title}, ${it.where.replace(/\s+·\s+/g, ': ')}${it.note ? '\n\n' + it.note : ''}`;
   }
 
   async copy(text: string) {

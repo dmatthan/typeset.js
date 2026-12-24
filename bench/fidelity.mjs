@@ -1,7 +1,6 @@
 // Does the browser draw the press's lines at the press's widths? For every column of a
 // book, in each theme: lines whose text overflows their box, and justified lines whose text
-// does not reach the right edge; with what the reader's own check corrected, and how its
-// calibration came out.
+// does not reach the right edge; with what the reader's own check corrected.
 //
 //   node bench/fidelity.mjs [book.epub] [theme,theme,…] [dpr] [chromium|firefox]
 //
@@ -26,8 +25,17 @@ for (const theme of themes) {
     await r.settingsChanged();
     while (r.strip.layouts.size !== r.book.sections.length) await new Promise(f => setTimeout(f, 30));
     const N = r.strip.N;
-    v.resetFitStats();
-    const out = { lines: 0, overflow: 0, short: 0, worstOver: 0, worstShort: 0, examples: [] };
+    const out = {
+      lines: 0,
+      overflow: 0,
+      short: 0,
+      worstOver: 0,
+      worstShort: 0,
+      corrected: 0,
+      squeezed: 0,
+      maxCorrection: 0,
+      examples: [],
+    };
     const rng = document.createRange();
     for (let k = 0; k < N; k++) {
       r.jump(k);
@@ -35,6 +43,10 @@ for (const theme of themes) {
       if (!col) continue;
       for (const ln of col.querySelectorAll('.ln:not(.brk)')) {
         out.lines++;
+        const past = +(ln.dataset.past ?? 0);
+        if (past >= 0.25) out.corrected++;
+        if (ln.style.transform) out.squeezed++;
+        out.maxCorrection = Math.max(out.maxCorrection, past);
         // what a reader sees past the margin, after the page's own check
         const over = v.residual(ln);
         if (over > 0.5) {
@@ -54,15 +66,10 @@ for (const theme of themes) {
         }
       }
     }
-    out.samples = v.fitStats.samples.slice();
-    out.corrected = v.fitStats.fixed;
-    out.squeezed = v.fitStats.squeezed;
-    out.maxCorrection = v.fitStats.maxPx;
     out.theme = theme;
     out.dpr = devicePixelRatio;
     out.round = r.appearance.round;
     out.appUnits = r.appearance.appUnits;
-    out.calibErr = +r.appearance.calibErr.toFixed(3);
     return out;
   }, theme);
   console.log(JSON.stringify(res));

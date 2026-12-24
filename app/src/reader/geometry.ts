@@ -61,7 +61,6 @@ export interface Look {
   /** The reader's margin steps, −10 to +10 (`spread`). */
   margins: number;
 }
-export const PLAIN_LOOK: Look = { size: 13, lineSpacing: 1.2, margins: 0 };
 
 /** The curtains' fade, px, from the gutter's middle out (reader.css). */
 export const FADE = 10;
@@ -124,7 +123,7 @@ export function insets(): { t: number; b: number; l: number; r: number } {
 export function metrics(
   W: number,
   H: number,
-  look: Look = PLAIN_LOOK,
+  look: Look,
   ins = { t: 0, b: 0, l: 0, r: 0 },
   size?: number,
   layout: Layout = settings.layout,

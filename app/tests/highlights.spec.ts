@@ -214,6 +214,7 @@ test('a highlight over two paragraphs goes out whole: as Markdown, as Web Annota
   const text = await (await dl.createReadStream()).toArray().then(c => Buffer.concat(c).toString());
   const target = JSON.parse(text).first.items[0].target;
   expect(target.map((t: any) => t.selector[0].exact)).toEqual(made.words);
+  for (const { selector } of target) expect(selector[1].value).toMatch(/^epubcfi\(.+,.+,.+\)$/);
 });
 
 test('the list of highlights leads to them after the text is laid out again', async ({ page: p }) => {

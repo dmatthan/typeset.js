@@ -9,7 +9,6 @@ use read_fonts::TableProvider;
 use rustc_hash::FxHashMap;
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::Arc;
 use typeset_model::style;
 
 /// One font file of a family.
@@ -132,9 +131,9 @@ pub trait Ruler {
 /// The families a theme sets type in, in fallback order.
 #[derive(Clone)]
 pub struct Typeface {
-    pub families: Vec<Arc<Family>>,
+    pub families: Vec<Rc<Family>>,
     /// The monospaced face's, for code in a sentence; without them it is set as the text is.
-    pub mono: Vec<Arc<Family>>,
+    pub mono: Vec<Rc<Family>>,
     /// For what none of them has; without one it is measured as the first one's missing glyph.
     pub ruler: Option<Rc<dyn Ruler>>,
 }
@@ -142,10 +141,10 @@ pub struct Typeface {
 impl Typeface {
     /// One family, no fallback (tests and tools).
     pub fn single(files: Vec<Vec<u8>>) -> Option<Typeface> {
-        Typeface::new(vec![Arc::new(Family::of(files))])
+        Typeface::new(vec![Rc::new(Family::of(files))])
     }
 
-    pub fn new(families: Vec<Arc<Family>>) -> Option<Typeface> {
+    pub fn new(families: Vec<Rc<Family>>) -> Option<Typeface> {
         if families.is_empty() || families[0].files.is_empty() {
             return None;
         }
@@ -668,8 +667,8 @@ mod tests {
     fn read(n: &str) -> Vec<u8> {
         std::fs::read(format!("{}/../../assets/fonts/{n}", env!("CARGO_MANIFEST_DIR"))).unwrap()
     }
-    fn fam(files: &[&str]) -> Arc<Family> {
-        Arc::new(Family::of(files.iter().map(|f| read(f)).collect()))
+    fn fam(files: &[&str]) -> Rc<Family> {
+        Rc::new(Family::of(files.iter().map(|f| read(f)).collect()))
     }
 
     #[test]

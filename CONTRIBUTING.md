@@ -197,7 +197,6 @@ These commands show how the crates read and lay out a file, without a browser:
 | `cargo run --release -p typeset-ingest --example census -- file...` | counts, for comparing two versions of the importer |
 | `cargo run -p typeset-ingest --example fuzz -- [rounds] file...` | whether damaged copies of a file crash the importer |
 | `cargo run --release -p typeset-engine --example setbook -- file` | how long the typesetting of a book takes |
-| `cargo run --release -p typeset-engine --example whole -- book.epub` | how long the engine takes to import, lay out, restore and search a book |
 
 ## Releasing
 

@@ -27,8 +27,6 @@ pub struct Hit {
     pub block: u32,
     pub s: u32,
     pub e: u32,
-    /// Not the phrase: one of the query's words, in a paragraph that has them all.
-    pub near: bool,
 }
 
 pub struct Found {
@@ -143,7 +141,7 @@ impl Index {
             for (s, e) in phrase_in(&fb.text, &fb.map, &q) {
                 out.total += 1;
                 if out.hits.len() < limit {
-                    out.hits.push(Hit { sec: fb.sec, block: fb.block, s, e, near: false });
+                    out.hits.push(Hit { sec: fb.sec, block: fb.block, s, e });
                 }
             }
         }
@@ -161,7 +159,7 @@ impl Index {
             out.total += 1;
             for (s, e) in found {
                 if out.hits.len() < limit {
-                    out.hits.push(Hit { sec: fb.sec, block: fb.block, s, e, near: true });
+                    out.hits.push(Hit { sec: fb.sec, block: fb.block, s, e });
                 }
             }
         }
