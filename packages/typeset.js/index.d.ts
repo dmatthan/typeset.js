@@ -1,9 +1,44 @@
 // The public types of typeset.js: the elements, their events, `open()` and `serveFrom()`. The
 // README documents the attributes, events and methods.
 
-/** The name of a bundled theme, or a custom theme exported from the reader. */
-export type Theme =
-  'book' | 'slate' | 'linen' | 'clear' | 'warm' | 'open' | { format: 'typeset-theme/1'; [k: string]: unknown };
+/** The name of a bundled theme. */
+export type ThemeName = 'book' | 'slate' | 'linen' | 'clear' | 'warm' | 'open';
+
+/** The colours of a custom theme, such as `#1d2b33`. */
+export interface ThemeColors {
+  paper?: string;
+  ink?: string;
+  accent?: string;
+}
+
+/** A custom theme for `setTheme()`. The README gives the range and default of each field. */
+export interface CustomTheme {
+  format: 'typeset-theme/1';
+  /** The name in the reader's list of themes. */
+  name?: string;
+  font?: {
+    /** One of the bundled fonts. */
+    family?: string;
+    fallback?: 'serif' | 'sans';
+    weight?: number;
+    boldWeight?: number;
+    boldTextWeight?: number;
+    /** Axes of a variable font, such as `{ SOFT: 50 }`. */
+    axes?: Record<string, number>;
+  };
+  layout?: {
+    size?: number;
+    lineSpacing?: number;
+    characterSpacing?: number;
+    wordSpacing?: number;
+    margins?: number;
+    justify?: boolean;
+    hyphenate?: boolean;
+    boldText?: boolean;
+  };
+  light?: ThemeColors;
+  dark?: ThemeColors;
+}
 
 /** The options of `open()`: the attributes of <typeset-book> in camelCase, except `back`. */
 export interface BookOptions {
@@ -19,7 +54,7 @@ export interface BookOptions {
   /** The initial theme. The options from `theme` to `paper` set the initial appearance, which the
    *  user can change in the reader. The corresponding attributes can be changed while the book is
    *  open. */
-  theme?: Exclude<Theme, object>;
+  theme?: ThemeName;
   /** Type size, in steps from the default: -6 to 6. */
   size?: number;
   /** Page margins, in steps from the default: -10 (narrowest) to 10 (widest). */
@@ -169,7 +204,7 @@ export interface TypesetBook extends HTMLElement {
    *  resulting list. */
   setHighlights(highlights: (Partial<Highlight> & ({ text: string } | { cfi: string }))[]): Promise<Highlight[]>;
   /** Sets the theme, replacing the user's choice. Throws before `typeset-ready`. */
-  setTheme(theme: Theme): void;
+  setTheme(theme: ThemeName | CustomTheme): void;
   /** Fills the browser window with the book, like the Expand button. */
   expand(): void;
   /** Returns the book to its box. */

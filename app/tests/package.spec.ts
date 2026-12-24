@@ -18,8 +18,7 @@ test('goTo() moves the book to a chapter or a place, and setTheme() sets a theme
   });
   await p.evaluate(() => (document.getElementById('b') as any).goTo({ at: 1 }));
   await expect.poll(() => heardOf(p, 'progress').then(a => a.at(-1)?.at), { timeout: 10000 }).toBe(1);
-  // A theme made by the page, in the format that the reader exports. It is checked like any theme
-  // file.
+  // A theme made by the page.
   await p.evaluate(() =>
     (document.getElementById('b') as any).setTheme({
       format: 'typeset-theme/1',
@@ -120,10 +119,6 @@ test("a page's paper or theme replaces Book's and adds nothing to the list of th
   );
   await expect.poll(names).toEqual(['Harbour', 'Slate', 'Linen', 'Clear', 'Warm', 'Open']);
   await expect(f.locator('.th[aria-pressed="true"] .nm')).toHaveText('Harbour');
-  // The user can make a new theme from the page's theme, but cannot change it.
-  await p.keyboard.press('c');
-  await expect(f.getByRole('button', { name: 'New theme from this' })).toBeVisible();
-  for (const name of ['Edit', 'Export', 'Delete']) await expect(f.getByRole('button', { name })).toHaveCount(0);
 });
 
 test("the reader takes the page's paper, and has Back only with the back attribute", async ({ page: p }) => {

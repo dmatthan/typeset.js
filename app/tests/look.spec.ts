@@ -1,7 +1,7 @@
 /** Tests the appearance: the themes, the panel "Type and appearance" and its Style page, dark
  *  paper, high contrast, and the contrast of the colours on each paper. */
 import { access } from './audit';
-import { expect, laidOut, openSample, test, toChapterOne, savedName } from './fixtures';
+import { expect, laidOut, openSample, test, toChapterOne } from './fixtures';
 
 test("the default theme's colours and highlights in palette.ts match tokens.css", async ({ page: p }) => {
   await openSample(p);
@@ -264,104 +264,6 @@ test('theme cards show font previews; the fonts load only when a theme is chosen
   previews.forEach((w, i) => expect(Math.abs(w - real[i]), `card ${i}: ${w}, ${real[i]}`).toBeLessThanOrEqual(1));
 });
 
-test('a new theme asks for a name, a font and a paper colour, and derives the rest', async ({ page: p }) => {
-  await openSample(p);
-  await p.keyboard.press('s');
-  await p.keyboard.press('n');
-  const dialog = p.getByRole('dialog', { name: 'New theme' });
-  await expect(dialog).toBeVisible();
-  // The dialog has no weights and no spacing. Those are in Style, for every theme.
-  for (const gone of ['Weight', 'Bold weight', 'Line spacing', 'Margins', 'Serif', 'Ink', 'Accent'])
-    await expect(dialog.getByText(gone, { exact: true })).toHaveCount(0);
-  await dialog.getByRole('textbox', { name: 'Theme name' }).fill('Harvest');
-  await dialog.getByRole('button', { name: 'Fraunces' }).click();
-  await dialog.getByLabel('Paper').fill('#f3e6cf');
-  await p.getByRole('button', { name: 'Save theme' }).click();
-  await expect(p.locator('.th[aria-pressed="true"] .nm')).toHaveText('Harvest');
-  const t = await p.evaluate(() => {
-    const v = (window as any).__typeset,
-      t = v.themes.user.find((x: any) => x.name === 'Harvest'),
-      fr = v.themeById('warm');
-    const lum = (h: string) => {
-      const c = [1, 3, 5]
-        .map(i => parseInt(h.slice(i, i + 2), 16) / 255)
-        .map(x => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
-      return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-    };
-    const ratio = (a: string, b: string) => {
-      const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
-      return (x + 0.05) / (y + 0.05);
-    };
-    return {
-      family: t.type.family,
-      weights: [t.type.weight, t.type.bold],
-      faces: [fr.type.weight, fr.type.bold],
-      paper: t.light.paper,
-      ink: ratio(t.light.paper, t.light.ink),
-      accent: ratio(t.light.paper, t.light.accent),
-      night: lum(t.dark.paper),
-      nightInk: ratio(t.dark.paper, t.dark.ink),
-    };
-  });
-  expect(t.family).toBe('Fraunces');
-  expect(t.weights).toEqual(t.faces);
-  expect(t.paper).toBe('#f3e6cf');
-  expect(t.ink).toBeGreaterThanOrEqual(7);
-  expect(t.accent).toBeGreaterThanOrEqual(3.2);
-  expect(t.night).toBeLessThan(0.05);
-  expect(t.nightInk).toBeGreaterThanOrEqual(7);
-});
-
-test('a pasted theme is imported, saved, chosen and exported', async ({ page: p }) => {
-  await openSample(p);
-  await p.keyboard.press('s');
-  await p.keyboard.press('n');
-  await p.getByRole('button', { name: /From a file or an AI/ }).click();
-  const theme = {
-    format: 'typeset-theme/1',
-    name: 'Harbour',
-    font: { family: 'Charis', fallback: 'serif', weight: 400, boldWeight: 700 },
-    layout: { lineSpacing: 1.6, justify: true },
-    light: { paper: '#eef2f4', ink: '#8a8f93', accent: '#2f6f8f' },
-    dark: { paper: '#1b2328', ink: '#d3dde3', accent: '#7fb6d1' },
-  };
-  await p.getByLabel('Theme to import').fill('```json\n' + JSON.stringify(theme) + '\n```');
-  await p.getByRole('button', { name: 'Use this theme' }).click();
-  // The light ink was too faint. The import corrects it and says so.
-  await expect(p.locator('.notes')).toContainText('too faint');
-  await p.getByRole('button', { name: 'Save theme' }).click();
-  await expect(p.locator('.th[aria-pressed="true"] .nm')).toHaveText('Harbour');
-  await expect
-    .poll(() => p.evaluate(() => getComputedStyle(document.querySelector('.ln')!).fontFamily))
-    .toContain('Charis');
-  // The exported file has the theme with the corrected ink.
-  await p.keyboard.press('c');
-  const [file] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Export…' }).click()]);
-  const text = Buffer.concat(await (await file.createReadStream()).toArray()).toString();
-  const { light, ...rest } = theme;
-  expect(savedName(file)).toBe('Harbour.theme.json');
-  expect(JSON.parse(text)).toMatchObject({ ...rest, light: { paper: light.paper, accent: light.accent } });
-});
-
-test("deleting a theme keeps the user's changes to the other themes", async ({ page: p }) => {
-  await openSample(p);
-  const kept = () =>
-    p.evaluate(() => {
-      const { themes, settings } = (window as any).__typeset;
-      return { theirs: themes.user.map((t: any) => t.name), book: { ...themes.opts.book }, now: settings.theme };
-    });
-  // Turns justification off in Book, then makes a theme from it.
-  await p.keyboard.press('s');
-  await p.keyboard.press('j');
-  await p.keyboard.press('n');
-  await p.getByLabel('Theme name').fill('Harvest');
-  await p.getByRole('button', { name: 'Save theme' }).click();
-  await expect.poll(kept).toMatchObject({ theirs: ['Harvest'], book: { justify: false } });
-  await p.keyboard.press('c');
-  await p.getByRole('button', { name: 'Delete' }).click();
-  await expect.poll(kept).toEqual({ theirs: [], book: { justify: false }, now: 'book' });
-});
-
 test('a theme with a font that only the device has is drawn in its fallback font', async ({ page: p }) => {
   await openSample(p);
   // The page can find this font by its name, but the engine does not have it, as with a font
@@ -371,22 +273,11 @@ test('a theme with a font that only the device has is drawn in its fallback font
     const face = new FontFace('Only Here', 'url(/fonts/JetBrainsMono.ttf)');
     document.fonts.add(await face.load());
   });
-  await p.keyboard.press('s');
-  await p.keyboard.press('n');
-  await p.getByRole('button', { name: /From a file or an AI/ }).click();
-  const theme = {
-    format: 'typeset-theme/1',
-    name: 'Elsewhere',
-    font: { family: 'Only Here', fallback: 'serif', weight: 400, boldWeight: 700 },
-    light: { paper: '#ffffff', ink: '#111111', accent: '#2f6f8f' },
-  };
-  await p.getByLabel('Theme to import').fill(JSON.stringify(theme));
-  await p.getByRole('button', { name: 'Use this theme' }).click();
-  // The theme's editor says so. Its preview is drawn in the same font as the book will be.
-  await expect(p.locator('.hint')).toBeVisible();
-  await p.getByRole('button', { name: 'Save theme' }).click();
-  await expect(p.locator('.th[aria-pressed="true"] .nm')).toHaveText('Elsewhere');
-  await p.keyboard.press('Escape');
+  await p.evaluate(async () => {
+    const { useTheme } = await import('/src/reader/hosted.ts' as string);
+    useTheme({ format: 'typeset-theme/1', font: { family: 'Only Here', fallback: 'serif' } });
+    await (window as any).__typeset.reader.settingsChanged();
+  });
   await laidOut(p);
   await toChapterOne(p);
   // The page uses only the font that the lines were measured in, and the lines fit.

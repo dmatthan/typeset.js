@@ -68,19 +68,18 @@ export function fromOklch(L: number, C: number, H: number): string {
   return rgbToHex(fromOklchRaw(L, 0, H));
 }
 
-/** Changes the lightness of `fg` until its contrast with `bg` is between `lo` and `hi`. The hue
- *  stays, and the chroma is at most `maxChroma`. Contrast grows with the distance from the
- *  lightness of `bg`, so a binary search finds the nearest lightness that fits. */
-export function fitContrast(bg: string, fg: string, lo: number, hi: number, maxChroma = 1): string {
+/** Changes the lightness of `fg` where its contrast with `bg` is not between `lo` and `hi`. The hue
+ *  and the chroma stay. Contrast grows with the distance from the lightness of `bg`, so a binary
+ *  search finds the nearest lightness that fits. */
+export function fitContrast(bg: string, fg: string, lo: number, hi: number): string {
   const f = hexToRgb(fg),
     b = hexToRgb(bg);
   if (!f || !b) return fg;
+  const k = contrast(bg, fg);
+  if (k >= lo && k <= hi) return fg;
   const [L, C, H] = toOklch(f);
-  const c = Math.min(C, maxChroma);
   const lightPaper = luminance(b) > 0.18;
-  const at = (l: number) => contrast(bg, fromOklch(l, c, H));
-  const k = at(L);
-  if (k >= lo && k <= hi) return fromOklch(L, c, H);
+  const at = (l: number) => contrast(bg, fromOklch(l, C, H));
   const target = k < lo ? lo : hi;
   // Too little contrast: search from `fg` towards black, or white on a dark `bg`. Too much: from
   // `fg` towards `bg`. `far` always has a contrast that fits.
@@ -91,7 +90,7 @@ export function fitContrast(bg: string, fg: string, lo: number, hi: number, maxC
     if (at(mid) >= target === k < lo) far = mid;
     else near = mid;
   }
-  return fromOklch(far, c, H);
+  return fromOklch(far, C, H);
 }
 
 /** Mixes two colours in sRGB: `a` where `t` is 0, `b` where it is 1. Meant for colours that are
