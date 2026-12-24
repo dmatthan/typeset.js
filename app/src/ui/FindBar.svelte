@@ -68,7 +68,7 @@
         ? 'No matches'
         : f.phrase
           ? `${f.cur + 1} of ${f.total}`
-          : `${f.total} paragraph${f.total === 1 ? '' : 's'} with every word`,
+          : `${f.paragraphs} paragraph${f.paragraphs === 1 ? '' : 's'} with every word`,
   );
 </script>
 
