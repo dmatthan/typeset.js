@@ -186,8 +186,10 @@ export class ReaderInput {
     ['figure.img', el => this.r.references.openImage(+el.dataset.i!, el)],
     ['.nd', el => this.openNote(el.dataset.a!)],
   ];
-  /** A note, in its dialog. */
+  /** A note, in its dialog; told to the page, which may show one where the reader does not. */
   private openNote(id: string) {
+    this.r.onPress?.(id);
+    if (!features.highlights) return;
     ui.chip = null;
     ui.noteFor = id;
     ui.dialog = 'note';

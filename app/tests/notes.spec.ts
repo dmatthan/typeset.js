@@ -128,7 +128,7 @@ test("one's highlights are taken away as Markdown to read, and as Web Annotation
     return r.ownNotes.add(ranges, 2, 'Both of them.').ranges.map((x: any) => x.quote);
   });
   await p.keyboard.press('m');
-  await p.getByRole('tab', { name: 'Highlights' }).click();
+  await p.getByRole('button', { name: 'Highlights' }).click();
   const saved = async (button: string) => {
     const [dl] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: button }).click()]);
     const text = await (await dl.createReadStream()).toArray().then(c => Buffer.concat(c).toString());

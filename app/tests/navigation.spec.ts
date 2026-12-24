@@ -165,7 +165,7 @@ test('bookmarks: B or the bar marks the page, a ribbon shows it, the contents li
     }),
   ).toBe(2);
   await p.keyboard.press('m');
-  await p.getByRole('tab', { name: 'Bookmarks' }).click();
+  await p.getByRole('button', { name: 'Bookmarks' }).click();
   const items = p.locator('.bms .bmk');
   await expect(items).toHaveCount(2);
   await expect(items.first()).toContainText(String(first + 1));
@@ -178,7 +178,7 @@ test('bookmarks: B or the bar marks the page, a ribbon shows it, the contents li
   await p.keyboard.press('b');
   await expect(ribbon).toHaveCount(0);
   await p.keyboard.press('m');
-  await p.getByRole('tab', { name: 'Bookmarks' }).click();
+  await p.getByRole('button', { name: 'Bookmarks' }).click();
   await expect(items).toHaveCount(1);
   await items.first().getByRole('button', { name: 'Remove bookmark' }).click();
   await expect(items).toHaveCount(0);

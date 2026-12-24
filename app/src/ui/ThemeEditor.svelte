@@ -122,12 +122,11 @@
 
   <div class="body">
     <div class="form">
-      <div class="faces" role="radiogroup" aria-label="Face">
+      <div class="faces" role="group" aria-label="Face">
         {#each faces as f (f)}
           {const t = $derived(typeFor(f))}
           <button
-            role="radio"
-            aria-checked={d.type.family === f}
+            aria-pressed={d.type.family === f}
             onclick={() => pickFace(f)}
             style="font-family: {previewFamily(t)}"
           >
@@ -295,7 +294,7 @@
     font-size: 17px;
     color: var(--ink);
   }
-  .faces button[aria-checked='true'] {
+  .faces button[aria-pressed='true'] {
     background: var(--dialog);
     box-shadow: 0 0 0 1px var(--rule);
   }

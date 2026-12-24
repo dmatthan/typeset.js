@@ -54,9 +54,8 @@ export class References {
 
   /** Shows picture `i` large, rising from where it is on the page. */
   openImage(i: number, fig: HTMLElement) {
-    const rect = fig.getBoundingClientRect();
     ui.bookNote = null;
     ui.chip = null;
-    ui.lightbox = { i, rect: { x: rect.left, y: rect.top, w: rect.width, h: rect.height } };
+    ui.lightbox = { i, rect: fig.getBoundingClientRect() };
   }
 }

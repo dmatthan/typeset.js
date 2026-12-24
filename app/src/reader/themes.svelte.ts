@@ -42,7 +42,6 @@ export interface TypeSpec {
 export interface Theme {
   id: string;
   name: string;
-  builtin?: boolean;
   /** The type's size on a phone, the theme's own design (as each of Apple's themes has its
    *  own): the face chosen in it does not change it; a larger screen and the reader's steps
    *  are counted from it (`sizeOf`). */
@@ -72,7 +71,6 @@ export const BUILTIN: Theme[] = [
     id: 'book',
     name: 'Book',
     size: 13,
-    builtin: true,
     type: { family: 'Literata', fallback: 'serif', weight: 400, bold: 650, boldText: 520, axes: {} },
     options: opts(1.3, true),
     light: null,
@@ -82,7 +80,6 @@ export const BUILTIN: Theme[] = [
     id: 'slate',
     name: 'Slate',
     size: 17,
-    builtin: true,
     type: { family: 'Newsreader', fallback: 'serif', weight: 400, bold: 600, boldText: 500, axes: {} },
     options: opts(1.2, true),
     light: { paper: '#e3e2df', ink: '#46443f', accent: '#5b6675' },
@@ -92,7 +89,6 @@ export const BUILTIN: Theme[] = [
     id: 'linen',
     name: 'Linen',
     size: 17,
-    builtin: true,
     type: { family: 'Charis', fallback: 'serif', weight: 400, bold: 700, boldText: 500, axes: {} },
     options: opts(1.55, false),
     light: { paper: '#f5f1e8', ink: '#1f1d1a', accent: '#86572c' },
@@ -102,7 +98,6 @@ export const BUILTIN: Theme[] = [
     id: 'clear',
     name: 'Clear',
     size: 17,
-    builtin: true,
     type: { family: 'Inter', fallback: 'sans', weight: 440, bold: 720, boldText: 560, axes: {} },
     options: opts(1.5, false, true),
     light: { paper: '#ffffff', ink: '#000000', accent: '#0a5fd0' },
@@ -112,7 +107,6 @@ export const BUILTIN: Theme[] = [
     id: 'warm',
     name: 'Warm',
     size: 16,
-    builtin: true,
     type: { family: 'Fraunces', fallback: 'serif', weight: 370, bold: 600, boldText: 470, axes: { SOFT: 50, WONK: 0 } },
     options: opts(1.5, false),
     light: { paper: '#f0e4cd', ink: '#3d3024', accent: '#985a2c' },
@@ -122,7 +116,6 @@ export const BUILTIN: Theme[] = [
     id: 'open',
     name: 'Open',
     size: 15,
-    builtin: true,
     type: { family: 'Nunito Sans', fallback: 'sans', weight: 430, bold: 720, boldText: 530, axes: { wdth: 102 } },
     options: opts(1.4, true),
     light: { paper: '#fbf6ea', ink: '#1e1a15', accent: '#b0502a' },

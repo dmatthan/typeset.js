@@ -206,7 +206,7 @@ test('a highlight over two paragraphs goes out whole: as Markdown, as Web Annota
   expect(lines.slice(one + 1, two)).toContain('>');
   // Web Annotations: a target for each paragraph
   await p.keyboard.press('m');
-  await p.getByRole('tab', { name: 'Highlights' }).click();
+  await p.getByRole('button', { name: 'Highlights' }).click();
   const [dl] = await Promise.all([
     p.waitForEvent('download'),
     p.getByRole('button', { name: 'As annotations…' }).click(),
@@ -225,7 +225,7 @@ test('the list of highlights leads to them after the text is laid out again', as
     r.ownNotes.add([{ key: b.key, s: 0, e: 40 }], 1, '');
   });
   await p.keyboard.press('m');
-  await p.getByRole('tab', { name: 'Highlights' }).click();
+  await p.getByRole('button', { name: 'Highlights' }).click();
   await expect(p.locator('.contents .item')).toHaveCount(1);
   await p.evaluate(() => {
     const v = (window as any).__typeset;
@@ -247,5 +247,5 @@ test('off="highlights" removes the lists of highlights and bookmarks from the co
   await laidOutWhole(p);
   await p.keyboard.press('m');
   await expect(p.locator('.contents .row').first()).toBeVisible();
-  for (const name of ['Highlights', 'Bookmarks']) await expect(p.getByRole('tab', { name })).toHaveCount(0);
+  for (const name of ['Highlights', 'Bookmarks']) await expect(p.getByRole('button', { name })).toHaveCount(0);
 });

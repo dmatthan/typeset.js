@@ -34,7 +34,7 @@
 
   $effect(() => {
     curRow;
-    void tick().then(() => list?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }));
+    void tick().then(() => list?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }));
   });
 
   function key(e: KeyboardEvent) {
@@ -118,13 +118,12 @@
   {#if focused && listing && rows.length}
     <!-- the frame casts the shadow and stays still; the list scrolls inside it -->
     <div class="frame lift r12">
-      <div class="list" bind:this={list} role="listbox" aria-label="Matches">
+      <div class="list" bind:this={list} role="group" aria-label="Matches">
         {#each rows as r, j (r.i)}
           {#if j === 0 || rows[j - 1].sec !== r.sec}<div class="ch" lang={ui.lang}>{r.chapter}</div>{/if}
           <button
             class="hit"
-            role="option"
-            aria-selected={j === curRow}
+            aria-current={j === curRow ? 'true' : undefined}
             onmousedown={e => e.preventDefault()}
             onclick={() => f.go(r.i)}
           >
@@ -255,10 +254,10 @@
     padding: 8px 10px;
     border-radius: 9px;
   }
-  :global(html:not(.touchui)) .hit:not([aria-selected='true']):hover {
+  :global(html:not(.touchui)) .hit:not([aria-current]):hover {
     background: var(--hover);
   }
-  .hit[aria-selected='true'] {
+  .hit[aria-current] {
     background: var(--wash);
   }
   .snip {

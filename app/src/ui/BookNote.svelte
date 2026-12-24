@@ -39,9 +39,11 @@
         goHome();
       }
     };
-    setTimeout(() => window.addEventListener('pointerdown', away, true));
+    // (after the press that opened it)
+    const later = setTimeout(() => window.addEventListener('pointerdown', away, true));
     window.addEventListener('keydown', key, true);
     return () => {
+      clearTimeout(later);
       window.removeEventListener('pointerdown', away, true);
       window.removeEventListener('keydown', key, true);
     };

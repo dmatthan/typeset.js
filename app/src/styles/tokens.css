@@ -252,7 +252,7 @@ button {
 html.keyed
   :focus-visible:not(
     :where(
-      input:not([type='range'], [type='checkbox'], [type='radio'], [type='color'], [type='file']),
+      input:not([type='range'], [type='color'], [type='file']),
       textarea,
       [role='dialog'],
       [role='menu'],
@@ -264,7 +264,7 @@ html.keyed
   outline-offset: var(--ring-offset, 2px);
 }
 /* (above a component's own border, which would otherwise keep its colour at focus) */
-input:not([type='range'], [type='checkbox'], [type='radio'], [type='color'], [type='file']):focus,
+input:not([type='range'], [type='color'], [type='file']):focus,
 textarea:focus {
   outline: none;
   border-color: var(--accent);
@@ -367,35 +367,19 @@ kbd {
   opacity: 0.7;
 }
 
-/* On a touch screen key hints are noise, and hidden.
-   The device says, once (`.touchui`, ui/touch.ts), never the window's width: browsers do
-   not all report a phone's pointer the same way, and its first touch tells. */
-.touchui kbd {
-  display: none !important;
-}
-/* text fields at 16 px at least: iOS zooms the page into a smaller one when it takes focus */
-.touchui input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']),
-.touchui textarea,
-.touchui select {
+/* On a touch screen (`.touchui`: ui/touch.ts), text fields at 16 px at least: iOS zooms the page
+   into a smaller one when it takes focus */
+.touchui input:not([type='range'], [type='color']),
+.touchui textarea {
   font-size: max(16px, 1em) !important;
 }
 /* a finger's target: 44 px at least either way (Apple's guidance), however small the control
    is drawn on a desktop, a link drawn as a button too; a link in a sentence stays a word
    (tests/audit.ts checks each view) */
-.touchui
-  :is(
-    button,
-    a.ibtn,
-    a.btn,
-    select,
-    [role='tab'],
-    [role='radio'],
-    [role='switch'],
-    input:not([type='checkbox']):not([type='radio']):not([type='hidden'])
-  ):not(p > *) {
+.touchui :is(button, a.ibtn, a.btn, input):not(p > *) {
   min-height: 44px !important;
 }
-.touchui :is(button, a.ibtn, a.btn, [role='tab'], [role='radio'], [role='switch']):not(p > *) {
+.touchui :is(button, a.ibtn, a.btn):not(p > *) {
   min-width: 44px !important;
 }
 
@@ -411,14 +395,7 @@ kbd {
 /* High contrast (forced colours: Windows) takes away filled backgrounds, the sign of what
    is chosen; there a chosen control is ringed in the system's highlight colour */
 @media (forced-colors: active) {
-  :is(
-    [aria-pressed='true'],
-    [aria-selected='true'],
-    [aria-checked='true'],
-    [aria-current='true'],
-    [aria-current='page'],
-    .dot.on
-  ) {
+  :is([aria-pressed='true'], [aria-checked='true'], [aria-current='true'], .dot.on) {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }

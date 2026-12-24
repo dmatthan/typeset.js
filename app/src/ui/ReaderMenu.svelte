@@ -60,7 +60,8 @@
     if (back) focus(btn);
   }
   function pick(it: Item) {
-    hide();
+    // (focus on the button, where what the item opens gives it back)
+    hide(true);
     it.run();
   }
   function keys(e: KeyboardEvent) {

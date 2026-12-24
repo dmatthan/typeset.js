@@ -81,14 +81,10 @@
     </header>
 
     {#if features.highlights}
-      <div class="tabs" role="tablist" aria-label="Show">
-        <button role="tab" aria-selected={cs.tab === 'contents'} onclick={() => (cs.tab = 'contents')}>Contents</button>
-        <button role="tab" aria-selected={cs.tab === 'bookmarks'} onclick={() => (cs.tab = 'bookmarks')}>
-          Bookmarks
-        </button>
-        <button role="tab" aria-selected={cs.tab === 'highlights'} onclick={() => (cs.tab = 'highlights')}>
-          Highlights
-        </button>
+      <div class="tabs" role="group" aria-label="Show">
+        <button aria-pressed={cs.tab === 'contents'} onclick={() => (cs.tab = 'contents')}>Contents</button>
+        <button aria-pressed={cs.tab === 'bookmarks'} onclick={() => (cs.tab = 'bookmarks')}> Bookmarks </button>
+        <button aria-pressed={cs.tab === 'highlights'} onclick={() => (cs.tab = 'highlights')}> Highlights </button>
       </div>
     {/if}
 
@@ -242,7 +238,7 @@
     color: var(--ink-2);
     cursor: pointer;
   }
-  .tabs [aria-selected='true'] {
+  .tabs [aria-pressed='true'] {
     background: var(--surface);
     color: var(--ink);
     box-shadow: 0 0 0 0.5px var(--rule);

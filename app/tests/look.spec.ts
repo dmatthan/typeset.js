@@ -145,6 +145,8 @@ test('dark paper, help, reset', async ({ page: p }) => {
   );
   expect(rows.length).toBeGreaterThan(20);
   expect(rows.filter(r => !r.keys || !r.caps || r.words > 5)).toEqual([]);
+  // the way from the keyboard to a note, a link or a picture in the text
+  await expect(p.locator('.dialog .row', { hasText: 'Open note, link or picture' })).toHaveCount(1);
   await expect(p.locator('.dialog p')).toHaveCount(0);
 });
 
@@ -154,7 +156,7 @@ test('high contrast: what is chosen is ringed, the filled background gone', asyn
   await openSample(p);
   await p.keyboard.press('s');
   const ring = await p
-    .locator('.th[role=radio][aria-checked=true]')
+    .locator('.th[aria-pressed=true]')
     .first()
     .evaluate(e => getComputedStyle(e).outlineStyle);
   expect(ring).toBe('solid');
@@ -250,7 +252,7 @@ test("Aa's theme cards show their faces together, once their previews have come;
   const previews = await drawn();
   // the faces' names, one step in, are previews too; nothing more has been fetched
   await p.keyboard.press('c');
-  await expect(p.getByRole('radiogroup', { name: 'Font' })).toBeVisible();
+  await expect(p.getByRole('group', { name: 'Font' })).toBeVisible();
   await p.evaluate(() => document.fonts.ready);
   expect([...fetched].sort()).toEqual(before);
   await p.keyboard.press('Backspace');
@@ -279,10 +281,10 @@ test("making a theme asks a name, a face and a paper; the rest is ours: the face
   for (const gone of ['Weight', 'Bold weight', 'Line spacing', 'Margins', 'Serif', 'Ink', 'Accent'])
     await expect(dialog.getByText(gone, { exact: true })).toHaveCount(0);
   await dialog.getByRole('textbox', { name: 'Theme name' }).fill('Harvest');
-  await dialog.getByRole('radio', { name: 'Fraunces' }).click();
+  await dialog.getByRole('button', { name: 'Fraunces' }).click();
   await dialog.getByLabel('Paper').fill('#f3e6cf');
   await p.getByRole('button', { name: 'Save theme' }).click();
-  await expect(p.locator('.th[aria-checked="true"] .nm')).toHaveText('Harvest');
+  await expect(p.locator('.th[aria-pressed="true"] .nm')).toHaveText('Harvest');
   const t = await p.evaluate(() => {
     const v = (window as any).__typeset,
       t = v.themes.user.find((x: any) => x.name === 'Harvest'),
@@ -335,10 +337,29 @@ test('a pasted theme imports, saves and is chosen', async ({ page: p }) => {
   // the light ink was too faint: it is repaired and the repair is said
   await expect(p.locator('.notes')).toContainText('too faint');
   await p.getByRole('button', { name: 'Save theme' }).click();
-  await expect(p.locator('.th[aria-checked="true"] .nm')).toHaveText('Harbour');
+  await expect(p.locator('.th[aria-pressed="true"] .nm')).toHaveText('Harbour');
   await expect
     .poll(() => p.evaluate(() => getComputedStyle(document.querySelector('.ln')!).fontFamily))
     .toContain('Charis');
+});
+
+test("a theme deleted is gone, and the reader's changes to the others stay", async ({ page: p }) => {
+  await openSample(p);
+  const kept = () =>
+    p.evaluate(() => {
+      const { themes, settings } = (window as any).__typeset;
+      return { theirs: themes.user.map((t: any) => t.name), book: { ...themes.opts.book }, now: settings.theme };
+    });
+  // Book with its text not justified, then a theme made from it
+  await p.keyboard.press('s');
+  await p.keyboard.press('j');
+  await p.keyboard.press('n');
+  await p.getByLabel('Theme name').fill('Harvest');
+  await p.getByRole('button', { name: 'Save theme' }).click();
+  await expect.poll(kept).toMatchObject({ theirs: ['Harvest'], book: { justify: false } });
+  await p.keyboard.press('c');
+  await p.getByRole('button', { name: 'Delete' }).click();
+  await expect.poll(kept).toEqual({ theirs: [], book: { justify: false }, now: 'book' });
 });
 
 test('a theme whose face only the machine has is set, and drawn, in the next one', async ({ page: p }) => {
@@ -363,7 +384,7 @@ test('a theme whose face only the machine has is set, and drawn, in the next one
   // (said where the theme is made, whose preview is drawn as the book will be)
   await expect(p.locator('.hint.warn')).toBeVisible();
   await p.getByRole('button', { name: 'Save theme' }).click();
-  await expect(p.locator('.th[aria-checked="true"] .nm')).toHaveText('Elsewhere');
+  await expect(p.locator('.th[aria-pressed="true"] .nm')).toHaveText('Elsewhere');
   await p.keyboard.press('Escape');
   await laidOut(p);
   await toChapterOne(p);
@@ -388,16 +409,16 @@ test('type and appearance: the themes, Match device, and Style one step in, all 
   expect(await panel.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight)).toBe(true);
   await expect(panel.locator('.th')).toHaveCount(6);
   await p.keyboard.press('t');
-  await expect(panel.locator('.th[aria-checked="true"] .nm')).toHaveText('Slate');
+  await expect(panel.locator('.th[aria-pressed="true"] .nm')).toHaveText('Slate');
   // the device's appearance, or one chosen
   await expect(panel.getByRole('switch', { name: 'Match device' })).toHaveAttribute('aria-checked', 'true');
   await panel.getByRole('switch', { name: 'Match device' }).click();
-  await expect(panel.getByRole('radiogroup', { name: 'Appearance' })).toBeVisible();
+  await expect(panel.getByRole('group', { name: 'Appearance' })).toBeVisible();
   await panel.getByRole('switch', { name: 'Match device' }).click();
   // Style: another face for this theme; Reset gives back its own
   await p.keyboard.press('c');
   await expect(panel.getByRole('heading', { name: 'Style' })).toBeVisible();
-  await panel.getByRole('radio', { name: /^Charis/ }).click();
+  await panel.getByRole('button', { name: /^Charis/ }).click();
   await expect
     .poll(() => p.evaluate(() => getComputedStyle(document.querySelector('.ln')!).fontFamily))
     .toContain('Charis');
