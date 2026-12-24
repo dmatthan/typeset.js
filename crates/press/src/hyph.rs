@@ -48,18 +48,19 @@ pub fn lang_code(lang: &str) -> Option<&'static str> {
 }
 
 impl Patterns {
-    /// The patterns of `lang` (one of `LANGS`).
+    /// The patterns of `lang` (one of `LANGS`), if that is what `bytes` are: a host may answer
+    /// with a page of its own in their place.
     pub fn new(lang: &str, bytes: Vec<u8>) -> Option<Patterns> {
         let least = if THREE.contains(&lang) { 3 } else { 2 };
-        // a root address and at least one node
-        (bytes.len() > 5).then(|| Patterns { data: bytes.into(), least })
+        State::root(&bytes)?;
+        Some(Patterns { data: bytes.into(), least })
     }
 
     /// The syllables of `word`, as it may be broken: none shorter at its ends than its
     /// language allows.
     pub fn syllables<'w>(&self, word: &'w str) -> Vec<&'w str> {
         let data = &self.data[..];
-        let root = State::root(data);
+        let Some(root) = State::root(data) else { return vec![word] };
         let dotted = lowercase_and_dot(word);
         let (min_idx, max_idx) = char_to_byte_bounds(word, 2, self.least);
         let mut levels = vec![0u8; word.len().saturating_sub(1)];
@@ -134,41 +135,41 @@ struct State<'a> {
 }
 
 impl<'a> State<'a> {
-    fn root(data: &'a [u8]) -> Self {
-        let addr = u32::from_be_bytes(data[..4].try_into().unwrap()) as usize;
-        Self::at(data, addr)
+    /// The first node, whose address the file begins with.
+    fn root(data: &'a [u8]) -> Option<Self> {
+        Self::at(data, u32::from_be_bytes(*data.first_chunk()?) as usize)
     }
 
-    fn at(data: &'a [u8], addr: usize) -> Self {
-        let node = &data[addr..];
+    /// The node at `addr`; none where the file has none there (it is damaged, or another file).
+    fn at(data: &'a [u8], addr: usize) -> Option<Self> {
+        let node = data.get(addr..)?;
         let mut pos = 0;
-        let has_levels = node[pos] >> 7 != 0;
-        let stride = usize::from((node[pos] >> 5) & 3);
-        let mut count = usize::from(node[pos] & 31);
-        pos += 1;
-        if count == 31 {
-            count = usize::from(node[pos]);
+        let mut byte = || {
             pos += 1;
+            node.get(pos - 1).copied().map(usize::from)
+        };
+        let head = byte()?;
+        let stride = (head >> 5) & 3;
+        let mut count = head & 31;
+        if count == 31 {
+            count = byte()?;
         }
         let mut levels: &[u8] = &[];
-        if has_levels {
-            let offset = (usize::from(node[pos]) << 4) | (usize::from(node[pos + 1]) >> 4);
-            let len = usize::from(node[pos + 1] & 15);
-            levels = &data[offset..offset + len];
-            pos += 2;
+        if head >> 7 != 0 {
+            let (high, low) = (byte()?, byte()?);
+            let offset = high << 4 | low >> 4;
+            levels = data.get(offset..offset + (low & 15))?;
         }
-        let trans = &node[pos..pos + count];
-        pos += count;
-        let targets = &node[pos..pos + stride * count];
-        Self { data, addr, stride, levels, trans, targets }
+        let trans = node.get(pos..pos + count)?;
+        let targets = node.get(pos + count..pos + count + stride * count)?;
+        Some(Self { data, addr, stride, levels, trans, targets })
     }
 
     fn transition(self, b: u8) -> Option<Self> {
-        self.trans.iter().position(|&x| x == b).map(|idx| {
-            let offset = self.stride * idx;
-            let delta = from_be_bytes(&self.targets[offset..offset + self.stride]);
-            Self::at(self.data, (self.addr as isize + delta) as usize)
-        })
+        let idx = self.trans.iter().position(|&x| x == b)?;
+        let offset = self.stride * idx;
+        let delta = from_be_bytes(&self.targets[offset..offset + self.stride]);
+        Self::at(self.data, self.addr.checked_add_signed(delta)?)
     }
 
     fn levels(self) -> impl Iterator<Item = (usize, u8)> + 'a {
@@ -185,7 +186,7 @@ fn from_be_bytes(buf: &[u8]) -> isize {
         1 => i8::from_be_bytes([buf[0]]) as isize,
         2 => i16::from_be_bytes([buf[0], buf[1]]) as isize,
         3 => ((usize::from(buf[0]) << 16 | usize::from(buf[1]) << 8 | usize::from(buf[2])) as isize) - (1 << 23),
-        _ => panic!("invalid stride"),
+        _ => 0,
     }
 }
 
@@ -220,6 +221,22 @@ mod tests {
             ("ja", None),
         ] {
             assert_eq!(lang_code(lang), code, "{lang}");
+        }
+    }
+
+    /// A host that answers any path with its own page, a file cut short, one damaged.
+    #[test]
+    fn a_file_that_is_not_patterns_is_refused_or_hyphenates_nothing_that_panics() {
+        assert!(Patterns::new("en", b"<!doctype html><title>Not here</title>".to_vec()).is_none());
+        let file = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/hyph/en.bin")).unwrap();
+        for at in (0..file.len()).step_by(97) {
+            let mut damaged = file.clone();
+            damaged[at] ^= 0xff;
+            for bytes in [file[..at].to_vec(), damaged] {
+                if let Some(p) = Patterns::new("en", bytes) {
+                    assert_eq!(p.syllables("extraordinary").concat(), "extraordinary");
+                }
+            }
         }
     }
 

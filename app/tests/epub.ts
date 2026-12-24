@@ -29,6 +29,22 @@ export const arabic = () => {
   );
 };
 
+/** A story in Korean, whose syllables are narrower than Chinese characters in most fonts. */
+export const korean = () => {
+  const words =
+    '옛날 어느 마을에 책을 좋아하는 상인이 살았다 그는 도시와 도시를 오가며 이야기를 모았고 밤마다 등불 아래에서 그것을 읽었다 새로운 곳에 닿으면 사람들에게 들려주었다'.split(
+      ' ',
+    );
+  const said = (n: number) => Array.from({ length: 40 + (n % 17) }, (_, i) => words[(i * 7 + n * 11) % words.length]);
+  return epubOf(
+    '이야기',
+    '<dc:language>ko</dc:language>',
+    [1, 2, 3].map(
+      i => `<h1>${i}</h1>` + Array.from({ length: 40 }, (_, n) => `<p>${said(i * 40 + n).join(' ')}.</p>`).join(''),
+    ),
+  );
+};
+
 /** An EPUB of these pages (each its body), its metadata and what its spine says as given. */
 export function epubOf(title: string, meta: string, pages: string[], spine = ''): Buffer {
   const each = (f: (i: number) => string) => pages.map((_, i) => f(i)).join('');

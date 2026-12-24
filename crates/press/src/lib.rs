@@ -48,7 +48,8 @@ impl Press {
         }
         let sec = &book.sections[index];
         // a chapter's head: the book's own, or the house's rows (a Word or Markdown book's);
-        // two rows of text kept under it however tall
+        // two rows of text kept under it however tall, and in a column of fewer than four rows
+        // the head's two, the text beginning in the next column if they fill it
         let head_rows = match (sec.kind, &sec.head) {
             (SectionKind::Front, _) => 0,
             (_, Some(h)) => self.head_rows(h, p, blang),

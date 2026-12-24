@@ -2,8 +2,9 @@
 //! browser sizes a table's, each cell broken by the same line breaker as the text.
 
 use crate::brk::{Line, break_lines};
-use crate::fill::{PLine, Para, Params, flag, spans_with};
+use crate::fill::{PLine, Para, Params, flag, spans_with, spans_within};
 use crate::hyph::Patterns;
+use crate::items::{SOFT_HYPHEN, opportunities, syllable_cuts, unspaced};
 use crate::shape::Measurer;
 use typeset_model::Block;
 use typeset_model::utf16::U16Cursor;
@@ -69,6 +70,17 @@ struct Bounds {
     spanning: Vec<(usize, usize, f32, f32)>,
 }
 
+/// Where the text of a cell may be divided to make its column narrower.
+#[derive(Clone, Copy, PartialEq)]
+enum Divide {
+    /// At its spaces.
+    Words,
+    /// Wherever a line of text may end: at a hyphen in a compound, between Chinese characters.
+    Lines,
+    /// And at the hyphens its words take.
+    Syllables,
+}
+
 /// What setting a table reads throughout.
 struct Table<'a> {
     b: &'a Block,
@@ -80,49 +92,23 @@ struct Table<'a> {
 }
 
 impl Table<'_> {
-    /// The styles of a cell's text, `s` to `e`, counted from its start.
-    fn spans_in(&self, s: usize, e: usize) -> Vec<(usize, usize, u8)> {
-        let within = self.spans.iter().filter(|&&(a, z, _)| z > s && a < e);
-        within.map(|&(a, z, st)| (a.max(s) - s, z.min(e) - s, st)).collect()
-    }
-
     /// The gaps between columns: one fewer than the columns.
     fn gaps(&self) -> f32 {
         (self.n as f32 - 1.0).max(0.0)
     }
 
-    /// Each column's least width (its widest word, or with `hyph` its widest syllable run
-    /// with its hyphen) and most (its widest line as written, forced breaks kept), from the
-    /// cells one column wide; spanning cells widen theirs afterwards.
-    fn bounds(&self, m: &mut Measurer, hyph: bool) -> Bounds {
+    /// Each column's least width (its widest piece divided so) and most (its widest line as
+    /// written, forced breaks kept), from the cells one column wide; spanning cells widen
+    /// theirs afterwards.
+    fn bounds(&self, m: &mut Measurer, at: Divide) -> Bounds {
         let (text, n) = (&self.b.text, self.n);
-        let sp = crate::items::Spans { spans: self.spans };
         let mut out = Bounds { lo: vec![0f32; n], hi: vec![0f32; n], spanning: Vec::new() };
         for &Cell { col: c, span, s, e, .. } in self.cells {
             if e <= s {
                 continue;
             }
-            let longest = crate::brk::unbroken(m, &text[s..e], &self.spans_in(s, e));
-            let mut widest = 0f32;
-            let mut ls = s;
-            for line in text[s..e].split('\u{2028}') {
-                let mut ws = ls;
-                for w in line.split(' ') {
-                    let end = ws + w.len();
-                    let cuts = match self.lang {
-                        Some(l) if hyph => crate::items::syllable_cuts(text, &sp, (ws, end), l),
-                        _ => Vec::new(),
-                    };
-                    let mut a = ws;
-                    for (i, c) in cuts.iter().copied().chain(std::iter::once(end)).enumerate() {
-                        let hyphen = if i < cuts.len() { m.hyphen } else { 0.0 };
-                        widest = widest.max(sp.width(m, text, a, c) + hyphen);
-                        a = c;
-                    }
-                    ws = end + 1;
-                }
-                ls += line.len() + '\u{2028}'.len_utf8();
-            }
+            let longest = crate::brk::unbroken(m, &text[s..e], &spans_within(self.spans, s, e));
+            let widest = self.least(m, (s, e), at);
             if span == 1 {
                 out.lo[c as usize] = out.lo[c as usize].max(widest);
                 out.hi[c as usize] = out.hi[c as usize].max(longest);
@@ -131,6 +117,37 @@ impl Table<'_> {
             }
         }
         out
+    }
+
+    /// The width of the widest piece of `s..e`, divided so.
+    fn least(&self, m: &mut Measurer, (s, e): (usize, usize), divide: Divide) -> f32 {
+        let text = &self.b.text;
+        let sp = crate::items::Spans { spans: self.spans };
+        let lang = self.lang.filter(|_| divide == Divide::Syllables);
+        let mut widest = 0f32;
+        let mut a = s;
+        for (at, _) in opportunities(&text[s..e]) {
+            let end = s + at;
+            let spaced = end == e || text[..end].ends_with(char::is_whitespace);
+            let soft = text[..end].ends_with(SOFT_HYPHEN);
+            let whole = match divide {
+                Divide::Words => !spaced,
+                // (a dash stays with the word before it, as in `items`)
+                _ => !spaced && (text[end..].starts_with('—') || (soft && lang.is_none())),
+            };
+            if whole {
+                continue;
+            }
+            let word = (a, a + unspaced(&text[a..end]).len());
+            let cuts = lang.map_or(Vec::new(), |l| syllable_cuts(text, &sp, word, l));
+            for (i, c) in cuts.iter().copied().chain(std::iter::once(word.1)).enumerate() {
+                let hyphen = if i < cuts.len() || soft { m.hyphen } else { 0.0 };
+                widest = widest.max(sp.width(m, text, a, c) + hyphen);
+                a = c;
+            }
+            a = end;
+        }
+        widest
     }
 
     /// The gap between columns at `size` for columns `least` wide in all: an em, down to
@@ -146,25 +163,28 @@ impl Table<'_> {
         }
     }
 
-    /// The largest size, a whole px at a time down to 0.75 em, at which the table fits with
-    /// its words whole; hyphenated, once already set a little smaller (0.85 em) and the
-    /// hyphens then let it stay larger; past all that, words break where they must. Its
-    /// gutter, its columns' bounds, and its measurer if not the text's own size.
+    /// The text's own size if the table fits with its words whole, or divided where lines may
+    /// end; else the largest it fits at, a whole px at a time down to 0.75 em; hyphenated, once
+    /// already set a little smaller (0.85 em) and the hyphens then let it stay larger; past all
+    /// that, words break where they must. Its gutter, its columns' bounds, and its measurer if
+    /// not the text's own size.
     fn fit(&self, m: &mut Measurer, p: &Params) -> (f32, Bounds, Option<Measurer>) {
         let em = p.typo.size;
-        let bounds = self.bounds(m, false);
-        if let Some(g) = self.gutter(bounds.lo.iter().sum(), em, p.measure) {
-            return (g, bounds, None);
+        for divide in [Divide::Words, Divide::Lines] {
+            let bounds = self.bounds(m, divide);
+            if let Some(g) = self.gutter(bounds.lo.iter().sum(), em, p.measure) {
+                return (g, bounds, None);
+            }
         }
         let floor = (em * 0.75).ceil();
         let hyph_from = (em * 0.85).floor();
         let mut size = (em - 1.0).floor().max(floor);
         loop {
             let mut sm = m.at_size(size);
-            let whole = self.bounds(&mut sm, false);
+            let whole = self.bounds(&mut sm, Divide::Lines);
             let mut got = self.gutter(whole.lo.iter().sum(), size, p.measure).map(|g| (g, whole));
             if got.is_none() && (size <= hyph_from || size <= floor) {
-                let hyphenated = self.bounds(&mut sm, true);
+                let hyphenated = self.bounds(&mut sm, Divide::Syllables);
                 // at the last size, words break where they must, between half-em gutters
                 let g =
                     self.gutter(hyphenated.lo.iter().sum(), size, p.measure).or((size <= floor).then_some(size * 0.5));
@@ -235,7 +255,7 @@ impl Table<'_> {
                 break_lines(
                     m,
                     &self.b.text[s..e],
-                    &self.spans_in(s, e),
+                    &spans_within(self.spans, s, e),
                     &sh,
                     if sh.hyphenate { self.lang } else { None },
                 )

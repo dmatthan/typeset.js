@@ -97,9 +97,16 @@ pub(crate) fn fold_block(text: &str) -> (String, Vec<u32>) {
     (out, map)
 }
 
+/// The UTF-16 range of `len` folded bytes from `i`. A character folded to several ("ﬁ" to "fi")
+/// is in it whole, if only part of it matched.
+fn range(map: &[u32], i: usize, len: usize) -> (u32, u32) {
+    let last = i + len - 1;
+    (map[i], map[last..].iter().copied().find(|&u| u > map[last]).unwrap_or(map[last]))
+}
+
 /// The phrase's matches in one folded block, as UTF-16 ranges.
 fn phrase_in<'a>(text: &'a str, map: &'a [u32], q: &'a str) -> impl Iterator<Item = (u32, u32)> + 'a {
-    word_starts(text, q).map(move |(i, _)| (map[i], map[i + q.len()]))
+    word_starts(text, q).map(move |(i, _)| range(map, i, q.len()))
 }
 
 /// Every word's matches in one folded block, if it has them all (else none).
@@ -108,7 +115,7 @@ fn words_in(text: &str, map: &[u32], words: &[&str]) -> Vec<(u32, u32)> {
     if found.iter().any(|f| f.is_empty()) {
         return Vec::new();
     }
-    words.iter().zip(&found).flat_map(|(w, starts)| starts.iter().map(move |&i| (map[i], map[i + w.len()]))).collect()
+    words.iter().zip(&found).flat_map(|(w, starts)| starts.iter().map(move |&i| range(map, i, w.len()))).collect()
 }
 
 impl Index {
@@ -173,6 +180,19 @@ fn word_starts<'a>(t: &'a str, q: &'a str) -> impl Iterator<Item = (usize, &'a s
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Part of a character written as one: all of it is marked.
+    #[test]
+    fn a_match_that_ends_within_a_ligature_takes_the_whole_of_it() {
+        let hits = |text: &str, q: &str| {
+            let (t, map) = fold_block(text);
+            phrase_in(&t, &map, q).collect::<Vec<_>>()
+        };
+        assert_eq!(hits("a ﬁne day", "f"), [(2, 3)]);
+        assert_eq!(hits("a ﬁne day", "fin"), [(2, 4)]);
+        assert_eq!(hits("Æsop", "a"), [(0, 1)]);
+        assert_eq!(hits("a day", "day"), [(2, 5)]);
+    }
 
     /// A book of one paragraph.
     fn book(text: &str) -> Book {

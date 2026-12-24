@@ -340,6 +340,63 @@ fn a_table_with_room_keeps_every_cell_on_its_line() {
     }
 }
 
+/// A cell breaks where its text may, as a paragraph does: Chinese between any two characters,
+/// a compound at its hyphens. A table of such cells is not set smaller to keep them whole.
+#[test]
+fn a_table_whose_cells_can_wrap_is_set_at_the_size_of_the_text() {
+    let chinese = "她是一个聪明的女子，从小就跟着父亲读书写字，后来又学会了骑马射箭。";
+    let compound = "a never-to-be-forgotten-by-anyone-who-was-there evening";
+    for cell in [chinese, compound] {
+        let mut b = block(1, Kind::Table, &format!("{cell}\t{cell}"));
+        b.table = Some(typeset_model::TableShape { cols: 2, header_rows: 0, spans: vec![1; 2] });
+        let l = press().section(&book_of(front(vec![b])), 0, &params(330.0, 0), None);
+        let lines: Vec<_> = l.lines.iter().filter(|x| x.e > x.s).collect();
+        assert!(lines.len() > 4, "{cell}: {} lines", lines.len());
+        for x in lines {
+            assert_eq!(x.flags & typeset_press::flag::SIZED, 0, "{cell}: set smaller");
+            assert!(x.natural <= x.avail + 0.01, "{cell}: {} in {}", x.natural, x.avail);
+        }
+    }
+    // where there is room for its words whole, a compound is not divided
+    let text = "Chapters\tTranslator\tSource\n27\tstar-shadows\tthe first of the many places where it was posted";
+    let mut b = block(1, Kind::Table, text);
+    b.table = Some(typeset_model::TableShape { cols: 3, header_rows: 0, spans: vec![1; 6] });
+    let l = press().section(&book_of(front(vec![b])), 0, &params(330.0, 0), None);
+    assert!(l.lines.iter().any(|x| &text[x.s as usize..x.e as usize] == "star-shadows"));
+}
+
+/// A box a few rows high: nothing is set below its last row, and nothing is left out.
+#[test]
+fn a_column_of_a_few_rows_holds_no_more() {
+    let text = "The suburb of Saffron Park lay on the sunset side of London, as red and ragged as a cloud. ".repeat(4);
+    let blocks = || {
+        let mut table = block(4, Kind::Table, "a\tb\nc\td");
+        table.table = Some(typeset_model::TableShape { cols: 2, header_rows: 1, spans: vec![1; 4] });
+        vec![
+            block(1, Kind::P, &text),
+            block(2, Kind::H, "A heading"),
+            block(3, Kind::P, &text),
+            table,
+            block(5, Kind::Break, ""),
+            block(6, Kind::Image, ""),
+            block(7, Kind::P, &text),
+        ]
+    };
+    let set = |rows: u32| {
+        let sec = Section { kind: SectionKind::Chapter, title: "One".into(), ..front(blocks()) };
+        press().section(&book_of(sec), 0, &Params { rows, ..params(330.0, 6) }, None)
+    };
+    let words =
+        |l: &SectionLayout| l.lines.iter().filter(|x| x.e > x.s).map(|x| (x.block, x.s, x.e)).collect::<Vec<_>>();
+    let all = words(&set(30));
+    for rows in 1..8 {
+        let l = set(rows);
+        let last = l.lines.iter().map(|x| x.row).max().unwrap();
+        assert!(last < rows, "{rows} rows: a line in row {last}");
+        assert_eq!(words(&l), all, "{rows} rows");
+    }
+}
+
 /// A list's items hang from their marks: set in as far as the widest of their list needs, the
 /// inner list's from there; and in a narrow column no further than half of it.
 #[test]

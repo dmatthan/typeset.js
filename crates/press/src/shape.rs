@@ -327,8 +327,8 @@ fn style_bits(st: u8, synth_sc: bool) -> u8 {
     i
 }
 
-/// The "family" of full-width characters none of the theme's faces has: browsers set them
-/// in a system CJK font, and every such font sets them on a square of one em.
+/// The "family" of full-width characters none of the theme's faces has. Browsers set them in a
+/// system CJK font, where ideographs and kana are one em wide.
 const SYSTEM_WIDE: u8 = 255;
 /// The "family" of any other character they lack, where there is a `Ruler` for it.
 const DEVICE: u8 = 254;
@@ -338,6 +338,11 @@ fn wide(c: char) -> bool {
     matches!(c as u32,
         0x1100..=0x115F | 0x2E80..=0x303E | 0x3041..=0x33FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xA000..=0xA4CF
         | 0xAC00..=0xD7A3 | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFF60 | 0xFFE0..=0xFFE6 | 0x20000..=0x3FFFD)
+}
+
+/// Hangul, which is narrower than an em in most fonts (0.92 em in Noto Sans CJK).
+fn hangul(c: char) -> bool {
+    matches!(c as u32, 0x1100..=0x115F | 0xAC00..=0xD7A3)
 }
 
 /// Default-ignorable characters: drawn as nothing by browsers (the variation selectors
@@ -457,7 +462,7 @@ impl Measurer {
         let f = match self.tf.families.iter().position(|fam| fam.pick(italic, w).is_some_and(|f| f.covers(c))) {
             Some(i) => i as u8,
             // no face has it: a full-width character goes to the system's CJK font
-            None if wide(c) => SYSTEM_WIDE,
+            None if wide(c) && !(hangul(c) && self.tf.ruler.is_some()) => SYSTEM_WIDE,
             None if self.tf.ruler.is_some() => DEVICE,
             None => 0,
         };
@@ -556,6 +561,7 @@ impl Measurer {
             let ruler = self.tf.ruler.as_ref();
             match ruler.and_then(|r| r.width(text, px, w, bits & I_ITALIC != 0, self.typo.sans)) {
                 Some(w) => return (w, text.chars().count()),
+                None if text.starts_with(hangul) => SYSTEM_WIDE,
                 None => 0,
             }
         } else {
@@ -740,6 +746,10 @@ mod tests {
         // the spacing is added as to any letters
         let spaced = Typo { ls: 1.0, ..Typo::plain(20.0, false) };
         assert_eq!(Measurer::new(&tf.clone().with_ruler(Some(ruler)), spaced, "he").width("של", 0), 22.0);
+        // Hangul is measured there too, and is an em wide where there is no answer
+        assert_eq!(on(Rc::new(Tens::default())).width("이야기", 0), 30.0);
+        assert_eq!(on(Rc::new(Tens(Default::default(), true))).width("이야기", 0), 60.0);
+        assert_eq!(plain.width("이야기", 0), 60.0);
         // one that cannot say: as without any
         assert_eq!(on(Rc::new(Tens(Default::default(), true))).width("שלום", 0), plain.width("שלום", 0));
     }
