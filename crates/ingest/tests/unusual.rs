@@ -42,7 +42,7 @@ fn a_chinese_chapter_of_a_few_paragraphs_is_a_chapter() {
     // fifteen paragraphs taken for a title page)
     let p = "<p>子曰：「學而時習之，不亦說乎？有朋自遠方來，不亦樂乎？人不知而不慍，不亦君子乎？」</p>";
     let ch: Vec<String> = (1..=3).map(|i| format!("<h1>學而第{i}</h1>{}", p.repeat(3))).collect();
-    let b = typeset_ingest::epub(&epub("zh-Hant", &ch, &[])).unwrap();
+    let b = typeset_ingest::any(&epub("zh-Hant", &ch, &[]), "b.epub").unwrap();
     assert_eq!(b.sections.len(), 3);
     assert!(b.words() > 90, "{} words", b.words());
 }
@@ -50,7 +50,7 @@ fn a_chinese_chapter_of_a_few_paragraphs_is_a_chapter() {
 #[test]
 fn a_book_of_pictures_keeps_its_pages() {
     let ch: Vec<String> = (0..6).map(|_| r#"<div><img src="p.png" alt=""/></div>"#.to_string()).collect();
-    let b = typeset_ingest::epub(&epub("en", &ch, &[])).unwrap();
+    let b = typeset_ingest::any(&epub("en", &ch, &[]), "b.epub").unwrap();
     // pages with no names of their own go on from the first
     assert_eq!(b.sections.len(), 1);
     assert_eq!(b.sections[0].blocks.iter().filter(|b| b.kind == Kind::Image).count(), 6);
@@ -63,7 +63,7 @@ fn a_picture_on_a_title_page_is_still_left_out_of_a_book_of_words() {
         (1..=2)
             .map(|i| format!("<h1>Chapter {i}</h1><p>{}</p>", "Words of a chapter long enough to be one. ".repeat(40))),
     );
-    let b = typeset_ingest::epub(&epub("en", &ch, &[])).unwrap();
+    let b = typeset_ingest::any(&epub("en", &ch, &[]), "b.epub").unwrap();
     assert_eq!(b.sections.len(), 2);
     assert!(b.sections.iter().flat_map(|s| &s.blocks).all(|b| b.kind != Kind::Image));
 }
@@ -84,7 +84,7 @@ fn a_book_whose_pages_were_laid_out_by_its_maker_keeps_every_page_and_says_what_
         wordy,
         "<p>The end.</p>".to_string(),
     ];
-    let read = |meta: &str| typeset_ingest::epub(&epub_with(meta, "en", &ch, &[])).unwrap();
+    let read = |meta: &str| typeset_ingest::any(&epub_with(meta, "en", &ch, &[]), "b.epub").unwrap();
     let all = |b: &typeset_model::Book| {
         let blocks: Vec<_> = b.sections.iter().flat_map(|s| &s.blocks).collect();
         let pictures = blocks.iter().filter(|b| b.kind == Kind::Image).count();
@@ -129,7 +129,7 @@ fn a_package_file_may_write_its_elements_with_a_prefix() {
             s.replace("dc:", if prefix.is_empty() { "dc:" } else { "d:" })
         });
         // (its id is its file's own)
-        typeset_model::Book { id: String::new(), ..typeset_ingest::epub(&epub).unwrap() }
+        typeset_model::Book { id: String::new(), ..typeset_ingest::any(&epub, "b.epub").unwrap() }
     };
     for meta in ["", r#"<meta property="rendition:layout">pre-paginated</meta>"#] {
         let (plain, prefixed) = (read(meta, ""), read(meta, "opf:"));
@@ -143,7 +143,7 @@ fn a_package_file_may_write_its_elements_with_a_prefix() {
 fn the_pages_turn_the_way_the_spine_says_but_for_a_book_set_down_the_page_and_across_here() {
     let book = |spine: &str, lang: &str, text: &str| {
         let ch: Vec<String> = (1..=2).map(|i| format!("<h1>{i}</h1>{}", text.repeat(12))).collect();
-        typeset_ingest::epub(&epub_turning(spine, "", lang, &ch, &[])).unwrap()
+        typeset_ingest::any(&epub_turning(spine, "", lang, &ch, &[]), "b.epub").unwrap()
     };
     let rtl = r#"page-progression-direction="rtl""#;
     let hebrew = "<p>בראשית ברא אלהים את השמים ואת הארץ</p>";

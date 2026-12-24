@@ -3,7 +3,7 @@
 
 use crate::builder::{TextBuilder, apply_lead_in};
 use crate::heads;
-use crate::{Error, finish_book, fnv64};
+use crate::{Error, block_key, finish_book, fnv64};
 use typeset_model::{Block, Kind, Meta, Section, SectionKind, style};
 
 /// A text file's characters: UTF-8 (with or without its mark; a damaged byte costs one
@@ -168,7 +168,7 @@ fn chapters(paras: &[String], file: u64) -> Vec<Section> {
         let mut b = TextBuilder::new();
         push_marked(&mut b, &smart_quotes(s));
         let (t, r) = b.finish();
-        Block::new(file ^ ord.wrapping_mul(0x9e3779b97f4a7c15), kind, t, r)
+        Block::new(block_key(file, ord), kind, t, r)
     };
     let chapter = |label: String, num: String, title: String| Section {
         kind: SectionKind::Chapter,

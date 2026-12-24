@@ -31,7 +31,7 @@ fn rekey(b: &mut Book) {
     for (si, sec) in b.sections.iter_mut().enumerate() {
         let file = typeset_ingest::fnv64(format!("chapter{si}.xhtml").as_bytes());
         for (o, blk) in sec.blocks.iter_mut().enumerate() {
-            blk.key = file ^ ((o as u64 + 1).wrapping_mul(0x9e3779b97f4a7c15));
+            blk.key = typeset_ingest::block_key(file, o as u64 + 1);
         }
     }
 }

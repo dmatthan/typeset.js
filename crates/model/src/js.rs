@@ -1,7 +1,7 @@
 //! The shape the frontend receives: compact JSON with UTF-16 offsets.
 
 use crate::utf16::U16Cursor;
-use crate::{Book, SectionKind};
+use crate::{Book, Run, SectionKind};
 use serde::Serialize;
 
 #[derive(Serialize)]
@@ -125,12 +125,7 @@ pub fn to_js(book: &Book) -> JsBook<'_> {
             .iter()
             .map(|n| {
                 let mut cur = U16Cursor::new(&n.text);
-                let mut r = Vec::with_capacity(n.runs.len() * 3);
-                for run in &n.runs {
-                    r.push(cur.at(run.start as usize));
-                    r.push(cur.at(run.end as usize));
-                    r.push(run.style as u32);
-                }
+                let r = js_runs(&n.runs, &mut cur);
                 JsNote { label: &n.label, t: &n.text, r, at: n.at.map(|k| format!("{k:016x}")) }
             })
             .collect(),
@@ -139,15 +134,15 @@ pub fn to_js(book: &Book) -> JsBook<'_> {
     }
 }
 
+/// Style runs as `JsBlock::r` has them, their offsets converted by the text's cursor.
+fn js_runs(runs: &[Run], cur: &mut U16Cursor) -> Vec<u32> {
+    runs.iter().flat_map(|r| [cur.at(r.start as usize), cur.at(r.end as usize), r.style.into()]).collect()
+}
+
 /// A block as the page reads it: UTF-16 offsets for its runs and links.
 fn js_block(b: &crate::Block) -> JsBlock<'_> {
     let mut cur = U16Cursor::new(&b.text);
-    let mut r = Vec::with_capacity(b.runs.len() * 3);
-    for run in &b.runs {
-        r.push(cur.at(run.start as usize));
-        r.push(cur.at(run.end as usize));
-        r.push(run.style as u32);
-    }
+    let r = js_runs(&b.runs, &mut cur);
     let l = b
         .links
         .iter()

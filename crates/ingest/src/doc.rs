@@ -4,7 +4,7 @@
 //! would set it.
 
 use crate::builder::{TextBuilder, apply_lead_in};
-use crate::{Error, finish_book, fnv64, heads};
+use crate::{Error, block_key, finish_book, fnv64, heads};
 use std::collections::HashMap;
 use typeset_model::{Block, Image, Item, Kind, Link, Meta, Note, Section, SectionKind, TableShape, Target};
 
@@ -187,7 +187,7 @@ fn chapters(paras: Vec<Para>, chap: Option<u8>, file: u64, images: &[Image]) -> 
     let mut ord = 0u64;
     let mut key = || {
         ord += 1;
-        file ^ ord.wrapping_mul(0x9e3779b97f4a7c15)
+        block_key(file, ord)
     };
     let section = |kind: SectionKind, label: String, num: String, title: String| Section {
         kind,

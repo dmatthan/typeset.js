@@ -123,33 +123,10 @@ pub struct Link {
     pub to: Target,
 }
 
-/// `%xx` escapes (a URL's path, a header) as the text they stand for; anything that is
-/// not an escape, or not two hex digits, is kept as it is.
-pub fn percent_decode(s: &str) -> String {
-    let b = s.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        let hex = (b[i] == b'%')
-            .then(|| b.get(i + 1..i + 3))
-            .flatten()
-            .and_then(|h| std::str::from_utf8(h).ok())
-            .and_then(|h| u8::from_str_radix(h, 16).ok());
-        if let Some(v) = hex {
-            out.push(v);
-            i += 3;
-        } else {
-            out.push(b[i]);
-            i += 1;
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
 /// Saved books start with this tag and a format number; the first format had neither.
 /// 2 added notes, links and images; 3 tables; 5 heads and the leading; 7 which way the pages
 /// turn, where the text stands in its files, and what marks a list's items.
-pub const SAVE_MAGIC: &[u8; 4] = b"VOL\x07";
+const SAVE_MAGIC: &[u8; 4] = b"VOL\x07";
 const SAVE_MAGIC_V5: &[u8; 4] = b"VOL\x05";
 const SAVE_MAGIC_V3: &[u8; 4] = b"VOL\x03";
 
@@ -581,18 +558,5 @@ mod words_tests {
         assert_eq!(words("第1章 吾輩は猫である。"), 6);
         // Thai: 10 letters, two words' worth
         assert_eq!(words("สวัสดีครับ"), 2);
-    }
-}
-
-#[cfg(test)]
-mod percent_tests {
-    #[test]
-    fn escapes_are_decoded_and_anything_else_is_kept() {
-        assert_eq!(super::percent_decode("ch%201.xhtml"), "ch 1.xhtml");
-        assert_eq!(super::percent_decode("caf%C3%A9"), "café");
-        // not an escape: a lone %, a % at the end, a % before a character of several bytes
-        assert_eq!(super::percent_decode("100% sure, 5%"), "100% sure, 5%");
-        assert_eq!(super::percent_decode("100%€x"), "100%€x");
-        assert_eq!(super::percent_decode("%zz%4"), "%zz%4");
     }
 }

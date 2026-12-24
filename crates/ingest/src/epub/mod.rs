@@ -5,12 +5,12 @@
 
 use crate::builder::TextBuilder;
 use crate::heads;
-use crate::{Error, finish_book, resolve};
+use crate::{Error, finish_book, percent_decode, resolve};
 use ego_tree::{NodeId, NodeRef};
 use scraper::{ElementRef, Html, Node};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{Cursor, Read};
-use typeset_model::{Block, Head, HeadLine, Kind, Meta, Section, SectionKind, percent_decode, style};
+use typeset_model::{Block, Head, HeadLine, Kind, Meta, Section, SectionKind, style};
 
 mod blocks;
 mod css;

@@ -90,7 +90,7 @@ fn a_list_has_the_space_around_it_its_book_gives_it() {
     let above = |css: Option<&str>| {
         let body = "<p>Before.</p><ul><li>a</li><li>b<ul><li>c</li></ul></li></ul><p>After.</p>";
         let words = format!("<p>{}</p>", "Words of a chapter. ".repeat(80));
-        let book = typeset_ingest::epub(&common::epub_full("T", "One", &(words + body), css)).unwrap();
+        let book = typeset_ingest::any(&common::epub_full("T", "One", &(words + body), css), "b.epub").unwrap();
         let blocks = &book.sections.last().unwrap().blocks;
         blocks[blocks.len() - 4..].iter().map(|b| b.set.unwrap().above).collect::<Vec<_>>()
     };

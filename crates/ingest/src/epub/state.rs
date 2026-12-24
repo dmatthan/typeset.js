@@ -59,7 +59,7 @@ impl Doc {
     /// The key of the next block (its place in the document).
     pub(super) fn next_key(&mut self) -> u64 {
         self.blocks += 1;
-        self.hash ^ self.blocks.wrapping_mul(0x9e3779b97f4a7c15)
+        crate::block_key(self.hash, self.blocks)
     }
 
     /// An id in it as links name it, `path#id`.
