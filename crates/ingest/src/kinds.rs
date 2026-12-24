@@ -1,8 +1,8 @@
 //! What kind of file an import was given, from its contents.
 use std::io::Read;
 
-/// A kind of file the importers do not read, told by its first bytes (or a zip's contents),
-/// as `Error::Unreadable` has it.
+/// The message for a file of a kind that the importers do not read, told by its first bytes or by
+/// the files in a zip archive.
 pub(crate) fn foreign(b: &[u8]) -> Option<&'static str> {
     let at = |o: usize, sig: &[u8]| b.len() >= o + sig.len() && &b[o..o + sig.len()] == sig;
     if at(0, b"%PDF") {
@@ -60,15 +60,15 @@ pub(crate) fn foreign(b: &[u8]) -> Option<&'static str> {
 
 const FICTION_BOOK: &str = "it is a FictionBook file (.fb2); convert it to EPUB first (Calibre can)";
 
-/// Whether a Kindle book is locked: its first record, whose place is the first in the
-/// file's table, says how it is encrypted (0: it is not).
+/// Whether a Kindle book is encrypted. Its first record says how, 0 standing for not at all, and
+/// the file's table of records begins with the offset of that record.
 fn kindle_locked(b: &[u8]) -> bool {
     let first = b.get(78..82).map_or(0, |x| u32::from_be_bytes([x[0], x[1], x[2], x[3]]) as usize);
     first >= 82 && first.checked_add(12).and_then(|o| b.get(o..o + 2)).is_some_and(|x| x != [0, 0])
 }
 
-/// Markup other than an EPUB's: read as text, its tags would be the book's words. (Told by
-/// how the file begins; Markdown may begin with a piece of HTML, but not with these.)
+/// The message for a file of markup, whose tags would otherwise be read as the book's words. It is
+/// told by the beginning of the file. Markdown can begin with some HTML, but not with these.
 fn markup(b: &[u8]) -> Option<&'static str> {
     let b = b.strip_prefix(b"\xef\xbb\xbf").unwrap_or(b).trim_ascii_start();
     let head = String::from_utf8_lossy(&b[..b.len().min(1000)]).to_ascii_lowercase();

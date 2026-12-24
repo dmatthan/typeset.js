@@ -20,29 +20,28 @@ pub struct Book {
     /// Images' sizes and descriptions, by index (`Block::image`); their bytes are stored
     /// apart from the model.
     pub images: Vec<Image>,
-    /// The leading the book sets its text in (line-height as a factor of the text's size),
-    /// where it sets one: an EPUB's styles, the most text's (a theme may follow it).
+    /// The line height that an EPUB's styles give most of its text, as a factor of the text's size.
+    /// A theme may use it.
     pub leading: Option<f32>,
-    /// Whether its pages turn from right to left: its first is the right one of two, and the
-    /// next lies to the left (an EPUB's spine says so: Hebrew, Arabic, manga).
+    /// Whether the pages turn from right to left, as the spine of a Hebrew, Arabic or manga EPUB
+    /// can say.
     pub rtl: bool,
-    /// Where its text stands in the documents of its file, in their order: an EPUB's, for
-    /// CFIs (`typeset_engine::cfi`); none for Word and Markdown.
+    /// Where the text is in each document of an EPUB, for CFIs (`typeset_engine::cfi`). Empty for
+    /// the other formats.
     pub sources: Vec<Source>,
 }
 
-/// A document of an EPUB, and where the text of the book's blocks stands in it, counted as
-/// a CFI counts: an element is its parent's 2nd, 4th, 6th…, the text between them its 1st,
-/// 3rd, 5th…
+/// A document of an EPUB, and where the text of the book's blocks is in it. Steps are counted as in
+/// a CFI: the elements in an element are its steps 2, 4, 6…, and the texts between them 1, 3, 5…
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct Source {
-    /// Which element of the package file its spine is, and which of the spine's names it.
+    /// CFI steps of the `spine` element and of this document's `itemref`.
     pub spine: u32,
     pub item: u32,
-    /// The id of that one; empty if it has none.
+    /// The itemref's id, or empty.
     pub id: String,
-    /// The elements that hold what the blocks came from, each after the one it is in (the
-    /// first, the root, is in itself).
+    /// The elements the blocks came from and their ancestors, parents first. The root is its own
+    /// parent.
     pub elements: Vec<Element>,
     /// By the key of each block, in the document's order.
     pub blocks: Vec<(u64, Vec<Mark>)>,
@@ -50,22 +49,22 @@ pub struct Source {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Element {
-    /// The element it is in, by its place in `Source::elements`.
+    /// Its parent, as an index in `Source::elements`.
     pub parent: u32,
     pub step: u32,
-    /// Its id; empty if it has none.
+    /// Its id, or empty.
     pub id: String,
 }
 
-/// From byte `at` of a block to the next mark, its text is the document's, character for
-/// character.
+/// From byte `at` to the next mark, the block's text is copied unchanged from this position in the
+/// document.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub struct Mark {
     pub at: u32,
-    /// The element it is in, by its place in `Source::elements`.
+    /// The element that holds the text, as an index in `Source::elements`.
     pub element: u32,
-    /// Which text of that element; 0 where it is the element as a whole (a picture, a
-    /// formula, preformatted text).
+    /// Which text of that element. 0 stands for the whole element: a picture, a formula or
+    /// preformatted text.
     pub step: u32,
     /// How far into that text, in UTF-16 units.
     pub off: u32,
@@ -123,9 +122,7 @@ pub struct Link {
     pub to: Target,
 }
 
-/// Saved books start with this tag and a format number; the first format had neither.
-/// 2 added notes, links and images; 3 tables; 5 heads and the leading; 7 which way the pages
-/// turn, where the text stands in its files, and what marks a list's items.
+/// A saved book starts with this tag; the last byte is the format number.
 const SAVE_MAGIC: &[u8; 4] = b"VOL\x07";
 const SAVE_MAGIC_V5: &[u8; 4] = b"VOL\x05";
 const SAVE_MAGIC_V3: &[u8; 4] = b"VOL\x03";
@@ -220,7 +217,7 @@ impl Book {
             return read(rest);
         }
         if let Some(rest) = bytes.strip_prefix(SAVE_MAGIC_V5) {
-            // (this form less its end: `rtl`, not so, `sources` and list items, none)
+            // form 5 ends before `rtl`, `sources` and the list items: false, none and none
             return read(&[rest, &[0, 0, 0]].concat());
         }
         if let Some(rest) = bytes.strip_prefix(SAVE_MAGIC_V3) {
@@ -261,9 +258,9 @@ pub struct Section {
     pub num: String,
     pub title: String,
     pub blocks: Vec<Block>,
-    /// The chapter's head as the book wrote it (an EPUB's); none for Word and Markdown,
-    /// whose styles are no book's design (the reader sets its own head from `label` and
-    /// `title`, which stay for the contents and the running head either way).
+    /// The chapter's head as an EPUB sets it. None for the other formats, whose styles are not a
+    /// book's design: the reader sets a head of its own from `label` and `title`. The table of
+    /// contents and the running heads use those two in any case.
     pub head: Option<Head>,
 }
 
@@ -321,9 +318,9 @@ pub enum Kind {
 /// A table's shape; its cells are its block's text (see `Kind::Table`).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct TableShape {
-    /// Columns, the widest row's count of cells by their spans.
+    /// Columns: the most cells in a row, by their spans.
     pub cols: u32,
-    /// Rows at the head (`th` rows), repeated nowhere yet but set in bold.
+    /// Header rows (`th`), set in bold.
     pub header_rows: u32,
     /// Each cell's column span, in reading order.
     pub spans: Vec<u8>,
@@ -362,38 +359,35 @@ pub struct Block {
     pub image: Option<u32>,
     /// For `Kind::Table`: its shape.
     pub table: Option<TableShape>,
-    /// How its book sets it (an EPUB's paragraphs); none where no book says (Word,
-    /// Markdown): the reader's own rules.
+    /// How an EPUB sets the paragraph. None for the other formats, which are set by the reader's
+    /// own rules.
     pub set: Option<Setting>,
-    /// A break the book draws as a line (an `hr` with a border), not the reader's ⁂.
+    /// For `Kind::Break`: the line that the book draws, if it draws one. Else the break is a ⁂.
     pub rule: Option<Rule>,
-    /// For `Kind::Li`: its place in its list; none, a bullet's in a list by itself. (Saved
-    /// apart from the block: `Book::save`.)
+    /// For `Kind::Li`: its depth and marker. None stands for a bullet at the outermost depth.
+    /// `Book::save` writes these apart from the blocks.
     #[serde(skip)]
     pub item: Option<Item>,
 }
 
-/// A list item's place: how deep its list is (0 the outermost), and what marks it, as its book
-/// counts ("3.", "b)", "•"); nothing for what follows an item's first paragraph, or where the
-/// book marks none.
+/// A list item's depth (0 is outermost) and its marker ("3.", "b)", "•"). The marker is empty for
+/// later paragraphs of an item and for lists without markers.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Item {
     pub depth: u8,
     pub marker: String,
 }
 
-/// A rule as its book draws it: its width, a share of the measure, and where it is set
-/// across it (0 at the start, 1 centred, 2 at the end).
+/// A line drawn across the text: its width as a share of the measure, and its alignment: 0 at the
+/// start, 1 centred, 2 at the end.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub struct Rule {
     pub width: f32,
     pub align: u8,
 }
 
-/// A paragraph as its book sets it: its first line's indent, and the space above it (its
-/// top margin meeting the bottom one of the block before), in the text's em; and whether
-/// it is set ragged apart from a justified text (a credit, a dateline), whatever a theme
-/// does with the text's own.
+/// A paragraph's first-line indent and the space above it after margins collapse, in em, and
+/// whether the book sets it ragged in an otherwise justified text.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub struct Setting {
     pub indent: f32,

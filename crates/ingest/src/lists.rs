@@ -1,11 +1,11 @@
 //! What marks a list's items, as text: a bullet, or a number in the list's own numerals. Every
 //! importer's lists (EPUB, Markdown, Word) are marked here.
 
-/// Every bullet: a book's discs, circles and squares, and Word's, which are signs of a font of
-/// its own.
+/// The marker of every bulleted list. It stands for discs, circles and squares, and for Word's
+/// bullets, which are characters of a symbol font.
 pub(crate) const BULLET: &str = "•";
 
-/// How deep a list is told apart: what is deeper is set as this.
+/// The deepest list level kept; deeper lists use this one.
 pub(crate) const DEEPEST: u8 = 8;
 
 /// How a list marks its items.

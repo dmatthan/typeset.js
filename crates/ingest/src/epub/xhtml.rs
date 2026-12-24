@@ -286,8 +286,8 @@ impl Extractor {
         }
     }
 
-    /// Where a contents entry points inside `e` (an anchor in a heading, a table's row), its
-    /// section begins with `e`: a block set whole cannot be parted.
+    /// Starts a section before `e` if an entry of the table of contents points at something inside
+    /// it, such as an anchor in a heading or a table's row, as `e` is set as one block.
     fn check_within(&mut self, e: &ElementRef) {
         let ids = e.descendent_elements().filter_map(|d| d.value().id());
         let found: Vec<String> = ids.filter_map(|id| self.doc.targets.remove(id)).collect();
@@ -466,8 +466,8 @@ impl Extractor {
         }
     }
 
-    /// A line where its border shows (a browser's own does: centred, the full width), its
-    /// width and place as the book gives them; none, the reader's own break.
+    /// An `hr`: a line of the width and alignment that the book gives, by default centred and as
+    /// wide as the text, as in a browser. If its border is hidden, it is the reader's own break.
     fn rule(&mut self, e: ElementRef) {
         let p = css::of(&e);
         if self.push(Kind::Break, TextBuilder::new()).is_some() && p.border.unwrap_or(true) {
@@ -479,9 +479,8 @@ impl Extractor {
         }
     }
 
-    /// A heading, with its size and the space around it as the book sets them (what the
-    /// elements around it say flows into it, as a browser's would: a group's small capitals
-    /// into its subtitle).
+    /// A heading, with its size and the space around it as the book sets them. It inherits the
+    /// styles of the elements around it, such as the small capitals of an `hgroup`.
     fn heading(&mut self, e: ElementRef, ctx: Ctx) {
         let inherited = e
             .ancestors()
@@ -540,11 +539,9 @@ impl Extractor {
         self.flush_para(ctx);
     }
 
-    /// The paragraph just pushed, as its book sets it: its indent (inherited, the nearest
-    /// that says; the browser's none), the space above (its top margin, the browser's 1 em,
-    /// meeting the bottom one of the block before), ragged where the book sets it at the
-    /// start apart from a justified text (its body's, the text's own: which a theme
-    /// decides); and its line height counted toward the book's.
+    /// Records how the book sets the paragraph just added: the inherited indent, the space above
+    /// after margins collapse, and whether it is ragged in a justified text. Also counts its line
+    /// height towards the book's.
     fn setting(&mut self, e: ElementRef, p: &css::Props) {
         let indent = std::iter::once(e)
             .chain(e.ancestors().filter_map(ElementRef::wrap))

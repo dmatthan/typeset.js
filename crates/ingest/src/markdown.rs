@@ -47,7 +47,7 @@ struct Reader {
     quote: usize,
     /// The lists it is in: the number of each one's next item, if it counts.
     lists: Vec<Option<u64>>,
-    /// The items it is in, and what marks the last begun, until its first text takes it.
+    /// How many list items are open, and the marker of the newest one until its first text uses it.
     item: usize,
     marker: Option<String>,
     in_note: Option<usize>,

@@ -89,10 +89,8 @@ pub(super) fn shape_sections(raw: Vec<RawSection>, meta: &Meta, refs: &Refs, fix
         } else if short && unnamed && !read {
             h = front_name(&blocks);
         }
-        // (no opening in small capitals the book did not ask for: a book's own is in its text
-        // and styles; the reader's house opening is for Word and Markdown)
-        // a page of pictures, or of a few words, with no name of its own goes on from the
-        // one before
+        // a page of pictures or of a few words, without a name of its own, is added to the section
+        // before it
         if (short && read || picture && pictures || fixed)
             && unnamed
             && rs.toc_label.is_none()

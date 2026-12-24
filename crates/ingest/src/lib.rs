@@ -40,16 +40,16 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// The most one of a book's files may unpack to: a picture, or a page or a stylesheet,
-/// which takes many times its size to read. (A file of a megabyte can unpack to a
-/// thousand; what its directory says of its size is only what it says.)
+/// The most bytes that a file in an archive may unpack to. It is counted while unpacking, as the
+/// size that the archive gives can be wrong.
 pub(crate) const FILE_LIMIT: u64 = 256 << 20;
+/// The same for a page or a style sheet, which takes many times its size in memory to read.
 pub(crate) const TEXT_LIMIT: u64 = 64 << 20;
 pub(crate) const TOO_LARGE: &str = "it is too large when unpacked";
 pub(crate) const DAMAGED: &str = "it is damaged";
 
-/// Picks the reader by file name, falling back to sniffing: a zip with a Word body is a
-/// DOCX, any other zip an EPUB.
+/// Reads a file of any supported format. The file's name says which it is; a zip archive with
+/// another name is a Word file if it has a Word body, else an EPUB.
 pub fn any(bytes: &[u8], file_name: &str) -> Result<Book, Error> {
     let lower = file_name.to_ascii_lowercase();
     if let Some(what) = kinds::foreign(bytes) {
@@ -67,9 +67,9 @@ pub fn any(bytes: &[u8], file_name: &str) -> Result<Book, Error> {
     }
 }
 
-/// FNV-1a, 64-bit: a book's id (of its file's bytes) and the seed of its blocks' keys (of
-/// a file's name, or a path within an EPUB). Stored books, places and notes hold both, so
-/// it must never change (tests pin it). Not for security.
+/// FNV-1a, 64 bits. A book's id is made from the hash of its file, and its blocks' keys from the
+/// hash of the file's name or of a path in an EPUB. Saved books, places and notes hold ids and
+/// keys, so the function must never change. It is not for security.
 pub fn fnv64(bytes: &[u8]) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
     for &b in bytes {
@@ -124,7 +124,7 @@ pub(crate) fn resolve(base: &str, rel: &str) -> String {
     parts.join("/")
 }
 
-/// The id of the book in a file: what is in it, whatever the file is called.
+/// A book's id: a hash of the file's bytes. The file name is not part of it.
 pub fn id_of(bytes: &[u8]) -> String {
     format!("{:016x}", fnv64(bytes))
 }

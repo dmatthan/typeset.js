@@ -255,11 +255,10 @@ fn down_the_page(book: &crate::Book) -> bool {
     han * 2 > all
 }
 
-/// The spine's documents walked in order into sections, each with the publisher's styles
-/// it links and holds, and starting the sections its table of contents entries name (each
-/// document one of its own when the book has no table of contents). Then those the book says
-/// are not in the reading order (`apart`: notes, answers) that it names or links to, a
-/// section each at its end.
+/// Reads the documents of the spine in order. A section starts at each place that the table of
+/// contents names, or with each document if the book has no table of contents. The documents that
+/// the spine says are outside the reading order (`apart`), such as notes and answers, are read
+/// last, each as a section, if the table of contents or a link leads to them.
 fn extract(z: &mut Zip, spine: &[package::Spot], apart: &[package::Spot], toc: &[TocEntry]) -> Extractor {
     let mut ex = Extractor::default();
     let toc_by_file: HashMap<&str, Vec<&TocEntry>> = toc.iter().fold(HashMap::new(), |mut m, t| {

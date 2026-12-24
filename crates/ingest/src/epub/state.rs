@@ -31,8 +31,7 @@ impl Hasher for Spread {
     }
 }
 
-/// The document being read. The next one's takes its place whole, so nothing of a document
-/// is left to the one after it.
+/// What is kept while one document is read. The next document starts with a new `Doc`.
 #[derive(Default)]
 pub(super) struct Doc {
     /// Its zip path, against which links resolve.
@@ -43,7 +42,7 @@ pub(super) struct Doc {
     pub(super) targets: HashMap<String, String>,
     /// The rules of its styles, as written, for its rich blocks.
     rules: Vec<(String, String)>,
-    /// Its path's hash and the blocks it has given: a block's key is made of the two.
+    /// The hash of its path and the number of blocks read so far, which block keys are made from.
     hash: u64,
     blocks: u64,
     /// Where each block's text came from, by its key (source.rs).
@@ -83,8 +82,8 @@ struct IdInfo {
     notelike: bool,
 }
 
-/// Ids and what they open, and the links to them, over the whole book: an id seen waits for
-/// the next block, which it opens (one at a document's end, the next document's first).
+/// The ids and links of the whole book. An id stands for the first block after it, which can be in
+/// the next document if the id is at the end of one.
 #[derive(Default)]
 pub(super) struct Refs {
     waiting: Vec<String>,

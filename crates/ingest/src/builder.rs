@@ -1,13 +1,11 @@
-//! The importers' toolkit: a block's text and style runs built from styled pieces, a
-//! style added over a range, and a chapter's opening words set in small capitals; and, for
-//! the text of an EPUB, where each piece came from.
+//! Builds a block's text and its style runs from styled pieces, for every importer. For an EPUB it
+//! also records where each piece came from.
 
 use ego_tree::NodeId;
 use typeset_model::{Block, Kind, Run, style, utf16::u16_len};
 
-/// Where a piece of a block's text came from: from byte `at` of the text to the next `Origin`, it
-/// is the text of `node` from `off` (in UTF-16 units). `typeset_model::Mark` is made from it, once
-/// the document's nodes have been counted.
+/// Where a piece of a block's text came from: from byte `at` to the next `Origin`, the text is that
+/// of `node`, starting `off` UTF-16 units into it. `source.rs` makes a `typeset_model::Mark` of it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Origin {
     pub at: u32,
@@ -15,7 +13,7 @@ pub(crate) struct Origin {
     pub off: u32,
 }
 
-/// The styles that are seen on a space too.
+/// The styles that are visible on a space.
 const SEEN: u8 = style::STRUCK | style::CODE;
 
 /// Builds block text and runs from styled pieces, merging neighbours with one style
@@ -32,13 +30,13 @@ pub(crate) struct TextBuilder {
     pub links: Vec<(u32, u32, String)>,
     /// A link being built: where it starts (once its first text arrives) and its payload.
     open_link: Option<(Option<u32>, String)>,
-    /// It is a table's cell: its lines are broken by U+2028 (a forced break the breaker
-    /// honours), so they never read as the table's row separators.
+    /// Whether this is the text of a table's cell. Its lines are separated by U+2028, as '\n'
+    /// separates the table's rows.
     in_cell: bool,
     origins: Vec<Origin>,
-    /// What is being pushed, and how much of it has been.
+    /// The node whose text is being pushed, and how far into it, in UTF-16 units.
     from: Option<(NodeId, u32)>,
-    /// What would go on from the text as it is, without a mark.
+    /// The source position that would continue the last origin, so no new one is needed.
     next: Option<(NodeId, u32)>,
 }
 
@@ -52,13 +50,13 @@ impl TextBuilder {
         TextBuilder { in_cell: true, ..Self::default() }
     }
 
-    /// What is pushed next is the text of `node`, from its beginning (or, where `node` is an
-    /// element, stands for it).
+    /// Sets the node that the text pushed next comes from. Text from an element stands for the
+    /// whole of it.
     pub fn from(&mut self, node: NodeId) {
         self.from = Some((node, 0));
     }
 
-    /// Where the text came from, piece by piece (a block with no text: what it stands for).
+    /// Where the text came from, piece by piece. A block without text has the node set last.
     pub fn origins(&self) -> Vec<Origin> {
         match self.from {
             Some((node, _)) if self.origins.is_empty() => vec![Origin { at: 0, node, off: 0 }],
@@ -90,8 +88,8 @@ impl TextBuilder {
         }
     }
 
-    /// Appends text with its white space collapsed. Words with one plain space between them are
-    /// as they will be, and go in together.
+    /// Appends text with its white space collapsed. Words that are separated by one plain space
+    /// need no change, so they are appended in one piece.
     fn collapsed(&mut self, s: &str, style: u8) {
         let b = s.as_bytes();
         let white = |i: usize| b.get(i).is_none_or(u8::is_ascii_whitespace);
@@ -128,15 +126,15 @@ impl TextBuilder {
         self.raw(s, style);
     }
 
-    /// The style of the space held before a word of `style`: none, but where it is seen (a line
-    /// through the text, code) and the space is inside it, as the words either side are.
+    /// The style of the space before a word of `style`. A space has a style only if the style is
+    /// visible on it and both the space and the words on either side have it.
     fn space_within(&self, style: u8) -> u8 {
         let before = self.runs.last().filter(|r| r.end as usize == self.text.len()).map_or(0, |r| r.style);
         let all = before & self.space & style;
         if all & SEEN != 0 { all } else { 0 }
     }
 
-    /// So much of what is being pushed is left out of the text.
+    /// Skips `units` of source text that are not copied into the block.
     fn pass(&mut self, units: u32) {
         if let Some((_, off)) = &mut self.from {
             *off += units;
@@ -160,7 +158,7 @@ impl TextBuilder {
         };
         let runs = self.runs.iter().filter_map(|r| within(r.start, r.end).map(|(start, end)| Run { start, end, ..*r }));
         let links = self.links.iter().filter_map(|(s, e, to)| within(*s, *e).map(|(s, e)| (s, e, to.clone())));
-        // (the first may begin inside what an origin tells of)
+        // `start` can be inside the text of an origin, which then begins further into its node
         let before = self.origins.iter().rposition(|o| o.at as usize <= start).unwrap_or(0);
         let origins = self.origins[before..].iter().filter(|o| (o.at as usize) < end).map(|o| {
             let skipped = start.saturating_sub(o.at as usize);

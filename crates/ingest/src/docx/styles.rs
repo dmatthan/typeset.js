@@ -187,7 +187,6 @@ pub(super) fn resolved(styles: &HashMap<String, Style>, id: &str) -> Style {
         out.run = out.run.over(s.run);
         out.head |= s.head;
     }
-    // a style's own name decides the heading level over an inherited outline
     out
 }
 

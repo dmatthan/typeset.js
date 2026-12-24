@@ -274,7 +274,7 @@ impl Walk<'_> {
     fn paragraph_property(st: &mut Reading, n: &str, e: &BytesStart, empty: bool) {
         match n {
             "pPr" => st.in_ppr = !empty,
-            // (a paragraph's own are its mark's, not its text's)
+            // an `rPr` inside a `pPr` styles the paragraph mark, not the text
             "rPr" => st.in_rpr = !empty && !st.in_ppr,
             _ if !st.in_ppr => {}
             _ => {
@@ -485,8 +485,9 @@ impl Walk<'_> {
         before
     }
 
-    /// Its place in a list, if it is an item of one: by its own word, else its style's (number
-    /// 0: of none). A style for lists with no number to it is for what goes on under an item.
+    /// The depth and the marker of a list item, or None for a paragraph that is not one. The list
+    /// is the paragraph's own, or else its style's; list 0 stands for none. A list style that names
+    /// no list is for the later paragraphs of an item.
     fn item(&mut self, style: &Style, list: Option<String>, level: Option<usize>) -> Option<Item> {
         let level = level.or(style.level).unwrap_or(0);
         match list.as_ref().or(style.list.as_ref()).map(String::as_str) {

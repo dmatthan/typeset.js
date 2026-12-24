@@ -264,8 +264,8 @@ fn chapters(paras: Vec<Para>, chap: Option<u8>, file: u64, images: &[Image]) -> 
     (sections, places)
 }
 
-/// The links within the text, each to the block its place turned out to be; one to a place there
-/// is not is only its words.
+/// Points each link in the text at its block. A link whose target does not exist is removed and its
+/// text stays.
 fn lead(sections: &mut [Section], places: &HashMap<u64, u64>) {
     for b in sections.iter_mut().flat_map(|s| &mut s.blocks) {
         b.links.retain_mut(|l| match &mut l.to {
@@ -281,8 +281,8 @@ pub(crate) fn trim_breaks(blocks: &mut Vec<Block>) {
     blocks.truncate(blocks.iter().rposition(|b| b.kind != Kind::Break).map_or(0, |last| last + 1));
 }
 
-/// A manuscript's chapters, a heading with nothing under it carried to the next one as its
-/// part ("Part One", then "Chapter 1"); at the end, the last line of the text.
+/// Joins headings that have no text under them to the next chapter, as its part ("Part One", then
+/// "Chapter 1"). Trailing ones become the last lines of the text.
 pub(crate) fn parted(sections: Vec<Section>) -> Vec<Section> {
     let mut out: Vec<Section> = Vec::new();
     let mut part: Vec<String> = Vec::new();
@@ -306,9 +306,8 @@ pub(crate) fn parted(sections: Vec<Section>) -> Vec<Section> {
     out
 }
 
-/// One long unbroken text (no headings to cut it by) in parts of about 2,600 words, named
-/// "Part 1", "Part 2"…, a part never starting on a scene break; or, not `cut`, as one
-/// chapter.
+/// Cuts a text without headings into parts of about 2,600 words, called "Part 1", "Part 2"…, or
+/// makes it one chapter if not `cut`. No part starts with a scene break.
 pub(crate) fn parts(blocks: Vec<Block>, cut: bool) -> Vec<Section> {
     let mut out: Vec<Section> = Vec::new();
     let mut w = 0;

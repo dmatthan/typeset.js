@@ -1,16 +1,13 @@
-//! The publisher's styles, as far as they change what the press sets: what is hidden
-//! (`display: none`, `visibility: hidden`: a Kindle-only heading, a layout note, a page
-//! number kept for print), and italic, bold, small capitals, superscript and subscript
-//! given by class rather than by tag (InDesign, Calibre and most commercial EPUBs); and
-//! for a chapter's head, its size and the space above it. The book's structure is its
-//! own (its heads, as Apple Books' Original keeps them); its texture (faces, the text's
-//! size, colours) is the theme's, but for the leading the text is set in, which a theme
-//! may take as the book's own (as Original does).
+//! Reads the declarations of a publisher's style sheets that the reader follows: what is hidden,
+//! such as a heading for Kindle only or a page number for print; italic, bold, small capitals and
+//! raised or lowered text, which most commercial EPUBs give by class and not by tag; alignment,
+//! indents, margins, list markers and the size of headings; and the line height, which a theme may
+//! use. Typefaces, colours and the size of the text are the reader's own.
 //!
-//! Selectors are matched by the HTML parser's own engine (scraper), so they mean what
-//! they mean in a browser; the cascade is specificity, then source order, then the
-//! element's own `style`. `@media` rules for print or for Kindle are left out; rules on
-//! pseudo-elements (`::before`, `:first-letter`) cannot change text and are skipped.
+//! Selectors are matched by scraper, the HTML parser, and mean what they mean in a browser. Rules
+//! are applied by specificity, then by their order, then the element's own `style` attribute.
+//! `@media` rules for print or for Kindle are left out, and so are rules on pseudo-elements such as
+//! `::before`, which do not change the text.
 
 use super::state::ById;
 use crate::lists::{Marks, Numerals};
@@ -75,17 +72,15 @@ impl Props {
     }
 }
 
-/// A rule of a style sheet: what it is about, how far that counts against another's, and what it
-/// says.
+/// A rule of a style sheet: its selector, the selector's specificity, and what it declares.
 pub(crate) struct Rule {
     about: Selector,
     weight: (u16, u16, u16),
     says: Props,
 }
 
-/// A style sheet's rules that matter here, kept by what the last part of a selector asks of an
-/// element, a class or else a name, so that only those are tried on it. The rest, which ask for
-/// neither or are not told apart here, are tried on them all.
+/// A sheet's rules, indexed by the class or element name in the last part of the selector, so that
+/// only likely rules are tried on an element. `rest` holds the others.
 #[derive(Default)]
 pub(crate) struct Sheet {
     rules: Vec<Rule>,
@@ -113,7 +108,7 @@ impl Sheet {
         self.rules.push(Rule { about, weight: specificity(selector), says });
     }
 
-    /// The rules about `e`, but for the rest.
+    /// The rules matching `e`, except those in `rest`.
     fn about<'a>(&'a self, e: &'a ElementRef) -> impl Iterator<Item = usize> + 'a {
         let name = self.names.get(&e.value().name().to_ascii_lowercase());
         let classes = e.value().classes().filter_map(|c| self.classes.get(c));
@@ -485,8 +480,8 @@ pub(crate) fn raw_rules(src: &str) -> Vec<(String, String)> {
     out
 }
 
-/// A `list-style-type` a list is marked by here; none for a word that is no type (`inside`), or
-/// a type of numerals the reader does not write.
+/// The markers that a word of a `list-style` stands for. None for a word that is not a type, such
+/// as `inside`, and for numerals that the reader does not write.
 fn marks(v: &str) -> Option<Marks> {
     Some(match v {
         "none" => Marks::None,
