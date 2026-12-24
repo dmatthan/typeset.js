@@ -1,9 +1,10 @@
-/** Two tabs' changes to one stored value, put together: the value as it was (`base`), as this tab
- *  has it (`mine`) and as the other left it (`theirs`).
+/** Merges the changes that two tabs made to one stored value. `base` is the value before the
+ *  changes, `mine` this tab's value, and `theirs` the other tab's.
  *
- *  Objects are merged by field, and lists by their items' `id` (or by the items themselves, in a
- *  list of words); anything else is one value. What only one tab changed is as that tab left it;
- *  what both changed, as `mine`. An entry one tab removed is gone, unless the other changed it. */
+ *  Objects are merged by field, and lists by the `id` of their items, or by the items themselves in
+ *  a list of strings. Anything else is one value. If only one tab changed a value, that change is
+ *  kept; if both did, `mine` is. An entry that one tab removed is removed, unless the other tab
+ *  changed it. */
 export function merge(base: unknown, mine: unknown, theirs: unknown): unknown {
   if (same(mine, base) || same(mine, theirs)) return theirs;
   if (same(theirs, base)) return mine;

@@ -1,16 +1,14 @@
-/** The colour around the page: what a phone's browser shows behind its status bar and
- *  toolbar. It follows the surface in view, the book's paper while reading, so the page
- *  has no frame of another colour; it changes as the surface does (`ms`: at once with the
- *  page's own, faded with the large picture's).
+/** Sets the colour that a phone's browser shows behind its status bar and its toolbar. It is the
+ *  colour of what is on the screen: the book's paper, or the background of an enlarged picture.
+ *  `ms` is the duration of the change.
  *
- *  Browsers take it from different places: Chrome on Android from
- *  `theme-color`; Safari 26 on iOS ignores that and takes the background of a
- *  `position: fixed` element at least 90% wide that a hit test finds 4 px inside the top
- *  (and the bottom) edge, else the body's, and fills the band under its bars with it
- *  (WebKit `LocalFrameView::fixedContainerEdges`). So two such strips sit at the edges,
- *  the page's own colour (the top one seen, in the band under the status bar: tokens.css);
- *  Safari is asked to look again when the colour changes (a strip that appears is sampled
- *  anew). */
+ *  Browsers take the colour from different places. Chrome on Android uses `theme-color`. Safari 26
+ *  on iOS ignores that. It takes the background of a `position: fixed` element that is at least 90%
+ *  wide and that a hit test finds 4 px inside the top or bottom edge, or else that of the body, and
+ *  fills the area under its bars with it (WebKit `LocalFrameView::fixedContainerEdges`). For Safari
+ *  there is therefore a strip of the page's colour at each edge (`.edge-strip` in tokens.css).
+ *  Safari samples an element when it appears, so the strips are hidden and shown again after the
+ *  colour has changed. */
 import { isSafari, whenIdle } from './env';
 import { tellPage } from './embed';
 
@@ -21,9 +19,8 @@ let again = 0;
 
 export function edges(color: string, ms: number) {
   const html = document.documentElement;
-  // (set on the elements themselves, not as a custom property on the root: every element
-  // inherits those, and changing one restyled the whole page whenever the colour changed,
-  // a frame lost each time)
+  // The colour is set on each element, not in a custom property on the root. Every element inherits
+  // custom properties, so changing one restyles the whole page, which costs a frame.
   for (const el of [html, document.body, ...strips]) {
     el.style.transitionDuration = `${ms}ms`;
     el.style.backgroundColor = color;
@@ -46,7 +43,7 @@ export function edges(color: string, ms: number) {
         for (const d of strips) d.style.display = '';
       });
     }, ms + 60);
-  // theme-color, when the browser is idle (reading the colour back makes it restyle now)
+  // `theme-color` is set when the browser is idle, because reading the colour forces a restyle.
   whenIdle(() => {
     if (!meta) {
       for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.remove();
@@ -55,18 +52,18 @@ export function edges(color: string, ms: number) {
       document.head.append(meta);
     }
     meta.content = hex(resolve(color));
-    // (the page around the book paints its own edges with it while the book fills its window)
+    // typeset.js colours the edges of the host page with it while the book fills the window.
     tellPage('paper', { paper: meta.content });
   });
 }
 
-/** A colour that may name tokens (`var(--paper)`), as a colour. */
+/** Replaces the custom properties in a colour, such as `var(--paper)`, by their values. */
 function resolve(color: string): string {
   const cs = getComputedStyle(document.documentElement);
   return color.replace(/var\((--[\w-]+)\)/g, (_, k) => cs.getPropertyValue(k).trim());
 }
 
-/** Any CSS colour as #rrggbb (`theme-color` is not read in every syntax). */
+/** Any CSS colour as #rrggbb. Browsers do not accept every syntax in `theme-color`. */
 function hex(color: string): string {
   probe ??= document.createElement('canvas').getContext('2d', { willReadFrequently: true });
   if (!probe) return color;

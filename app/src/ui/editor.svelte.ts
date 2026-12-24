@@ -1,4 +1,4 @@
-/** The theme being made or edited in the theme dialog. */
+/** The theme that is being made or edited in the theme dialog (ThemeEditor.svelte). */
 import { optionsOf, type Theme } from '../reader/themes.svelte';
 import { STOCK } from '../reader/palette';
 
@@ -7,7 +7,8 @@ class Editor {
   isNew = $state(true);
   notes = $state<string[]>([]);
 
-  /** A new theme starts as a copy of `base` as the reader has it, customisations included. */
+  /** Starts editing `base`. A new theme starts as a copy of `base` that includes the user's changes
+   *  to its options, except the typeface. */
   start(base: Theme, isNew: boolean) {
     const b = $state.snapshot(base) as Theme;
     this.isNew = isNew;

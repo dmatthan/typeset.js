@@ -1,17 +1,16 @@
-// Colours, as the elements measure them on the page.
+// Converts CSS colours to #rrggbb and finds the background colour behind an element.
 
-/** The colour one step of blue from a #rrggbb; another as it is.
+/** A #rrggbb colour with its blue changed by one step. Any other value is returned unchanged.
  *  @param {string} hex */
 export function beside(hex) {
   return /^#[0-9a-f]{6}$/i.test(hex) ? '#' + (parseInt(hex.slice(1), 16) ^ 1).toString(16).padStart(6, '0') : hex;
 }
 
-/** A colour as it is painted, as #rrggbb (any CSS colour; null for none or a transparent
- *  one).
+/** Any CSS colour as #rrggbb. Null if it is not a colour, or not opaque.
  *  @param {string} colour
  *  @returns {string | null} */
 export function painted(colour) {
-  // (a new canvas's 2d context: there is one)
+  // A new canvas always returns a 2d context.
   const c = /** @type {CanvasRenderingContext2D} */ (
     document.createElement('canvas').getContext('2d', { willReadFrequently: true })
   );
@@ -21,8 +20,8 @@ export function painted(colour) {
   const [r, g, b, a] = c.getImageData(0, 0, 1, 1).data;
   return a < 255 ? null : '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
 }
-/** The colour behind an element: the nearest that is not transparent, else the page's own
- *  canvas (white unless the page says otherwise).
+/** The background colour behind an element: that of the nearest ancestor with an opaque one, or
+ *  white.
  *  @param {Element} el */
 export function behind(el) {
   for (let e = el.parentElement; e; e = e.parentElement) {

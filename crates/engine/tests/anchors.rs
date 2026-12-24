@@ -157,8 +157,8 @@ fn note_on(b: &Book, blk: &Block, at: std::ops::Range<usize>) -> Anchor {
         s: u16(at.start),
         e: u16(at.end),
         quote: t[at.clone()].into(),
-        prefix: t[ps..at.start].into(),
-        suffix: t[at.end..pe].into(),
+        prefix: Some(t[ps..at.start].into()),
+        suffix: Some(t[at.end..pe].into()),
         pos: pos_of(b, blk.key),
     }
 }

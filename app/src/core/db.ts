@@ -1,11 +1,11 @@
-// The books kept in this browser, in IndexedDB: read and written by the page alone, which hands
-// the engine what it needs (books.ts).
+// The books stored in this browser, in IndexedDB. Only the page reads and writes them. It passes a
+// book to the engine when the engine needs it (books.ts).
 import type { Kept, Read } from './types';
 
 let dbp: Promise<IDBDatabase> | null = null;
 function db(): Promise<IDBDatabase> {
   return (dbp ??= new Promise((res, rej) => {
-    // (`covers` and `sources`: kept by versions before 0.5, and removed with their books)
+    // Versions before 0.5 stored data in `covers` and `sources`. It is removed with its book.
     const q = indexedDB.open('typeset', 4);
     q.onupgradeneeded = () => {
       const d = q.result;
@@ -20,7 +20,7 @@ function db(): Promise<IDBDatabase> {
 function tx<T>(store: string, mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   return all([store], mode, s => f(s(store)));
 }
-/** Several stores in one transaction: all that `f` asks of them is done, or none of it. */
+/** Runs `f` on several stores in one transaction, so either all of its changes are made or none. */
 async function all<T>(
   stores: string[],
   mode: IDBTransactionMode,
@@ -32,7 +32,8 @@ async function all<T>(
     const r = f(name => t.objectStore(name));
     t.oncomplete = () => res(r.result);
     t.onerror = () => rej(t.error);
-    // (aborted without an error of its own: storage full, or the browser closing it)
+    // The transaction can be aborted without an error, for example when storage is full or the
+    // browser closes the database.
     t.onabort = () => rej(t.error ?? new Error('The browser aborted the transaction.'));
   });
 }
@@ -41,8 +42,8 @@ export async function kept(): Promise<Kept[]> {
   return (await tx<Kept[] | undefined>('meta', 'readonly', s => s.get('library'))) || [];
 }
 
-/** Changes to what `meta` holds under `key`: read and written in one transaction, so that
- *  of two at once, in one tab or two, neither is lost. */
+/** Changes the value of `key` in `meta`. The value is read and written in one transaction, so that
+ *  of two changes made at the same time, in one tab or in two, neither is lost. */
 async function change<T>(key: string, f: (was: T | undefined) => T): Promise<void> {
   await tx<T | undefined>('meta', 'readwrite', s => changing(s, key, f));
 }
@@ -58,8 +59,8 @@ export const image = (id: string, idx: number) =>
 export const book = (id: string) => tx<Uint8Array | undefined>('books', 'readonly', s => s.get(id));
 export const putBook = (id: string, saved: Uint8Array) => tx('books', 'readwrite', s => s.put(saved, id));
 
-/** A book just read: itself, its images (those of an earlier reading go) and its place in the
- *  list. */
+/** Stores an imported book: the book, its images (in place of those from an earlier import) and its
+ *  entry in the list. */
 export const keep = ({ kept: k, saved, images }: Read) =>
   all<Kept[] | undefined>(['books', 'images', 'meta'], 'readwrite', s => {
     s('books').put(saved, k.id);
@@ -68,7 +69,7 @@ export const keep = ({ kept: k, saved, images }: Read) =>
     return changing<Kept[]>(s('meta'), 'library', list => [...(list ?? []).filter(e => e.id !== k.id), k]);
   });
 
-/** A book and everything kept with it: its model, its images, its place in the list. */
+/** Removes a book, its images and its entry in the list. */
 export const removeBook = (id: string) =>
   all<Kept[] | undefined>(['books', 'sources', 'covers', 'images', 'meta'], 'readwrite', s => {
     for (const store of ['books', 'sources', 'covers']) s(store).delete(id);
@@ -76,13 +77,13 @@ export const removeBook = (id: string) =>
     return changing<Kept[]>(s('meta'), 'library', list => (list ?? []).filter(e => e.id !== id));
   });
 
-/** How long a book opened where its reader is not remembered stays (a page read again the
- *  same day finds it). */
+/** How long a book is stored if the page did not set `remember`, in ms. A visit within that time
+ *  does not import it again. */
 const PASSING = 86_400_000;
 
-/** A book opened in another site's page: kept for good if its reader is remembered there
- *  (`keep`) or it was here before, else gone some time after its last opening, when
- *  another book opens. */
+/** Records that a book was imported, and removes the books that have expired. A book is stored
+ *  permanently if `keep` is set, or if it was already stored permanently (`before` lists the books
+ *  stored before the import). Any other book expires `PASSING` ms after its last import. */
 export async function visited(id: string, keep: boolean, before: Kept[]) {
   const now = Date.now(),
     here = before.some(e => e.id === id);

@@ -1,6 +1,6 @@
 <script lang="ts">
-  /** A book's footnote or endnote, beside its marker, in the book's own type. Esc or a
-   *  click elsewhere closes it; G or Enter goes to where the note is printed. */
+  /** A footnote or endnote of the book, shown beside its marker in the book's own type. Escape or a
+   *  press elsewhere closes it. G or Enter goes to the place where the note is printed. */
   import { onMount } from 'svelte';
   import { on } from 'svelte/events';
   import type { Reader } from '../reader/reader.svelte';

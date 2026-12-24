@@ -1,9 +1,8 @@
 <script lang="ts">
-  /** The reader's other controls, behind one button at the end of the foot (⋯): all that is
-   *  not the way back, a bookmark or full screen (at the foot's start), in a short menu that
-   *  is the same at any size and on any device (only what the page offers). It shows with the bar
-   *  and goes with it; open, it holds them. The keys: the arrows go through it, Escape puts
-   *  it away (back to its button), any other key does what it does in the reader. */
+  /** The menu button (⋯) at the end of the foot, and its menu: contents, bookmarks, find, settings
+   *  and help, without what the page has turned off. The button is shown and hidden with the bar,
+   *  and an open menu keeps both visible. The arrow keys move through the menu, Escape closes it
+   *  and returns the focus to the button, and any other key closes it and has its usual effect. */
   import { on } from 'svelte/events';
   import { closeOnPressOutside } from './focus';
   import Icon, { type Sign } from './Icon.svelte';
@@ -51,7 +50,7 @@
   const items = $derived(all().filter(it => it.when));
 
   const entries = () => [...(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
-  // (focus moved without scrolling: on another site's page, the page itself would scroll)
+  // Without `preventScroll`, focusing an item could scroll the host page.
   const focus = (el?: HTMLElement) => el?.focus({ preventScroll: true });
   function show() {
     open = true;
@@ -62,7 +61,7 @@
     if (back) focus(btn);
   }
   function pick(it: Item) {
-    // (focus on the button, where what the item opens gives it back)
+    // The focus goes to the button first, so that a dialog that the item opens returns it there.
     hide(true);
     it.run();
   }
@@ -85,10 +84,10 @@
       focus(all[to]);
       return;
     }
-    // (Enter and Space press the item; any other key is the reader's, the menu put away)
+    // Enter and Space activate the item. Any other key closes the menu and has its usual effect.
     if (e.key !== 'Enter' && e.key !== ' ') hide();
   }
-  // Escape is heard on the window: the first item takes the focus a frame after the menu opens.
+  // Escape is handled on the window: the first item is focused only a frame after the menu opens.
   $effect(() => {
     if (!open) return;
     const stop = closeOnPressOutside(t => !!el?.contains(t), hide);
@@ -113,7 +112,7 @@
 <div class={['more corner end', { shown: shown || open }]} bind:this={el}>
   {#if open}
     <!-- svelte-ignore a11y_interactive_supports_focus -->
-    <!-- (the shadow on the outer box, the scrolling, in a window too short for it, inside) -->
+    <!-- The outer element has the shadow, and the inner one scrolls if the window is too low. -->
     <div class="menu lift r12" role="menu" aria-label="More" tabindex="-1" bind:this={menu} onkeydown={keys}>
       <div class="items">
         {#each items as it (it.label)}
@@ -139,13 +138,13 @@
 </div>
 
 <style>
-  /* (at the end of the foot, level with the page's number: .corner.end, reader.css; the
-     button: .ibtn, tokens.css) */
+  /* Its place at the end of the foot is set by `.corner.end` in reader.css, and the button's style
+     by `.ibtn` in tokens.css. */
   .ibtn[aria-expanded='true'] {
     color: var(--ink);
     background: color-mix(in srgb, var(--ink) 6%, var(--surface));
   }
-  /* the menu rises from the button, on the surface every menu of the reader's has */
+  /* The menu opens above the button. */
   .menu {
     position: absolute;
     right: 0;

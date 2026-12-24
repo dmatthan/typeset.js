@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Puts the reader in a folder of a site, to be served with it: `npx typeset.js [folder]`
-// (public/typeset when none is named). Run again, it puts the newer one there in its place,
-// beside whatever the site has added; a folder without a reader, not empty, is left alone.
+// The command `npx typeset.js [folder]`: copies the reader into a folder of a site, by default
+// public/typeset. If the folder has a reader, it is updated, and other files in the folder stay. A
+// folder that has files but no reader is refused.
 import { cpSync, existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,9 +32,9 @@ if (existsSync(to) && (!statSync(to).isDirectory() || readdirSync(to).length)) {
     );
     process.exit(1);
   }
-  // the last version's scripts and styles, which the new one's do not write over (each is
-  // named by its contents): those its page names, and those they name in turn; the rest of
-  // the folder may be the site's own
+  // Deletes the scripts and styles of the earlier version. The new ones do not replace them, because
+  // each has a hash of its content in its name. They are found from embed.html, by the names in it
+  // and in the files that it names. Any other file may be the site's own.
   const assets = resolve(to, 'assets');
   const named = existsSync(assets) ? readdirSync(assets).filter(f => /-[\w-]{8}\.(js|css|wasm)$/.test(f)) : [];
   const left = new Set(named);
@@ -51,8 +51,8 @@ if (existsSync(to) && (!statSync(to).isDirectory() || readdirSync(to).length)) {
 }
 cpSync(from, to, { recursive: true });
 
-// where it is served: the path under the site's public folder (public/, static/), as most
-// frameworks serve it; else said as a guess
+// The path that the folder is probably served at: the part below public/ or static/, as in most
+// frameworks, or the folder's own name.
 const parts = relative('.', to).split(sep);
 const pub = parts.findLastIndex(p => p === 'public' || p === 'static');
 const served = '/' + (pub >= 0 ? parts.slice(pub + 1) : parts.slice(-1)).join('/') + '/';
