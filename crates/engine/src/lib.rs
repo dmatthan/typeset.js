@@ -111,7 +111,7 @@ impl Request {
             measure: self.measure,
             rows: self.rows,
             head_rows: self.head_rows,
-            lh: if self.lh > 0.0 { self.lh } else { self.size * 1.5 },
+            lh: self.lh,
             link_runs: self.link_runs,
             justify: self.justify,
             hyphenate: self.hyphenate,
@@ -364,18 +364,18 @@ impl Engine {
     /// laid out again.
     pub fn layout(&mut self, id: &str, sections: &[u32], r: &Request) -> Result<Vec<u8>, String> {
         let p = r.params();
-        let missing: Vec<u32> = {
-            let book = self.books.get(id).ok_or("no book with this id is loaded")?;
-            let entry = self.cache.entry(id.to_string()).or_insert_with(|| Layouts::of(r));
-            if entry.request != *r {
-                *entry = Layouts::of(r);
-            }
-            let want: Vec<u32> =
-                if sections.is_empty() { (0..book.sections.len() as u32).collect() } else { sections.to_vec() };
-            want.into_iter()
-                .filter(|s| (*s as usize) < book.sections.len() && !entry.sections.contains_key(s))
-                .collect()
+        let book = self.books.get(id).ok_or("no book with this id is loaded")?;
+        let count = book.sections.len() as u32;
+        let wanted: Vec<u32> = if sections.is_empty() {
+            (0..count).collect()
+        } else {
+            sections.iter().copied().filter(|s| *s < count).collect()
         };
+        let entry = self.cache.entry(id.to_string()).or_insert_with(|| Layouts::of(r));
+        if entry.request != *r {
+            *entry = Layouts::of(r);
+        }
+        let missing: Vec<u32> = wanted.iter().copied().filter(|s| !entry.sections.contains_key(s)).collect();
         if !missing.is_empty() {
             let book = self.books.remove(id).ok_or("no book with this id is loaded")?;
             let hyph = typeset_press::hyph::lang_code(&book.meta.lang).and_then(|c| self.patterns.get(c)).cloned();
@@ -385,12 +385,8 @@ impl Engine {
             self.books.insert(id.to_string(), book);
             self.cache.get_mut(id).unwrap().sections.extend(laid?);
         }
-        let book = &self.books[id];
-        let entry = &self.cache[id];
-        let want: Vec<u32> =
-            if sections.is_empty() { (0..book.sections.len() as u32).collect() } else { sections.to_vec() };
-        let refs: Vec<(u32, &SectionLayout)> =
-            want.iter().filter_map(|s| entry.sections.get(s).map(|l| (*s, l))).collect();
+        let laid = &self.cache[id].sections;
+        let refs: Vec<(u32, &SectionLayout)> = wanted.iter().map(|s| (*s, &laid[s])).collect();
         Ok(typeset_press::encode(&refs))
     }
 }

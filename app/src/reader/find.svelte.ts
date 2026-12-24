@@ -20,6 +20,8 @@ export class Finder {
   query = $state('');
   hits = $state.raw<Hit[]>([]);
   total = $state(0);
+  /** Whether the query was found as a phrase. If not, the hits are the query's words, in the
+   *  paragraphs that have all of them. */
   phrase = $state(true);
   cur = $state(-1);
   /** Hits per block key, for the renderer. */
@@ -97,6 +99,11 @@ export class Finder {
     this.cur = hits.length ? (k < 0 ? 0 : k) : -1;
     this.paintCur();
     r.repaint();
+  }
+
+  /** The number of paragraphs with a hit. */
+  get paragraphs() {
+    return new Set(this.hits.map(h => h.key)).size;
   }
 
   colOf(h: Hit) {
