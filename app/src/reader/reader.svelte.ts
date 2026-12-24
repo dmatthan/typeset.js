@@ -489,7 +489,7 @@ export class Reader {
     try {
       await this.layoutFrom(null, { gen, look, M, fade: true });
     } catch (e) {
-      if (gen === this.gen) this.failed('Couldn’t set the page', e);
+      if (gen === this.gen) this.failed('Couldn’t apply the change', e);
     }
   }
   /** A setting that the text is set by has changed: the text is set for it at once, and those

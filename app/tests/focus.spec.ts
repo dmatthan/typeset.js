@@ -88,7 +88,7 @@ test('a focused text field has a border in the accent colour and no ring', async
   await openSample(p);
   await p.keyboard.press('m');
   await p.getByRole('button', { name: 'Highlights' }).click();
-  const filter = p.getByLabel('Filter the highlights');
+  const filter = p.getByLabel('Filter highlights');
   await filter.click();
   await expect(filter).toBeFocused();
   expect(await ring(p)).toBeNull();

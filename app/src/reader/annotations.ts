@@ -21,6 +21,9 @@ export interface Annotation {
   lost?: boolean;
 }
 
+/** The names of the colours 1–4 (`Annotation.color`). */
+export const COLOURS = ['yellow', 'green', 'blue', 'pink'];
+
 /** A highlight's part in one block, as the page draws it: its dot at the first part, its
  *  end (`nt`) at the last. */
 export interface Piece {

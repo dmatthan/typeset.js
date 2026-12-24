@@ -277,12 +277,7 @@
         </div>
         <div class={['themes', { in: facesIn }]} role="group" aria-label="Theme">
           {#each allThemes() as t (t.id)}
-            <button
-              class="th"
-              aria-pressed={t.id === theme.id}
-              onclick={() => set('theme', t.id)}
-              title={`${t.name} (T)`}
-            >
+            <button class="th" aria-pressed={t.id === theme.id} onclick={() => set('theme', t.id)}>
               <span class="aa" style="{card(t)};{face(t)}">Aa</span>
               <span class="nm">{t.name}</span>
             </button>
@@ -353,8 +348,8 @@
         </div>
         <div class="list">
           {@render slider('Line spacing', 'lineSpacing', o.lineSpacing.toFixed(2))}
-          {@render slider('Letters', 'charSpacing', pct(o.charSpacing))}
-          {@render slider('Words', 'wordSpacing', pct(o.wordSpacing))}
+          {@render slider('Letter spacing', 'charSpacing', pct(o.charSpacing))}
+          {@render slider('Word spacing', 'wordSpacing', pct(o.wordSpacing))}
           {@render slider('Margins', 'margins', pct(o.margins))}
         </div>
         <div class="list">
@@ -385,7 +380,7 @@
               )}
             </div>
             {#if settings.layout !== 'auto' && ui.colsReduced}<p class="note">
-                Too narrow for {settings.layout} here; showing {ui.cols}.
+                Not enough width for {settings.layout} columns; showing {ui.cols}.
               </p>{/if}
           {/if}
           {@render toggle(

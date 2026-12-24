@@ -97,7 +97,8 @@
         f.prev();
       }}
       disabled={!f.hits.length}
-      aria-label="Previous match (Shift+Enter)"
+      aria-label="Previous match"
+      title="Previous match (⇧ Enter)"
     >
       <Icon sign="up" />
     </button>
@@ -107,11 +108,12 @@
         f.next();
       }}
       disabled={!f.hits.length}
-      aria-label="Next match (Enter)"
+      aria-label="Next match"
+      title="Next match (Enter)"
     >
       <Icon sign="down" />
     </button>
-    <button onclick={close} aria-label="End the search (Esc)">
+    <button onclick={close} aria-label="Close" title="Close (Esc)">
       <Icon sign="close" />
     </button>
   </div>

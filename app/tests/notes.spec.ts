@@ -40,7 +40,7 @@ test('a note shows as a dot beside its line, and a click on the dot edits it', a
   expect(await cur(p)).toBe(k);
   await dots.first().click();
   await expect(field).toHaveValue('On second thought.');
-  await dialog.getByRole('button', { name: 'Remove' }).click();
+  await dialog.getByRole('button', { name: 'Remove highlight' }).click();
   await expect(dots).toHaveCount(1);
   await dots.first().click();
   await expect(field).toHaveValue('A second, longer thought about the passage.');

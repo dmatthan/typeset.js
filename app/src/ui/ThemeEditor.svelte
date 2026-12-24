@@ -96,7 +96,7 @@
   }
   async function copyBrief() {
     const text = aiBrief();
-    if (await copyText(text)) toast('Brief copied.');
+    if (await copyText(text)) toast('Brief copied');
     else {
       pasted = text;
       toast('Copy the brief from the box');
@@ -112,7 +112,7 @@
 
   <div class="body">
     <div class="form">
-      <div class="faces" role="group" aria-label="Face">
+      <div class="faces" role="group" aria-label="Font">
         {#each faces as f (f)}
           {const t = $derived(typeFor(f))}
           <button
@@ -125,7 +125,7 @@
         {/each}
       </div>
       {#if missing}<p class="hint">
-          {d.type.family} is not installed here; {d.type.fallback === 'sans' ? 'Inter' : 'Literata'} stands in.
+          The reader does not include {d.type.family}. {d.type.fallback === 'sans' ? 'Inter' : 'Literata'} is used instead.
         </p>{/if}
       <label class="paper">
         <span>Paper</span>

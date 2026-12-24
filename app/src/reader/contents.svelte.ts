@@ -155,6 +155,6 @@ export class Contents {
   }
 
   async copy(text: string) {
-    toast((await copyText(text)) ? 'Copied' : 'This browser would not copy. Select the text instead.');
+    toast((await copyText(text)) ? 'Copied' : 'Could not copy. Select the text and copy it instead.');
   }
 }

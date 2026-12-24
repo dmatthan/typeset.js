@@ -23,7 +23,7 @@ test('after a fault the engine gives a plain message and starts again', async ({
     );
     return { fault, late: await late, after, title: (await core.open(id)).title };
   });
-  expect(out.fault).toMatch(/^The reader hit a bug of its own \(a fault made on purpose, lib\.rs:\d+\)\.$/);
+  expect(out.fault).toMatch(/^The reader’s engine failed: a fault made on purpose \(lib\.rs:\d+\)\.$/);
   expect(out).toMatchObject({ late: 'ok', after: 'ok', title: 'The Man Who Was Thursday' });
   // The page can still be turned.
   const k = await cur(p);
@@ -73,5 +73,5 @@ test('a file that was read before is recognised by its content and not read agai
     return { same: again.id === id, part: part.id === id, opened };
   });
   expect(out).toMatchObject({ same: true, part: false });
-  expect(out.opened).toMatch(/no longer kept/);
+  expect(out.opened).toMatch(/is missing/);
 });

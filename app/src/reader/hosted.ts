@@ -2,7 +2,7 @@
  *  defaults, as the book opens and whenever the page changes it. What they have changed
  *  themselves stays theirs. All of it is for the visit, never kept (`themes`, settings'
  *  `startFrom`). */
-import type { EmbedOptions } from '../core/embed';
+import { either, ignored, type EmbedOptions } from '../core/embed';
 import { settings, startFrom } from './settings.svelte';
 import { BUILTIN, onPaper, themeById, themes } from './themes.svelte';
 import { parseTheme } from './themefile';
@@ -50,7 +50,7 @@ function apply(o: EmbedOptions): boolean {
 
 function known(name: string): string | null {
   if (!BUILTIN.some(t => t.id === name)) {
-    console.warn(`typeset.js: theme="${name}" is left out: it takes ${BUILTIN.map(t => `"${t.id}"`).join(' or ')}.`);
+    ignored('theme', name, either(BUILTIN.map(t => `"${t.id}"`)));
     return null;
   }
   themes.mine = null;
@@ -60,7 +60,7 @@ function known(name: string): string | null {
 function made(t: unknown): string | null {
   const parsed = t && typeof t === 'object' ? parseTheme(JSON.stringify(t)) : { error: 'This is not a theme.' };
   if ('error' in parsed) {
-    console.warn(`typeset.js: the theme given is left out: ${parsed.error}`);
+    console.warn(`typeset.js: ignoring the theme given to setTheme(). ${parsed.error}`);
     return null;
   }
   themes.mine = { ...parsed.theme, id: 'page' };

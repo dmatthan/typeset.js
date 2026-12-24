@@ -17,10 +17,10 @@
       [
         ['Tap an edge', 'Next or previous page'],
         ['Swipe', 'Turn the page'],
-        ['Tap the middle', 'Controls'],
-        ['Hold a word', 'Select', 'highlights'],
-        ['Tap a note marker', 'The note'],
-        ['Tap a picture', 'Larger'],
+        ['Tap the middle', 'Show or hide the controls'],
+        ['Hold a word', 'Select text', 'highlights'],
+        ['Tap a note marker', 'Open the note'],
+        ['Tap a picture', 'Enlarge the picture'],
       ],
     ],
   ];
@@ -53,8 +53,8 @@
     [
       'A paragraph',
       [
-        ['V', 'Select one'],
-        ['J | K', 'Next or previous one'],
+        ['V', 'Choose a paragraph'],
+        ['J | K', 'Next or previous paragraph'],
         ['O', 'Open note, link or picture'],
         ['X | N', 'Highlight, or add a note'],
       ],
@@ -64,8 +64,8 @@
       'Find',
       [
         ['Enter | ⇧ Enter', 'Next or previous match'],
-        ['N | ⇧ N', 'The same, in the text'],
-        ['Esc', 'End the search'],
+        ['N | ⇧ N', 'The same, from the text'],
+        ['Esc', 'Close the search'],
       ],
       'find',
     ],

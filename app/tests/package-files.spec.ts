@@ -85,7 +85,7 @@ test("npx typeset.js writes or updates the reader's folder and refuses any other
   // A folder with other files in it is left as it is.
   mkdirSync(join(site, 'public/books'));
   writeFileSync(join(site, 'public/books/index.html'), 'mine');
-  expect(() => run('public/books')).toThrow(/not a reader/);
+  expect(() => run('public/books')).toThrow(/does not contain the reader/);
   expect(readdirSync(join(site, 'public/books'))).toEqual(['index.html']);
   expect(readFileSync(join(site, 'public/books/index.html'), 'utf8')).toBe('mine');
 });
@@ -119,7 +119,7 @@ test('npx typeset.js with a file as its argument says so and leaves the file', (
   const r = spawnSync('node', [bin, 'page.html'], { cwd: site, encoding: 'utf8' });
   expect([r.status, r.stderr]).toEqual([
     1,
-    "page.html is not a reader's folder: nothing was written. Name a new folder, or an empty one.\n",
+    'page.html is not an empty folder, and does not contain the reader. Nothing was copied.\n',
   ]);
   expect(readFileSync(join(site, 'page.html'), 'utf8')).toBe('mine');
 });
@@ -175,7 +175,7 @@ test("a reader's folder that is not served is reported in the console and to the
   const book = '<typeset-book src="/books/meditations.epub"></typeset-book>';
   for (const folder of ['/nowhere/', '/spa/']) {
     await site(folder, book);
-    await expect.poll(heard).toEqual([['error', { message: expect.stringContaining(` ${folder} `) }]]);
+    await expect.poll(heard).toEqual([['error', { message: expect.stringContaining(` ${folder},`) }]]);
     expect(said.filter(m => m.includes(folder) && m.includes('npx typeset.js'))).toHaveLength(1);
   }
   // With open(), the book is removed again, and the page can scroll.
@@ -193,7 +193,7 @@ test.describe(() => {
   test.use({ throws: true });
   test("a file missing from the reader's folder is reported to the page", async ({ page: p }) => {
     for (const [part, why] of [
-      [/assets\/embed-.*\.js/, 'There is no reader at /typeset/'],
+      [/assets\/embed-.*\.js/, 'The reader was not found at /typeset/'],
       [/assets\/Embed-.*\.js/, 'The reader could not start'],
       [/assets\/Embed-.*\.css/, 'The reader could not start'],
       [/assets\/worker-/, 'it could not start'],

@@ -46,12 +46,12 @@
     (reader.book.title || 'Notes').replace(/[\\/:*?"<>|]+/g, ' ').trim() + ` — ${what}`;
   function exportMd() {
     shell.saveText(fileName('notes.md'), contents.markdown(shown));
-    toast('Highlights exported.');
+    toast('Highlights exported');
   }
   /** The same highlights as W3C Web Annotations, for other tools (reader/webanno.ts). */
   async function exportAnno() {
     shell.saveText(fileName('annotations.json'), await contents.annotations(shown), 'json');
-    toast('Highlights exported as Web Annotations.');
+    toast('Highlights exported as Web Annotations');
   }
   const go = (it: NoteItem) => contents.go(Math.floor(it.col));
   function editNote(id: string) {
@@ -122,9 +122,9 @@
         <input
           class="filter"
           type="search"
-          placeholder="Filter your highlights"
+          placeholder="Filter highlights"
           bind:value={filter}
-          aria-label="Filter the highlights"
+          aria-label="Filter highlights"
         />
         {#if !notes.length}
           <p class="empty">No highlights yet.</p>

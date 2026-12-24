@@ -34,6 +34,7 @@
 
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import { COLOURS } from '../reader/annotations';
   import type { Contents } from '../reader/contents.svelte';
   import type { Reader } from '../reader/reader.svelte';
   import { ui } from '../state.svelte';
@@ -134,11 +135,12 @@
     role="toolbar"
     aria-label="Highlight"
   >
-    {#each [1, 2, 3, 4] as n}
+    {#each COLOURS as name, i}
+      {const n = $derived(i + 1)}
       <button
         class={['dot', `h${n}`, { on: ann?.color === n }]}
         onclick={() => color(n)}
-        aria-label="Highlight colour {n}"
+        aria-label="{name[0].toUpperCase() + name.slice(1)} highlight"
       ></button>
     {/each}
     <span class="sep"></span>

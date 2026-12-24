@@ -174,7 +174,7 @@ test('a selection becomes a highlight with a note, which the list of highlights 
   await expect(p.locator('.contents')).toBeVisible();
   await p.getByRole('button', { name: 'Highlights' }).click();
   await expect(p.locator('.contents .item')).toHaveCount(1);
-  const filter = p.getByLabel('Filter the highlights');
+  const filter = p.getByLabel('Filter highlights');
   await filter.fill('no such words');
   await expect(p.locator('.contents .item')).toHaveCount(0);
   await filter.fill('paradox');

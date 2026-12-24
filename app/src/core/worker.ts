@@ -145,7 +145,8 @@ const ops = {
     const fault = import.meta.env.DEV
       ? ((await import('./pkg/typeset_wasm.js')) as { faultForTest?: (overflow: boolean) => void }).faultForTest
       : undefined;
-    if (!fault) throw new Error('This engine has no test hooks: TYPESET_TEST_HOOKS=1 scripts/build-wasm.sh');
+    if (!fault)
+      throw new Error('This build has no test hooks. Build it with TYPESET_TEST_HOOKS=1 scripts/build-wasm.sh.');
     fault(overflow);
   },
 } satisfies WorkerOps;
@@ -190,7 +191,7 @@ function fault(err: unknown): string | null {
   // written over the engine's memory: asked for one, it can take the page down.
   const p = /unreachable/i.test(e.message) ? lastPanic() : '';
   const m = /panicked at (?:.*[\\/])?([^\\/:]+:\d+):\d+:\s*([\s\S]*)/.exec(p);
-  if (m) return `The reader hit a bug of its own (${m[2].trim()}, ${m[1]}).`;
+  if (m) return `The reader’s engine failed: ${m[2].trim()} (${m[1]}).`;
   const mb = Math.round(wasm.memory.buffer.byteLength / 1048576);
   return `The reader’s engine stopped (${e.message}; ${mb} MB in use).`;
 }

@@ -197,8 +197,8 @@ test("Style's sliders show their values as changes from the theme's design", asy
   // slider.
   expect(sliders).toEqual([
     { label: 'Line spacing', shown: '1.30', mid: false },
-    { label: 'Letters', shown: '0%', mid: true },
-    { label: 'Words', shown: '0%', mid: true },
+    { label: 'Letter spacing', shown: '0%', mid: true },
+    { label: 'Word spacing', shown: '0%', mid: true },
     { label: 'Margins', shown: '0%', mid: true },
   ]);
 });
