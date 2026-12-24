@@ -1,12 +1,12 @@
-//! The walk through each XHTML document: blocks, their styled text, notes, pictures.
+//! Reads each XHTML document into blocks with their styled text, notes and pictures.
 use super::*;
 
 /// A section as found, before headings are interpreted.
 pub(super) struct RawSection {
     pub(super) toc_label: Option<String>,
     pub(super) blocks: Vec<RawBlock>,
-    /// The book says this is apparatus, not reading (an imprint, a colophon, a copyright
-    /// page, endnotes: `matter_of`): unnumbered, without a chapter head.
+    /// Whether the book marks it as apparatus (`matter_of`), such as a copyright page or endnotes,
+    /// which is not numbered and has no chapter head.
     pub(super) matter: bool,
 }
 
@@ -67,8 +67,8 @@ pub(super) struct Ctx {
     pub(super) hgroup: bool,
 }
 
-/// The walk: the sections as they fill, the paragraph being gathered, and what it keeps
-/// (state.rs).
+/// Reads the documents in order: the sections so far, the paragraph being read, and the rest of the
+/// state (state.rs).
 #[derive(Default)]
 pub(super) struct Extractor {
     pub(super) sections: Vec<RawSection>,
@@ -81,15 +81,15 @@ pub(super) struct Extractor {
     pub(super) sources: Vec<typeset_model::Source>,
 }
 
-/// What inline text collection notices besides the text.
+/// What the functions that collect inline text find besides the text, and the document it is in.
 pub(super) struct Inl<'a, 'e> {
     pub(super) doc: &'a Doc,
     pub(super) ids: Vec<(String, bool)>,
     pub(super) met: Vec<Met<'e>>,
 }
 
-/// What inline content holds that is not text: a picture, or a drawing or formula to be
-/// drawn as it is (rich.rs). Each is set after the paragraph it is in.
+/// Inline content that is not text: a picture, or a drawing or formula to be kept as a rich block
+/// (rich.rs). Each is set after the paragraph it is in.
 pub(super) enum Met<'e> {
     Picture(Picture, NodeId),
     Drawn(ElementRef<'e>),
@@ -98,10 +98,9 @@ pub(super) enum Met<'e> {
 /// The picture that an element of the document at `path` shows: of the files that a `srcset`
 /// offers, the one for the highest pixel density.
 pub(super) fn picture_of(e: &ElementRef, path: &str) -> Option<Picture> {
-    // (an object is described by what is inside it)
+    // an `object` is described by its content
     let alt = if e.value().name() == "object" { text_of(*e) } else { e.attr("alt").unwrap_or("").trim().to_string() };
-    // (an SVG `image` names its file by `href`, in XLink's namespace in most books; an
-    // `object` by `data`)
+    // an SVG `image` has its file in `href`, in XLink's namespace in most books
     let src = match e.value().name() {
         "image" => e.value().attrs().find(|(k, _)| k.ends_with("href")).map(|(_, v)| v),
         "object" => e.attr("data"),
@@ -215,8 +214,8 @@ impl Extractor {
         self.sections.last_mut().and_then(|s| s.blocks.last_mut()).expect("a block was just pushed")
     }
 
-    /// A rich block (rich.rs): kept as an image whose bytes are its XHTML; its text is
-    /// what it says, for find and for a screen reader.
+    /// Adds an element as a rich block (rich.rs): an image whose bytes are its XHTML. The block's
+    /// text is the element's, for search and for screen readers.
     pub(super) fn rich(&mut self, e: ElementRef) {
         self.see_id(&e, false);
         let picture = self.drawn(e);
@@ -239,8 +238,7 @@ impl Extractor {
         }
     }
 
-    /// Takes what inline collection noticed: ids for the next block, what it met that is no
-    /// text for after it.
+    /// Records what was found with inline text: ids for the next block, and pictures for after it.
     pub(super) fn absorb(&mut self, ids: Vec<(String, bool)>, met: Vec<Met>) {
         for (place, notelike) in ids {
             self.refs.see(place, notelike);
@@ -254,7 +252,7 @@ impl Extractor {
         }
     }
 
-    /// An element's id, if it has one: the next block's.
+    /// Records an element's id, if it has one, for the next block.
     pub(super) fn see_id(&mut self, e: &ElementRef, notelike: bool) {
         if let Some(id) = e.value().id() {
             self.refs.see(self.doc.place(id), notelike);
@@ -406,7 +404,7 @@ impl Extractor {
         true
     }
 
-    /// Text collected inline from `e`, with what it noticed absorbed.
+    /// Appends the text inside `e`, and records what else is found there.
     pub(super) fn collect(&mut self, e: ElementRef, b: &mut Text, st: u8) {
         let st = css::apply(st, self.doc.styles.of(&e));
         let mut cx = Inl { doc: &self.doc, ids: vec![], met: vec![] };
@@ -415,8 +413,7 @@ impl Extractor {
         self.absorb(ids, met);
     }
 
-    /// A block element, by what it is: a rule, a heading, verse, a container of blocks
-    /// (walked into), or a block of text.
+    /// Reads a block element: a rule, a heading, verse, a block of text, or a container of blocks.
     pub(super) fn block(&mut self, e: ElementRef, name: &str, ctx: Ctx) {
         if name == "hr" {
             return self.rule(e);
@@ -431,7 +428,7 @@ impl Extractor {
             let n = c.value().name().to_ascii_lowercase();
             BLOCK.contains(&n.as_str()) || is_verse(&c) || contains_target(&c, &self.doc.targets)
         });
-        // (a quotation in a list's item is a quotation, a list in a quotation a list)
+        // of a quotation and a list inside each other, the inner one counts
         let ctx = match name {
             "li" => Ctx { quote: false, item: Some(self.lists.item(&e, self.doc.styles.of(&e).marks)), ..ctx },
             "blockquote" => Ctx { quote: true, item: None, ..ctx },
@@ -445,7 +442,7 @@ impl Extractor {
             self.walk(e, ctx);
             return self.flush_para(ctx);
         }
-        // (a browser's own margins: an em around a list, none around one in another)
+        // a browser's own margins are 1 em around a list, and none around one inside another
         let (p, own) = (self.doc.styles.of(&e), if ctx.item.is_some() { 0.0 } else { 1.0 });
         self.lists.begin(&e, p.marks);
         self.spacing.begin(p.margin_top.unwrap_or(own));
@@ -455,8 +452,8 @@ impl Extractor {
         self.spacing.end(p.margin_bottom.unwrap_or(own));
     }
 
-    /// The block just pushed, in its place in the list it is in, if it is in one, and the space
-    /// above it (`top`, its own margin).
+    /// Gives the block just added its place in a list, if it is in one, and the space above it.
+    /// `top` is its own margin.
     fn listed(&mut self, ctx: Ctx, top: f32) {
         if let Some(depth) = ctx.item {
             let (item, above) = (self.lists.place(depth), self.spacing.above(top));
@@ -520,8 +517,8 @@ impl Extractor {
         }
     }
 
-    /// A block of text: a list item, a quotation, centred or right-aligned text, a signature,
-    /// or a paragraph as its book sets it; and the space it leaves below.
+    /// A block of text: a list item, a quotation, centred or right-aligned text, a signature, or a
+    /// paragraph.
     fn text(&mut self, e: ElementRef, name: &str, ctx: Ctx) {
         let mut b = Text::new();
         self.collect(e, &mut b, 0);
@@ -557,14 +554,14 @@ impl Extractor {
     }
 }
 
-/// A heading's size and the space above and below it, in the text's em, as a browser sets
-/// them on a page: its size against its parents' up to the body (the browser's own for h1
-/// to h6 where the book gives none); above, the top paddings of the heading and of each
-/// element it opens (a group, a section; their margins are dropped at the page's top, where
-/// a head is); below, the largest bottom margin (margins meet, as a browser's do) and every
-/// bottom padding, of the heading and of each element it closes. Each in its own em.
+/// A heading's size and the space above and below it, in the text's em, as a browser sets them at
+/// the top of a page. Sizes multiply from the body down, and h1 to h6 have the browser's own where
+/// the book gives none. Above are the top paddings of the heading and of each element that it is
+/// the first in; a margin is dropped at the top of a page. Below are the bottom paddings of the
+/// heading and of each element that it is the last in, and the largest of their bottom margins, as
+/// margins collapse.
 fn head_metrics(e: &ElementRef, styles: &css::Styles) -> HeadMetrics {
-    // the browser's: size and margins, h1 to h6
+    // the browser's own size and margins of h1 to h6
     const UA: [(f32, f32); 6] = [(2.0, 0.67), (1.5, 0.83), (1.17, 1.0), (1.0, 1.33), (0.83, 1.67), (0.67, 2.33)];
     let ua = |el: &ElementRef| heading_level(el.value().name()).map(|d| UA[d - 1]);
     let mut chain = vec![*e];
@@ -579,7 +576,7 @@ fn head_metrics(e: &ElementRef, styles: &css::Styles) -> HeadMetrics {
         acc *= styles.of(&chain[i]).size.or(ua(&chain[i]).map(|u| u.0)).unwrap_or(1.0);
         sizes[i] = acc;
     }
-    // (an element opens its parent only as its first, and closes it only as its last)
+    // whether the heading is the first and the last thing in an element of the chain
     let opens = |i: usize| i == 0 || !chain[i - 1].prev_siblings().any(|s| ElementRef::wrap(s).is_some());
     let closes = |i: usize| i == 0 || !chain[i - 1].next_siblings().any(|s| ElementRef::wrap(s).is_some());
     let above = (0..chain.len())
@@ -605,7 +602,7 @@ pub(super) fn contains_target(e: &ElementRef, targets: &HashMap<String, String>)
         || e.descendent_elements().any(|d| d.value().id().is_some_and(|id| targets.contains_key(id)))
 }
 
-/// The text inside `e`, in style `st`, with what it holds that is not text noted in `cx`.
+/// Appends the text inside `e` in style `st`. What else is found there is added to `cx`.
 pub(super) fn inline<'e>(e: ElementRef<'e>, b: &mut Text, st: u8, cx: &mut Inl<'_, 'e>) {
     for child in e.children() {
         match child.value() {
@@ -710,8 +707,7 @@ fn inline_element<'e>(c: ElementRef<'e>, b: &mut Text, st: u8, cx: &mut Inl<'_, 
     }
 }
 
-/// What a block of text is: the publisher's alignment where a style sheet gives it, else
-/// what its class says.
+/// The kind of a block of text: by the alignment that a style sheet gives it, or else by its class.
 fn kind_of(e: ElementRef, ctx: Ctx, align: Option<u8>) -> Kind {
     let class = |words: &[&str]| {
         e.value().classes().flat_map(|c| c.split(|c: char| !c.is_alphabetic())).any(|w| words.contains(&w))

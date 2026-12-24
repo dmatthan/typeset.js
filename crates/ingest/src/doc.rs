@@ -1,7 +1,6 @@
-//! Manuscripts as writers keep them (Word, Markdown): a run of paragraphs, some of them
-//! headings, with footnotes. The importers (`docx/`, `markdown.rs`) produce a `Doc`;
-//! this turns it into a book: chapters from the headings, the rest as the EPUB importer
-//! would set it.
+//! Makes a book of a manuscript. The importers for Word (`docx/`) and Markdown (`markdown.rs`) read
+//! a file into a `Doc`, whose headings divide it into chapters here. Plain text (`text.rs`) finds
+//! its own chapters, and shares the rules for scene breaks, titles and long texts.
 
 use crate::builder::{TextBuilder, apply_lead_in};
 use crate::{Error, block_key, finish_book, fnv64, heads};
@@ -22,14 +21,14 @@ pub(crate) enum Para {
     Caption(TextBuilder),
     /// A picture, by its place in `Doc::images`.
     Image(u32),
-    /// The name links have for what comes next.
+    /// The name that links have for the next paragraph.
     Place(String),
     /// A scene break.
     Break,
 }
 
 impl Para {
-    /// A paragraph as a line of text, where there is room for no more (a table's cell, a note).
+    /// The paragraph as a line of text, for a table's cell or a note, which hold only text.
     pub fn into_line(self) -> Option<TextBuilder> {
         match self {
             Para::Heading(_, b) | Para::P(b) | Para::Quote(b) | Para::Caption(b) => Some(b),
@@ -93,9 +92,9 @@ pub(crate) fn assemble(source: &[u8], name: &str, mut doc: Doc) -> Result<Book, 
     Ok(book)
 }
 
-/// The document's title, taken out of its text: a heading of level 0, or a single highest
-/// heading before any text (where the file names none, it is the title; else the file's
-/// name). And English, where it names no language.
+/// Takes the document's title out of its text: a heading of level 0, or the only heading of the
+/// highest level if it is before any text. If the file's properties have no title, that is the
+/// book's, or else the file's name is. The language is English if the file names none.
 fn take_title(doc: &mut Doc, name: &str) {
     let levels: Vec<u8> =
         doc.paras.iter().filter_map(|p| if let Para::Heading(l, _) = p { Some(*l) } else { None }).collect();
@@ -127,8 +126,8 @@ fn take_title(doc: &mut Doc, name: &str) {
     }
 }
 
-/// A document of headings only (every line styled "Title" or "Heading 1") is its
-/// headings, read as text: as chapters they would all be empty.
+/// Makes paragraphs of the headings of a document that has nothing else, as when every line is
+/// styled "Heading 1". As chapters they would all be empty.
 fn headings_as_text(paras: &mut [Para]) {
     if !paras.iter().any(|p| match p {
         Para::P(b) | Para::Quote(b) | Para::Item(b, _) | Para::Caption(b) => !b.is_empty(),
@@ -144,17 +143,18 @@ fn headings_as_text(paras: &mut [Para]) {
     }
 }
 
-/// The paragraphs as chapters: each heading of level `chap` starts one, text before the
-/// first an opening of its own; empty paragraphs go. Block keys from the file's (`file`)
-/// and each block's place. With them, the block at each place that has a name (by its hash).
+/// The paragraphs as chapters, and the key of the block at each `Para::Place`, by the hash of its
+/// name. Each heading of level `chap` starts a chapter, and the text before the first is a section
+/// of its own. Empty paragraphs are left out. Block keys are made from `file` and each block's
+/// place.
 fn chapters(paras: Vec<Para>, chap: Option<u8>, file: u64, images: &[Image]) -> (Vec<Section>, HashMap<u64, u64>) {
     let mut ord = 0u64;
     let mut key = || {
         ord += 1;
         block_key(file, ord)
     };
-    // headings all in capitals are the manuscript's style, and are set in title case; one among
-    // others that are not ("FAQ") is as the writer meant it
+    // headings that are all in capitals are set in title case; one in capitals among others that
+    // are not, such as "FAQ", is kept as written
     let titles = paras.iter().filter_map(|p| match p {
         Para::Heading(l, b) if Some(*l) == chap => Some(b.text()),
         _ => None,
@@ -200,7 +200,6 @@ fn chapters(paras: Vec<Para>, chap: Option<u8>, file: u64, images: &[Image]) -> 
                 t
             }
             Para::Caption(b) => block(b, Kind::Center, key()),
-            // (its text: what it is described as)
             Para::Image(i) => {
                 let alt = images[i as usize].alt.clone();
                 Block { image: Some(i), ..Block::new(key(), Kind::Image, alt, vec![]) }

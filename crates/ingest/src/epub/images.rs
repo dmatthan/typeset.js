@@ -1,11 +1,11 @@
-//! The images an EPUB's text met: read, measured, and those too small to show left out.
+//! Reads the pictures that an EPUB's text shows.
 use super::*;
 use crate::pictures;
 
 /// Reads and measures the pictures found in the text. The blocks of those that cannot be shown,
 /// or are under 24 px (icons and buttons), are removed.
 pub(super) fn load_images(z: &mut Zip, found: Vec<Picture>, sections: &mut [Section]) -> Vec<typeset_model::Image> {
-    // only images whose blocks survived shaping (a dropped title page takes its art along)
+    // only those whose blocks are still in the book: a title page is left out with its pictures
     let used: HashSet<u32> = sections.iter().flat_map(|s| &s.blocks).filter_map(|b| b.image).collect();
     let mut out: Vec<typeset_model::Image> = Vec::new();
     let mut remap: Vec<Option<u32>> = Vec::with_capacity(found.len());
@@ -51,14 +51,13 @@ pub(super) fn load_images(z: &mut Zip, found: Vec<Picture>, sections: &mut [Sect
     out
 }
 
-/// A rich block: its XHTML, its size not known until a browser draws it.
+/// A rich block as an image. Its size is not known until a browser draws it.
 fn rich_image(alt: String, xhtml: String) -> typeset_model::Image {
     typeset_model::Image { mime: typeset_model::RICH.into(), w: 0, h: 0, alt, bytes: xhtml.into_bytes() }
 }
 
-/// An SVG file as a rich block, so that it holds only what draws and is inked for the paper
-/// it is on, as a drawing in the text is. None for what is no SVG, or only frames a picture,
-/// or is an icon.
+/// An SVG file as a rich block, which is cleaned and coloured as a drawing in the text is. None if
+/// the file is not SVG, only frames another picture, or is an icon.
 fn drawing(bytes: &[u8]) -> Option<String> {
     let text = std::str::from_utf8(bytes).ok().filter(|t| t.contains("<svg"))?;
     let doc = flattened(Html::parse_fragment(text));

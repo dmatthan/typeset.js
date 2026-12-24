@@ -1,5 +1,5 @@
-//! An EPUB's lists: the lists the walk is in, and what marks the item it is at, as a browser
-//! counts (HTML's `start`, `reversed`, `value` and `type`, the style sheets' `list-style`).
+//! Numbers the items of an EPUB's lists as a browser does, by HTML's `start`, `reversed`, `value`
+//! and `type` and by the `list-style` of the style sheets.
 
 use super::ElementRef;
 use crate::lists::{BULLET, DEEPEST, Marks, Numerals};
@@ -8,7 +8,7 @@ use typeset_model::Item;
 #[derive(Default)]
 pub(super) struct Lists {
     open: Vec<List>,
-    /// What marks the item begun, until its first text takes it.
+    /// The marker of the newest item, until its first block uses it.
     marker: Option<String>,
 }
 
@@ -57,7 +57,7 @@ impl Lists {
         (self.open.len().saturating_sub(1)).min(DEEPEST as usize) as u8
     }
 
-    /// The place of a block of the item: its first takes the marker.
+    /// The depth and marker of a block in the item. The first block has the marker.
     pub(super) fn place(&mut self, depth: u8) -> Item {
         Item { depth, marker: self.marker.take().unwrap_or_default() }
     }
