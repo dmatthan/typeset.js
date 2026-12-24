@@ -225,17 +225,14 @@ fn push_marked(b: &mut TextBuilder, s: &str) {
     let word = |c: char| !c.is_whitespace() && c != '_';
     let opens = |i: usize| cs[i] == '_' && !around(i).0.is_alphanumeric() && around(i).0 != '_' && word(around(i).1);
     let closes = |i: usize| cs[i] == '_' && word(around(i).0) && !around(i).1.is_alphanumeric() && around(i).1 != '_';
-    let (mut i, mut from) = (0, 0);
-    while i < cs.len() {
-        if opens(i)
-            && let Some(end) = (i + 1..cs.len()).find(|&j| closes(j))
-        {
-            b.push(&cs[from..i].iter().collect::<String>(), 0);
-            b.push(&cs[i + 1..end].iter().collect::<String>(), style::ITALIC);
-            (i, from) = (end + 1, end + 1);
-        } else {
-            i += 1;
-        }
+    let mut from = 0;
+    while let Some(i) = (from..cs.len()).find(|&i| opens(i))
+        // with no underscore left that closes one, no later one opens italic either
+        && let Some(end) = (i + 1..cs.len()).find(|&j| closes(j))
+    {
+        b.push(&cs[from..i].iter().collect::<String>(), 0);
+        b.push(&cs[i + 1..end].iter().collect::<String>(), style::ITALIC);
+        from = end + 1;
     }
     b.push(&cs[from..].iter().collect::<String>(), 0);
 }

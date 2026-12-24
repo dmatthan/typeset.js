@@ -16,6 +16,11 @@ use quick_xml::reader::Reader;
 use std::collections::HashMap;
 use typeset_model::{Item, outward, style};
 
+/// How many notes, cells and text boxes can be open inside each other, which is far more than Word
+/// files have. What is nested deeper is skipped. A paragraph is moved once for each of them that it
+/// is in, so without a limit the time to read a file would grow with the square of its size.
+const DEEPEST: usize = 64;
+
 /// A picture the text shows: its file in the archive, what it is described as, and how wide it is
 /// drawn, in CSS px, where the text says.
 #[derive(PartialEq)]
@@ -77,8 +82,8 @@ struct Reading<'r> {
     /// The hyperlinks open: whether each is one the book follows.
     links: Vec<bool>,
     picture: Option<(String, Option<f32>)>,
-    /// In what a file gives older programs in place of something (a text box again).
-    fallback: usize,
+    /// The elements open in a part that is not read, that part's own among them.
+    skipped: usize,
 }
 
 /// A paragraph being read: its text, what its properties say, and its run's.
@@ -179,7 +184,8 @@ impl Walk<'_> {
                 _ => {}
             }
         }
-        // (a file cut short: what was open is closed)
+        // a file that ends early leaves elements open
+        st.skipped = 0;
         self.close(&mut st, "p");
         while let Some((place, _)) = st.places.last() {
             let ends: &[&str] = match place {
@@ -195,7 +201,7 @@ impl Walk<'_> {
     }
 
     fn text(&self, st: &mut Reading, s: &str) {
-        if st.fallback > 0 {
+        if st.skipped > 0 {
         } else if st.in_text {
             self.push(st, s);
         } else if st.in_code
@@ -209,10 +215,11 @@ impl Walk<'_> {
     fn open(&mut self, st: &mut Reading, e: &BytesStart, empty: bool) {
         let name = e.name();
         let n = local(name.as_ref());
-        if n == "Fallback" && !empty {
-            st.fallback += 1;
-        }
-        if st.fallback > 0 {
+        // `mc:Fallback` holds a second copy of something, for older versions of Word
+        let nested = matches!(n, "tbl" | "tc" | "txbxContent" | "footnote" | "endnote");
+        let skipped = n == "Fallback" || (nested && st.places.len() >= DEEPEST);
+        if st.skipped > 0 || skipped {
+            st.skipped += usize::from(!empty);
             return;
         }
         match n {
@@ -402,8 +409,8 @@ impl Walk<'_> {
 
     /// An element closed.
     fn close(&mut self, st: &mut Reading, name: &str) {
-        if st.fallback > 0 {
-            st.fallback -= usize::from(name == "Fallback");
+        if st.skipped > 0 {
+            st.skipped -= 1;
             return;
         }
         match name {

@@ -97,7 +97,7 @@ impl Extractor {
         gather(e, &mut raw);
         let raw = raw.replace("\r\n", "\n").replace('\r', "\n");
         let raw = raw.strip_prefix('\n').unwrap_or(&raw);
-        let mut lines: Vec<String> = raw
+        let lines: Vec<String> = raw
             .split('\n')
             .map(|l| {
                 let mut out = String::new();
@@ -112,15 +112,9 @@ impl Extractor {
                 out.trim_end().to_string()
             })
             .collect();
-        while lines.last().is_some_and(|l| l.is_empty()) {
-            lines.pop();
-        }
-        while lines.first().is_some_and(|l| l.is_empty()) {
-            lines.remove(0);
-        }
-        if lines.is_empty() {
-            return;
-        }
+        let Some(first) = lines.iter().position(|l| !l.is_empty()) else { return };
+        let last = lines.iter().rposition(|l| !l.is_empty()).unwrap_or(first);
+        let lines = &lines[first..=last];
         // indentation the whole block shares only moves it off the text's margin
         let common = lines
             .iter()

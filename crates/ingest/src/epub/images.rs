@@ -71,7 +71,7 @@ fn rich_image(alt: &str, xhtml: String) -> typeset_model::Image {
 /// or is an icon.
 fn drawing(bytes: &[u8]) -> Option<String> {
     let text = std::str::from_utf8(bytes).ok().filter(|t| t.contains("<svg"))?;
-    let doc = Html::parse_fragment(text);
+    let doc = flattened(Html::parse_fragment(text));
     let svg = elements(&doc, "svg").next().filter(rich::is_figure_svg)?;
     let px = |n: &str| svg.attr(n).and_then(|v| v.trim().trim_end_matches("px").parse::<f32>().ok());
     if [px("width"), px("height")].into_iter().flatten().any(|v| v < 24.0) {

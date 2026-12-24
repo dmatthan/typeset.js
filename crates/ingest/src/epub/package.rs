@@ -81,14 +81,17 @@ pub(super) struct Spot {
     pub(super) source: Source,
 }
 
-/// The spine's documents: those read in order, then those it says are not (not `linear`).
+/// The spine's documents: those in the reading order, and those outside it (`linear="no"`). EPUB
+/// allows a document in the spine once; one that is there again is left out, because the keys of
+/// its blocks would be the same.
 pub(super) fn spine(opf: &Html, manifest: &HashMap<String, Item>) -> (Vec<Spot>, Vec<Spot>) {
     let (mut linear, mut apart) = (Vec::new(), Vec::new());
+    let mut seen = HashSet::new();
     for spine in elements(opf, "spine").take(1) {
         let step = 2 * (spine.prev_siblings().filter(|s| s.value().is_element()).count() as u32 + 1);
         for (i, e) in spine.child_elements().enumerate() {
             let Some(item) = e.attr("idref").and_then(|id| manifest.get(id)) else { continue };
-            if !(item.media.contains("html") || item.media.contains("xml")) {
+            if !(item.media.contains("html") || item.media.contains("xml")) || !seen.insert(&item.href) {
                 continue;
             }
             let source = Source {
