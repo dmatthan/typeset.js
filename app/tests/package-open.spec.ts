@@ -148,6 +148,80 @@ test("a book opened as another closes stays open, and the browser's Back closes 
   expect(p.url()).toMatch(/\/t\/page\.html$/);
 });
 
+test('an open book taken out of the page is closed: its element opens again, and Back leaves the page', async ({
+  page: p,
+}) => {
+  await p.goto('/');
+  await hostPage(p, '<typeset-open src="/books/tables.epub"><button id="go">Read</button></typeset-open>');
+  const book = p.locator('typeset-book');
+  const remove = (then?: string) =>
+    p.evaluate(then => {
+      document.querySelector('typeset-book')!.remove();
+      if (then) history.pushState({ own: true }, '', then);
+    }, then);
+  const state = () => p.evaluate(() => [history.state, getComputedStyle(document.documentElement).overflow]);
+  await p.locator('#go').click();
+  await expect(book).toHaveCount(1);
+  await remove();
+  await expect.poll(state).toEqual([null, 'visible']);
+  await p.locator('#go').click();
+  await expect(book).toHaveCount(1);
+  // by a router, which goes to an address of its own as it takes the book away: that stays
+  await remove('/t/elsewhere.html');
+  await expect(book).toHaveCount(0);
+  await p.waitForTimeout(300);
+  expect([p.url(), await state()]).toEqual([expect.stringMatching(/elsewhere\.html$/), [{ own: true }, 'visible']]);
+});
+
+test('a book opened over the window while another is there takes its place, and one Back closes it', async ({
+  page: p,
+}) => {
+  await p.goto('/');
+  await hostPage(p, '<button id="go">Read</button>');
+  const book = p.locator('typeset-book');
+  await p.locator('#go').focus();
+  await p.evaluate(async () => {
+    const { open } = await import('/typeset/typeset.js' as string);
+    const w = window as any;
+    w.shut = [];
+    open({ src: '/books/meditations.epub' }, () => w.shut.push('first'));
+    open({ src: '/books/tables.epub' }, () => w.shut.push('second'));
+  });
+  await expect(book).toHaveCount(1);
+  await expect(book).toHaveAttribute('src', '/books/tables.epub');
+  expect(await p.evaluate(() => (window as any).shut)).toEqual(['first']);
+  // (its step in the history comes once the first book's has been taken back)
+  await expect.poll(() => p.evaluate(() => history.state)).toEqual({ typeset: 'place' });
+  await p.goBack();
+  await expect(book).toHaveCount(0);
+  expect(p.url()).toMatch(/\/t\/page\.html$/);
+  expect(
+    await p.evaluate(() => [
+      (window as any).shut,
+      getComputedStyle(document.documentElement).overflow,
+      document.activeElement?.id,
+      history.state,
+    ]),
+  ).toEqual([['first', 'second'], 'visible', 'go', null]);
+});
+
+test('a cover follows its element: another book, title or picture', async ({ page: p }) => {
+  await hostPage(p, '<typeset-open src="/books/meditations.epub" title="Meditations"></typeset-open>');
+  const board = p.locator('typeset-open .c');
+  const shown = () => board.evaluate((c: HTMLElement) => [c.style.backgroundImage.slice(0, 9), c.textContent]);
+  await expect.poll(shown).toEqual(['url("blob', '']);
+  const set = (attrs: Record<string, string>) =>
+    p.evaluate(attrs => {
+      for (const [k, v] of Object.entries(attrs)) document.querySelector('typeset-open')!.setAttribute(k, v);
+    }, attrs);
+  // (this one has no cover of its own)
+  await set({ src: '/books/tables.epub', title: 'Tables' });
+  await expect.poll(shown).toEqual(['', 'Tables']);
+  await expect(p.getByRole('button', { name: 'Read Tables' })).toBeVisible();
+  await set({ cover: '/books/cover.png' });
+  await expect.poll(() => board.evaluate((c: HTMLElement) => c.style.backgroundImage)).toContain('/books/cover.png');
+});
+
 test('an element with only white space in it shows the cover, one with something in it that alone', async ({
   page: p,
 }) => {

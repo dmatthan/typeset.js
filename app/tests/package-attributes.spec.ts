@@ -216,6 +216,22 @@ test('a book opened from a shelf or over the page is set again with the element 
   expect(await heardOf(p, 'ready')).toHaveLength(1);
 });
 
+test('a shelf follows its src, and tells the page of a list it cannot read', async ({ page: p }) => {
+  await p.route('**/one.json', r => r.fulfill({ json: [{ title: 'Meditations', src: BOOK }] }));
+  await p.route('**/two.json', r => r.fulfill({ json: { books: [{ title: 'Tables', src: '/books/tables.epub' }] } }));
+  await p.route('**/gone.json', r => r.fulfill({ status: 404, json: [] }));
+  await hostPage(p, '<typeset-library src="/one.json"></typeset-library>');
+  await expect(p.getByRole('button', { name: 'Meditations' })).toBeVisible();
+  const list = (src: string) =>
+    p.evaluate(src => document.querySelector('typeset-library')!.setAttribute('src', src), src);
+  await list('/two.json');
+  await expect(p.getByRole('button', { name: 'Tables' })).toBeVisible();
+  await expect(p.getByRole('button', { name: 'Meditations' })).toHaveCount(0);
+  await list('/gone.json');
+  await expect.poll(() => heardOf(p, 'error')).toHaveLength(1);
+  await expect(p.locator('typeset-library')).toContainText('could not be read');
+});
+
 test('a value an attribute does not take is left out, and the console says what it takes', async ({ page: p }) => {
   const said: string[] = [];
   p.on('console', m => m.type() === 'warning' && said.push(m.text()));

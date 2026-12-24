@@ -229,7 +229,9 @@
       bind:this={stage}
       tabindex="0"
       role="region"
-      aria-label="Book text. Space turns the page, arrow keys move one column. Press ? for all keys."
+      aria-label="Book text. Space turns the page, arrow keys move one column.{features.help
+        ? ' Press ? for all keys.'
+        : ''}"
     >
       <div class="spoken" lang={ui.lang} aria-live="polite"></div>
       <div class="track" lang={ui.lang} bind:this={track}></div>

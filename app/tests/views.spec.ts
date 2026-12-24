@@ -161,9 +161,9 @@ for (const { size, use, axe, books } of SIZES)
       await p.keyboard.press('m');
       await expect(p.locator('.contents')).toBeVisible();
       await check('contents', ['.contents']);
-      await p.getByRole('tab', { name: 'Bookmarks' }).click();
+      await p.getByRole('button', { name: 'Bookmarks' }).click();
       await check('bookmarks', ['.contents']);
-      await p.getByRole('tab', { name: 'Highlights' }).click();
+      await p.getByRole('button', { name: 'Highlights' }).click();
       await check('highlights', ['.contents']);
       await esc('.contents');
 

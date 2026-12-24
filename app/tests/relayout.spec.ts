@@ -170,6 +170,8 @@ test('set again (a size, a face, the window): the page as it was until the new o
         .map(c => c.getBoundingClientRect())
         .every(b => b.left >= 0 && b.right <= innerWidth);
     });
+  // (it does 140 ms after the last size it heard of, which on a busy machine is the second here)
+  await p.waitForTimeout(200);
   await expect.poll(inside).toBe(true);
   await laidOut(p);
   await expect(p.locator('.hold')).toHaveCount(0);

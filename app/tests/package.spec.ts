@@ -100,7 +100,7 @@ test("a page's paper, or a theme of its own, is a layer for the visit, not anoth
   await p.keyboard.press('s');
   const names = () => f.locator('.panel .th .nm').allInnerTexts();
   expect(await names()).toEqual(['Book', 'Slate', 'Linen', 'Clear', 'Warm', 'Open']);
-  await expect(f.locator('.th[aria-checked="true"] .nm')).toHaveText('Book');
+  await expect(f.locator('.th[aria-pressed="true"] .nm')).toHaveText('Book');
   // Book's swatch as the book looks here: on the page's paper
   const swatch = (name: string) =>
     f
@@ -124,7 +124,11 @@ test("a page's paper, or a theme of its own, is a layer for the visit, not anoth
     }),
   );
   await expect.poll(names).toEqual(['Harbour', 'Slate', 'Linen', 'Clear', 'Warm', 'Open']);
-  await expect(f.locator('.th[aria-checked="true"] .nm')).toHaveText('Harbour');
+  await expect(f.locator('.th[aria-pressed="true"] .nm')).toHaveText('Harbour');
+  // it is the page's: a new theme can be made from it, but it is not the reader's to change
+  await p.keyboard.press('c');
+  await expect(f.getByRole('button', { name: 'New theme from this' })).toBeVisible();
+  for (const name of ['Edit', 'Export', 'Delete']) await expect(f.getByRole('button', { name })).toHaveCount(0);
 });
 
 test("on an author's page: the page's own paper, Back only when asked for, full screen; nothing of the site's own", async ({
@@ -145,7 +149,7 @@ test("on an author's page: the page's own paper, Back only when asked for, full 
   await p.locator('typeset-book').click({ position: { x: 300, y: 300 } });
   for (const k of ['ArrowRight', 'ArrowRight', 'v', 'h', 'Escape']) await p.keyboard.press(k);
   await p.keyboard.press('m');
-  await f.getByRole('tab', { name: 'Highlights' }).click();
+  await f.getByRole('button', { name: 'Highlights' }).click();
   await expect(f.getByRole('button', { name: 'Copy as Markdown' })).toBeVisible();
   await expect(f.getByRole('button', { name: 'Export…' })).toHaveCount(1);
   await p.keyboard.press('Escape');

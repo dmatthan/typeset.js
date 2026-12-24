@@ -48,7 +48,16 @@
         ['N', 'Add a note'],
         ['C', 'Copy with reference'],
         ['X', 'Remove'],
-        ['V', 'Select a paragraph'],
+      ],
+      'highlights',
+    ],
+    [
+      'A paragraph',
+      [
+        ['V', 'Select one'],
+        ['J | K', 'Next or previous one'],
+        ['O', 'Open note, link or picture'],
+        ['X | N', 'Highlight, or add a note'],
       ],
       'highlights',
     ],
@@ -56,6 +65,7 @@
       'Find',
       [
         ['Enter | ⇧ Enter', 'Next or previous match'],
+        ['N | ⇧ N', 'The same, in the text'],
         ['Esc', 'End the search'],
       ],
       'find',
