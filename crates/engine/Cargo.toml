@@ -20,7 +20,7 @@ wasm-bindgen.workspace = true
 unicode-normalization = "0.1"
 
 [dev-dependencies]
-quick-xml = "0.42"
+quick-xml = "0.43"
 zip = { version = "9.0.2", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [lints]
