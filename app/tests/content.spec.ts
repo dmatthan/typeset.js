@@ -214,6 +214,21 @@ test('an image opens large and goes back; the keyboard can open it too', async (
   await p.locator(`.col[data-col="${k}"] figure.img`).first().click();
   const lb = p.locator('.lb');
   await expect(lb).toBeVisible();
+  // the reader's keys do nothing to the book under it
+  const at = await cur(p);
+  for (const key of ['ArrowRight', 's', 'm', '/', 'f']) await p.keyboard.press(key);
+  expect(await cur(p)).toBe(at);
+  await expect(p.locator('.panel, .contents, .find')).toHaveCount(0);
+  // the window at another size: the picture is fitted to it
+  const size = p.viewportSize()!;
+  await p.setViewportSize({ width: 420, height: 700 });
+  await expect
+    .poll(async () => {
+      const b = (await lb.locator('img').boundingBox())!;
+      return b.x >= 0 && b.x + b.width <= 420 && Math.abs(b.x * 2 + b.width - 420) < 2;
+    })
+    .toBe(true);
+  await p.setViewportSize(size);
   await p.keyboard.press('Escape');
   await expect(lb).toHaveCount(0);
   // V picks paragraphs; O opens the picked image

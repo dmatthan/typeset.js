@@ -99,6 +99,16 @@ test("npx typeset.js, run again, keeps what is the site's own in the reader's fo
   expect(mine.filter(f => !existsSync(join(site, 'public', f)))).toEqual([]);
 });
 
+test('npx typeset.js, given an option it does not have, or two folders, writes nothing', () => {
+  const bin = join(process.cwd(), '../packages/typeset.js/bin/typeset.mjs'),
+    site = mkdtempSync(join(tmpdir(), 'typeset-'));
+  for (const args of [['--version'], ['public', '--force'], ['public', 'typeset']]) {
+    const r = spawnSync('node', [bin, ...args], { cwd: site, encoding: 'utf8' });
+    expect([r.status, readdirSync(site)], args.join(' ')).toEqual([1, []]);
+    expect(r.stderr).toContain('npx typeset.js [folder]');
+  }
+});
+
 test('npx typeset.js, given a file, says so and leaves it', () => {
   const bin = join(process.cwd(), '../packages/typeset.js/bin/typeset.mjs'),
     site = mkdtempSync(join(tmpdir(), 'typeset-'));

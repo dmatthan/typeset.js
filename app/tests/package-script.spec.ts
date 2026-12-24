@@ -244,6 +244,15 @@ test('highlights the page kept are put back, by their CFIs or their words, and o
   await marks.first().click();
   await expect.poll(() => heardOf(p, 'press')).toEqual([made[0]]);
   await expect(p.frameLocator('typeset-book iframe').locator('.chip')).toHaveCount(0);
+  // the dot of one with a note, the same; and the book turns after it
+  await call(p, 'goTo', { highlight: made[1].highlight });
+  const dot = p.frameLocator('typeset-book iframe').locator('.col .nd').first();
+  await expect(dot).toBeInViewport();
+  await dot.click();
+  await expect.poll(() => heardOf(p, 'press')).toEqual([made[0], made[1]]);
+  const { at } = (await heardOf(p, 'progress')).at(-1);
+  await p.locator('typeset-book').evaluate((b: any) => b.next());
+  await expect.poll(async () => (await heardOf(p, 'progress')).at(-1).at).toBeGreaterThan(at);
   // none
   expect(await call(p, 'setHighlights', [])).toEqual([]);
   await expect(marks).toHaveCount(0);

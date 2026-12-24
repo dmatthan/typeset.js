@@ -8,6 +8,18 @@ import { beside } from './colour.js';
  *  its step once that one is taken.
  *  @type {Set<Over> | null} */
 let leaving = null;
+/** The book that fills the window, if one does: one at a time.
+ *  @type {Over | null} */
+let filling = null;
+
+/** Takes back the step of a book that was removed from the page while it filled the window. Not
+ *  if the page has added a step since, as a router may that removed the book. */
+export function takeStepBack() {
+  setTimeout(() => {
+    if (!leaving && !filling && history.state?.typeset === 'place') leave();
+  });
+}
+
 function leave() {
   /** @type {Set<Over>} */
   const next = (leaving = new Set());
@@ -24,9 +36,11 @@ function leave() {
 
 export class Over {
   /** @param {HTMLElement} book the element, which takes the paper as `--paper`
-   *  @param {() => void} onBack the browser's Back was pressed: the book goes back in its box */
-  constructor(book, onBack) {
+   *  @param {(byHistory: boolean) => void} close puts the book back in its box, for the browser's
+   *    Back (`byHistory`) or for another book that takes the window */
+  constructor(book, close) {
     this.book = book;
+    this.close = close;
     this.on = false;
     /** the reader's paper, as it last said it */
     this.paper = '';
@@ -38,7 +52,7 @@ export class Over {
     /** the strips at the window's edges (`tint`)
      *  @type {HTMLElement[]} */
     this.strips = [];
-    this.onPop = onBack;
+    this.onPop = () => close(true);
     // the window at another size (a phone turned): its edges tinted anew once it has settled,
     // by way of a colour a shade off (`tint`)
     this.turning = 0;
@@ -53,6 +67,8 @@ export class Over {
 
   /** The book fills the window from now on. */
   begin() {
+    filling?.close(false);
+    filling = this;
     this.on = true;
     const root = document.documentElement.style;
     this.held = { overflow: root.overflow, x: scrollX, y: scrollY };
@@ -85,6 +101,7 @@ export class Over {
    *  @param {boolean} byHistory */
   end(byHistory) {
     this.on = false;
+    if (filling === this) filling = null;
     removeEventListener('popstate', this.onPop);
     removeEventListener('resize', this.onTurn);
     clearTimeout(this.turning);

@@ -48,6 +48,19 @@ test('the ring follows the keyboard: none when a dialog opened by the mouse give
   expect(await ring(p)).toBeNull();
 });
 
+test('a dialog opened from the menu gives focus back to its button', async ({ page: p }) => {
+  await openSample(p);
+  const more = p.getByRole('button', { name: 'More' });
+  for (const name of ['Keys and gestures', 'Type and appearance']) {
+    await more.click();
+    await p.getByRole('menuitem', { name }).click();
+    await expect(p.getByRole('dialog')).toBeVisible();
+    await p.keyboard.press('Escape');
+    await expect(p.getByRole('dialog')).toHaveCount(0);
+    await expect(more).toBeFocused();
+  }
+});
+
 test('the ring is one ring: every button reached by Tab has the same', async ({ page: p }) => {
   await openSample(p);
   await fillWindow(p);
@@ -77,7 +90,7 @@ test('a text field answers focus with its border, by the mouse or the keyboard, 
 }) => {
   await openSample(p);
   await p.keyboard.press('m');
-  await p.getByRole('tab', { name: 'Highlights' }).click();
+  await p.getByRole('button', { name: 'Highlights' }).click();
   const filter = p.getByLabel('Filter the highlights');
   await filter.click();
   await expect(filter).toBeFocused();

@@ -65,7 +65,7 @@
   });
 
   function pickFace(family: string) {
-    if (family) d.type = typeFor(family);
+    d.type = typeFor(family);
   }
   // the paper chosen, the rest fitted to it: the day's ink and accent kept where they read
   function pickPaper(paper: string) {
@@ -122,12 +122,11 @@
 
   <div class="body">
     <div class="form">
-      <div class="faces" role="radiogroup" aria-label="Face">
+      <div class="faces" role="group" aria-label="Face">
         {#each faces as f (f)}
           {const t = $derived(typeFor(f))}
           <button
-            role="radio"
-            aria-checked={d.type.family === f}
+            aria-pressed={d.type.family === f}
             onclick={() => pickFace(f)}
             style="font-family: {previewFamily(t)}"
           >
@@ -135,7 +134,7 @@
           </button>
         {/each}
       </div>
-      {#if missing}<p class="hint warn">
+      {#if missing}<p class="hint">
           {d.type.family} is not installed here; {d.type.fallback === 'sans' ? 'Inter' : 'Literata'} stands in.
         </p>{/if}
       <label class="paper">
@@ -249,7 +248,7 @@
   .err {
     margin: 0;
     font: 600 var(--t-s) / 1.4 var(--f-ui);
-    color: oklch(0.55 0.17 30);
+    color: var(--danger);
   }
   .notes {
     border-radius: var(--r-m);
@@ -295,7 +294,7 @@
     font-size: 17px;
     color: var(--ink);
   }
-  .faces button[aria-checked='true'] {
+  .faces button[aria-pressed='true'] {
     background: var(--dialog);
     box-shadow: 0 0 0 1px var(--rule);
   }
@@ -303,9 +302,6 @@
     margin: 0;
     font: 500 var(--t-s) / 1.4 var(--f-ui);
     color: var(--ink-2);
-  }
-  .warn {
-    color: oklch(0.58 0.14 60);
   }
   /* the paper: its name and a round swatch to choose it */
   .paper {

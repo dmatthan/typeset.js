@@ -422,7 +422,7 @@ test('a phone: settings are a dialog from the bottom edge; help shows gestures; 
   expect(Math.round(r.width)).toBe(vw.width);
   expect(Math.round(r.y + r.height)).toBe(vw.height);
   // nothing a phone cannot use: the view and the columns
-  await expect(panel.getByRole('radiogroup', { name: 'Columns' })).toHaveCount(0);
+  await expect(panel.getByRole('group', { name: 'Columns' })).toHaveCount(0);
   // a tap on the page beside it closes it, and does not turn the page
   const k = await cur(p);
   await p.touchscreen.tap(vw.width * 0.92, 60);

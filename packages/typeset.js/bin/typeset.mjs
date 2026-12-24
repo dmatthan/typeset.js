@@ -7,10 +7,15 @@ import { relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const from = fileURLToPath(new URL('../reader/', import.meta.url));
-const arg = process.argv[2];
+const [arg, ...more] = process.argv.slice(2);
+const usage = 'npx typeset.js [folder]   the reader, put in a folder of your site (public/typeset when none is named)';
 if (arg === '-h' || arg === '--help') {
-  console.log('npx typeset.js [folder]   the reader, put in a folder of your site (public/typeset when none is named)');
+  console.log(usage);
   process.exit(0);
+}
+if (arg?.startsWith('-') || more.length) {
+  console.error(usage);
+  process.exit(1);
 }
 if (!existsSync(from)) {
   console.error('This copy of the package has no reader in it. In a clone, build it first: npm --prefix app run build');
