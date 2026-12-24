@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
-import { expect, test } from '@playwright/test';
+import { expect, test } from 'vitest';
 
-// The engine as the browser has it (WebAssembly, 32 bits), without a page: what differs
-// there from the native build, which the crates' own tests run.
+// The WebAssembly build of the engine, for what can differ from the native build that the crates'
+// tests run. Needs scripts/build-wasm.sh.
 const file = (path: string) => new Uint8Array(readFileSync(new URL('../../' + path, import.meta.url)));
 
 test('every word is measured at its own width, however many a book has', async () => {
@@ -39,7 +39,7 @@ test('find takes letters apart as the browser does: accents, ligatures, width an
   const engine = new Engine();
   const text = 'A naïve ﬁne Çédille.\n\nἘν ἀρχῇ ἦν ὁ λόγος.\n\nＷｉｄｅ and 한글, Straße.';
   const id = engine.import(new TextEncoder().encode(text), 'a.txt');
-  // [found, the phrase itself, then (section, block, start, end, near) for each]
+  // [found, the phrase itself, then (section, block, start, end) for each]
   const found = (q: string) => {
     const hits = [...engine.find(id, q, 10)!];
     return { times: hits[0], block: hits[3], at: hits.slice(4, 6) };

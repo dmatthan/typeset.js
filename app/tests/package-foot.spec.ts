@@ -1,16 +1,12 @@
 /** The foot of a book in its box on a page: the arrows, the row they make with the bar up, and
  *  when the bar comes and goes. */
 import { hebrew } from './epub';
-import { devices } from '@playwright/test';
-import { expect, test } from './base';
+import { expect, phone, test } from './base';
 import { still } from './audit';
-import { counted, barUp, fullButton, hostPage, ready } from './page';
+import { barUp, counted, fullButton, hostPage, place, ready, readerFrame } from './page';
 
 // (as in package-box.spec.ts)
 test.use({ motion: null });
-
-// a phone, as Playwright has one (its own engine aside)
-const { defaultBrowserType: _, ...phone } = devices['iPhone 13'];
 
 test("on an author's page, quiet arrows beside the page's number turn it; not in full screen, nor with less of the reader", async ({
   page: p,
@@ -20,7 +16,6 @@ test("on an author's page, quiet arrows beside the page's number turn it; not in
   const f = p.frameLocator('typeset-book iframe');
   const prev = f.getByRole('button', { name: 'Previous page' }),
     next = f.getByRole('button', { name: 'Next page' });
-  const at = () => f.getByRole('slider', { name: 'Place in the book' }).getAttribute('aria-valuetext');
   await expect(next).toBeVisible();
   await expect(prev).toBeDisabled();
   // under the text, never beside it
@@ -31,12 +26,12 @@ test("on an author's page, quiet arrows beside the page's number turn it; not in
   for (const b of [prev, next])
     expect(await b.locator('svg').evaluate(el => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(foot);
   // a page at a time, either way, as an arrow key turns it
-  const first = await at();
+  const first = await place(p);
   await next.click();
-  await expect.poll(at).toMatch(/^Page 2 of/);
+  await expect.poll(() => place(p)).toMatch(/^Page 2 of/);
   await expect(prev).toBeEnabled();
   await prev.click();
-  await expect.poll(at).toBe(first);
+  await expect.poll(() => place(p)).toBe(first);
   // at the end, the way on is dim
   await p.evaluate(() => (document.querySelector('typeset-book') as any).goTo({ at: 1 }));
   await expect(next).toBeDisabled();
@@ -72,7 +67,7 @@ test("on an author's page, quiet arrows beside the page's number turn it; not in
       expect(l.left).toBeGreaterThanOrEqual(56);
       expect(w - r.right).toBeGreaterThanOrEqual(56);
       await next.click();
-      await expect.poll(at).toMatch(/^Page 2 of/);
+      await expect.poll(() => place(p)).toMatch(/^Page 2 of/);
     }
   }
   expect(await measure()).toBe(wide);
@@ -84,7 +79,7 @@ test("on an author's page, quiet arrows beside the page's number turn it; not in
   const x = (b: typeof next) => b.evaluate(el => el.getBoundingClientRect().x);
   expect(await x(next)).toBeLessThan(await x(prev));
   await next.click();
-  await expect.poll(at).toMatch(/^Page 2 of/);
+  await expect.poll(() => place(p)).toMatch(/^Page 2 of/);
   // nor where the page asked for less of the reader
   for (const ui of ['minimal', 'none']) {
     await hostPage(p, `<typeset-book src="/books/meditations.epub" ui="${ui}" style="height: 560px"></typeset-book>`);
@@ -104,11 +99,10 @@ test("on an author's page, a finger finds the arrows too", async ({ browser }, i
   await hostPage(p, '<typeset-book src="/books/meditations.epub"></typeset-book>');
   await ready(p);
   const f = p.frameLocator('typeset-book iframe');
-  const at = () => f.getByRole('slider', { name: 'Place in the book' }).getAttribute('aria-valuetext');
   await f.getByRole('button', { name: 'Next page' }).tap();
-  await expect.poll(at).toMatch(/^Page 2 of/);
+  await expect.poll(() => place(p)).toMatch(/^Page 2 of/);
   await f.getByRole('button', { name: 'Previous page' }).tap();
-  await expect.poll(at).toMatch(/^Page 1 of/);
+  await expect.poll(() => place(p)).toMatch(/^Page 1 of/);
   await ctx.close();
 });
 
@@ -188,8 +182,7 @@ for (const [size, use] of [
     await hostPage(p, '<typeset-book src="/books/meditations.epub" style="height: 560px"></typeset-book>');
     await ready(p);
     const f = p.frameLocator('typeset-book iframe');
-    const fr = p.frames().find(x => x.url().includes('embed'))!;
-    const at = () => f.getByRole('slider', { name: 'Place in the book' }).getAttribute('aria-valuetext');
+    const fr = readerFrame(p);
     const row = () =>
       f.locator('.reader').evaluate(el =>
         ['.full .ibtn', '.capsule', '.more .ibtn', '.arrow.left svg', '.arrow.right svg'].map(q => {
@@ -205,7 +198,7 @@ for (const [size, use] of [
     if (touch) {
       const box = (await p.locator('typeset-book').boundingBox())!;
       await p.touchscreen.tap(box.x + box.width - 30, box.y + rest[4].mid + 20);
-      await expect.poll(at).toMatch(/^Page 2 of/);
+      await expect.poll(() => place(p)).toMatch(/^Page 2 of/);
     }
     await barUp(p, touch);
     await still(fr);
@@ -227,7 +220,6 @@ test('with a mouse, pages turned by the arrows are turned alone: the bar comes f
   await ready(p);
   const f = p.frameLocator('typeset-book iframe'),
     bar = f.locator('.bar');
-  const at = () => f.getByRole('slider', { name: 'Place in the book' }).getAttribute('aria-valuetext');
   const box = (await p.locator('typeset-book').boundingBox())!;
   const middle = async (sel: string) => {
     const r = (await f.locator(sel).boundingBox())!;
@@ -248,14 +240,14 @@ test('with a mouse, pages turned by the arrows are turned alone: the bar comes f
   for (const n of [2, 3, 4]) {
     await p.mouse.down();
     await p.mouse.up();
-    await expect.poll(at).toMatch(new RegExp(`^Page ${n} of`));
+    await expect.poll(() => place(p)).toMatch(new RegExp(`^Page ${n} of`));
     await p.waitForTimeout(250);
   }
   await p.mouse.move(box.x + 320, box.y + 250, { steps: 12 });
   await p.mouse.move(...(await middle('.arrow.left')), { steps: 12 });
   await p.mouse.down();
   await p.mouse.up();
-  await expect.poll(at).toMatch(/^Page 3 of/);
+  await expect.poll(() => place(p)).toMatch(/^Page 3 of/);
   expect(await came()).toBe(0);
   // resting by the page's number, it comes; on an arrow then, it goes, a page turned or not
   await p.mouse.move(...(await middle('.capsule')), { steps: 4 });
@@ -336,6 +328,6 @@ test('a book opened over the window has no arrows, from its first page on', asyn
   const f = p.frameLocator('typeset-book iframe');
   await expect(f.getByRole('button', { name: 'Close' })).toBeVisible();
   await expect(f.locator('.pn').first()).toBeAttached();
-  const fr = p.frames().find(x => x.url().includes('embed'))!;
+  const fr = readerFrame(p);
   expect(await fr.evaluate(() => !!(window as any).__arrow)).toBe(false);
 });

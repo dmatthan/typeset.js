@@ -2,7 +2,7 @@
  *  reader starts from and may change. */
 import type { Page } from '@playwright/test';
 import { expect, test } from './base';
-import { heardOf, hostPage, ready } from './page';
+import { heardOf, hostPage, place, ready } from './page';
 
 test.use({ motion: null });
 
@@ -22,7 +22,6 @@ async function set(p: Page) {
   await expect.poll(async () => was === (was = JSON.stringify(await read())), { intervals: [200] }).toBe(true);
   return read();
 }
-const at = (p: Page) => frame(p).getByRole('slider', { name: 'Place in the book' }).getAttribute('aria-valuetext');
 const show = async (p: Page, attrs: string, width = 640) => {
   await hostPage(p, `<typeset-book src="${BOOK}" ${attrs} style="height: 560px; width: ${width}px"></typeset-book>`);
   await ready(p);
@@ -33,10 +32,10 @@ test('start: past the title page, or at a chapter; a place kept comes first', as
   await show(p, '');
   await expect(frame(p).locator('.tl-title')).toBeInViewport();
   await show(p, 'start="text"');
-  await expect.poll(() => at(p)).toMatch(/^Page [2-9] of \d+, .*I\b/);
-  const first = await at(p);
+  await expect.poll(() => place(p)).toMatch(/^Page [2-9] of \d+, .*I\b/);
+  const first = await place(p);
   await show(p, 'start="3"');
-  await expect.poll(() => at(p)).toMatch(/III/);
+  await expect.poll(() => place(p)).toMatch(/III/);
   // more than the book has: its title page, and the page's author told
   const said: string[] = [];
   p.on('console', m => m.type() === 'warning' && said.push(m.text()));
@@ -45,13 +44,12 @@ test('start: past the title page, or at a chapter; a place kept comes first', as
   expect(said.join()).toMatch(/start="99".*chapters/);
   // read on, and come back
   await show(p, 'start="text" remember');
-  await expect.poll(() => at(p)).toBe(first);
+  await expect.poll(() => place(p)).toBe(first);
   await p.evaluate(() => (document.querySelector('typeset-book') as any).goTo({ at: 0.5 }));
-  await expect.poll(() => at(p)).not.toBe(first);
-  const there = await at(p);
-  await p.waitForTimeout(1000); // (the place is kept a moment after the page rests)
+  await expect.poll(() => place(p)).not.toBe(first);
+  const there = await place(p);
   await show(p, 'start="text" remember');
-  await expect.poll(() => at(p)).toBe(there);
+  await expect.poll(() => place(p)).toBe(there);
 });
 
 test('size, margins, line-spacing, columns, align, appearance: each sets the book, alone', async ({ page: p }) => {
@@ -106,7 +104,6 @@ test("the reader's own change stays over the page's, and a theme's change keeps 
   await frame(p).getByRole('button', { name: 'Larger type' }).click();
   await expect.poll(async () => (await set(p)).fs).toBeGreaterThan(asked.fs);
   const { fs } = await set(p);
-  await p.waitForTimeout(1000); // (kept a moment later)
   await show(p, 'start="text" size="1" margins="5" remember');
   const back = await set(p);
   expect(back.fs).toBe(fs);
@@ -119,9 +116,9 @@ test('how the book is set, changed by the page: applied where the book is, all a
 }) => {
   await show(p, 'start="text"');
   await p.evaluate(() => (document.querySelector('typeset-book') as any).goTo({ at: 0.5 }));
-  await expect.poll(() => at(p)).toMatch(/Page \d{2,}/);
+  await expect.poll(() => place(p)).toMatch(/Page \d{2,}/);
   const plain = await set(p);
-  const chapter = (await at(p))!.split(', ')[1];
+  const chapter = (await place(p)).split(', ')[1];
   // (every way the page looks, from one to the next; and that the frame is the one there was)
   await frame(p)
     .locator('.reader')
@@ -149,7 +146,7 @@ test('how the book is set, changed by the page: applied where the book is, all a
   expect(dark.lh).toBe(Math.round(dark.fs * 1.8));
   expect(dark.paper).not.toBe(plain.paper);
   expect(await looks(), 'one look, then the other').toHaveLength(2);
-  expect((await at(p))!.split(', ')[1]).toBe(chapter);
+  expect((await place(p)).split(', ')[1]).toBe(chapter);
   // the colours alone: nothing set again; a paper, and the attributes taken away
   await p.evaluate(() => document.querySelector('typeset-book')!.setAttribute('appearance', 'light'));
   await expect.poll(async () => (await set(p)).paper).not.toBe(dark.paper);
@@ -161,7 +158,7 @@ test('how the book is set, changed by the page: applied where the book is, all a
     for (const k of ['appearance', 'theme', 'size', 'line-spacing', 'paper']) b.removeAttribute(k);
   });
   await expect.poll(() => set(p)).toEqual(plain);
-  expect((await at(p))!.split(', ')[1]).toBe(chapter);
+  expect((await place(p)).split(', ')[1]).toBe(chapter);
   expect(await heardOf(p, 'ready')).toHaveLength(1);
   // another part of the book is the book opened again
   await p.evaluate(() => document.querySelector('typeset-book')!.setAttribute('chapters', '2'));
@@ -196,7 +193,7 @@ test('what the reader changed stays theirs as the page changes it; a command aft
   });
   await expect.poll(async () => (await set(p)).colW).toBeGreaterThan(slate.colW);
   expect((await set(p)).paper).toBe(slate.paper);
-  await expect.poll(() => at(p)).toMatch(/IV/);
+  await expect.poll(() => place(p)).toMatch(/IV/);
 });
 
 test('a book opened from a shelf or over the page is set again with the element it came from', async ({ page: p }) => {
@@ -266,7 +263,7 @@ test('<typeset-open>, open() and <typeset-library> set their books the same', as
   await hostPage(p, `<typeset-open src="${BOOK}" start="3" size="2"><button id="go">Read</button></typeset-open>`);
   await p.locator('#go').click();
   await ready(p);
-  await expect.poll(() => at(p)).toMatch(/III/);
+  await expect.poll(() => place(p)).toMatch(/III/);
   const big = (await set(p)).fs;
   await hostPage(p, '<p>A page.</p>');
   await p.evaluate(async src => {
@@ -274,13 +271,13 @@ test('<typeset-open>, open() and <typeset-library> set their books the same', as
     open({ src, start: 3, size: 2, lineSpacing: 1.6 });
   }, BOOK);
   await ready(p);
-  await expect.poll(() => at(p)).toMatch(/III/);
+  await expect.poll(() => place(p)).toMatch(/III/);
   const by = await set(p);
   expect([by.fs, by.lh]).toEqual([big, Math.round(big * 1.6)]);
   await p.route('**/shelf.json', r => r.fulfill({ json: [{ title: 'Meditations', src: BOOK }] }));
   await hostPage(p, '<typeset-library src="/shelf.json" start="3" size="2"></typeset-library>');
   await p.getByRole('button', { name: 'Meditations' }).click();
-  await expect.poll(() => at(p), { timeout: 20_000 }).toMatch(/III/);
+  await expect.poll(() => place(p), { timeout: 20_000 }).toMatch(/III/);
   // (in its place on the page, where the type is a box's)
   const shelved = (await set(p)).fs;
   await show(p, 'start="3" size="2"');

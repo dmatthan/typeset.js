@@ -196,7 +196,6 @@ test("highlights: what is selected is told, and highlighted, changed, listed, go
   await call(p, 'goTo', { highlight: made.highlight });
   await expect(f.locator('.col mark.h4')).toBeInViewport();
   // kept with the book, and removed
-  await p.waitForTimeout(1000);
   await show(p, 'ui="none" start="2" remember');
   expect(await call(p, 'highlights', undefined)).toEqual([{ ...made, color: 'pink' }]);
   await call(p, 'removeHighlight', made.highlight);
@@ -243,7 +242,7 @@ test('highlights the page kept are put back, by their CFIs or their words, and o
   await expect(marks.first()).toBeInViewport();
   await marks.first().click();
   await expect.poll(() => heardOf(p, 'press')).toEqual([made[0]]);
-  await expect(p.frameLocator('typeset-book iframe').locator('.chip')).toHaveCount(0);
+  await expect(p.frameLocator('typeset-book iframe').locator('.chip-pop')).toHaveCount(0);
   // the dot of one with a note, the same; and the book turns after it
   await call(p, 'goTo', { highlight: made[1].highlight });
   const dot = p.frameLocator('typeset-book iframe').locator('.col .nd').first();

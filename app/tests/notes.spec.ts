@@ -149,5 +149,6 @@ test("one's highlights are taken away as Markdown to read, and as Web Annotation
   expect(anno.first.items).toHaveLength(1);
   const [{ target, body }] = anno.first.items;
   expect(target.map((t: any) => t.selector[0].exact)).toEqual(words);
+  for (const { selector } of target) expect(selector[1].value).toMatch(/^epubcfi\(.+,.+,.+\)$/);
   expect(JSON.stringify(body)).toContain('Both of them.');
 });
