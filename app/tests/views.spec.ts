@@ -10,7 +10,7 @@ const device = (n: string) => {
   const { defaultBrowserType: _, ...d } = devices[n];
   return d;
 };
-// (`books`: the views of a book's notes and pictures too, at sizes that span the shapes)
+// With `books`, the views of a book's notes and pictures are checked too.
 const SIZES = [
   { size: 'wide', use: { viewport: { width: 1440, height: 900 } }, axe: true, books: false },
   { size: 'desktop', use: { viewport: { width: 1280, height: 800 } }, axe: false, books: true },
@@ -28,14 +28,14 @@ const SIZES = [
   { size: 'small-phone', use: device('iPhone SE'), axe: false, books: true },
 ];
 
-/** A word in the column in view selected as the hand would: a double click, or (a touch
- *  screen's selection being the system's own) the selection the system would make. */
+/** Selects a word in the column in view with a double click. On a touch screen the selection is the
+ *  system's, so the test sets the one that the system would make. */
 async function selectWord(p: Page, touch: boolean, line = 4) {
   const k = await p.evaluate(() => (window as any).__typeset.reader.cur);
   const lns = p.locator(`.col[data-col="${k}"] .ln[data-b]`);
   const n = Math.min(line, (await lns.count()) - 1);
   if (!touch) {
-    // (the middle of a word: a point across the line may fall in a space)
+    // Clicks in the middle of a word, because a point elsewhere on the line may be in a space.
     const b = await lns.nth(n).evaluate(ln => {
       const t = [...ln.childNodes].find(c => c.nodeType === 3 && /\S{4,}/.test(c.textContent!)) as Text;
       const w = /\S{4,}/.exec(t.data)!,
@@ -60,7 +60,7 @@ for (const { size, use, axe, books } of SIZES)
     test.use(use);
     const touch = !!(use as { hasTouch?: boolean }).hasTouch;
 
-    test(`every view holds its shape (${size})`, async ({ page: p, browserName }) => {
+    test(`every view of the reader follows the layout rules (${size})`, async ({ page: p, browserName }) => {
       test.skip(
         browserName !== 'chromium' && !SHOTS,
         'the layout is checked in one engine; the others run the interactions',
@@ -78,9 +78,9 @@ for (const { size, use, axe, books } of SIZES)
         await expect(p.locator(gone)).toHaveCount(0);
       };
 
-      // the book: at rest, then the bar
+      // The page of the book, without the bar and then with it.
       await openSample(p);
-      // a full page of text (past the title and the chapter's opening), whatever the size
+      // Goes to a full page of text, past the title page and the beginning of a chapter.
       await p.evaluate(() => {
         const r = (window as any).__typeset.reader;
         for (let k = 12; k < r.strip.N; k++) {
@@ -88,20 +88,21 @@ for (const { size, use, axe, books } of SIZES)
           if (document.querySelectorAll(`.col[data-col="${k}"] .ln[data-b]`).length >= 8) return;
         }
       });
-      // reading, once the bar has gone (the head and the page's number have no paper of their
-      // own: they keep off the book's lines)
+      // Waits until the bar has hidden. The running head and the page's number have no background,
+      // so they must not overlap the book's lines.
       const lines = '.col .ln';
       if (!touch) await p.mouse.move((640 * ((use as any).viewport?.width ?? 1280)) / 1280, 300);
       await expect(p.locator('.bar')).toHaveClass(/away/, { timeout: 10_000 });
       await check('reader', ['.bar', '.progress', '.stage'], lines);
       const st = (await p.locator('.stage').boundingBox())!;
-      // (a finger's tap in the middle shows the bar once it has gone after the opening)
+      // On a touch screen, a tap in the middle shows the bar once it has hidden after the opening.
       const middle = [st.x + st.width / 2, st.y + st.height / 2] as const;
       if (touch) await p.touchscreen.tap(...middle);
       else await p.mouse.move(middle[0], 20);
       await expect(p.locator('.bar')).not.toHaveClass(/away/);
       await check('bar', ['.bar', '.progress', '.more'], lines);
-      // the menu at the end of the foot (the bar may have gone during the check: shown again)
+      // The menu at the end of the foot. The bar may have hidden during the check, so it is shown
+      // again.
       const more = p.getByRole('button', { name: 'More' });
       if (!touch) await p.mouse.move(middle[0], 24);
       else if (await p.locator('.bar.away').count()) await p.touchscreen.tap(...middle);
@@ -111,15 +112,15 @@ for (const { size, use, axe, books } of SIZES)
       await check('more', ['.menu']);
       await p.keyboard.press('Escape');
       await expect(p.getByRole('menu')).toHaveCount(0);
-      // a bookmark on this page, for the contents' list
+      // Adds a bookmark, for the list in the contents.
       await p.keyboard.press('b');
 
-      // a selection's menu; a note written
+      // The selection's menu, and the dialog in which a note is written.
       await selectWord(p, touch);
-      // (the mouse has left the bar, which goes a moment later: not while the page is read)
+      // The bar hides a moment after the mouse has left it. That must not happen during the check.
       if (!touch) await expect(p.locator('.bar')).toHaveClass(/away/);
       await check('menu', ['.chip-pop']);
-      // (the colours, Note and Copy in one row, however narrow the phone)
+      // The colours, Note and Copy are in one row, even on a narrow phone.
       const rows = await p
         .locator('.chip-pop > .dot, .chip-pop > .act')
         .evaluateAll(els => new Set(els.map(e => Math.round(e.getBoundingClientRect().top))).size);
@@ -132,10 +133,11 @@ for (const { size, use, axe, books } of SIZES)
         .fill('A first thought about this, long enough to wrap onto a second line in a card.');
       await p.getByRole('button', { name: 'Done' }).click();
       await expect(p.locator('.dialog')).toHaveCount(0);
-      // the highlight's own menu: its colours and its actions in one row, on any phone but the
-      // narrowest (a 320 one wraps)
+      // The highlight's own menu. Its colours and actions are in one row, except on a phone that is
+      // 320 px wide.
       const mark = p.locator('.col mark.hl[data-a]').first();
-      // (the bar came back as the note closed, and the foot's numbers fade as it goes)
+      // The bar shows again when the note closes. The test waits until it has hidden, because the
+      // numbers at the foot fade with it.
       await expect(p.locator('.bar')).toHaveClass(/away/);
       if (touch) await mark.tap();
       else await mark.click();
@@ -162,7 +164,7 @@ for (const { size, use, axe, books } of SIZES)
         r.marking.refreshSection(sec);
       });
 
-      // the contents and the highlights
+      // The contents, the bookmarks and the highlights.
       await p.keyboard.press('m');
       await expect(p.locator('.contents')).toBeVisible();
       await check('contents', ['.contents']);
@@ -172,8 +174,8 @@ for (const { size, use, axe, books } of SIZES)
       await check('highlights', ['.contents']);
       await esc('.contents');
 
-      // type and appearance, its Style page, a theme being made (once the bar, back as the
-      // note closed, has gone: the foot's numbers fade with it)
+      // The panel "Type and appearance", its Style page, and the theme editor. The bar has to be
+      // hidden first, for the reason above.
       await expect(p.locator('.bar')).toHaveClass(/away/);
       await p.keyboard.press('s');
       await expect(p.locator('.panel')).toBeVisible();
@@ -188,12 +190,12 @@ for (const { size, use, axe, books } of SIZES)
         (window as any).__typeset.ui.dialog = null;
       });
 
-      // help, find
+      // The help.
       await p.keyboard.press('?');
       await expect(p.locator('.dialog')).toBeVisible();
       await check('help', ['.dialog']);
       await esc('.dialog');
-      // a link out of the book, asked about (a long address: it wraps within the dialog)
+      // The dialog for a link out of the book. The address is long, so that it wraps.
       await p.evaluate(() =>
         (window as any).__typeset.reader.references.openLink(
           'https://example.org/a/rather/long/address/for/a/phone/to/wrap/within/its/dialog?with=a&query=too',
@@ -212,7 +214,7 @@ for (const { size, use, axe, books } of SIZES)
       expect(found).toEqual([]);
     });
 
-    test(`a book's notes and pictures hold their shape (${size})`, async ({ page: p, browserName }) => {
+    test(`a book's notes and pictures follow the layout rules (${size})`, async ({ page: p, browserName }) => {
       test.skip(
         (browserName !== 'chromium' && !SHOTS) || !books,
         'the layout is checked in one engine, at a few sizes',
@@ -224,7 +226,7 @@ for (const { size, use, axe, books } of SIZES)
         for (const f of await layout(p, roots, touch)) found.push(`${where}: ${f}`);
         if (SHOTS) await p.screenshot({ path: `${SHOTS}/${size}-${where}.png` });
       };
-      // a note at its marker: the book's longest, so that it scrolls
+      // Opens the book's longest note from its marker. It is long enough to scroll.
       await openFile(p, '../bench/fixtures/artofwar.epub');
       const i = await p.evaluate(() => {
         const ns = (window as any).__typeset.reader.book.notes as { t: string }[];
@@ -238,7 +240,7 @@ for (const { size, use, axe, books } of SIZES)
       await expect(p.getByRole('dialog', { name: /^Note / })).toBeVisible();
       await check('footnote', ['.bn']);
       await p.keyboard.press('Escape');
-      // a picture, large
+      // Opens a picture large.
       await openFile(p, '../bench/fixtures/beagle.epub');
       const f = await firstCol(p, 'figure.img');
       await still(p);
