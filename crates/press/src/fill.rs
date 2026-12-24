@@ -4,6 +4,7 @@
 
 use crate::brk::{Shape, break_lines};
 use crate::hyph::Patterns;
+use crate::items::spans_of;
 use crate::shape::{Measurer, Mono, Typo};
 use typeset_model::utf16::U16Cursor;
 use typeset_model::{Block, Image, Kind, Section, style};
@@ -121,19 +122,23 @@ pub(crate) fn spans_with(b: &typeset_model::Block, add: u8, link_runs: bool) -> 
     out
 }
 
+/// The styles of `s..e` of a text, counted from its start.
+pub(crate) fn spans_within(spans: &[(usize, usize, u8)], s: usize, e: usize) -> Vec<(usize, usize, u8)> {
+    spans_of(spans, s, e).iter().map(|&(a, z, st)| (a.max(s) - s, z.min(e) - s, st)).collect()
+}
+
 /// Lines from the line breaker placed in a block: at `x.0` the first, `x.1` the rest, their
 /// UTF-16 range from `base` in its text, with `flags` (the first marked as the block's start,
 /// a bullet only on it).
 fn place_lines(
     lines: Vec<crate::brk::Line>,
-    text: &str,
+    cur: &mut U16Cursor,
     base: usize,
     x: (f32, f32),
     flags: u16,
     block: u32,
     measure: f32,
 ) -> impl Iterator<Item = PLine> {
-    let mut cur = U16Cursor::new(text);
     lines.into_iter().enumerate().map(move |(i, l)| {
         let x = if i == 0 { x.0 } else { x.1 };
         let mut f = flags;
@@ -164,7 +169,8 @@ fn bare(block: u32, x: f32, avail: f32, flags: u16) -> PLine {
 /// An image fitted to the measure and to a column, rounded up to whole rows, centred: its
 /// first row holds it (its size, and the rows it spans), the rest are kept for it.
 fn set_image(b: &Block, bi: u32, images: &[Image], p: &Params) -> Para {
-    let rows = p.rows.max(4);
+    // (a column of one row: the picture has it)
+    let most = p.rows.max(2) - 1;
     let (iw, ih) = b
         .image
         .and_then(|i| images.get(i as usize))
@@ -173,12 +179,12 @@ fn set_image(b: &Block, bi: u32, images: &[Image], p: &Params) -> Para {
         .unwrap_or((p.measure, p.measure * 0.6));
     let mut w = iw.min(p.measure);
     let mut h = w * ih / iw;
-    let max_h = (rows - 1) as f32 * p.lh;
+    let max_h = most as f32 * p.lh;
     if h > max_h {
         h = max_h;
         w = h * iw / ih;
     }
-    let span = ((h / p.lh).ceil() as u32).clamp(1, rows - 1);
+    let span = ((h / p.lh).ceil() as u32).clamp(1, most);
     let first = PLine {
         col: 0,
         row: 0,
@@ -231,15 +237,11 @@ fn set_verse(m: &mut Measurer, b: &Block, bi: u32, p: &Params) -> Para {
     };
     let spans = spans_with(b, 0, p.link_runs);
     let mut lines = Vec::new();
+    let mut cur = U16Cursor::new(&b.text);
     let mut base = 0usize;
     for line in b.text.split('\n') {
-        let local: Vec<(usize, usize, u8)> = spans
-            .iter()
-            .filter(|&&(s, e, _)| e > base && s < base + line.len())
-            .map(|&(s, e, st)| (s.max(base) - base, e.min(base + line.len()) - base, st))
-            .collect();
-        let broken = break_lines(m, line, &local, &sh, None);
-        lines.extend(place_lines(broken, &b.text, base, (x1, x2), 0, bi, p.measure));
+        let broken = break_lines(m, line, &spans_within(&spans, base, base + line.len()), &sh, None);
+        lines.extend(place_lines(broken, &mut cur, base, (x1, x2), 0, bi, p.measure));
         base += line.len() + 1;
     }
     Para { lines, space_before: 1, space_after: 1, keep_with_next: false, whole: false }
@@ -311,7 +313,7 @@ fn set_paras(
             };
             let lines = break_lines(m, &b.text, &spans_with(b, add, p.link_runs), &sh, lang);
             Para {
-                lines: place_lines(lines, &b.text, 0, x, flags, bi, p.measure).collect(),
+                lines: place_lines(lines, &mut U16Cursor::new(&b.text), 0, x, flags, bi, p.measure).collect(),
                 space_before: 0,
                 space_after: 0,
                 keep_with_next: false,
@@ -406,7 +408,7 @@ fn with_next(paras: &[Para], rows: u32) -> u32 {
 
 /// Pours paragraphs into columns.
 fn pour(paras: Vec<Para>, p: &Params, head_rows: u32) -> SectionLayout {
-    let rows = p.rows.max(4);
+    let rows = p.rows.max(1);
     let mut col = 0u32;
     let mut row = head_rows;
     let mut lines: Vec<PLine> = Vec::with_capacity(paras.iter().map(|x| x.lines.len()).sum());

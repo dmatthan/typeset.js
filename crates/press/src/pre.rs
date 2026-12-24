@@ -27,12 +27,13 @@ pub(crate) fn set_pre(m: &mut Measurer, mono: &mut Mono, b: &Block, bi: u32, p: 
         let mut start = at;
         let end = at + line.len();
         let mut x = 0.0;
+        let mut chars = line.chars().count();
         loop {
             let room = p.measure - x;
             let rest = &b.text[start..end];
             let end_of = |n: usize| rest.char_indices().nth(n).map_or(end, |(i, _)| start + i);
-            let guess = ((room / (size * 0.6)) as usize).clamp(1, rest.chars().count().max(1));
-            let lo = longest_fit(rest.chars().count(), guess, |n| wide(&b.text[start..end_of(n)], mono, m) <= room);
+            let guess = ((room / (size * 0.6)) as usize).clamp(1, chars.max(1));
+            let lo = longest_fit(chars, guess, |n| wide(&b.text[start..end_of(n)], mono, m) <= room);
             let mut stop = end_of(lo);
             if stop == start {
                 stop = end.min(start + b.text[start..].chars().next().map(char::len_utf8).unwrap_or(0));
@@ -66,6 +67,7 @@ pub(crate) fn set_pre(m: &mut Measurer, mono: &mut Mono, b: &Block, bi: u32, p: 
             if next >= end {
                 break;
             }
+            chars -= b.text[start..next].chars().count();
             start = next;
             x = hang;
         }

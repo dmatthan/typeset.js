@@ -21,21 +21,22 @@ pub fn byte_at(s: &str, units: u32) -> usize {
 /// non-decreasing `b` for O(n) total work.
 pub struct U16Cursor<'a> {
     s: &'a str,
+    ascii: bool,
     byte: usize,
     u16: u32,
 }
 
 impl<'a> U16Cursor<'a> {
     pub fn new(s: &'a str) -> Self {
-        U16Cursor { s, byte: 0, u16: 0 }
+        U16Cursor { s, ascii: s.is_ascii(), byte: 0, u16: 0 }
     }
     pub fn at(&mut self, b: usize) -> u32 {
+        if self.ascii {
+            return b as u32;
+        }
         if b < self.byte {
             self.byte = 0;
             self.u16 = 0;
-        }
-        if self.s.is_ascii() {
-            return b as u32;
         }
         self.u16 += u16_len(&self.s[self.byte..b]);
         self.byte = b;

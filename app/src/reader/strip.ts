@@ -12,8 +12,6 @@ export const enum Flag {
   Right = 4,
   Center = 8,
   Head = 16,
-  Verse = 32,
-  Quote = 64,
   Break = 128,
   First = 256,
   Bullet = 512,

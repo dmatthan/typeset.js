@@ -1,8 +1,8 @@
 //! Paragraph breaking: Knuth–Plass over boxes, glue and penalties (D. E. Knuth and M. F.
 //! Plass, "Breaking Paragraphs into Lines", Software: Practice and Experience 11, 1981).
-//! A paragraph is a list of items: boxes (words, fixed width), glue (spaces, which stretch
-//! and shrink) and penalties (places a line may end, at a cost, such as a hyphen). Of every
-//! way to break it into lines, the breaker finds the one whose lines together cost least.
+//! A paragraph is a list of items: boxes (words, fixed width), glue (spaces, which here only
+//! stretch) and penalties (places a line may end, at a cost, such as a hyphen). Of every way to
+//! break it into lines, the breaker finds the one whose lines together cost least.
 //!
 //! Pass 1 breaks without hyphenation at a tight tolerance; pass 2 adds hyphenation and
 //! loosens; pass 3 is a first-fit that never fails (overfull lines are allowed only
@@ -57,7 +57,8 @@ struct Node {
     at: usize,
     /// Lines before it (the line after it is `line`, counting from 0).
     line: u32,
-    /// How loose the line ending here is: 0 tight, 1 decent, 2 loose, 3 very loose.
+    /// How loose the line ending here is: 0 decent, 1 loose, 2 very loose. (The paper's tight
+    /// lines are those whose spaces shrink.)
     fit: u8,
     /// The demerits of all the lines up to here, the sum the breaker minimises.
     total: f64,
@@ -70,38 +71,44 @@ struct Node {
 }
 
 /// Running sums over the items, so a line's natural width and how far its glue can stretch
-/// and shrink are each one subtraction: the totals before item `i` are at `[i]`.
+/// are each one subtraction: the totals before item `i` are at `[i]`. In f64: in a block of a
+/// few hundred thousand characters an f32's steps are wider than a word space's stretch.
 struct Sums {
     /// Natural width (boxes and glue).
-    w: Vec<f32>,
+    w: Vec<f64>,
     /// Stretchability (the paper's y: glue's stretch).
-    y: Vec<f32>,
-    /// Shrinkability (the paper's z: glue's shrink).
-    z: Vec<f32>,
+    y: Vec<f64>,
+}
+
+impl Sums {
+    /// The natural width of the items from `a` to `b`.
+    fn width(&self, a: usize, b: usize) -> f32 {
+        (self.w[b] - self.w[a]) as f32
+    }
+    fn stretch(&self, a: usize, b: usize) -> f32 {
+        (self.y[b] - self.y[a]) as f32
+    }
 }
 
 fn sums(its: &[Item]) -> Sums {
     let n = its.len();
-    let (mut w, mut y, mut z) = (Vec::with_capacity(n + 1), Vec::with_capacity(n + 1), Vec::with_capacity(n + 1));
-    let (mut a, mut b, mut c) = (0.0f32, 0.0f32, 0.0f32);
+    let (mut w, mut y) = (Vec::with_capacity(n + 1), Vec::with_capacity(n + 1));
+    let (mut a, mut b) = (0f64, 0f64);
     for it in its {
         w.push(a);
         y.push(b);
-        z.push(c);
         match it.k {
-            K::Box => a += it.w,
-            K::Glue { y: gy, z: gz } => {
-                a += it.w;
-                b += gy;
-                c += gz;
+            K::Box => a += f64::from(it.w),
+            K::Glue { y } => {
+                a += f64::from(it.w);
+                b += f64::from(y);
             }
             K::Pen { .. } => {}
         }
     }
     w.push(a);
     y.push(b);
-    z.push(c);
-    Sums { w, y, z }
+    Sums { w, y }
 }
 
 /// First item index of a line that follows a break at `at`: discardables are skipped.
@@ -121,10 +128,9 @@ fn line_start(its: &[Item], at: usize) -> usize {
 /// How loose a line of this adjustment ratio is (`Node::fit`).
 fn fitness(ratio: f64) -> u8 {
     match ratio {
-        r if r < -0.5 => 0,
-        r if r <= 0.5 => 1,
-        r if r <= 1.0 => 2,
-        _ => 3,
+        r if r <= 0.5 => 0,
+        r if r <= 1.0 => 1,
+        _ => 2,
     }
 }
 
@@ -139,7 +145,7 @@ fn knuth_plass(its: &[Item], hangs: &[Hang], sh: &Shape, tolerance: f64) -> Opti
     let mut nodes: Vec<Node> = vec![Node {
         at: usize::MAX,
         line: 0,
-        fit: 1,
+        fit: 0,
         total: 0.0,
         prev: u32::MAX,
         hyph: false,
@@ -148,62 +154,54 @@ fn knuth_plass(its: &[Item], hangs: &[Hang], sh: &Shape, tolerance: f64) -> Opti
     let mut active: Vec<u32> = vec![0];
     let mut starts: Vec<usize> = vec![line_start(its, usize::MAX)];
     for b in 0..its.len() {
-        // a legal break: a penalty not forbidden, or glue just after a box. A penalty's own
-        // width (a hyphen) ends the line; `post` begins the next.
+        // a legal break: a penalty, or glue just after a box. A penalty's own width (a hyphen)
+        // ends the line; `post` begins the next.
         let (pen_width, penalty, flag, post) = match its[b].k {
-            K::Pen { p, flag, post } if p < INF => (its[b].w, p, flag, post),
+            K::Pen { p, flag, post } => (its[b].w, p, flag, post),
             K::Glue { .. } if b > 0 && its[b - 1].is_box() => (0.0, 0.0, false, 0.0),
             _ => continue,
         };
         let (pen_width, post) = (pen_width - hung(b).0, post - hung(b).1);
         let forced = penalty <= -INF;
         // the cheapest way to end a line here, for each fitness class: (total, from node)
-        let mut best: [Option<(f64, u32)>; 4] = [None; 4];
+        let mut best: [Option<(f64, u32)>; 3] = [None; 3];
         let mut i = 0;
         while i < active.len() {
             let from = active[i] as usize;
             let start = starts[i];
             let node = nodes[from];
             // the line from `node` to here: its natural width against the measure, and the
-            // adjustment ratio, how much of its glue's stretch (> 0) or shrink (< 0) it takes
-            let natural = sums.w[b] - sums.w[start] + pen_width + node.post;
+            // adjustment ratio, how much of its glue's stretch it takes (none before a forced
+            // break, where a line is as short as its text)
+            let natural = sums.width(start, b) + pen_width + node.post;
             let measure = width(node.line);
-            let ratio = if natural < measure {
-                let stretch = sums.y[b] - sums.y[start];
-                if stretch > 0.0 { ((measure - natural) / stretch) as f64 } else { INF as f64 }
-            } else if natural > measure {
-                let shrink = sums.z[b] - sums.z[start];
-                if shrink > 0.0 { ((measure - natural) / shrink) as f64 } else { -INF as f64 }
-            } else {
+            let over = natural > measure;
+            let ratio = if forced || natural == measure {
                 0.0
+            } else {
+                let stretch = sums.stretch(start, b);
+                if stretch > 0.0 { f64::from((measure - natural) / stretch) } else { f64::from(INF) }
             };
-            // a line that would shrink past its glue's limit, from here or any later break,
-            // cannot start at `node`; nor can any line pass a forced break
-            if ratio < -1.0 || forced {
+            // a line too wide here is too wide at any later break, and cannot start at `node`;
+            // nor can any line pass a forced break
+            if over || forced {
                 active.swap_remove(i);
                 starts.swap_remove(i);
             } else {
                 i += 1;
             }
-            if ratio < -1.0 {
+            // badness, 100 r³: how far the spaces are from their natural width. A line beyond
+            // the tolerance is no candidate
+            let badness = 100.0 * ratio.powi(3);
+            if over || badness > tolerance {
                 continue;
             }
-            // badness, 100|r|³: how far the spaces are from their natural width. A line
-            // beyond the tolerance is no candidate (the paragraph's last line, short and
-            // forced, always is)
-            let badness = if ratio >= INF as f64 { INF as f64 } else { 100.0 * ratio.abs().powi(3) };
-            if badness > tolerance && !(forced && ratio >= 0.0) {
-                continue;
-            }
-            let badness = badness.min(INF as f64);
             // demerits: the line's cost, its badness and penalty squared, more for a second
             // hyphen in a row, a hyphen before the last line, and a line much looser or
             // tighter than the one before
             let mut demerits = (LINE_PENALTY + badness).powi(2);
-            if penalty >= 0.0 {
-                demerits += (penalty as f64).powi(2);
-            } else if penalty > -INF {
-                demerits -= (penalty as f64).powi(2);
+            if !forced {
+                demerits += f64::from(penalty).powi(2);
             }
             if flag && node.hyph {
                 demerits += DOUBLE_HYPHEN_DEMERITS;
@@ -262,15 +260,14 @@ fn first_fit(its: &[Item], hangs: &[Hang], sh: &Shape) -> Vec<usize> {
     let mut b = 0;
     while b < its.len() {
         let (pw, forced, legal) = match its[b].k {
-            K::Pen { p, .. } => (its[b].w, p <= -INF, p < INF),
+            K::Pen { p, .. } => (its[b].w, p <= -INF, true),
             K::Glue { .. } => (0.0, false, b > 0 && its[b - 1].is_box()),
             K::Box => (0.0, false, false),
         };
         if legal {
             let l = if line == 0 { sh.first } else { sh.rest };
-            let w = sums.w[b] - sums.w[st] + pw - hung(b).0 + post;
-            let z = sums.z[b] - sums.z[st];
-            if w - z > l && last_ok.is_some() {
+            let w = sums.width(st, b) + pw - hung(b).0 + post;
+            if w > l && last_ok.is_some() {
                 let k = last_ok.take().unwrap();
                 out.push(k);
                 post = post_of(k);
@@ -304,7 +301,7 @@ pub fn unbroken(m: &mut Measurer, text: &str, spans: &[(usize, usize, u8)]) -> f
     let (mut widest, mut start) = (0f32, line_start(&its, usize::MAX));
     for (b, it) in its.iter().enumerate() {
         if matches!(it.k, K::Pen { p, .. } if p <= -INF) {
-            widest = widest.max(sums.w[b] - sums.w[start]);
+            widest = widest.max(sums.width(start, b));
             start = line_start(&its, b);
         }
     }
@@ -588,6 +585,25 @@ pub(crate) mod tests {
         assert!(lines.len() >= 3);
         for l in &lines {
             assert!(l.natural <= 300.0 + 0.01, "overfull: {}", l.natural);
+        }
+    }
+
+    /// A chapter written as one paragraph, its parts divided by line breaks: the last part is
+    /// broken as it would be on its own, however many come before it.
+    #[test]
+    fn text_after_many_forced_breaks_is_broken_as_on_its_own() {
+        let f = faces();
+        let mut m = Measurer::new(&f, Typo::plain(18.0, false), "en");
+        let part = "The suburb of Saffron Park lay on the sunset side of London, as red and ragged as a cloud of sunset. It was built of a bright brick throughout; its sky-line was fantastic, and even its ground plan was wild. It had been the outburst of a speculative builder, faintly tinged with art, who called its architecture sometimes Elizabethan and sometimes Queen Anne.";
+        let ends = |lines: &[Line], from: usize| lines.iter().map(|l| l.e as usize - from).collect::<Vec<_>>();
+        let en = crate::hyph::english();
+        for (breaks, w) in [(1, 440.0), (40, 440.0), (40, 500.0), (40, 560.0), (400, 440.0)] {
+            let sh = Shape { first: w, rest: w, justify: true, hyphenate: true, hang: false, mark: false };
+            let alone = break_lines(&mut m, part, &[(0, part.len(), 0)], &sh, Some(&en));
+            let before = "A line.\n".repeat(breaks);
+            let text = format!("{before}{part}");
+            let lines = break_lines(&mut m, &text, &[(0, text.len(), 0)], &sh, Some(&en));
+            assert_eq!(ends(&lines[breaks..], before.len()), ends(&alone, 0), "{breaks} breaks before, {w} px wide");
         }
     }
 

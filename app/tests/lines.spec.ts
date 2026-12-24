@@ -1,6 +1,6 @@
 /** The text as set: every line in its box, chapters' heads, margins, leading, right to left. */
 import { type Page } from '@playwright/test';
-import { arabic, epubOf, hebrew } from './epub';
+import { arabic, epubOf, hebrew, korean } from './epub';
 import { cur, expect, fillWindow, laidOut, openFile, openSample, settled, test, toChapterOne } from './fixtures';
 
 test("however small the box (a sidebar on someone's blog), the text keeps margins and ends inside it", async ({
@@ -201,7 +201,7 @@ async function fitAll(p: Page) {
 // (the browser sets these in a face of the device's own, whose widths the press asks it for:
 // taken for a missing glyph's, nearly every line was too long, and closed up until its words ran
 // together)
-for (const [script, book] of Object.entries({ Hebrew: hebrew, Arabic: arabic }))
+for (const [script, book] of Object.entries({ Hebrew: hebrew, Arabic: arabic, Korean: korean }))
   for (const id of ['book', 'clear'])
     test(`lines in letters no bundled face has fit as any others: ${script}, the ${id} theme`, async ({ page: p }) => {
       await p.setViewportSize({ width: 420, height: 700 });
@@ -216,6 +216,25 @@ for (const [script, book] of Object.entries({ Hebrew: hebrew, Arabic: arabic }))
       // (Firefox sets a word up to a tenth of a px from what its canvas says: over a line, a px)
       expect(r.most, JSON.stringify(r)).toBeLessThanOrEqual(2);
     });
+
+// (Newsreader has no small capitals: they are drawn as smaller capitals, a little heavier)
+test('small capitals in bold are drawn at the weight they were measured at', async ({ page: p }) => {
+  const css = '<style>.sc { font-variant: small-caps }</style>';
+  const said = '<p><b><span class="sc">The suburb</span></b> of <span class="sc">Saffron Park</span> lay there.</p>';
+  await openFile(p, { name: 'b.epub', buffer: epubOf('T', '', [`${css}<h1>One</h1>${said}`]) });
+  const weights = await p.evaluate(async () => {
+    const { settings, reader } = (window as any).__typeset;
+    settings.theme = 'slate';
+    await reader.settingsChanged();
+    reader.jump(1);
+    const of = (sel: string) => {
+      const { fontWeight, fontVariationSettings: axes } = getComputedStyle(document.querySelector(`.ln ${sel}`)!);
+      return [+fontWeight, +/"wght" (\d+)[^"]*$/.exec(axes)![1]];
+    };
+    return { bold: of('b .sc'), plain: of('.sc:not(b .sc)'), b: of('b') };
+  });
+  expect(weights).toEqual({ bold: [630, 630], plain: [430, 430], b: [600, 600] });
+});
 
 // (Literata's own forms: a Turkish i that joins no f, a Catalan l·l set close)
 for (const [lang, words] of Object.entries({
@@ -568,19 +587,26 @@ test('customised spacing, bold text and margins still fit, and reset', async ({ 
     .toBe(0);
 });
 
-test('hyphenation whose patterns failed to come is tried again: the next layout hyphenates', async ({ page: p }) => {
-  let failed = 0;
-  await p.route('**/hyph/*.bin', r => (failed++ ? r.continue() : r.fulfill({ status: 503, body: 'down' })));
-  await openSample(p);
-  await toChapterOne(p);
-  expect(failed).toBeGreaterThan(0);
-  // laid out again (another size): this time the patterns come, and words are broken
-  await p.evaluate(() => {
-    const w = window as any;
-    w.__typeset.settings.step = 6;
-    return w.__typeset.reader.settingsChanged();
+// (a server down; one that answers any path with its own page)
+for (const answer of [
+  { status: 503, body: 'down' },
+  { status: 200, contentType: 'text/html', body: '<!doctype html><title>Not here</title>' },
+])
+  test(`hyphenation patterns that did not come are asked for again by the next layout (${answer.status})`, async ({
+    page: p,
+  }) => {
+    let failed = 0;
+    await p.route('**/hyph/*.bin', r => (failed++ ? r.continue() : r.fulfill(answer)));
+    await openSample(p);
+    await toChapterOne(p);
+    expect(failed).toBeGreaterThan(0);
+    // laid out again (another size): this time the patterns come, and words are broken
+    await p.evaluate(() => {
+      const w = window as any;
+      w.__typeset.settings.step = 6;
+      return w.__typeset.reader.settingsChanged();
+    });
+    await expect
+      .poll(() => p.evaluate(() => document.querySelectorAll('.col .ln.hy').length), { timeout: 15000 })
+      .toBeGreaterThan(0);
   });
-  await expect
-    .poll(() => p.evaluate(() => document.querySelectorAll('.col .ln.hy').length), { timeout: 15000 })
-    .toBeGreaterThan(0);
-});

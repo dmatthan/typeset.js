@@ -21,6 +21,7 @@ export function typeVars(L: Resolved, fs: number): Vars {
     '--wb': String(L.wght),
     '--wB': String(L.bold),
     '--w-sc': String(L.wght + 30),
+    '--wB-sc': String(L.bold + 30),
     '--ls': ((o.charSpacing / 100) * fs).toFixed(3) + 'px',
     '--ws': ((o.wordSpacing / 100) * fs).toFixed(3) + 'px',
     '--opsz-sc': String(Math.min(144, Math.max(6, fs * 0.78))),

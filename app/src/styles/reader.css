@@ -181,6 +181,7 @@ html.boxed body {
 .ln b,
 .ln.hd {
   --w: var(--wB, 650);
+  --w-sc: var(--wB-sc);
   font-weight: var(--wB, 650);
 }
 .ln i {
