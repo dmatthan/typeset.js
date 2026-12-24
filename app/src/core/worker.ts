@@ -78,7 +78,7 @@ const ops = {
       if (has.includes(known)) return known;
     }
     // (an extract of some chapters, for a page: typeset.js)
-    const id = chapters ? eng.import_chapters(bytes, name, chapters[0], chapters[1]) : eng.import(bytes, name);
+    const id = chapters ? eng.importChapters(bytes, name, chapters[0], chapters[1]) : eng.import(bytes, name);
     const images = Array.from({ length: eng.imageCount(id) }, (_, i) => {
       const bytes = eng.imageBytes(id, i),
         mime = eng.imageMime(id, i);
