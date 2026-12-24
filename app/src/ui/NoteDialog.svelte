@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** A highlight's note, with the passage it is on: to write, change or take away. */
+  /** The dialog for a highlight's note, with the highlighted text. */
   import Dialog from './Dialog.svelte';
   import type { Reader } from '../reader/reader.svelte';
   import { ui } from '../state.svelte';
@@ -11,8 +11,8 @@
   const a = reader.ownNotes.list.find(x => x.id === ui.noteFor);
   let text = $state(a?.note ?? '');
   let ta: HTMLTextAreaElement | undefined = $state();
-  // the field ready to write in (on a touch screen a note already written is there to read
-  // first: its keyboard comes when the field is tapped)
+  // The field gets the focus, except on a touch screen when there is a note already. The user can
+  // then read the note before a tap on the field opens the keyboard.
   $effect(() => {
     if (!a?.note || !ui.touch) ta?.focus();
   });
@@ -56,10 +56,10 @@
 </Dialog>
 
 <style>
-  /* the passage, quoted: the book's face, quiet, no fill or rule */
+  /* The highlighted text, in the book's typeface. */
   .q {
     margin: 0;
-    /* (a passage over several paragraphs: a blank line between them) */
+    /* Text from several paragraphs has a blank line between them. */
     white-space: pre-line;
     font: italic 400 var(--t-m) / 1.5 var(--f-book);
     color: var(--ink-2);

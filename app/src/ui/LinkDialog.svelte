@@ -1,12 +1,12 @@
 <script lang="ts">
-  /** Before a link leaves the book: where it goes, and Open or Cancel (References.openLink). */
+  /** Asks before a link out of the book is opened (`openLink` in reader/references.ts). */
   import { shell } from '../core/shell';
   import { ui } from '../state.svelte';
   import Dialog from './Dialog.svelte';
 
   const url = ui.leaving,
     u = shell.outward(url);
-  // (mail: the address alone; the web: the whole of it)
+  // For an email link only the address is shown, for a web link the whole URL.
   const where = u?.protocol === 'mailto:' ? u.pathname : url;
   const close = () => {
     ui.dialog = null;
@@ -18,7 +18,7 @@
   }
 </script>
 
-<!-- (Open has the focus: Enter opens, as a press would; Cancel, tabbed to, cancels) -->
+<!-- Open has the focus, so that Enter opens the link. -->
 <Dialog label="Open this link" onclose={close}>
   <div>
     {#if u?.protocol === 'mailto:'}<p class="eyebrow">Email</p>{/if}
@@ -32,7 +32,7 @@
 </Dialog>
 
 <style>
-  /* (an address breaks anywhere, never past the dialog) */
+  /* A long URL can break anywhere, so that it stays inside the dialog. */
   .addr {
     overflow-wrap: anywhere;
   }

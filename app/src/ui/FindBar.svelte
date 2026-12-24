@@ -1,7 +1,8 @@
 <script lang="ts">
-  /** Find in book: a field over the top band, the count, previous and next, and while
-   *  typing the results beneath, grouped by chapter. Enter steps through the hits;
-   *  arrows walk the list; Esc ends the search and clears its marks. */
+  /** The search bar over the top of the page: the query, the number of matches, and buttons for the
+   *  previous and the next one. While the user types, a list of the results is shown under it, by
+   *  chapter. Enter goes to the next match, the up and down arrows move through the list, and
+   *  Escape closes the search and removes its marks from the text. */
   import Icon from './Icon.svelte';
   import { onMount, tick } from 'svelte';
   import type { Reader } from '../reader/reader.svelte';
@@ -13,8 +14,8 @@
   let input: HTMLInputElement;
   let list = $state<HTMLElement>();
   let focused = $state(true);
-  /** The list shows while choosing (typing, arrows); a step with Enter puts it away so
-   *  the match can be read in place. */
+  /** Whether the list is shown. Typing and the arrow keys show it. Going to the next or previous
+   *  match hides it, so that the match can be read in the text. */
   let listing = $state(true);
   const rows = $derived(f.hits.length ? f.rows() : []);
   const curRow = $derived.by(() => {
@@ -118,7 +119,7 @@
     </button>
   </div>
   {#if focused && listing && rows.length}
-    <!-- the frame casts the shadow and stays still; the list scrolls inside it -->
+    <!-- The frame has the shadow and does not move. The list scrolls inside it. -->
     <div class="frame lift r12">
       <div class="list" bind:this={list} role="group" aria-label="Matches">
         {#each rows as r, j (r.i)}
@@ -142,7 +143,7 @@
 </div>
 
 <style>
-  /* (one column the bar's width, not its field's: an input's own width would widen it) */
+  /* The column has the width of the bar. An `auto` column would be widened by the input. */
   .find {
     position: absolute;
     z-index: 44;
@@ -172,7 +173,7 @@
     color: var(--ink-3);
     flex: none;
   }
-  /* the narrowest phone: the field keeps room for a finger, the magnifier (only a sign) goes */
+  /* On the narrowest phones the magnifier is hidden, to leave more room for the field. */
   @container (max-width: 340px) {
     .mag {
       display: none;
