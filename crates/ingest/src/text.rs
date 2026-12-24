@@ -2,6 +2,7 @@
 //! lines like "CHAPTER IV" or all-capital titles. Gutenberg's licence is cut off.
 
 use crate::builder::{TextBuilder, apply_lead_in};
+use crate::doc::{parted, parts};
 use crate::heads;
 use crate::{Error, block_key, finish_book, fnv64};
 use typeset_model::{Block, Kind, Meta, Section, SectionKind, style};
@@ -54,11 +55,11 @@ pub fn parse(bytes: &[u8], name: &str) -> Result<crate::Book, Error> {
     let raw = raw.replace("\r\n", "\n").replace('\r', "\n");
     let (meta, text) = header(&raw, name);
     let paras = paragraphs(text);
-    let mut sections = crate::parted(chapters(&paras, fnv64(name.as_bytes())));
+    let mut sections = parted(chapters(&paras, fnv64(name.as_bytes())));
     // one long unbroken text: cut it into parts of about 2,600 words
     if sections.len() < 2 && paras.len() > 60 {
         let all: Vec<Block> = sections.drain(..).flat_map(|s| s.blocks).collect();
-        sections = crate::parts(all, true);
+        sections = parts(all, true);
     }
     if sections.is_empty() {
         return Err(Error::Empty);

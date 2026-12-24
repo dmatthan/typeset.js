@@ -5,6 +5,7 @@ mod doc;
 mod docx;
 mod epub;
 mod heads;
+mod kinds;
 mod lists;
 mod markdown;
 mod pictures;
@@ -12,8 +13,7 @@ mod text;
 
 pub use typeset_model::Book;
 
-use std::io::Read;
-use typeset_model::{Block, Kind, Meta, Section, SectionKind};
+use typeset_model::{Meta, Section};
 
 /// The version of the importers' output. Raise it with every change after which the same file
 /// gives a different book: the reader then imports again the books it has stored. It is the same
@@ -52,11 +52,11 @@ pub(crate) const DAMAGED: &str = "it is damaged";
 /// DOCX, any other zip an EPUB.
 pub fn any(bytes: &[u8], file_name: &str) -> Result<Book, Error> {
     let lower = file_name.to_ascii_lowercase();
-    if let Some(what) = foreign(bytes) {
+    if let Some(what) = kinds::foreign(bytes) {
         return Err(Error::Unreadable(what));
     }
     let zip = bytes.starts_with(b"PK\x03\x04");
-    if lower.ends_with(".docx") || (zip && !lower.ends_with(".epub") && is_docx(bytes)) {
+    if lower.ends_with(".docx") || (zip && !lower.ends_with(".epub") && kinds::is_docx(bytes)) {
         docx::parse(bytes, file_name)
     } else if lower.ends_with(".epub") || zip {
         epub::parse(bytes)
@@ -65,91 +65,6 @@ pub fn any(bytes: &[u8], file_name: &str) -> Result<Book, Error> {
     } else {
         text::parse(bytes, file_name)
     }
-}
-
-/// A kind of file the importers do not read, told by its first bytes (or a zip's contents),
-/// as `Error::Unreadable` has it.
-fn foreign(b: &[u8]) -> Option<&'static str> {
-    let at = |o: usize, sig: &[u8]| b.len() >= o + sig.len() && &b[o..o + sig.len()] == sig;
-    if at(0, b"%PDF") {
-        return Some("it is a PDF; the supported formats are EPUB, Word (.docx), Markdown and plain text");
-    }
-    if at(0, b"\xeaDRMION\xee") || (at(60, b"BOOKMOBI") && kindle_locked(b)) {
-        return Some("it is a Kindle book with copy protection; only Amazon's apps and devices can open it");
-    }
-    if at(60, b"BOOKMOBI") || at(60, b"TEXtREAd") {
-        return Some("it is a Kindle book; convert it to EPUB first (Calibre can, if it has no copy protection)");
-    }
-    if at(0, b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1") {
-        return Some(
-            "it is an older Word document (.doc), or one with a password; save it as .docx without a password",
-        );
-    }
-    if at(0, b"{\\rtf") {
-        return Some("it is in Rich Text Format (.rtf); save it as .docx");
-    }
-    if at(0, b"\xff\xd8\xff")
-        || at(0, b"\x89PNG")
-        || at(0, b"GIF8")
-        || (at(0, b"RIFF") && at(8, b"WEBP"))
-        || (at(4, b"ftyp") && (at(8, b"heic") || at(8, b"heix") || at(8, b"mif1") || at(8, b"avif")))
-    {
-        return Some("it is an image, not a book");
-    }
-    if b.starts_with(b"PK\x03\x04") {
-        let mut z = zip::ZipArchive::new(std::io::Cursor::new(b)).ok()?;
-        if z.by_name("Index/Document.iwa").is_ok() || z.by_name("index.xml").is_ok() {
-            return Some("it is a Pages document; in Pages, export it as Word or EPUB");
-        }
-        let mime = z.by_name("mimetype").ok().and_then(|f| {
-            let mut s = String::new();
-            f.take(200).read_to_string(&mut s).ok()?;
-            Some(s)
-        });
-        if mime.as_deref().is_some_and(|m| m.starts_with("application/vnd.oasis.opendocument")) {
-            return Some("it is an OpenDocument file; save it as Word (.docx)");
-        }
-        let all = |ends: &[&str]| {
-            let names = z.file_names().filter_map(|n| Some(n.ok()?.to_ascii_lowercase()));
-            let mut files = names.filter(|n| !n.ends_with('/')).peekable();
-            files.peek().is_some() && files.all(|n| ends.iter().any(|e| n.ends_with(e)))
-        };
-        if all(&[".fb2"]) {
-            return Some(FICTION_BOOK);
-        }
-        if all(&[".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", "comicinfo.xml"]) {
-            return Some("it is an archive of pictures, such as a comic, and has no text");
-        }
-    }
-    markup(b)
-}
-
-const FICTION_BOOK: &str = "it is a FictionBook file (.fb2); convert it to EPUB first (Calibre can)";
-
-/// Whether a Kindle book is locked: its first record, whose place is the first in the
-/// file's table, says how it is encrypted (0: it is not).
-fn kindle_locked(b: &[u8]) -> bool {
-    let first = b.get(78..82).map_or(0, |x| u32::from_be_bytes([x[0], x[1], x[2], x[3]]) as usize);
-    first >= 82 && first.checked_add(12).and_then(|o| b.get(o..o + 2)).is_some_and(|x| x != [0, 0])
-}
-
-/// Markup other than an EPUB's: read as text, its tags would be the book's words. (Told by
-/// how the file begins; Markdown may begin with a piece of HTML, but not with these.)
-fn markup(b: &[u8]) -> Option<&'static str> {
-    let b = b.strip_prefix(b"\xef\xbb\xbf").unwrap_or(b).trim_ascii_start();
-    let head = String::from_utf8_lossy(&b[..b.len().min(1000)]).to_ascii_lowercase();
-    let xml = head.starts_with("<?xml");
-    if head.starts_with("<fictionbook") || (xml && head.contains("<fictionbook")) {
-        Some(FICTION_BOOK)
-    } else if ["<!doctype html", "<html"].iter().any(|t| head.starts_with(t) || (xml && head.contains(t))) {
-        Some("it is a web page; save its text as Word (.docx), Markdown or plain text")
-    } else {
-        xml.then_some("it is an XML file, not a book")
-    }
-}
-
-fn is_docx(bytes: &[u8]) -> bool {
-    zip::ZipArchive::new(std::io::Cursor::new(bytes)).is_ok_and(|mut z| z.by_name("word/document.xml").is_ok())
 }
 
 /// FNV-1a, 64-bit: a book's id (of its file's bytes) and the seed of its blocks' keys (of
@@ -225,57 +140,6 @@ pub(crate) fn finish_book(source: &[u8], meta: Meta, sections: Vec<Section>) -> 
         rtl: false,
         sources: vec![],
     }
-}
-
-/// A manuscript's chapters, a heading with nothing under it carried to the next one as its
-/// part ("Part One", then "Chapter 1"); at the end, the last line of the text.
-pub(crate) fn parted(sections: Vec<Section>) -> Vec<Section> {
-    let mut out: Vec<Section> = Vec::new();
-    let mut part: Vec<String> = Vec::new();
-    let mut key = 0;
-    for mut s in sections {
-        if !s.blocks.is_empty() {
-            s.part = std::mem::take(&mut part).join(" · ");
-            key = s.blocks.last().map_or(key, |b| b.key);
-            out.push(s);
-        } else {
-            let heading = [s.label, s.title].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>();
-            part.extend((!heading.is_empty()).then(|| heading.join(" · ")));
-        }
-    }
-    if let Some(last) = out.last_mut() {
-        for t in part {
-            key = fnv64(&key.to_le_bytes());
-            last.blocks.push(Block::new(key, Kind::H, t, vec![]));
-        }
-    }
-    out
-}
-
-/// One long unbroken text (no headings to cut it by) in parts of about 2,600 words, named
-/// "Part 1", "Part 2"…, a part never starting on a scene break; or, not `cut`, as one
-/// chapter.
-pub(crate) fn parts(blocks: Vec<Block>, cut: bool) -> Vec<Section> {
-    let mut out: Vec<Section> = Vec::new();
-    let mut w = 0;
-    for b in blocks {
-        if out.is_empty() || (cut && w > 2600 && b.kind != Kind::Break) {
-            let n = out.len() + 1;
-            out.push(Section {
-                kind: SectionKind::Chapter,
-                part: String::new(),
-                label: if cut { format!("Part {n}") } else { String::new() },
-                num: n.to_string(),
-                title: String::new(),
-                blocks: Vec::new(),
-                head: None,
-            });
-            w = 0;
-        }
-        w += typeset_model::words(&b.text);
-        out.last_mut().unwrap().blocks.push(b);
-    }
-    out
 }
 
 #[cfg(test)]

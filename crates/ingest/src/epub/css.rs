@@ -435,6 +435,71 @@ pub(crate) fn cascade(doc: &Html, sheets: &[&Sheet]) -> ById<Props> {
     out
 }
 
+thread_local! {
+    /// The cascade of the document being read (set per spine document by `epub/`).
+    static NOW: std::cell::RefCell<ById<Props>> = std::cell::RefCell::default();
+}
+
+/// Makes `c` the cascade of the document being read.
+pub(crate) fn set(c: ById<Props>) {
+    NOW.with(|n| *n.borrow_mut() = c);
+}
+
+/// What the publisher's styles say of an element of the document being read.
+pub(crate) fn of(e: &ElementRef) -> Props {
+    NOW.with(|n| n.borrow().get(&e.id()).copied().unwrap_or_default())
+}
+
+/// The element is not shown (`display: none`, `visibility: hidden`).
+pub(crate) fn hidden(e: &ElementRef) -> bool {
+    of(e).hidden == Some(true)
+}
+
+/// A style (typeset_model::style) as an element's own declarations change it.
+pub(crate) fn apply(st: u8, p: Props) -> u8 {
+    use typeset_model::style::*;
+    let mut st = st;
+    let mut set = |on: Option<bool>, bit: u8| match on {
+        Some(true) => st |= bit,
+        Some(false) => st &= !bit,
+        None => {}
+    };
+    set(p.italic, ITALIC);
+    set(p.bold, BOLD);
+    set(p.smcp, SMALLCAPS);
+    set(p.struck, STRUCK);
+    match p.va {
+        Some(1) => st = (st | SUP) & !SUB,
+        Some(-1) => st = (st | SUB) & !SUP,
+        Some(_) => st &= !(SUP | SUB),
+        None => {}
+    }
+    st
+}
+
+/// A style sheet's rules as written, (selector, declarations), for what is drawn by the
+/// browser as it is (a rich block: `rich.rs`). Only plain style rules: no at-rules.
+pub(crate) fn raw_rules(src: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    each_rule(&strip_comments(src), &mut |prelude, inside| out.push((prelude.to_string(), inside.trim().to_string())));
+    out
+}
+
+/// A `list-style-type` a list is marked by here; none for a word that is no type (`inside`), or
+/// a type of numerals the reader does not write.
+fn marks(v: &str) -> Option<Marks> {
+    Some(match v {
+        "none" => Marks::None,
+        "disc" | "circle" | "square" => Marks::Bullet,
+        "decimal" | "decimal-leading-zero" => Marks::Number(Numerals::Decimal),
+        "lower-alpha" | "lower-latin" => Marks::Number(Numerals::Letters),
+        "upper-alpha" | "upper-latin" => Marks::Number(Numerals::Capitals),
+        "lower-roman" => Marks::Number(Numerals::SmallRoman),
+        "upper-roman" => Marks::Number(Numerals::Roman),
+        _ => return None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -532,69 +597,4 @@ mod tests {
             assert_eq!(found, are, "{sel}");
         }
     }
-}
-
-thread_local! {
-    /// The cascade of the document being read (set per spine document by `epub/`).
-    static NOW: std::cell::RefCell<ById<Props>> = std::cell::RefCell::default();
-}
-
-/// Makes `c` the cascade of the document being read.
-pub(crate) fn set(c: ById<Props>) {
-    NOW.with(|n| *n.borrow_mut() = c);
-}
-
-/// What the publisher's styles say of an element of the document being read.
-pub(crate) fn of(e: &ElementRef) -> Props {
-    NOW.with(|n| n.borrow().get(&e.id()).copied().unwrap_or_default())
-}
-
-/// The element is not shown (`display: none`, `visibility: hidden`).
-pub(crate) fn hidden(e: &ElementRef) -> bool {
-    of(e).hidden == Some(true)
-}
-
-/// A style (typeset_model::style) as an element's own declarations change it.
-pub(crate) fn apply(st: u8, p: Props) -> u8 {
-    use typeset_model::style::*;
-    let mut st = st;
-    let mut set = |on: Option<bool>, bit: u8| match on {
-        Some(true) => st |= bit,
-        Some(false) => st &= !bit,
-        None => {}
-    };
-    set(p.italic, ITALIC);
-    set(p.bold, BOLD);
-    set(p.smcp, SMALLCAPS);
-    set(p.struck, STRUCK);
-    match p.va {
-        Some(1) => st = (st | SUP) & !SUB,
-        Some(-1) => st = (st | SUB) & !SUP,
-        Some(_) => st &= !(SUP | SUB),
-        None => {}
-    }
-    st
-}
-
-/// A style sheet's rules as written, (selector, declarations), for what is drawn by the
-/// browser as it is (a rich block: `rich.rs`). Only plain style rules: no at-rules.
-pub(crate) fn raw_rules(src: &str) -> Vec<(String, String)> {
-    let mut out = Vec::new();
-    each_rule(&strip_comments(src), &mut |prelude, inside| out.push((prelude.to_string(), inside.trim().to_string())));
-    out
-}
-
-/// A `list-style-type` a list is marked by here; none for a word that is no type (`inside`), or
-/// a type of numerals the reader does not write.
-fn marks(v: &str) -> Option<Marks> {
-    Some(match v {
-        "none" => Marks::None,
-        "disc" | "circle" | "square" => Marks::Bullet,
-        "decimal" | "decimal-leading-zero" => Marks::Number(Numerals::Decimal),
-        "lower-alpha" | "lower-latin" => Marks::Number(Numerals::Letters),
-        "upper-alpha" | "upper-latin" => Marks::Number(Numerals::Capitals),
-        "lower-roman" => Marks::Number(Numerals::SmallRoman),
-        "upper-roman" => Marks::Number(Numerals::Roman),
-        _ => return None,
-    })
 }

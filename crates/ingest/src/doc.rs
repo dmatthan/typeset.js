@@ -96,12 +96,12 @@ pub(crate) fn assemble(source: &[u8], name: &str, mut doc: Doc) -> Result<crate:
     for s in &mut sections {
         trim_breaks(&mut s.blocks);
     }
-    let mut sections = crate::parted(sections);
+    let mut sections = parted(sections);
     // a manuscript with no headings: parts of about 2,600 words, as plain text
     if sections.len() == 1 && chap.is_none() {
         let all: Vec<Block> = sections.drain(..).flat_map(|s| s.blocks).collect();
         let long = all.iter().map(|b| typeset_model::words(&b.text)).sum::<usize>() > 5000;
-        sections = crate::parts(all, long);
+        sections = parts(all, long);
     }
     if sections.is_empty() {
         return Err(Error::Empty);
@@ -279,4 +279,55 @@ fn lead(sections: &mut [Section], places: &HashMap<u64, u64>) {
 pub(crate) fn trim_breaks(blocks: &mut Vec<Block>) {
     blocks.drain(..blocks.iter().take_while(|b| b.kind == Kind::Break).count());
     blocks.truncate(blocks.iter().rposition(|b| b.kind != Kind::Break).map_or(0, |last| last + 1));
+}
+
+/// A manuscript's chapters, a heading with nothing under it carried to the next one as its
+/// part ("Part One", then "Chapter 1"); at the end, the last line of the text.
+pub(crate) fn parted(sections: Vec<Section>) -> Vec<Section> {
+    let mut out: Vec<Section> = Vec::new();
+    let mut part: Vec<String> = Vec::new();
+    let mut key = 0;
+    for mut s in sections {
+        if !s.blocks.is_empty() {
+            s.part = std::mem::take(&mut part).join(" · ");
+            key = s.blocks.last().map_or(key, |b| b.key);
+            out.push(s);
+        } else {
+            let heading = [s.label, s.title].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>();
+            part.extend((!heading.is_empty()).then(|| heading.join(" · ")));
+        }
+    }
+    if let Some(last) = out.last_mut() {
+        for t in part {
+            key = fnv64(&key.to_le_bytes());
+            last.blocks.push(Block::new(key, Kind::H, t, vec![]));
+        }
+    }
+    out
+}
+
+/// One long unbroken text (no headings to cut it by) in parts of about 2,600 words, named
+/// "Part 1", "Part 2"…, a part never starting on a scene break; or, not `cut`, as one
+/// chapter.
+pub(crate) fn parts(blocks: Vec<Block>, cut: bool) -> Vec<Section> {
+    let mut out: Vec<Section> = Vec::new();
+    let mut w = 0;
+    for b in blocks {
+        if out.is_empty() || (cut && w > 2600 && b.kind != Kind::Break) {
+            let n = out.len() + 1;
+            out.push(Section {
+                kind: SectionKind::Chapter,
+                part: String::new(),
+                label: if cut { format!("Part {n}") } else { String::new() },
+                num: n.to_string(),
+                title: String::new(),
+                blocks: Vec::new(),
+                head: None,
+            });
+            w = 0;
+        }
+        w += typeset_model::words(&b.text);
+        out.last_mut().unwrap().blocks.push(b);
+    }
+    out
 }
