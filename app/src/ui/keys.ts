@@ -65,7 +65,7 @@ async function cycleLayout(reader: Reader) {
     settings.layout === 'auto'
       ? `Auto: ${name}`
       : ui.colsReduced
-        ? `${NAMES[(settings.layout as number) - 1]} need a wider window: ${name}`
+        ? `Not enough width for ${NAMES[(settings.layout as number) - 1]}; showing ${name}`
         : name[0].toUpperCase() + name.slice(1),
   );
 }

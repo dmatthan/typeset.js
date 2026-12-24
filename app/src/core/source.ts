@@ -94,7 +94,7 @@ export async function bookOfPage(core: Core): Promise<{ id: string; old?: BookDa
       .catch(
         e =>
           embedOpts.remember &&
-          console.warn(`typeset.js: this browser remembers nothing here (${(e as Error).message}).`),
+          console.warn(`typeset.js: this browser could not store the book (${(e as Error).message}).`),
       );
     // Two files with the same name may be different books, so nothing is carried from one to the
     // other.

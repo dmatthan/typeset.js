@@ -152,7 +152,7 @@ test("a phone: the selection is the system's, and stays; our menu is in the read
   expect(await p.locator('.bar').getAttribute('class')).toBe(away);
   // a colour highlights it; Note writes a note in a dialog with the passage quoted
   const sel = await select(p, 8);
-  await menu.getByRole('button', { name: 'Highlight colour 2' }).tap();
+  await menu.getByRole('button', { name: 'Green highlight' }).tap();
   await expect(menu).toHaveCount(0);
   expect(
     await p.evaluate(() => (window as any).__typeset.reader.ownNotes.list.map((a: any) => a.ranges[0].quote)),
@@ -350,10 +350,7 @@ test('a phone: taps at the edges turn, the middle shows the bar, a swipe turns; 
   await p.getByRole('button', { name: 'More' }).tap();
   await p.getByRole('menuitem', { name: 'Find in the book' }).tap();
   await expect(p.getByRole('textbox', { name: 'Find in book' })).toBeFocused();
-  await p
-    .locator('.find')
-    .getByRole('button', { name: /End the search/ })
-    .tap();
+  await p.locator('.find').getByRole('button', { name: 'Close' }).tap();
   await expect(p.locator('.find')).toHaveCount(0);
   await expect(p.locator('.bar')).not.toHaveClass(/away/);
   await expect(p.locator('.pn')).not.toBeVisible();

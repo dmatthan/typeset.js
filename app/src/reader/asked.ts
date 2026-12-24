@@ -1,16 +1,15 @@
 /** What the page around the book asks of its reader and is answered (`ask` and `answer`,
  *  core/embed.ts), for an interface of its own: the reader's own finding and highlights, shown
  *  the page's way; and what the reader selects, told to it. */
-import { tellPage } from '../core/embed';
+import { either, tellPage } from '../core/embed';
 import type { NoteAnchor } from '../core/types';
-import { quoteOf, type Annotation } from './annotations';
+import { COLOURS, quoteOf, type Annotation } from './annotations';
 import type { Reader } from './reader.svelte';
 import { spans, unselect, type Sel } from './selection';
 import type { Anchor } from './strip';
 import { cfisOf, NOWHERE, partOf, type Where } from './told';
 
 /** The highlights' colours by name, in the theme's order (themes.svelte.ts `HIGHLIGHTS`). */
-const COLOURS = ['yellow', 'green', 'blue', 'pink'];
 /** How long a selection rests before the page hears of it (ms): a hand still dragging is
  *  spared, and a press on the page's own button, which may end the selection, comes first. */
 const RESTS = 300;
@@ -82,7 +81,7 @@ export class Asked {
       if (what === 'set') return this.set(Array.isArray(q.highlights) ? q.highlights : []);
       if (what === 'change') return this.change(String(q.highlight), q.color, q.note);
       if (what === 'remove') return this.r.marking.unhighlight(String(q.highlight));
-      throw new Error(`The reader cannot be asked for “${what}”: is typeset.js as new as it is?`);
+      throw new Error(`Unknown request “${what}”. The package and the reader’s folder may be different versions.`);
     });
     this.last = next.catch(() => {});
     return next;
@@ -218,6 +217,6 @@ export class Asked {
 function numbered(color: unknown): number | undefined {
   if (color === undefined) return undefined;
   const i = COLOURS.indexOf(color as string);
-  if (i < 0) throw new Error(`A highlight is ${COLOURS.slice(0, -1).join(', ')} or ${COLOURS.at(-1)}, not “${color}”.`);
+  if (i < 0) throw new Error(`Unknown highlight colour “${color}”; expected ${either(COLOURS)}.`);
   return i + 1;
 }

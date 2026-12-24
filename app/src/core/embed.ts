@@ -98,20 +98,26 @@ export interface EmbedOptions {
   place: 'box' | 'window';
 }
 
-/** What the page's author has been told: once each, however often the page says it. */
-const said = new Set<string>();
+/** The values that are accepted, for a message: "a, b or c". */
+export const either = (all: readonly string[]) => `${all.slice(0, -1).join(', ')} or ${all.at(-1)}`;
+
+const warned = new Set<string>();
+/** Warns in the console, once, that a value given by the page has no effect. */
+export function ignored(name: string, value: string, expected: string) {
+  const why = `typeset.js: ignoring ${name}="${value}"; expected ${expected}.`;
+  if (!warned.has(why)) console.warn(why);
+  warned.add(why);
+}
 
 export function embedOptions(hash: string): EmbedOptions {
   const q = new URLSearchParams(hash.replace(/^#/, ''));
-  // a value as the page wrote it, read; one that means nothing is left out, and its author told
-  // (`key`: the address's name for it, where that is shorter)
+  // Reads one value; an invalid one is ignored with a warning. `key` is its name in the URL, where
+  // that differs from the attribute's.
   const read = <T>(name: string, expected: string, as: (v: string) => T | undefined, key = name): T | undefined => {
     const v = q.get(key)?.trim();
     if (!v) return undefined;
     const got = as(v);
-    const why = `typeset.js: ${name}="${v}" is left out: it takes ${expected}.`;
-    if (got === undefined && !said.has(why)) console.warn(why);
-    if (got === undefined) said.add(why);
+    if (got === undefined) ignored(name, v, expected);
     return got;
   };
   const number = (name: string, min: number, max: number, whole = true) =>
@@ -119,7 +125,7 @@ export function embedOptions(hash: string): EmbedOptions {
       v !== '' && +v >= min && +v <= max && (!whole || Number.isInteger(+v)) ? +v : undefined,
     );
   const oneOf = <T extends string>(name: string, ...all: T[]) =>
-    read(name, all.map(x => `"${x}"`).join(' or '), v => all.find(x => x === v));
+    read(name, either(all.map(x => `\"${x}\"`)), v => all.find(x => x === v));
   const align = oneOf('align', 'justify', 'start');
   const options = {
     margins: number('margins', -10, 10),
@@ -141,14 +147,14 @@ export function embedOptions(hash: string): EmbedOptions {
   const ui = oneOf<Chrome>('ui', 'full', 'minimal', 'none') ?? 'full';
   const off = (q.get('off') ?? '').split(/[\s,]+/).filter(Boolean);
   const isOff = (f: string) => OFF.some(x => x === f);
-  if (!off.every(isOff)) read('off', `any of ${OFF.map(x => `"${x}"`).join(', ')}`, () => undefined);
+  for (const f of off) if (!isOff(f)) ignored('off', f, either(OFF.map(x => `\"${x}\"`)));
   const shown = (f: keyof Features) => (ui === 'full' || f === 'links') && !(isOff(f) && off.includes(f));
   const host = url(q.get('host'));
   return {
     src: url(q.get('src')),
     file: q.get('file') ?? undefined,
-    chapters: read('chapters', 'a chapter\'s number, from 1, or two, as "1-3"', chapters, 'ch'),
-    start: read('start', '"text", a chapter\'s number, from 1, or an EPUB CFI', v =>
+    chapters: read('chapters', 'a chapter number, or a range such as "1-3"', chapters, 'ch'),
+    start: read('start', '"text", a chapter number, or an EPUB CFI', v =>
       v === 'text' || v.startsWith('epubcfi(') ? v : /^[1-9]\d*$/.test(v) ? +v : undefined,
     ),
     size: number('size', -6, 6),
@@ -157,9 +163,7 @@ export function embedOptions(hash: string): EmbedOptions {
     // (only what the page named: the rest is the theme's)
     options: Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined)),
     theme: q.get('theme') ?? undefined,
-    paper: read('paper', 'a colour that nothing shows through, or "page"', v =>
-      /^#[0-9a-f]{6}$/i.test(v) ? v : undefined,
-    ),
+    paper: read('paper', 'an opaque colour, or "page"', v => (/^#[0-9a-f]{6}$/i.test(v) ? v : undefined)),
     back: q.get('back') === 'history' ? 'history' : (url(q.get('back')) ?? undefined),
     endHref: url(q.get('end')) ?? undefined,
     endLabel: q.get('endl')?.slice(0, 60) || undefined,

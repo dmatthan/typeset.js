@@ -33,7 +33,7 @@ async function all<T>(
     t.oncomplete = () => res(r.result);
     t.onerror = () => rej(t.error);
     // (aborted without an error of its own: storage full, or the browser closing it)
-    t.onabort = () => rej(t.error ?? new Error('The browser stopped saving.'));
+    t.onabort = () => rej(t.error ?? new Error('The browser aborted the transaction.'));
   });
 }
 

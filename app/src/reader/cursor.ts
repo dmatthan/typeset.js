@@ -42,7 +42,7 @@ export class Cursor {
 
   start() {
     if (!this.blocks().length) {
-      toast('Nothing to mark here.');
+      toast('No text to highlight on this page');
       return;
     }
     this.at = 0;
@@ -91,7 +91,7 @@ export class Cursor {
     }
     const ur = picked.map(el => el.querySelector<HTMLElement>('a.ur')).find(Boolean);
     if (ur) this.r.references.openLink(ur.dataset.u!);
-    else toast('No note, image or link here.');
+    else toast('No note, image or link here');
   }
 
   /** Highlights the chosen paragraph (and opens its note with `note`). */
