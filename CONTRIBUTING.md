@@ -195,8 +195,8 @@ These commands show how the crates read and lay out a file, without a browser:
 | Command | Shows |
 | --- | --- |
 | `cargo run -p typeset-ingest --example dump -- file` | the sections and blocks of the imported book |
-| `cargo run -p typeset-ingest --example content -- book.epub` | its notes, links and images |
-| `cargo run -p typeset-ingest --example styled -- file [bit]` | the paragraphs set mostly in italic (`1`, the default), bold (`2`) or small caps (`4`) |
+| `cargo run -p typeset-ingest --example dump -- file --content` | its notes, links and images |
+| `cargo run -p typeset-ingest --example dump -- file --styled [bit]` | the paragraphs set mostly in italic (`1`, the default), bold (`2`) or small caps (`4`) |
 | `cargo run --release -p typeset-ingest --example census -- file...` | counts, for comparing two versions of the importer |
 | `cargo run -p typeset-ingest --example fuzz -- [rounds] file...` | whether damaged copies of a file crash the importer |
 | `cargo run --release -p typeset-engine --example setbook -- file` | how long the typesetting of a book takes |
