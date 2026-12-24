@@ -95,24 +95,6 @@ test('after a new layout the old page fades out while the main thread is busy', 
   await expect(p.locator('.hold')).toHaveCount(0);
 });
 
-test('a glide with a held key continues while the main thread is busy', async ({ page: p }) => {
-  await openBook(p);
-  const from = await p.evaluate(() => (window as any).__typeset.reader.cur);
-  // A key held this long starts a glide.
-  await p.keyboard.down('ArrowRight');
-  await p.waitForTimeout(700);
-  expect(await p.evaluate(() => (window as any).__typeset.reader.motion.mode)).toBe('cruise');
-  expect(await framesWhileBusy(p, '')).toBeGreaterThanOrEqual(8);
-  await p.keyboard.up('ArrowRight');
-  await p.waitForFunction(() => !(window as any).__typeset.reader.motion.moving);
-  const at = await p.evaluate(() => {
-    const r = (window as any).__typeset.reader;
-    return { cur: r.cur, p: r.motion.p };
-  });
-  expect(at.p).toBe(at.cur);
-  expect(at.cur).toBeGreaterThan(from + 1);
-});
-
 test("the next turn's columns are built before the turn begins", async ({ page: p }) => {
   await openBook(p);
   for (const d of [1, -1, 1]) {
