@@ -153,6 +153,9 @@ fn a_heading_with_nothing_under_it_is_the_next_ones_part() {
     assert_eq!(firsts, want);
     // (one at the end has no next: it is the last line)
     assert_eq!(got[2].1[1], "H The End");
+    // a heading with no words adds nothing to the part
+    let got = told(b"# Part One\n\n#\n\n# Chapter 1\n\nWords.\n", "a.md");
+    assert_eq!(got[0].0, "Part One / Chapter 1");
     let txt = "Someone called.\n\nHELP!\n\nCOME HERE!\n\nNobody came.";
     let got = told(txt.as_bytes(), "a.txt");
     assert_eq!(got[1], ("Help! / Come Here!".into(), vec!["P Nobody came.".into()]));

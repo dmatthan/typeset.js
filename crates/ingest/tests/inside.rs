@@ -8,7 +8,8 @@ use typeset_model::{Block, Book, RICH, style};
 const LINE_ART: &str = r#"<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80" onload="alert(1)"><style>.l { stroke: red }</style><script>alert(2)</script><path class="l" d="M0 0h9"/></svg>"#;
 
 fn read(body: &str) -> Book {
-    let files = [("p.png", png(300, 200)), ("art.svg", LINE_ART.as_bytes().to_vec())];
+    let files =
+        [("p.png", png(300, 200)), ("enlarged-heart.png", png(80, 90)), ("art.svg", LINE_ART.as_bytes().to_vec())];
     typeset_ingest::any(&epub_with("A Book", "Chapter One", body, None, &files), "b.epub").unwrap()
 }
 
@@ -48,6 +49,11 @@ fn a_picture_is_kept_however_it_is_framed() {
     assert_eq!(told(&read(&format!("<p>See {picture}.</p>"))), ["P See .", "300x200 A hill"]);
     assert_eq!(told(&read(&format!("<div><p>One.</p>{picture}</div>"))), ["P One.", "300x200 A hill"]);
     assert_eq!(told(&read(r#"<p><object data="p.png" type="image/png">A hill</object></p>"#)), ["300x200 A hill"]);
+}
+
+#[test]
+fn a_picture_is_kept_whatever_its_file_is_called() {
+    assert_eq!(told(&read(r#"<p><img src="enlarged-heart.png" alt="A heart"/></p>"#)), ["80x90 A heart"]);
 }
 
 /// Line art in a file of its own is drawn as a drawing in the text is, and holds as little.

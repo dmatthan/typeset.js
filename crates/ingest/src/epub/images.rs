@@ -2,8 +2,8 @@
 use super::*;
 use crate::pictures;
 
-/// Reads and measures the images the walk met. Ones that cannot be shown, or are mere
-/// icons (Gutenberg's "enlarge" buttons, ornaments under 24 px), lose their blocks.
+/// Reads and measures the pictures found in the text. The blocks of those that cannot be shown,
+/// or are under 24 px (icons and buttons), are removed.
 pub(super) fn load_images(
     z: &mut Zip,
     found: &[(String, String, f32)],
@@ -21,9 +21,6 @@ pub(super) fn load_images(
             }
             if let Some(n) = path.strip_prefix("rich:").and_then(|n| n.parse::<usize>().ok()) {
                 return Some(rich_image(alt, rich.get(n)?.clone()));
-            }
-            if path.to_ascii_lowercase().contains("enlarge") {
-                return None;
             }
             let bytes = z.bytes(path)?;
             if bytes.len() > pictures::LIMIT {

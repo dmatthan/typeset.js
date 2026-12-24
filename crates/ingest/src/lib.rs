@@ -231,11 +231,12 @@ pub(crate) fn parted(sections: Vec<Section>) -> Vec<Section> {
             key = s.blocks.last().map_or(key, |b| b.key);
             out.push(s);
         } else {
-            part.push([s.label, s.title].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · "));
+            let heading = [s.label, s.title].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>();
+            part.extend((!heading.is_empty()).then(|| heading.join(" · ")));
         }
     }
     if let Some(last) = out.last_mut() {
-        for t in part.into_iter().filter(|t| !t.is_empty()) {
+        for t in part {
             key = fnv64(&key.to_le_bytes());
             last.blocks.push(Block::new(key, Kind::H, t, vec![]));
         }

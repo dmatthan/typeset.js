@@ -13,8 +13,9 @@ pub(super) struct Item {
     pub(super) props: String,
 }
 
-/// The book's title, author, year and language (English when it names none); a title with
-/// a short part after " / ", ": " or "; " is a title and its subtitle.
+/// The book's title, author, year and language (English when it names none). What follows " / ",
+/// ": " or "; " in a title is its subtitle if it is short, except after a number: "2001: A Space
+/// Odyssey" is all title.
 pub(super) fn meta(opf: &Html) -> Meta {
     let meta_of = |n: &str| elements(opf, n).map(text_of).find(|t| !t.is_empty()).unwrap_or_default();
     let mut meta = Meta {
@@ -29,7 +30,7 @@ pub(super) fn meta(opf: &Html) -> Meta {
     }
     if let Some((t, sub)) =
         meta.title.split_once(" / ").or_else(|| meta.title.split_once(": ")).or_else(|| meta.title.split_once("; "))
-        && !t.is_empty()
+        && !t.chars().all(|c| c.is_ascii_digit())
         && sub.len() < 80
     {
         let (t, sub) = (t.to_string(), sub.to_string());
