@@ -125,8 +125,8 @@ export class Asked {
     return all.map((a, i) => ({
       highlight: a.id,
       text: quoteOf(a),
-      before: a.ranges[0].prefix,
-      after: a.ranges[a.ranges.length - 1].suffix,
+      before: a.ranges[0].prefix ?? '',
+      after: a.ranges[a.ranges.length - 1].suffix ?? '',
       note: a.note,
       color: COLOURS[a.color - 1] ?? COLOURS[0],
       ...(a.lost ? NOWHERE : partOf(book, ownNotes.sections(a)[0])),
@@ -198,8 +198,8 @@ export class Asked {
       s: 0,
       e: 0,
       quote: quote.replace(/ \/ /g, '\n'),
-      prefix: i === 0 ? (g.before ?? '') : '',
-      suffix: i === words.length - 1 ? (g.after ?? '') : '',
+      prefix: i === 0 ? g.before : '',
+      suffix: i === words.length - 1 ? g.after : '',
     }));
   }
 
