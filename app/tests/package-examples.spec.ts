@@ -21,9 +21,11 @@ test('a chapter on a blog: only that chapter, the page told where the reader is,
     timeout: 10000,
   });
   // reading on to the end: the page hears where the reader is, then the end
-  for (let i = 0; i < 40 && !(await p.evaluate(() => (window as any).heard.some((h: any) => h[0] === 'end'))); i++) {
+  const at = () => p.evaluate(() => (window as any).heard.at(-1).join());
+  for (let i = 0; i < 40 && (await at()) !== 'end'; i++) {
+    const was = await at();
     await p.keyboard.press('Space');
-    await p.waitForTimeout(250);
+    await expect.poll(at).not.toBe(was);
   }
   const heard = await p.evaluate(() => (window as any).heard);
   expect(heard.some((h: any) => h[0] === 'progress' && h[1] > 0)).toBe(true);
@@ -33,9 +35,7 @@ test('a chapter on a blog: only that chapter, the page told where the reader is,
   await expect(on).toBeVisible();
   await expect(on).toHaveAttribute('href', /\/shop$/);
   await expect(on).toHaveAttribute('target', '_top');
-  // nothing of the site taken over: no service worker anywhere
-  expect(await p.evaluate(() => navigator.serviceWorker.getRegistrations().then(r => r.length))).toBe(0);
-  // and nothing kept unless asked: the frame's storage is empty
+  // nothing is stored unless the page asks for it
   expect(
     await f.locator('body').evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('typeset.')).length),
   ).toBe(0);

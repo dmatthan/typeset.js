@@ -277,18 +277,12 @@ test('a change made while the rest of the book is still being set goes first: th
       return layout(id, secs, prm, files);
     };
   });
-  const step = () =>
-    p.evaluate(() => {
-      const v = (window as any).__typeset;
-      v.settings.step += 1;
-      v.reader.settingsChanged();
-    });
   const asked = () => p.evaluate(() => (window as any).__asked as [number, number][]);
   // a step; once the engine is setting the rest of the book for it, another
-  await step();
+  await step(p);
   await p.waitForFunction(() => (window as any).__asked.length >= 2);
   const first = (await asked())[0][0];
-  await step();
+  await step(p);
   await p.evaluate(() => (window as any).__typeset.reader.whole);
   const all = await asked(),
     second = all.find(([s]) => s !== first)![0];

@@ -165,9 +165,6 @@ test('a note on a chapter’s heading: its marker as those of the text, and it o
       });
   expect(await look('.chead a.nr')).toEqual(await look('.ln a.nr'));
   await marker.click();
-  await p.screenshot({
-    clip: { x: 80, y: 60, width: 560, height: 330 },
-  });
   await expect(p.getByRole('dialog', { name: /^Note/ })).toContainText('the only possible meaning');
 });
 

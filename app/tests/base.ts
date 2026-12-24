@@ -1,16 +1,15 @@
-import { test as pw, expect } from '@playwright/test';
+import { devices, test as pw, expect } from '@playwright/test';
 
-/** Every test's page, slowed when asked: `CPU=4` runs it at a quarter of this machine's
- *  speed (Chromium's CPU throttling), as slow as CI's runners and phones are, so whatever
- *  depends on timing fails here rather than after a push. Pages a test opens in contexts of
- *  its own are not slowed. */
+/** `CPU=4` slows each test's page to a quarter of this machine's speed (in Chromium), to find tests
+ *  that depend on timing. Pages in contexts that a test creates itself are not slowed. */
 const CPU = Number(process.env.CPU) || 0;
 
-/** The tests watch the reader's motion (turns that slide, glides, landings): the reader's
- *  default is less of it, so their pages follow the system's instead, unless a test has
- *  set it (a page of a context a test makes itself has the reader's own default). `motion:
- *  null` leaves a page's storage as it comes (the package's: an embed keeps nothing there
- *  unless asked, and a test checks it). */
+/** A phone's screen and touch, in the project's own browser. */
+const { defaultBrowserType: _, ...iphone } = devices['iPhone 13'];
+export const phone = iphone;
+
+/** The reader's default is reduced motion. The tests check the animations, so their pages follow
+ *  the system's setting instead, which is full motion. `motion: null` leaves the storage alone. */
 export const test = pw.extend<{ motion: 'system' | null }>({
   motion: ['system', { option: true }],
   page: async ({ page, browserName, motion }, use) => {

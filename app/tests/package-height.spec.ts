@@ -1,11 +1,10 @@
 /** A book's box in the browser inside a phone's app: its view grows and shrinks with the app's
  *  bars, which a browser's `vh` does not (Playwright's window, resized, is such a view). */
-import { devices, type Page } from '@playwright/test';
-import { expect, test } from './base';
+import type { Page } from '@playwright/test';
+import { expect, phone, test } from './base';
 import { hostPage, ready } from './page';
 
-const { defaultBrowserType: _, viewport, ...phone } = devices['iPhone 13'];
-const { width } = viewport;
+const { width } = phone.viewport;
 test.use({ ...phone, viewport: { width, height: 660 } });
 
 const height = (p: Page) => p.locator('typeset-book').evaluate(e => e.getBoundingClientRect().height);

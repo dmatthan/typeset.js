@@ -1,13 +1,51 @@
-import { devices, type Page } from '@playwright/test';
-import { expect, fillWindow, firstCol, openFile, openSample, settled, test } from './fixtures';
+import type { Page } from '@playwright/test';
+import { phone } from './base';
+import { cur, expect, fillWindow, firstCol, openFile, openSample, settled, test } from './fixtures';
 
 // A phone: one column as a spread, and the touch conventions (the outer fifth of the page
 // turns it, the middle shows the bar); key hints hidden.
 // (the project's engine: Chromium, or WebKit as on an iPhone; Firefox cannot be a phone)
-const { defaultBrowserType: _, ...phone } = devices['iPhone 13'];
 test.use(phone);
 
-const cur = (p: Page) => p.evaluate(() => (window as any).__typeset.reader.cur as number);
+/** A finger's pointer events at points of the page, sent to the element under the first of them, or
+ *  to `on`. `hold` is the time before the last. */
+const finger = (
+  p: Page,
+  events: [type: 'pointerdown' | 'pointermove' | 'pointerup', x: number, y: number][],
+  { on = '', hold = 0 } = {},
+) =>
+  p.evaluate(
+    async ({ events, on, hold }) => {
+      const [, x, y] = events[0];
+      const el = on ? document.querySelector(on)! : document.elementFromPoint(x, y)!;
+      for (const [i, [type, clientX, clientY]] of events.entries()) {
+        if (hold && i === events.length - 1) await new Promise(r => setTimeout(r, hold));
+        el.dispatchEvent(
+          new PointerEvent(type, {
+            pointerId: 7,
+            pointerType: 'touch',
+            isPrimary: true,
+            clientX,
+            clientY,
+            bubbles: true,
+            buttons: type === 'pointerup' ? 0 : 1,
+          }),
+        );
+      }
+    },
+    { events, on, hold },
+  );
+/** A drag from one x to another, in ten steps. */
+const drag = (p: Page, from: number, to: number, y: number) =>
+  finger(p, [
+    ['pointerdown', from, y],
+    ...Array.from({ length: 10 }, (_, i): ['pointermove', number, number] => [
+      'pointermove',
+      from + ((to - from) * (i + 1)) / 10,
+      y,
+    ]),
+    ['pointerup', to, y],
+  ]);
 
 async function open(p: Page) {
   await openSample(p);
@@ -180,52 +218,16 @@ test('a phone: a press whose end the page never hears (the system took it, to se
   const y = box.y + box.height / 2;
   // a finger down on the text, as iOS sends it before its selection takes the press over;
   // its lift goes to the system, or lands outside the page (never here)
-  await p.evaluate(
-    ([x, y]) => {
-      const ln = document.elementFromPoint(x, y)!;
-      ln.dispatchEvent(
-        new PointerEvent('pointerdown', {
-          pointerId: 77,
-          pointerType: 'touch',
-          isPrimary: true,
-          clientX: x,
-          clientY: y,
-          bubbles: true,
-        }),
-      );
-      document.body.dispatchEvent(
-        new PointerEvent('pointerup', {
-          pointerId: 77,
-          pointerType: 'touch',
-          isPrimary: true,
-          clientX: x,
-          clientY: y,
-          bubbles: true,
-        }),
-      );
-    },
-    [box.x + box.width / 2, y],
-  );
+  const x = box.x + box.width / 2;
+  await finger(p, [['pointerdown', x, y]]);
+  await finger(p, [['pointerup', x, y]], { on: 'body' });
   // the next taps at the edge still turn, each one finger (not a second beside one gone)
   const k = await cur(p);
   await p.touchscreen.tap(box.x + box.width * 0.92, y);
   await settled(p);
   expect(await cur(p)).toBe(k + 1);
   // and one whose lift is never sent at all: the next finger down is a first one again
-  await p.evaluate(
-    ([x, y]) =>
-      document.elementFromPoint(x, y)!.dispatchEvent(
-        new PointerEvent('pointerdown', {
-          pointerId: 78,
-          pointerType: 'touch',
-          isPrimary: true,
-          clientX: x,
-          clientY: y,
-          bubbles: true,
-        }),
-      ),
-    [box.x + box.width / 2, y],
-  );
+  await finger(p, [['pointerdown', x, y]]);
   await p.touchscreen.tap(box.x + box.width * 0.92, y);
   await settled(p);
   expect(await cur(p)).toBe(k + 2);
@@ -240,26 +242,15 @@ test('a phone: a finger held on the text and lifted is not a tap (the system sel
   const st = (await p.locator('.stage').boundingBox())!;
   // held in the middle (a tap there shows the bar) and at the edge (a tap there turns)
   for (const at of [0.5, 0.9]) {
-    await p.evaluate(
-      async ({ x, y }) => {
-        const s = document.querySelector('.stage')!;
-        const ev = (type: string) =>
-          s.dispatchEvent(
-            new PointerEvent(type, {
-              pointerId: 9,
-              pointerType: 'touch',
-              isPrimary: true,
-              clientX: x,
-              clientY: y,
-              bubbles: true,
-              buttons: type === 'pointerup' ? 0 : 1,
-            }),
-          );
-        ev('pointerdown');
-        await new Promise(r => setTimeout(r, 700));
-        ev('pointerup');
-      },
-      { x: st.x + st.width * at, y: st.y + st.height * 0.5 },
+    const x = st.x + st.width * at,
+      y = st.y + st.height * 0.5;
+    await finger(
+      p,
+      [
+        ['pointerdown', x, y],
+        ['pointerup', x, y],
+      ],
+      { on: '.stage', hold: 700 },
     );
     await settled(p);
     expect(await cur(p)).toBe(k);
@@ -351,27 +342,7 @@ test('a phone: taps at the edges turn, the middle shows the bar, a swipe turns; 
   await p.touchscreen.tap(box.x + box.width * 0.5, y);
   await expect(p.locator('.bar')).toHaveClass(/away/);
   // a swipe to the left: the next page
-  await p.evaluate(
-    ({ x, y }) => {
-      const st = document.querySelector('.stage')!;
-      const ev = (type: string, cx: number) =>
-        st.dispatchEvent(
-          new PointerEvent(type, {
-            pointerId: 7,
-            pointerType: 'touch',
-            isPrimary: true,
-            clientX: cx,
-            clientY: y,
-            bubbles: true,
-            buttons: type === 'pointerup' ? 0 : 1,
-          }),
-        );
-      ev('pointerdown', x + 300);
-      for (let i = 1; i <= 10; i++) ev('pointermove', x + 300 - i * 22);
-      ev('pointerup', x + 80);
-    },
-    { x: box.x, y },
-  );
+  await drag(p, box.x + 300, box.x + 80, y);
   await settled(p);
   expect(await cur(p)).toBe(k + 1);
   // no key hints on a touch screen
@@ -574,24 +545,7 @@ test('a phone: a press on the progress line goes nowhere, shown or not; only a d
   await expect(p.locator('header.bar.away')).toHaveCount(0);
   const y = box.y + box.height / 2,
     x0 = box.x + box.width * 0.3;
-  // (a finger's drag, as the browser hands it to the page: pointer events, a touch's)
-  await p.evaluate(
-    ([x0, y, w]) => {
-      const at = (x: number) => ({
-        pointerType: 'touch',
-        pointerId: 7,
-        isPrimary: true,
-        clientX: x,
-        clientY: y,
-        bubbles: true,
-      });
-      const el = document.elementFromPoint(x0, y)!;
-      el.dispatchEvent(new PointerEvent('pointerdown', at(x0)));
-      for (let i = 1; i <= 10; i++) el.dispatchEvent(new PointerEvent('pointermove', at(x0 + i * w * 0.02)));
-      el.dispatchEvent(new PointerEvent('pointerup', at(x0 + w * 0.2)));
-    },
-    [x0, y, box.width],
-  );
+  await drag(p, x0, x0 + box.width * 0.2, y);
   await expect.poll(() => cur(p)).toBeGreaterThan(30);
   // and the way back is offered, in the title's place, until one reads on
   const back = p.locator('.bar').getByRole('button', { name: 'Back to page 7' });

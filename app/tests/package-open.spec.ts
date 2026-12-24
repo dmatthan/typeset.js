@@ -44,6 +44,18 @@ test("a book opened from the page's own button: the reader over the whole window
   expect(p.url()).toMatch(/\/t\/page\.html$/);
 });
 
+test('with ui="none" there is no Close button, and Escape closes the book', async ({ page: p }) => {
+  await hostPage(
+    p,
+    '<typeset-open src="/books/meditations.epub" ui="none"><button id="go">Read</button></typeset-open>',
+  );
+  await p.locator('#go').click();
+  await ready(p);
+  await expect(p.frameLocator('typeset-book iframe').getByRole('button', { name: 'Close' })).toHaveCount(0);
+  await p.keyboard.press('Escape');
+  await expect(p.locator('typeset-book')).toHaveCount(0);
+});
+
 test("a book's cover that opens it (the element with nothing in it), and open() for a page's own code", async ({
   page: p,
 }) => {

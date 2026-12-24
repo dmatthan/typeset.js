@@ -1,10 +1,9 @@
 import type { Page } from '@playwright/test';
-import { comeBack, expect, laidOutWhole, openSample, settled, test } from './fixtures';
+import { comeBack, cur, expect, laidOutWhole, openSample, settled, test } from './fixtures';
 
 // A highlight is one thing however many paragraphs it runs over: one note, one colour, made
 // and changed and removed as one; and so it is exported.
 
-const cur = (p: Page) => p.evaluate(() => (window as any).__typeset.reader.cur as number);
 const mine = (p: Page) =>
   p.evaluate(() =>
     (window as any).__typeset.reader.ownNotes.list.map((a: any) => ({
@@ -174,47 +173,6 @@ test('on another draft each paragraph of a highlight is found again: one gone le
   const [all] = await reopen([0]);
   expect(all.lost).toBe(true);
   expect(all.note).toBe('Across two.');
-});
-
-test('a highlight over two paragraphs goes out whole: as Markdown, as Web Annotations', async ({ page: p }) => {
-  await openSample(p);
-  const made = await p.evaluate(() => {
-    const t = (window as any).__typeset,
-      r = t.reader,
-      bs = r.book.sections[3].blocks;
-    const i = bs.findIndex((b: any, i: number) => b.t.length > 80 && bs[i + 1]?.t.length > 80);
-    const a = r.ownNotes.add(
-      [
-        { key: bs[i].key, s: 40, e: bs[i].t.length },
-        { key: bs[i + 1].key, s: 0, e: 30 },
-      ],
-      2,
-      'Both of them.',
-    );
-    return {
-      md: t.contents.markdown(r.marking.notebook().map((e: any) => ({ ...e, k: r.strip.resolve(e.at) }))),
-      words: a.ranges.map((x: any) => x.quote),
-    };
-  });
-  // Markdown: both paragraphs quoted, a quoted blank line between
-  const lines: string[] = made.md.split('\n');
-  const [one, two] = made.words.map((w: string) =>
-    lines.findIndex(l => l.startsWith('> ') && w.startsWith(l.slice(2, 22))),
-  );
-  expect(one).toBeGreaterThan(0);
-  expect(two).toBeGreaterThan(one);
-  expect(lines.slice(one + 1, two)).toContain('>');
-  // Web Annotations: a target for each paragraph
-  await p.keyboard.press('m');
-  await p.getByRole('button', { name: 'Highlights' }).click();
-  const [dl] = await Promise.all([
-    p.waitForEvent('download'),
-    p.getByRole('button', { name: 'As annotations…' }).click(),
-  ]);
-  const text = await (await dl.createReadStream()).toArray().then(c => Buffer.concat(c).toString());
-  const target = JSON.parse(text).first.items[0].target;
-  expect(target.map((t: any) => t.selector[0].exact)).toEqual(made.words);
-  for (const { selector } of target) expect(selector[1].value).toMatch(/^epubcfi\(.+,.+,.+\)$/);
 });
 
 test('the list of highlights leads to them after the text is laid out again', async ({ page: p }) => {

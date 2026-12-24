@@ -439,24 +439,21 @@ test('type and appearance: the themes, Match device, and Style one step in, all 
   await expect(panel).toHaveCount(0);
 });
 
-test.describe('with motion', () => {
-  test.use({ motion: null });
-  test('a page that turns dark does so whole: its paper with its letters, from side to side', async ({ page: p }) => {
-    await openSample(p);
-    const r = await p.evaluate(async () => {
-      const { settings } = (window as any).__typeset;
-      const colour = (el: Element, k: 'backgroundColor' | 'color') => getComputedStyle(el)[k];
-      const reader = document.querySelector('.reader')!,
-        line = document.querySelector('.col .ln:not(.brk)')!;
-      const was = [colour(reader, 'backgroundColor'), colour(line, 'color')];
-      settings.appearance = 'dark';
-      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
-      const soon = [colour(reader, 'backgroundColor'), colour(line, 'color')];
-      await new Promise(r => setTimeout(r, 2000));
-      return { was, soon, later: [colour(reader, 'backgroundColor'), colour(line, 'color')] };
-    });
-    expect(r.soon).toEqual(r.later);
-    expect(r.soon[0]).not.toBe(r.was[0]);
-    expect(r.soon[1]).not.toBe(r.was[1]);
+test('a change to dark changes the paper and the text in the same frame', async ({ page: p }) => {
+  await openSample(p);
+  const r = await p.evaluate(async () => {
+    const colours = () => [
+      getComputedStyle(document.querySelector('.reader')!).backgroundColor,
+      getComputedStyle(document.querySelector('.col .ln:not(.brk)')!).color,
+    ];
+    const was = colours();
+    (window as any).__typeset.settings.appearance = 'dark';
+    for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+    const soon = colours();
+    await Promise.all(document.getAnimations().map(a => a.finished));
+    return { was, soon, later: colours() };
   });
+  expect(r.soon).toEqual(r.later);
+  expect(r.soon[0]).not.toBe(r.was[0]);
+  expect(r.soon[1]).not.toBe(r.was[1]);
 });

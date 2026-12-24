@@ -96,14 +96,15 @@ for (const { size, use, axe, books } of SIZES)
       await check('reader', ['.bar', '.progress', '.stage'], lines);
       const st = (await p.locator('.stage').boundingBox())!;
       // (a finger's tap in the middle shows the bar once it has gone after the opening)
-      if (touch) {
-        await expect(p.locator('.bar')).toHaveClass(/away/, { timeout: 10_000 });
-        await p.touchscreen.tap(st.x + st.width / 2, st.y + st.height / 2);
-      } else await p.mouse.move(st.x + st.width / 2, 20);
+      const middle = [st.x + st.width / 2, st.y + st.height / 2] as const;
+      if (touch) await p.touchscreen.tap(...middle);
+      else await p.mouse.move(middle[0], 20);
       await expect(p.locator('.bar')).not.toHaveClass(/away/);
       await check('bar', ['.bar', '.progress', '.more'], lines);
-      // the menu at the end of the foot
+      // the menu at the end of the foot (the bar may have gone during the check: shown again)
       const more = p.getByRole('button', { name: 'More' });
+      if (!touch) await p.mouse.move(middle[0], 24);
+      else if (await p.locator('.bar.away').count()) await p.touchscreen.tap(...middle);
       if (touch) await more.tap();
       else await more.click();
       await expect(p.getByRole('menu')).toBeVisible();
