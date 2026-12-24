@@ -14,7 +14,7 @@ let stored = false;
 
 /** The keys whose values are collections (highlights, bookmarks, settings), of which two tabs may
  *  each have changed some entries. Of any other key, the value written last is kept. */
-const ENTRIES = /^((ann|bm|seen)\..*|settings|themes|themeOpts)$/;
+const ENTRIES = /^((ann|bm|seen)\..*|settings|themeOpts)$/;
 
 /** The value of each key as this tab last read or wrote it. If another tab has written the key
  *  since, the two changes are merged with this value as their base. */

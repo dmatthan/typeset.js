@@ -1,5 +1,5 @@
 /** The colours of a theme, and the colours of the interface, which are computed from them. */
-import { contrast, fitContrast, fromOklch, hexToRgb, mix, toOklch } from './color';
+import { contrast, fitContrast, fromOklch, mix } from './color';
 
 export interface Palette {
   paper: string;
@@ -7,7 +7,7 @@ export interface Palette {
   accent: string;
 }
 /** The colours of the default theme. CSS has them in tokens.css; this copy is for code that needs
- *  their values, such as the export of a theme. tests/look.spec.ts checks that the two agree. */
+ *  their values, such as the theme cards. tests/look.spec.ts checks that the two agree. */
 export const STOCK = {
   light: { paper: fromOklch(0.982, 0.006, 80), ink: fromOklch(0.23, 0.008, 70), accent: fromOklch(0.5, 0.11, 255) },
   dark: { paper: fromOklch(0.205, 0.006, 80), ink: fromOklch(0.88, 0.012, 84), accent: fromOklch(0.76, 0.1, 262) },
@@ -17,22 +17,6 @@ export const STOCK = {
  *  with the paper is below 7:1 (the ink) or 3.2:1 (the accent), their lightness is changed. */
 export function onto(paper: string, from: Palette): Palette {
   return { paper, ink: fitContrast(paper, from.ink, 7, 21), accent: fitContrast(paper, from.accent, 3.2, 21) };
-}
-
-/** A dark palette computed from a light one, for a theme made from a paper alone. The dark paper
- *  and light ink keep the hues of `day` with little chroma, as in the default dark palette. The
- *  accent is made lighter. The contrasts are those of `onto`. */
-export function nightOf(day: Palette): Palette {
-  const lch = (c: string) => toOklch(hexToRgb(c)!);
-  const [, pc, ph] = lch(day.paper),
-    [, ic, ih] = lch(day.ink),
-    [al, ac, ah] = lch(day.accent);
-  const paper = fromOklch(0.205, Math.min(pc, 0.012), ph);
-  return onto(paper, {
-    paper,
-    ink: fromOklch(0.88, Math.min(ic, 0.015), ih),
-    accent: fromOklch(Math.max(al, 0.74), ac, ah),
-  });
 }
 
 /** The interface's colours for a theme.

@@ -234,7 +234,7 @@ the closing page.
 | `load(file, name)` | opens a `File`, `Blob` or `ArrayBuffer` in place of `src` |
 | `next()`, `prev()` | turn to the next or previous page, or pair of pages |
 | `goTo(target)` | goes to a place in the book ([below](#navigation)) |
-| `setTheme(theme)` | sets a theme by name, or a custom theme exported from the reader, as an object (`{ "format": "typeset-theme/1", … }`). It replaces the user's choice |
+| `setTheme(theme)` | sets a theme by name, or a [custom theme](#custom-themes). It replaces the user's choice |
 | `expand()`, `collapse()` | fill the window with the book, and return it to its box |
 | `find(query)` | searches the book and marks the matches ([below](#search)) |
 | `highlight({ color, note })` | highlights the selected text; resolves to the highlight, or `null` if nothing is selected ([below](#highlights)) |
@@ -279,6 +279,44 @@ position or a range in an EPUB independently of the type size and the window. Sa
 the same place later; for a range, `goTo()` goes to its start. CFIs from epub.js and other readers
 are accepted. A CFI that points to content the reader omits, such as a printed table of contents or
 a page number, resolves to the text after it. For Word, Markdown and plain text, `cfi` is `null`.
+
+#### Custom themes
+
+`setTheme()` accepts a theme of your own as an object. It takes the place of Book in the reader's
+list of themes.
+
+```js
+book.setTheme({
+  format: 'typeset-theme/1',
+  name: 'Harbour',
+  font: { family: 'Charis' },
+  layout: { size: 17, lineSpacing: 1.55, justify: false },
+  light: { paper: '#eef2f4', ink: '#1d2b33', accent: '#2f6f8f' },
+  dark: { paper: '#1b2328', ink: '#d3dde3', accent: '#7fb6d1' },
+});
+```
+
+Every field except `format` is optional:
+
+| Field | |
+| --- | --- |
+| `name` | the name shown in the list, at most 40 characters |
+| `font.family` | `Literata` (default), `Newsreader`, `Charis`, `Fraunces`, `Inter`, `Nunito Sans` or `JetBrains Mono` |
+| `font.fallback` | `serif` or `sans`: the kind of font used for characters that the family does not have. Default: the kind of the family |
+| `font.weight` | weight of the text: `200` to `800`. Default: `400` |
+| `font.boldWeight` | weight of bold text and headings, at least 100 more than `weight`. Default: 250 more |
+| `font.boldTextWeight` | weight of the text when the user turns on Bold text. Default: 100 more than `weight` |
+| `font.axes` | other axes of a variable font, such as `{ SOFT: 50 }` for Fraunces |
+| `layout.size` | type size in px, `12` to `22`. Default: `13`. The user's size steps are counted from it |
+| `layout.lineSpacing` | line height as a multiple of the type size: `1` to `2`. Default: `1.2` |
+| `layout.characterSpacing`, `layout.wordSpacing` | added to letters (`-10` to `10`) and to word spaces (`-50` to `50`), in percent of the type size. Default: `0` |
+| `layout.margins` | page margins in steps: `-10` (narrowest) to `10` (widest). Default: `0` |
+| `layout.justify`, `layout.hyphenate` | `true` (default) or `false` |
+| `layout.boldText` | `true` to turn on Bold text. Default: `false` |
+| `light`, `dark` | hex colours for the `paper`, the `ink` and the `accent`. Default: those of Book |
+
+The lightness of an ink is changed if its contrast with the paper is below 7:1, and that of an accent
+if it is below 3.2:1.
 
 #### Search
 

@@ -30,7 +30,7 @@
  *    goto { chapter }, { section }, { at }, { result }, { highlight } or { cfi }
  *    turn { by: 1 or -1 }
  *    ask { id, what, … }      a request that is answered (reader/asked.ts)
- *    theme { theme }          the id of a theme, or a theme file (typeset-theme/1)
+ *    theme { theme }          the id of a theme, or a theme object (customtheme.ts)
  *    place { place }          where the book is now: `box` or `window`
  *    set { as }               the changed options, written as in the URL (`embedOptions`)
  *    file { file }            the file, as a Blob
