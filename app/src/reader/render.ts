@@ -281,9 +281,8 @@ const LINE_CLASSES: [number, string][] = [
 ];
 
 /** A line of text: its classes (its flags'; a signature in small caps, fill.rs), where it
- *  sits, the size a smaller table is set at, the spacing a line the press shrank needs, and
- *  beside it the dots of its notes. */
-function textHTML({ flags, spaces, top, bi, b, x, avail, nat, s, e }: Line, { M, highlightsOf }: Draw): string {
+ *  sits, the size a smaller table is set at, and beside it the dots of its notes. */
+function textHTML({ flags, spaces, top, bi, b, x, avail, s, e }: Line, { M, highlightsOf }: Draw): string {
   let cls = 'ln';
   for (const [bit, c] of LINE_CLASSES) if (flags & bit) cls += c;
   if (b.k === BlockKind.Sign) cls += ' sc2';
@@ -298,13 +297,6 @@ function textHTML({ flags, spaces, top, bi, b, x, avail, nat, s, e }: Line, { M,
   const sized = flags & Flag.Sized ? spaces / 16 : 0;
   if (sized)
     style += `;font-size:${sized}px;--opsz:${opsz(sized)};--opsz-s:${opsz(sized * 0.7)};--opsz-sc:${opsz(sized * 0.78)}`;
-  // a line the press shrank: tighten the spaces so the browser's natural width fits; the
-  // browser applies word spacing to every word separator on the line, the non-breaking
-  // ones inside words included: spread the tightening over all of them
-  if (nat > avail && (spaces > 0 || sized)) {
-    const seps = (b.t.slice(s, e).match(/[ \u00a0]/g) || []).length || (sized ? 0 : spaces);
-    if (seps) style += `;--fit:${((avail - nat) / seps - 0.02).toFixed(3)}px`;
-  }
   const mark = flags & Flag.Bullet && b.m ? `<span class="bul" aria-hidden="true">${esc(b.m)}</span>` : '';
   const anns = highlightsOf?.(b.key);
   return (

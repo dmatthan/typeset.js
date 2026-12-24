@@ -10,7 +10,6 @@ use typeset_model::style;
 use unicode_linebreak::{BreakOpportunity, linebreaks};
 
 pub(crate) const INF: f32 = 10_000.0;
-const FILL: f32 = 1.0e6;
 /// High on purpose: Literata's word space is narrow (0.2 em), so with TeX's usual 50 the
 /// breaker hyphenated 16% of lines. At 1500 it is about 6% (Middlemarch, 30.5 em
 /// measure), with the median word space stretched by 29%.
@@ -20,9 +19,10 @@ const EXPLICIT_HYPHEN_PENALTY: f32 = 50.0;
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum K {
     Box,
+    /// A word space: what it may stretch by. (None shrinks: a justified line's spaces shrunk by
+    /// TeX's third read as crowded.)
     Glue {
         y: f32,
-        z: f32,
     },
     /// A possible break. `post` is width the next line gains if the break is taken (the
     /// start of a hyphenated word, drawn on its own).
@@ -57,39 +57,48 @@ impl Spans<'_> {
     /// Width of text[a..b], shaping each style piece on its own.
     pub fn width(&self, m: &mut Measurer, text: &str, a: usize, b: usize) -> f32 {
         let mut w = 0.0;
-        for &(s, e, st) in self.spans {
-            if e <= a {
-                continue;
-            }
-            if s >= b {
-                break;
-            }
+        for &(s, e, st) in spans_of(self.spans, a, b) {
             w += m.width(&text[s.max(a)..e.min(b)], st);
         }
         w
     }
 
     pub(crate) fn style_at(&self, i: usize) -> u8 {
-        self.spans.iter().find(|&&(s, e, _)| s <= i && i < e).map(|x| x.2).unwrap_or(0)
+        spans_of(self.spans, i, i + 1).first().map_or(0, |x| x.2)
     }
 
+    /// The one style all of `a..b` is in, if it is in one.
     pub fn single_style(&self, a: usize, b: usize) -> Option<u8> {
-        let mut found = None;
-        for &(s, e, st) in self.spans {
-            if e <= a || s >= b {
-                continue;
-            }
-            if s > a || e < b {
-                return None;
-            }
-            found = Some(st);
+        match spans_of(self.spans, a, b) {
+            &[(s, e, st)] if s <= a && b <= e => Some(st),
+            _ => None,
         }
-        found
     }
 }
 
+/// The spans that have some of `a..b` in them. Spans are in the order of the text and none
+/// overlaps another, so they are searched for by halves: a block may have thousands.
+pub(crate) fn spans_of(spans: &[(usize, usize, u8)], a: usize, b: usize) -> &[(usize, usize, u8)] {
+    // (most paragraphs are one span)
+    if let &[(s, e, _)] = spans
+        && s <= a
+        && b <= e
+    {
+        return spans;
+    }
+    let from = spans.partition_point(|&(_, e, _)| e <= a);
+    let to = from + spans[from..].partition_point(|&(s, ..)| s < b);
+    &spans[from..to]
+}
+
+/// `text` without the word spaces it ends in. (A thin or a non-breaking space is part of its
+/// word.)
+pub(crate) fn unspaced(text: &str) -> &str {
+    text.trim_end_matches([' ', '\t', '\n', '\r', '\u{2028}'])
+}
+
 /// A book's own word on where a word may be hyphenated.
-const SOFT_HYPHEN: char = '\u{ad}';
+pub(crate) const SOFT_HYPHEN: char = '\u{ad}';
 
 pub(crate) fn items(
     m: &mut Measurer,
@@ -102,9 +111,7 @@ pub(crate) fn items(
 ) -> Vec<Item> {
     let mut out: Vec<Item> = Vec::with_capacity(text.len() / 3);
     let space = m.space;
-    // a justified line's spaces only stretch, never shrink (as Apple Books sets one: TeX's
-    // third of a space less read as crowded lines beside it)
-    let (y, z) = if sh.justify { (space * 0.5, 0.0) } else { (0.0, 0.0) };
+    let y = space * 0.5;
     let rag = space * 4.0;
     // the last word space's style and width (measured again only when the style changes)
     let mut last_space = (0u8, space);
@@ -124,8 +131,7 @@ pub(crate) fn items(
             continue;
         }
         let seg = &text[prev..idx];
-        // only ASCII spaces are word spaces; a thin or non-breaking space is part of the word
-        let content_len = seg.trim_end_matches([' ', '\t', '\n', '\r', '\u{2028}']).len();
+        let content_len = unspaced(seg).len();
         let (cs, ce) = (prev, prev + content_len);
         if ce > cs {
             if let (Some((gi, lc, sl, ss)), Some(rc)) = (pending.take(), text[cs..].chars().next()) {
@@ -143,7 +149,6 @@ pub(crate) fn items(
         let forced = op == BreakOpportunity::Mandatory;
         pending = None;
         if forced {
-            out.push(Item { k: K::Glue { y: FILL, z: 0.0 }, w: 0.0, s: ce as u32, e: idx as u32 });
             out.push(Item { k: K::Pen { p: -INF, flag: false, post: 0.0 }, w: 0.0, s: ce as u32, e: idx as u32 });
         } else if has_space {
             // the space in its text's own style: an italic's may be wider
@@ -153,12 +158,12 @@ pub(crate) fn items(
             }
             let w = last_space.1;
             if sh.justify {
-                out.push(Item { k: K::Glue { y, z }, w, s: ce as u32, e: idx as u32 });
+                out.push(Item { k: K::Glue { y }, w, s: ce as u32, e: idx as u32 });
             } else {
                 // ragged right: the line's stretch lives only at its end
-                out.push(Item { k: K::Glue { y: rag, z: 0.0 }, w: 0.0, s: ce as u32, e: ce as u32 });
+                out.push(Item { k: K::Glue { y: rag }, w: 0.0, s: ce as u32, e: ce as u32 });
                 out.push(Item { k: K::Pen { p: 0.0, flag: false, post: 0.0 }, w: 0.0, s: ce as u32, e: ce as u32 });
-                out.push(Item { k: K::Glue { y: -rag, z: 0.0 }, w, s: ce as u32, e: idx as u32 });
+                out.push(Item { k: K::Glue { y: -rag }, w, s: ce as u32, e: idx as u32 });
             }
             if let Some(lc) = text[cs..ce].chars().last() {
                 pending = Some((out.len() - 1, lc, spans.style_at(ce - lc.len_utf8()), st));
@@ -198,35 +203,31 @@ pub(crate) fn opportunities(text: &str) -> Vec<(usize, BreakOpportunity)> {
     };
     let dashes = text.match_indices('—').map(|(i, d)| i + d.len());
     out.extend(dashes.filter(|&i| quoted(&text[i..])).map(|i| (i, BreakOpportunity::Allowed)));
-    if !text.contains("://") && !text.contains("www.") {
-        out.sort_by_key(|&(k, _)| k);
-        return out;
+    if text.contains("://") || text.contains("www.") {
+        out.extend(in_addresses(text).map(|i| (i, BreakOpportunity::Allowed)));
     }
-    let mut at = 0;
-    for word in text.split_inclusive(char::is_whitespace) {
-        let w = word.trim_end();
-        if w.contains("://") || w.starts_with("www.") {
-            let cs: Vec<(usize, char)> = w.char_indices().collect();
-            for (i, &(j, c)) in cs.iter().enumerate() {
-                let next = cs.get(i + 1).map(|x| x.1);
-                let after_slash = c == '/' && next.is_some_and(|n| n != '/');
-                let before_dot = c == '.' && i > 0 && next.is_some();
-                let pos = if after_slash {
-                    at + j + 1
-                } else if before_dot {
-                    at + j
-                } else {
-                    continue;
-                };
-                if !out.iter().any(|&(k, _)| k == pos) {
-                    out.push((pos, BreakOpportunity::Allowed));
-                }
-            }
-        }
-        at += word.len();
-    }
+    // (Unicode's first where two are at one place: the sort keeps their order)
     out.sort_by_key(|&(k, _)| k);
+    out.dedup_by_key(|&mut (k, _)| k);
     out
+}
+
+/// Where the web addresses in `text` may break: after a slash not followed by another, and
+/// before a dot.
+fn in_addresses(text: &str) -> impl Iterator<Item = usize> + '_ {
+    let mut at = 0;
+    let words = text.split_inclusive(char::is_whitespace).map(move |word| {
+        at += word.len();
+        (at - word.len(), word.trim_end())
+    });
+    words.filter(|(_, w)| w.contains("://") || w.starts_with("www.")).flat_map(|(at, w)| {
+        let pairs = w.char_indices().zip(w.chars().skip(1).map(Some).chain([None]));
+        pairs.filter_map(move |((i, c), next)| match (c, next) {
+            ('/', Some(n)) if n != '/' => Some(at + i + 1),
+            ('.', Some(_)) if i > 0 => Some(at + i),
+            _ => None,
+        })
+    })
 }
 
 /// Penalty of a break inside a word too wide for any line: allowed, never preferred.
