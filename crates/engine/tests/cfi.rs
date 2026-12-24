@@ -1,18 +1,18 @@
-//! CFIs, held against the books' own files: every place written is looked up in its document
-//! by a walk of this test's own (an XML reader's, not the importer's HTML parser), and read
-//! back; and those of the specification and of other readers lead where they say.
+//! Tests CFIs against the files of the books. Every CFI written is looked up in its document with
+//! an XML parser, which is independent of the importer's HTML parser, and is read back. CFIs from
+//! the specification, and with the features that other readers write, are read too.
 use quick_xml::{XmlVersion, events::Event, reader::Reader};
 use std::collections::HashMap;
 use std::io::{Cursor, Read, Write};
 use typeset_engine::cfi::{Cfis, Place, Spot};
 use typeset_model::{Block, Book, Kind};
 
-/// A document's texts by the steps to them, as the specification counts.
+/// The texts of a document by the steps to them, counted as in the specification.
 fn texts(xml: &str) -> HashMap<Vec<u32>, String> {
     let mut out: HashMap<Vec<u32>, String> = HashMap::new();
     let mut reader = Reader::from_str(xml);
     reader.config_mut().expand_empty_elements = true;
-    // the steps to the open element, each with how many it has had inside
+    // The steps to the open element, and for each level the number of child elements so far.
     let mut open: Vec<u32> = Vec::new();
     let mut had: Vec<u32> = vec![0];
     loop {
@@ -45,7 +45,7 @@ fn texts(xml: &str) -> HashMap<Vec<u32>, String> {
             Event::Eof => return out,
             _ => continue,
         };
-        // (the root is where the steps begin)
+        // The steps start below the root element.
         if let Some((_, inside)) = open.split_first() {
             let steps = [inside, &[had.last().unwrap() * 2 + 1]].concat();
             out.entry(steps).or_default().push_str(&said);
@@ -53,7 +53,7 @@ fn texts(xml: &str) -> HashMap<Vec<u32>, String> {
     }
 }
 
-/// The steps and the offset of a CFI of one place, after its `!`, less the ids.
+/// The steps after the `!` and the offset of a CFI for one place, without the ids.
 fn steps(cfi: &str) -> (Vec<u32>, Option<usize>) {
     let mut plain = String::new();
     let (mut inside, mut escaped) = (false, false);
@@ -75,7 +75,7 @@ fn u16_at(s: &str, byte: usize) -> u32 {
     s[..byte].encode_utf16().count() as u32
 }
 
-/// The documents of a book's spine, by the step that names each.
+/// The documents in a book's spine, by the step to each.
 fn documents(epub: &[u8]) -> HashMap<u32, String> {
     let mut z = zip::ZipArchive::new(Cursor::new(epub)).unwrap();
     let mut file = |name: &str| {
@@ -103,8 +103,8 @@ fn fixture(name: &str) -> Vec<u8> {
     std::fs::read(format!("{}/../../{name}", env!("CARGO_MANIFEST_DIR"))).unwrap()
 }
 
-/// Every word of every paragraph: its CFI leads to the same word in the document as an XML
-/// reader has it, and back to it in the book.
+/// Every word is looked up: its CFI leads to the same word in the document, and back to the same
+/// place in the book.
 #[test]
 fn every_place_leads_to_its_words_in_the_file_and_back() {
     let names = [
@@ -133,7 +133,8 @@ fn round(name: &str) {
         }
         let of = book.sources.iter().find(|s| s.blocks.iter().any(|(k, _)| *k == b.key));
         let doc = &docs[&of.unwrap_or_else(|| panic!("{name}: no place for {:?}", b.text)).item];
-        // (a book's paragraphs are many: every word of some, the first and last of all)
+        // About one paragraph in seven is tested with all its words, and the others only with the
+        // first and the last, because a book has many.
         let starts: Vec<usize> = b.text.split_word_starts().collect();
         for (i, &at) in starts.iter().enumerate() {
             if i > 0 && i + 1 < starts.len() && b.key % 7 != 0 {
@@ -146,7 +147,7 @@ fn round(name: &str) {
                 let units: Vec<u16> =
                     doc.get(&path).unwrap_or_else(|| panic!("{name}: {cfi}")).encode_utf16().collect();
                 let there = String::from_utf16_lossy(&units[off..]);
-                // (a word in two styles is two texts)
+                // A word in two styles is two texts in the document.
                 let seen = there.split(|c: char| !c.is_alphanumeric()).next().unwrap();
                 assert!(!seen.is_empty() && word.starts_with(seen), "{name}: {cfi} is {seen:?}, not {word:?}");
                 assert_eq!(cfis.read(&cfi).unwrap(), [Spot { off: place.1, ..spot(&book, b) }], "{name}: {cfi}");
@@ -158,7 +159,8 @@ fn round(name: &str) {
         let ends = cfis.read(&cfi).unwrap();
         if !matches!(b.kind, Kind::Image | Kind::Pre) {
             assert_eq!((&ends[0].key, ends[0].off), (&spot(&book, b).key, 0), "{name}: {cfi}");
-            // (what stands for an element ends with it: a formula at a paragraph's end)
+            // A formula is an element without a text of its own. If a paragraph ends with one, the
+            // CFI of its end names the element and is read back as an earlier offset.
             assert!(ends[1].key == ends[0].key && ends[1].off <= end.1, "{name}: {cfi}");
         }
     }
@@ -184,8 +186,8 @@ fn spot(book: &Book, b: &Block) -> Spot {
     Spot { sec, key: format!("{:016x}", b.key), off: 0 }
 }
 
-/// The specification's example (its section 2.1's package and document), with a page more so
-/// that it is read as a chapter.
+/// The example in section 2.1 of the specification, with more text in its first paragraph so that
+/// the importer takes it for a chapter.
 fn example() -> Book {
     let opf = r#"<?xml version="1.0"?><package version="2.0" unique-identifier="bookid" xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>T</dc:title><dc:language>en</dc:language></metadata><manifest><item id="toc" properties="nav" href="toc.xhtml" media-type="application/xhtml+xml"/><item id="titlepage" href="titlepage.xhtml" media-type="application/xhtml+xml"/><item id="chapter01" href="chapter01.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref id="titleref" idref="titlepage"/><itemref id="chap01ref" idref="chapter01"/></spine></package>"#;
     let page = "Words of a chapter long enough to be one. ".repeat(9);
@@ -209,7 +211,7 @@ fn example() -> Book {
     typeset_ingest::any(&z.finish().unwrap().into_inner(), "b.epub").unwrap()
 }
 
-/// The text a CFI leads to: what follows its place, or what is between its two.
+/// The text at a CFI: from its place to the end of the block, or between its two ends.
 fn text(book: &Book, cfi: &str) -> String {
     let spots = Cfis::new(book).read(cfi).unwrap_or_else(|| panic!("{cfi} is not read"));
     let blocks: Vec<&Block> = book.sections.iter().flat_map(|s| &s.blocks).collect();
@@ -236,21 +238,23 @@ fn the_specifications_own_lead_where_it_says() {
         ("epubcfi(/6/4[chap01ref]!/4[body01]/10[para05]/2/1:2[;s=b])", "y0123456789"),
         ("epubcfi(/6/4[chap01ref]!/4[body01]/10[para05],/2/1:1,/3:4)", "yy0123"),
         ("epubcfi(/6/4[chap01ref]!/4[body01]/10[para05]/3,:1,:4)", "123"),
-        // moved: an id wins over its step, a spine's item's too
+        // The element has moved. Its id takes precedence over the step, and so does the id of a
+        // spine item.
         ("epubcfi(/6/4!/4/20[para05]/3:5)", "56789"),
         ("epubcfi(/6/14[chap01ref]!/4/10/3:5)", "56789"),
-        // an element alone is its beginning
+        // An element without a text step is the start of the element.
         ("epubcfi(/6/4!/4/10)", "xxxyyy0123456789"),
         ("epubcfi(/6/4!/4/10/2)", "yyy0123456789"),
-        // between two paragraphs, and past the end of a text: the next there is, the text's end
+        // Between two paragraphs, the next text. Past the end of a text, the end of that text.
         ("epubcfi(/6/4!/4/9:1)", "xxxyyy0123456789"),
         ("epubcfi(/6/4!/4/10/1:90)", "yyy0123456789"),
         ("epubcfi(/6/4!/4/10/3:90)", ""),
-        // what was left out (its title page), and what is past the end
+        // Past the end of the spine, the end of the book.
         ("epubcfi(/6/8!/4/2/1:0)", ""),
     ] {
         assert_eq!(text(&book, cfi), there, "{cfi}");
     }
+    // The title page is left out at import, so its CFI leads to the start of the chapter.
     assert!(text(&book, "epubcfi(/6/2[titleref]!/4/2/1:0)").starts_with("Words of a chapter"));
     assert!(text(&book, "epubcfi(/6/4)").starts_with("Words of a chapter"));
 }
@@ -262,7 +266,7 @@ fn what_is_written_is_as_the_specification_has_it() {
     let cfi = |s, e| Cfis::new(&book).write((b.key, s), (b.key, e)).unwrap();
     assert_eq!(cfi(11, 11), "epubcfi(/6/4[chap01ref]!/4[body01]/10[para05]/3:5)");
     assert_eq!(cfi(4, 10), "epubcfi(/6/4[chap01ref]!/4[body01]/10[para05],/2/1:1,/3:4)");
-    // a stretch that ends with a text ends in it, not where the next begins
+    // A range that ends at the end of a text ends in that text, and not at the start of the next.
     assert_eq!(cfi(0, 3), "epubcfi(/6/4[chap01ref]!/4[body01]/10[para05],/1:0,/1:3)");
 }
 

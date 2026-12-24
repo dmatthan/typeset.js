@@ -1,13 +1,13 @@
-//! The engine for the browser, run inside a Web Worker.
+//! The engine for the browser, which runs it in a Web Worker (app/src/core/worker.ts).
 
 use std::rc::Rc;
 use std::sync::Mutex;
 use typeset_engine::{Engine as Inner, Request};
 use wasm_bindgen::prelude::*;
 
-/// The last panic's message and place. The build aborts on a panic (the instance traps,
-/// and the engine object stays borrowed for good), so the worker reads this afterwards to
-/// say what went wrong, then starts a new instance.
+/// The message and the place of the last panic. A panic aborts: the instance traps, and the engine
+/// object stays borrowed. The worker then reads this message, reports it, and starts a new
+/// instance.
 static PANIC: Mutex<String> = Mutex::new(String::new());
 
 #[wasm_bindgen]
@@ -15,7 +15,7 @@ extern "C" {
     #[wasm_bindgen(js_namespace = console, js_name = error)]
     fn console_error(s: &str);
 
-    /// The page's ruler (app/src/core/ruler.ts): NaN where it cannot measure.
+    /// The page's ruler (app/src/core/ruler.ts). It returns NaN where it cannot measure.
     pub type Ruler;
     #[wasm_bindgen(method)]
     fn width(this: &Ruler, text: &str, px: f32, wght: f32, italic: bool, sans: bool) -> f32;
@@ -28,19 +28,21 @@ impl typeset_engine::Ruler for Device {
     }
 }
 
-/// The importer's version (`typeset_ingest::VERSION`).
+/// The version of the importers' output (`typeset_ingest::VERSION`).
 #[wasm_bindgen(js_name = importerVersion)]
 pub fn importer_version() -> u32 {
     typeset_engine::IMPORTER_VERSION
 }
 
-/// The id a file's book will have (`typeset_engine::book_id`), told without reading it.
+/// The id that the book of a file will have (`typeset_engine::book_id`), without importing the
+/// file.
 #[wasm_bindgen(js_name = bookId)]
 pub fn book_id(bytes: &[u8], from: Option<u32>, to: Option<u32>) -> String {
     typeset_engine::book_id(bytes, from.zip(to).map(|(a, b)| (a as usize, b as usize)))
 }
 
-/// Records panics (see `PANIC`); called once, after the module is loaded.
+/// Installs a hook that logs the message of a panic and stores it in `PANIC`. Called once, after
+/// the module is loaded.
 #[wasm_bindgen(js_name = catchPanics)]
 pub fn catch_panics() {
     std::panic::set_hook(Box::new(|info| {
@@ -52,7 +54,7 @@ pub fn catch_panics() {
     }));
 }
 
-/// The message of the panic that stopped this instance, if one did.
+/// The message of the panic that stopped this instance. Empty if there was none.
 #[wasm_bindgen(js_name = lastPanic)]
 pub fn last_panic() -> String {
     PANIC.lock().map(|p| p.clone()).unwrap_or_default()
@@ -69,36 +71,37 @@ impl Engine {
         Engine(Inner::new())
     }
 
-    /// What measures text in the device's own faces; given before the first layout.
+    /// Sets what measures text in the fonts of the device. It has to be set before the first
+    /// layout.
     #[wasm_bindgen(js_name = setRuler)]
     pub fn set_ruler(&mut self, ruler: Ruler) {
         self.0.set_ruler(Rc::new(Device(ruler)));
     }
 
-    /// Adds one font file to a family.
+    /// Adds a font file to a family.
     #[wasm_bindgen(js_name = addFont)]
     pub fn add_font(&mut self, family: &str, bytes: Vec<u8>) -> Result<(), JsError> {
         self.0.add_font(family, bytes).map_err(|e| JsError::new(&e))
     }
 
-    /// Adds a language's hyphenation patterns (`/hyph/<code>.bin`).
+    /// Adds the hyphenation patterns of a language (`/hyph/<code>.bin`).
     #[wasm_bindgen(js_name = addPatterns)]
     pub fn add_patterns(&mut self, code: &str, bytes: Vec<u8>) -> Result<(), JsError> {
         self.0.add_patterns(code, bytes).map_err(|e| JsError::new(&e))
     }
 
-    /// The language whose patterns a book needs and the engine lacks, if any.
+    /// The language code of the patterns that a book needs and the engine does not have.
     #[wasm_bindgen(js_name = patternsWanted)]
     pub fn patterns_wanted(&self, id: &str) -> Option<String> {
         self.0.patterns_wanted(id).map(str::to_string)
     }
 
-    /// Reads a book's file, of any kind the importers know, and returns the book's id.
+    /// Imports a book's file, in any format that the importers know, and returns the book's id.
     pub fn import(&mut self, bytes: &[u8], name: &str) -> Result<String, JsError> {
         self.0.import(bytes, name).map_err(|e| JsError::new(&e))
     }
 
-    /// The same for its chapters `from` to `to`, counted from 1.
+    /// The same, but keeps only the chapters `from` to `to`, counted from 1.
     pub fn import_chapters(&mut self, bytes: &[u8], name: &str, from: u32, to: u32) -> Result<String, JsError> {
         self.0.import_chapters(bytes, name, from as usize, to as usize).map_err(|e| JsError::new(&e))
     }
@@ -111,7 +114,8 @@ impl Engine {
         self.0.save(id)
     }
 
-    /// Images found at import: how many, and each one's bytes and type.
+    /// The number of images in a book. `imageBytes` and `imageMime` return the bytes and the type
+    /// of each.
     #[wasm_bindgen(js_name = imageCount)]
     pub fn image_count(&self, id: &str) -> usize {
         self.0.book(id).map(|b| b.images.len()).unwrap_or(0)
@@ -122,7 +126,7 @@ impl Engine {
         self.0.image(id, idx).map(|i| i.bytes.clone())
     }
 
-    /// Sizes measured by the reader for rich blocks: `[index, w, h] × n`, flattened.
+    /// Sets the sizes of rich blocks, which the reader measures: `[index, w, h] × n`, flattened.
     #[wasm_bindgen(js_name = setImageSizes)]
     pub fn set_image_sizes(&mut self, id: &str, sizes: &[u32]) -> bool {
         let s: Vec<(u32, u32, u32)> = sizes.as_chunks::<3>().0.iter().map(|c| (c[0], c[1], c[2])).collect();
@@ -147,38 +151,40 @@ impl Engine {
         self.0.book_json(id)
     }
 
-    /// Find in book: `[total, phrase, (sec, block, s, e) × hits]`.
+    /// Searches a book. Returns `[total, phrase, (sec, block, s, e) × hits]`.
     pub fn find(&mut self, id: &str, query: &str, limit: usize) -> Option<Vec<u32>> {
         self.0.find(id, query, limit)
     }
 
-    /// Places notes on a book: `anchors` and the result are JSON (see `typeset_engine::anchor`).
+    /// Finds the places of highlights in a book. `anchors` and the result are JSON (see
+    /// `typeset_engine::anchor`).
     pub fn place(&self, id: &str, anchors: &str) -> Result<String, JsError> {
         let a: Vec<typeset_engine::anchor::Anchor> =
             serde_json::from_str(anchors).map_err(|e| JsError::new(&e.to_string()))?;
-        let p = self.0.place(id, &a).ok_or_else(|| JsError::new("missing book"))?;
+        let p = self.0.place(id, &a).ok_or_else(|| JsError::new("no book with this id is loaded"))?;
         serde_json::to_string(&p).map_err(|e| JsError::new(&e.to_string()))
     }
 
-    /// The EPUB CFIs of stretches of the text, `[[[key, offset], [key, offset]], …]`, null for
-    /// each that has none; both ways JSON (see `typeset_engine::cfi`).
+    /// The EPUB CFIs of ranges of the text, or null for a range that has none. `of` is JSON,
+    /// `[[[key, offset], [key, offset]], …]`, and so is the result (see `typeset_engine::cfi`).
     pub fn cfis(&self, id: &str, of: &str) -> Result<String, JsError> {
         let of: Vec<((String, u32), (String, u32))> =
             serde_json::from_str(of).map_err(|e| JsError::new(&e.to_string()))?;
         let place = |(key, off): &(String, u32)| (u64::from_str_radix(key, 16).unwrap_or_default(), *off);
         let of: Vec<_> = of.iter().map(|(from, to)| (place(from), place(to))).collect();
-        let cfis = self.0.cfis(id, &of).ok_or_else(|| JsError::new("missing book"))?;
+        let cfis = self.0.cfis(id, &of).ok_or_else(|| JsError::new("no book with this id is loaded"))?;
         serde_json::to_string(&cfis).map_err(|e| JsError::new(&e.to_string()))
     }
 
-    /// The places a CFI names, one or a stretch's two (JSON); none if it leads nowhere here.
+    /// The places that a CFI names, as JSON: one, or the two ends of a range. None if it names no
+    /// place in this book.
     #[wasm_bindgen(js_name = findCfi)]
     pub fn find_cfi(&self, id: &str, cfi: &str) -> Option<String> {
         serde_json::to_string(&self.0.find_cfi(id, cfi)?).ok()
     }
 
-    /// Widths of each probe string, flattened: exact, on whole px, on 1/60 px.
-    /// `request` is the layout request as JSON.
+    /// Three widths for each sample string, flattened: exact, on whole px, on 1/60 px. `request` is
+    /// the layout request as JSON.
     pub fn probe(&mut self, request: &str, texts: Vec<String>) -> Result<Vec<f32>, JsError> {
         let r: Request = serde_json::from_str(request).map_err(|e| JsError::new(&e.to_string()))?;
         let t: Vec<&str> = texts.iter().map(String::as_str).collect();
@@ -191,12 +197,12 @@ impl Engine {
     }
 }
 
-/// Panics, or runs out of stack, for the tests of what the page does when the engine fails: in an
-/// engine built for the tests only (the `test-hooks` feature), never one that ships.
+/// Panics, or overflows the stack, so that the tests can check what the page does when the engine
+/// fails. Only in engines built for the tests, with the `test-hooks` feature.
 #[cfg(feature = "test-hooks")]
 #[wasm_bindgen(js_name = faultForTest)]
 pub fn fault_for_test(overflow: bool) {
-    #[allow(unconditional_recursion)] // (to run out of stack is its purpose)
+    #[allow(unconditional_recursion)] // the purpose is to run out of stack
     fn deeper(n: u64) -> u64 {
         let here = std::hint::black_box([n; 64]);
         deeper(n + 1) + here[n as usize % 64]

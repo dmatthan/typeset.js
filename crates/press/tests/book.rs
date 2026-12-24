@@ -1,10 +1,10 @@
-//! A book's own structure, set on the press's rows. A chapter's head takes the rows it
-//! needs, and the text begins on the row after it: its lines broken at their own sizes as
-//! the text is (first fit over the measure, a '\n' a break), the space above and below in
-//! the text's em, rounded up to whole rows. A paragraph takes its book's indent, and its
-//! space above in whole rows. A book that says neither (Word, Markdown) keeps the house's.
-//! A break the book draws as a rule is that rule, between its two rows; one it draws as
-//! nothing is the reader's ⁂.
+//! How the structure that a book gives is set on the rows of the grid.
+//!
+//! - A chapter's head takes as many rows as its lines need at their own sizes, with the space above
+//!   and below it. The text starts on the next row.
+//! - A paragraph has the indent that the book gives, and the space above it in whole rows. A book
+//!   that gives neither (Word, Markdown) has the reader's own indent.
+//! - A section break that the book draws as a rule is a rule. Any other is the reader's mark, ⁂.
 use typeset_model::{Block, Book, Head, HeadLine, Kind, Section, SectionKind};
 use typeset_press::fill::{Params, SectionLayout};
 use typeset_press::shape::{self, Typeface, Typo};
@@ -23,7 +23,7 @@ fn block(key: u64, kind: Kind, text: &str) -> Block {
     Block::new(key, kind, text.into(), vec![])
 }
 
-/// A book of one section.
+/// A book with one section.
 fn book_of(sec: Section) -> Book {
     Book {
         id: "b".into(),
@@ -37,7 +37,7 @@ fn book_of(sec: Section) -> Book {
     }
 }
 
-/// A section with no chapter head (front matter) of `blocks`.
+/// A section without a chapter head (front matter), with these blocks.
 fn front(blocks: Vec<Block>) -> Section {
     Section {
         kind: SectionKind::Front,
@@ -50,8 +50,8 @@ fn front(blocks: Vec<Block>) -> Section {
     }
 }
 
-/// The press as these tests set text: 16 px on 30 rows of 21, `measure` wide, `head_rows`
-/// kept for the reader's own head.
+/// The parameters of these tests: type of 16 px on 30 rows of 21 px, at the given measure, and
+/// `head_rows` rows for the reader's own head.
 fn params(measure: f32, head_rows: u32) -> Params {
     Params {
         typo: Typo::plain(16.0, false),
@@ -100,15 +100,15 @@ fn thursday() -> Head {
     }
 }
 
-/// The row of the text's first line.
+/// The row of the first line of the text.
 fn first_row(l: &SectionLayout) -> u32 {
     l.lines.iter().filter(|x| x.col == 0).map(|x| x.row).min().unwrap()
 }
 
 #[test]
 fn the_text_begins_on_the_row_after_the_head() {
-    // a measure wide enough for each of the head's two lines whole: 1.5 em above and below,
-    // two lines at 1.5 em set at the head's leading
+    // The measure is wide enough for each of the head's two lines. The head has 1.5 em above and
+    // below, and two lines of 1.5 em with the head's line height.
     let (l, p) = lay(Some(thursday()), 2000.0);
     let px = 3.0 * 16.0 + 2.0 * 1.5 * 16.0 * HEAD_LEADING;
     assert_eq!(l.head_rows, (px / p.lh).ceil() as u32);
@@ -123,7 +123,8 @@ fn a_head_that_wraps_takes_more_rows() {
     assert_eq!(first_row(&narrow), narrow.head_rows);
 }
 
-/// The rows of a head of one line in the text's size, with no space around it, in `typo`.
+/// The rows of a head with one line at the size of the text and no space around it. `typo` is the
+/// type of the text.
 fn rows_of_head(text: &str, measure: f32, typo: Typo) -> u32 {
     let lines = vec![HeadLine { block: block(1, Kind::H, text), size: 1.0, align: 1 }];
     let sec = Section {
@@ -138,13 +139,13 @@ fn rows_of_head(text: &str, measure: f32, typo: Typo) -> u32 {
 #[test]
 fn a_head_breaks_wherever_its_text_may() {
     let plain = Typo::plain(16.0, false);
-    // 30 characters an em wide, 20 to a line
+    // 30 characters of one em each, 20 to a line.
     assert_eq!(rows_of_head(&"聪明的女子".repeat(6), 320.0, plain), 2);
-    // a word wider than the measure
+    // A word wider than the measure.
     assert_eq!(rows_of_head(&"m".repeat(40), 320.0, plain), 2);
-    // the same after a word that fits: it begins on a line of its own
+    // The same after a word that fits: it starts on a new line.
     assert_eq!(rows_of_head(&format!("The {}", "m".repeat(40)), 320.0, plain), 3);
-    // after a dash
+    // After a dash.
     let one = "The suburb of Saffron Park—";
     let wide = shape::Measurer::new(&typeface(), plain, "en").width(one, 0);
     assert_eq!(rows_of_head(&one.repeat(2), wide * 1.5, plain), 2);
@@ -152,7 +153,8 @@ fn a_head_breaks_wherever_its_text_may() {
 
 #[test]
 fn a_head_is_measured_in_the_type_it_is_drawn_in() {
-    // the regular weight without the text's spacing, whatever those of the text (reader.css)
+    // A head is in the regular weight and without letter or word spacing, whatever the text has
+    // (reader.css).
     let plain = Typo::plain(16.0, false);
     let head = "The Two Poets of Saffron Park";
     let measure = shape::Measurer::new(&typeface(), plain, "en").width(head, 0) + 1.0;
@@ -166,7 +168,7 @@ fn a_head_is_measured_in_the_type_it_is_drawn_in() {
 fn a_book_without_heads_keeps_the_house_rows_and_a_head_leaves_room_for_text() {
     let (l, p) = lay(None, 400.0);
     assert_eq!((l.head_rows, first_row(&l)), (p.head_rows, p.head_rows));
-    // a head taller than the page: two rows of text kept under it
+    // A head taller than the page leaves two rows for text.
     let tall = Head {
         lines: vec![HeadLine { block: block(1, Kind::H, "A HEAD"), size: 1.5, align: 1 }],
         above: 60.0,
@@ -176,7 +178,8 @@ fn a_book_without_heads_keeps_the_house_rows_and_a_head_leaves_room_for_text() {
     assert_eq!(l.head_rows, p.rows - 2);
 }
 
-/// A chapter of paragraphs, each set as given (none: the house's), under no head.
+/// A chapter of paragraphs without a head. Each has the setting given, or the reader's own for
+/// None.
 fn paras(sets: &[Option<typeset_model::Setting>]) -> (SectionLayout, Params) {
     let text = sets
         .iter()
@@ -194,7 +197,7 @@ fn paras(sets: &[Option<typeset_model::Setting>]) -> (SectionLayout, Params) {
     (press().section(&book_of(front(text)), 0, &p, None), p)
 }
 
-/// Each paragraph's first line: its row and its indent.
+/// The row and the indent of the first line of each paragraph.
 fn firsts(l: &SectionLayout) -> Vec<(u32, f32)> {
     let mut seen = std::collections::BTreeMap::new();
     for x in &l.lines {
@@ -206,12 +209,13 @@ fn firsts(l: &SectionLayout) -> Vec<(u32, f32)> {
 #[test]
 fn a_paragraph_the_book_sets_takes_its_indent_and_its_space_in_whole_rows() {
     let set = |indent: f32, above: f32| Some(typeset_model::Setting { indent, above, ragged: false });
-    // a quarter em above is less than half a row: none; a whole em (16 of 21 px) a row
+    // A space of a quarter em is less than half a row and is dropped. A space of one em (16 px) is
+    // one row of 21 px.
     let (l, _) = paras(&[set(1.0, 0.25), set(1.0, 0.25), set(0.0, 1.0)]);
     let f = firsts(&l);
     assert_eq!(f.iter().map(|x| x.1).collect::<Vec<_>>(), [16.0, 16.0, 0.0]);
     let rows: Vec<u32> = f.iter().map(|x| x.0).collect();
-    // the second follows the first's last line directly; the third a row further on
+    // The second paragraph follows directly on the first. The third has one row between.
     let last = |b: u32| l.lines.iter().filter(|x| x.block == b).map(|x| x.row).max().unwrap();
     assert_eq!(rows[1], last(0) + 1);
     assert_eq!(rows[2], last(1) + 2);
@@ -219,7 +223,7 @@ fn a_paragraph_the_book_sets_takes_its_indent_and_its_space_in_whole_rows() {
 
 #[test]
 fn paragraphs_no_book_sets_keep_the_house_rule() {
-    // the first flush, the rest 1.3 em in, none apart
+    // The first paragraph is not indented and the second is by 1.3 em, with no space between them.
     let (l, _) = paras(&[None, None]);
     let f = firsts(&l);
     assert_eq!(f.iter().map(|x| x.1).collect::<Vec<_>>(), [0.0, 16.0 * 1.3]);
@@ -242,7 +246,7 @@ fn a_rule_the_book_draws_is_drawn_between_the_rows_of_its_break_at_its_width_and
     ];
     let p = params(400.0, 0);
     let l = press().section(&book_of(front(blocks)), 0, &p, None);
-    // the rules: (block, x, width), the row each is drawn at the second of its break's
+    // The rules as (block, x, width). Each is on the second row of its break.
     let rules: Vec<(u32, f32, f32)> =
         l.lines.iter().filter(|x| x.flags & flag::RULE != 0).map(|x| (x.block, x.x, x.avail)).collect();
     assert_eq!(rules, vec![(1, 0.0, 120.0), (3, 100.0, 200.0)]);
@@ -251,12 +255,12 @@ fn a_rule_the_book_draws_is_drawn_between_the_rows_of_its_break_at_its_width_and
         assert_eq!(rows.len(), 2, "{b}: {rows:?}");
         assert_eq!(l.lines.iter().find(|x| x.block == b && x.flags & flag::RULE != 0).unwrap().row, rows[0] + 1);
     }
-    // a break with no rule: the reader's mark, as ever
+    // A section break without a rule has the reader's mark.
     assert!(l.lines.iter().any(|x| x.block == 5 && x.flags & flag::BREAK != 0 && x.flags & flag::FIRST != 0));
     assert!(!l.lines.iter().any(|x| x.block == 5 && x.flags & flag::RULE != 0));
 }
 
-/// A line of code too wide for the measure wraps wherever it must, whatever it is written in.
+/// A line of code that is too wide wraps at any character, in any script, and no character is lost.
 #[test]
 fn code_wraps_at_any_character_and_loses_none() {
     for line in ["─".repeat(200), "// ".to_string() + &"слово за словом ".repeat(20), "x".repeat(60) + &"é".repeat(90)]
@@ -268,7 +272,7 @@ fn code_wraps_at_any_character_and_loses_none() {
         let units: Vec<u16> = line.encode_utf16().collect();
         let mut at = 0;
         for x in lines {
-            // what a line leaves out before it is only the space it broke at
+            // Only spaces may be missing between two lines: those at which the line was broken.
             assert!(units[at..x.s as usize].iter().all(|&u| u == b' ' as u16), "{line}");
             assert!(x.natural <= x.avail, "{line}");
             at = x.e as usize;
@@ -277,8 +281,8 @@ fn code_wraps_at_any_character_and_loses_none() {
     }
 }
 
-/// A German book's own hyphens (U+00AD): a line broken at one ends in a hyphen, and has
-/// room for it; no line breaks elsewhere in a word that has them.
+/// A German book with its own soft hyphens (U+00AD). A line that ends at one is drawn with a hyphen
+/// and has room for it, and no line ends anywhere else in such a word.
 #[test]
 fn a_line_broken_at_a_soft_hyphen_ends_in_one() {
     use typeset_press::fill::flag;
@@ -305,7 +309,7 @@ fn a_line_broken_at_a_soft_hyphen_ends_in_one() {
     }
 }
 
-/// A heading is never the last thing in a column: what it heads begins under it.
+/// A heading is in the same column as the start of the block after it.
 #[test]
 fn a_heading_stays_with_what_it_heads() {
     let line = |k: u64| block(k, Kind::P, "A line of text.");
@@ -341,7 +345,8 @@ fn a_heading_stays_with_what_it_heads() {
     }
 }
 
-/// A table of many columns on a phone: every cell inside the measure, with some width.
+/// A table with many columns at the width of a phone: every cell is inside the measure and has some
+/// width.
 #[test]
 fn a_wide_table_keeps_inside_the_measure() {
     for n in [6u32, 10, 12, 24, 60] {
@@ -356,8 +361,8 @@ fn a_wide_table_keeps_inside_the_measure() {
     }
 }
 
-/// A table with room for its cells unbroken breaks none, however the browser rounds what it
-/// measures and kerns around a space.
+/// In a table with room for its cells, no cell is broken, however the browser rounds advances and
+/// kerns around a space.
 #[test]
 fn a_table_with_room_keeps_every_cell_on_its_line() {
     let cells = ["at high water", "To Avery, W. A.", "9 m", "Ty Vo", "after Y or T, V", "f f f", "A V\u{2028}W A Y"];
@@ -383,8 +388,8 @@ fn a_table_with_room_keeps_every_cell_on_its_line() {
     }
 }
 
-/// A cell breaks where its text may, as a paragraph does: Chinese between any two characters,
-/// a compound at its hyphens. A table of such cells is not set smaller to keep them whole.
+/// A cell breaks at the same places as a paragraph: between any two Chinese characters, and after
+/// the hyphens of a compound. The table is not set smaller to avoid such breaks.
 #[test]
 fn a_table_whose_cells_can_wrap_is_set_at_the_size_of_the_text() {
     let chinese = "她是一个聪明的女子，从小就跟着父亲读书写字，后来又学会了骑马射箭。";
@@ -400,7 +405,7 @@ fn a_table_whose_cells_can_wrap_is_set_at_the_size_of_the_text() {
             assert!(x.natural <= x.avail + 0.01, "{cell}: {} in {}", x.natural, x.avail);
         }
     }
-    // where there is room for its words whole, a compound is not divided
+    // If the table has room for whole words, a compound is not divided.
     let text = "Chapters\tTranslator\tSource\n27\tstar-shadows\tthe first of the many places where it was posted";
     let mut b = block(1, Kind::Table, text);
     b.table = Some(typeset_model::TableShape { cols: 3, header_rows: 0, spans: vec![1; 6] });
@@ -408,7 +413,7 @@ fn a_table_whose_cells_can_wrap_is_set_at_the_size_of_the_text() {
     assert!(l.lines.iter().any(|x| &text[x.s as usize..x.e as usize] == "star-shadows"));
 }
 
-/// A box a few rows high: nothing is set below its last row, and nothing is left out.
+/// In a column of a few rows, no line is below the last row, and no text is lost.
 #[test]
 fn a_column_of_a_few_rows_holds_no_more() {
     let text = "The suburb of Saffron Park lay on the sunset side of London, as red and ragged as a cloud. ".repeat(4);
@@ -440,8 +445,8 @@ fn a_column_of_a_few_rows_holds_no_more() {
     }
 }
 
-/// A list's items hang from their marks: set in as far as the widest of their list needs, the
-/// inner list's from there; and in a narrow column no further than half of it.
+/// A list item is indented by the width of its list's widest marker, and an item of an inner list
+/// by that of both lists, but by at most half the measure.
 #[test]
 fn a_lists_items_are_set_in_by_its_widest_mark_and_the_lists_around_it() {
     use typeset_model::Item;
@@ -465,7 +470,7 @@ fn a_lists_items_are_set_in_by_its_widest_mark_and_the_lists_around_it() {
     };
     let x = set(400.0);
     let step = 1.3 * 16.0;
-    // (a bullet is narrower than the least step, a figure and its stop a little wider)
+    // A bullet is narrower than the least step, and "1." is slightly wider.
     assert!(x[0] >= step && x[0] < 1.1 * step && x[2] == x[0], "{x:?}");
     assert!((x[1] - x[0] - step).abs() < 0.01, "{x:?}");
     assert!(x[4] > 1.5 * step && x[4] == x[5] && x[5] == x[7] && x[6] >= x[5] + step, "{x:?}");
