@@ -1,10 +1,8 @@
 //! Plain text: paragraphs are separated by blank lines; chapter headings are short
 //! lines like "CHAPTER IV" or all-capital titles. Gutenberg's licence is cut off.
 
-use crate::builder::{TextBuilder, apply_lead_in};
-use crate::doc::{parted, parts};
-use crate::heads;
-use crate::{Error, block_key, finish_book, fnv64};
+use crate::builder::TextBuilder;
+use crate::{Error, block_key, doc, fnv64, heads};
 use typeset_model::{Block, Kind, Meta, Section, SectionKind, style};
 
 /// A text file's characters: UTF-8 (with or without its mark; a damaged byte costs one
@@ -54,22 +52,10 @@ pub fn parse(bytes: &[u8], name: &str) -> Result<crate::Book, Error> {
         .ok_or(Error::Unreadable("it is not a book in a supported format (EPUB, Word, Markdown or plain text)"))?;
     let raw = raw.replace("\r\n", "\n").replace('\r', "\n");
     let (meta, text) = header(&raw, name);
-    let paras = paragraphs(text);
-    let mut sections = parted(chapters(&paras, fnv64(name.as_bytes())));
-    // one long unbroken text: cut it into parts of about 2,600 words
-    if sections.len() < 2 && paras.len() > 60 {
-        let all: Vec<Block> = sections.drain(..).flat_map(|s| s.blocks).collect();
-        sections = parts(all, true);
-    }
-    if sections.is_empty() {
-        return Err(Error::Empty);
-    }
-    for s in &mut sections {
-        if let Some(b) = s.blocks.iter_mut().find(|b| b.kind == Kind::P) {
-            apply_lead_in(b);
-        }
-    }
-    Ok(finish_book(bytes, meta, sections))
+    let sections = chapters(&paragraphs(text), fnv64(name.as_bytes()));
+    // one section with text is not a division of it
+    let whole = sections.iter().filter(|s| s.blocks.iter().any(|b| b.kind != Kind::Break)).count() < 2;
+    doc::finished(bytes, meta, sections, whole)
 }
 
 /// The text's metadata ("Title:" and "Author:" in its header; else the title from the
@@ -92,9 +78,7 @@ fn header<'a>(raw: &'a str, name: &str) -> (Meta, &'a str) {
         text = &text[..e];
     }
     if meta.title.is_empty() {
-        let stem = name.rsplit('/').next().unwrap_or(name);
-        let stem = stem.trim_end_matches(".txt").trim_end_matches(".text");
-        meta.title = stem.replace(['_', '-'], " ");
+        meta.title = doc::title_of(name);
     }
     (meta, text)
 }
@@ -160,26 +144,18 @@ fn is_head(p: &str) -> bool {
 }
 
 /// The paragraphs as chapters: each head starts one (a number alone taking the short line
-/// after it as its title), the text before the first an "Opening"; a line of asterisks is
-/// a break. Block keys from the file's (`file`) and each block's place.
+/// after it as its title), and the text before the first is an "Opening". Block keys are made from
+/// `file` and each block's place.
 fn chapters(paras: &[String], file: u64) -> Vec<Section> {
     let mut ord = 0u64;
-    let mut block = |kind: Kind, s: &str| {
+    let mut block = |s: &str| {
         ord += 1;
         let mut b = TextBuilder::new();
         push_marked(&mut b, &smart_quotes(s));
         let (t, r) = b.finish();
-        Block::new(block_key(file, ord), kind, t, r)
+        Block::new(block_key(file, ord), Kind::P, t, r)
     };
-    let chapter = |label: String, num: String, title: String| Section {
-        kind: SectionKind::Chapter,
-        part: String::new(),
-        label,
-        num,
-        title,
-        blocks: Vec::new(),
-        head: None,
-    };
+    let chapter = |label, num, title| doc::section(SectionKind::Chapter, label, num, title);
     let mut sections: Vec<Section> = Vec::new();
     let mut i = 0;
     while i < paras.len() {
@@ -203,8 +179,7 @@ fn chapters(paras: &[String], file: u64) -> Vec<Section> {
         if sections.is_empty() {
             sections.push(chapter(String::new(), "1".into(), "Opening".into()));
         }
-        let kind = if p.trim().chars().all(|c| c == '*' || c.is_whitespace()) { Kind::Break } else { Kind::P };
-        let b = if kind == Kind::Break { Block::new(0, Kind::Break, String::new(), vec![]) } else { block(Kind::P, p) };
+        let b = if doc::is_break(p) { Block::new(0, Kind::Break, String::new(), vec![]) } else { block(p) };
         sections.last_mut().unwrap().blocks.push(b);
         i += 1;
     }

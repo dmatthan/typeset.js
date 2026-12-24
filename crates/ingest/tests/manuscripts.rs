@@ -193,6 +193,45 @@ fn markdowns_html_and_tables_are_read() {
 }
 
 #[test]
+fn a_scene_break_is_known_by_its_signs_in_every_format() {
+    let stars = "*       *       *       *       *";
+    let word = [stars, "One.", "#", "Two.", "~", "Three.", "* * *"].map(|t| para(&run(t))).concat();
+    let word = common::docx(&word, "T", "A");
+    let txt = format!("CHAPTER I\n\n{stars}\n\nOne.\n\n#\n\nTwo.\n\n---\n\nThree.\n\n* * *\n\nCHAPTER II\n\nFour.");
+    for (bytes, name) in [(&word[..], "a.docx"), (txt.as_bytes(), "a.txt")] {
+        // those at a chapter's start and end part nothing
+        assert_eq!(blocks(bytes, name), ["P One.", "Break ", "P Two.", "Break ", "P Three."], "{name}");
+    }
+}
+
+#[test]
+fn a_book_without_a_title_is_called_by_its_files_name() {
+    for (file, title) in [
+        ("moby-dick", "moby dick"),
+        ("the_well-known_man", "the well-known man"),
+        ("The Well-Known Man", "The Well-Known Man"),
+        ("Vol. 2", "Vol. 2"),
+    ] {
+        for extension in ["txt", "md"] {
+            let book = typeset_ingest::any(b"Words.", &format!("texts/{file}.{extension}")).unwrap();
+            assert_eq!(book.meta.title, title, "{extension}");
+        }
+    }
+    assert_eq!(typeset_ingest::any(b"Words.", "Vol. 2").unwrap().meta.title, "Vol. 2");
+}
+
+#[test]
+fn a_text_without_headings_is_cut_into_parts_by_its_length_in_words() {
+    let short = "A line of talk.\n\n".repeat(100);
+    let long = ("Words of a paragraph. ".repeat(50) + "\n\n").repeat(30);
+    for name in ["a.txt", "a.md"] {
+        assert_eq!(told(short.as_bytes(), name).len(), 1, "{name}");
+        let parts: Vec<String> = told(long.as_bytes(), name).into_iter().map(|(part, _)| part).collect();
+        assert_eq!(parts, ["Part 1", "Part 2", "Part 3"], "{name}");
+    }
+}
+
+#[test]
 fn a_plain_texts_header_is_only_at_its_start() {
     let txt = "Title: The Interview\nDate: May\nAuthor: B. Writer\n\nHe sat down.\n\nInterviewer: Why?\n\nAuthor: Because it was there.\n\nTitle: a word I dislike.";
     let b = typeset_ingest::any(txt.as_bytes(), "a.txt").unwrap();

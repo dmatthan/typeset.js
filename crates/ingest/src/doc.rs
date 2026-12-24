@@ -6,7 +6,7 @@
 use crate::builder::{TextBuilder, apply_lead_in};
 use crate::{Error, block_key, finish_book, fnv64, heads};
 use std::collections::HashMap;
-use typeset_model::{Block, Image, Item, Kind, Link, Meta, Note, Section, SectionKind, TableShape, Target};
+use typeset_model::{Block, Book, Image, Item, Kind, Link, Meta, Note, Section, SectionKind, TableShape, Target};
 
 pub(crate) enum Para {
     /// A heading of this level (1 the highest; a document title is 0).
@@ -55,16 +55,12 @@ pub(crate) struct Doc {
     pub images: Vec<Image>,
 }
 
-/// A paragraph that is a scene break as writers type one: asterisks, a hash, a tilde, a
-/// dinkus character, alone.
+/// Whether a paragraph is a scene break as writers type one: only asterisks, or up to 12 of the
+/// signs in use for it. A longer row of the others can be a line to write on.
 pub(crate) fn is_break(t: &str) -> bool {
-    let t = t.trim();
-    !t.is_empty()
-        && t.chars().count() <= 12
-        && t.chars().all(|c| {
-            c.is_whitespace()
-                || matches!(c, '*' | '#' | '~' | '⁂' | '•' | '·' | '◆' | '❦' | '§' | '+' | '-' | '_' | '=')
-        })
+    let signs = || t.chars().filter(|c| !c.is_whitespace());
+    let known = |c| matches!(c, '*' | '#' | '~' | '⁂' | '•' | '·' | '◆' | '❦' | '§' | '+' | '-' | '_' | '=');
+    signs().next().is_some() && (signs().all(|c| c == '*') || (signs().count() <= 12 && signs().all(known)))
 }
 
 fn block(b: TextBuilder, kind: Kind, key: u64) -> Block {
@@ -86,34 +82,15 @@ fn block(b: TextBuilder, kind: Kind, key: u64) -> Block {
     blk
 }
 
-pub(crate) fn assemble(source: &[u8], name: &str, mut doc: Doc) -> Result<crate::Book, Error> {
+pub(crate) fn assemble(source: &[u8], name: &str, mut doc: Doc) -> Result<Book, Error> {
     take_title(&mut doc, name);
     headings_as_text(&mut doc.paras);
     // chapters are the highest headings left; deeper ones are headings within them
     let chap = doc.paras.iter().filter_map(|p| if let Para::Heading(l, _) = p { Some(*l) } else { None }).min();
     let (mut sections, places) = chapters(doc.paras, chap, fnv64(name.as_bytes()), &doc.images);
     lead(&mut sections, &places);
-    for s in &mut sections {
-        trim_breaks(&mut s.blocks);
-    }
-    let mut sections = parted(sections);
-    // a manuscript with no headings: parts of about 2,600 words, as plain text
-    if sections.len() == 1 && chap.is_none() {
-        let all: Vec<Block> = sections.drain(..).flat_map(|s| s.blocks).collect();
-        let long = all.iter().map(|b| typeset_model::words(&b.text)).sum::<usize>() > 5000;
-        sections = parts(all, long);
-    }
-    if sections.is_empty() {
-        return Err(Error::Empty);
-    }
-    for s in &mut sections {
-        if s.kind == SectionKind::Chapter
-            && let Some(b) = s.blocks.iter_mut().find(|b| b.kind == Kind::P)
-        {
-            apply_lead_in(b);
-        }
-    }
-    let notes = doc
+    let mut book = finished(source, doc.meta, sections, chap.is_none())?;
+    book.notes = doc
         .notes
         .into_iter()
         .map(|(label, b)| {
@@ -121,8 +98,6 @@ pub(crate) fn assemble(source: &[u8], name: &str, mut doc: Doc) -> Result<crate:
             Note { label, text, runs, at: None }
         })
         .collect();
-    let mut book = finish_book(source, doc.meta, sections);
-    book.notes = notes;
     book.images = doc.images;
     Ok(book)
 }
@@ -154,9 +129,7 @@ fn take_title(doc: &mut Doc, name: &str) {
         }
     }
     if doc.meta.title.trim().is_empty() {
-        let stem = name.rsplit(['/', '\\']).next().unwrap_or(name);
-        let stem = stem.rsplit_once('.').map(|x| x.0).unwrap_or(stem);
-        doc.meta.title = stem.replace(['_'], " ");
+        doc.meta.title = title_of(name);
     }
     if doc.meta.lang.is_empty() {
         doc.meta.lang = "en".into();
@@ -188,15 +161,6 @@ fn chapters(paras: Vec<Para>, chap: Option<u8>, file: u64, images: &[Image]) -> 
     let mut key = || {
         ord += 1;
         block_key(file, ord)
-    };
-    let section = |kind: SectionKind, label: String, num: String, title: String| Section {
-        kind,
-        part: String::new(),
-        label,
-        num,
-        title,
-        blocks: Vec::new(),
-        head: None,
     };
     // headings all in capitals are the manuscript's style, and are set in title case; one among
     // others that are not ("FAQ") is as the writer meant it
@@ -275,6 +239,40 @@ fn lead(sections: &mut [Section], places: &HashMap<u64, u64>) {
     }
 }
 
+/// A section without text: a chapter, or what comes before the first.
+pub(crate) fn section(kind: SectionKind, label: String, num: String, title: String) -> Section {
+    Section { kind, part: String::new(), label, num, title, blocks: Vec::new(), head: None }
+}
+
+/// The title of a book that has none in its text: its file's name without the extension. An
+/// underscore stands for a space, and so does a hyphen if the name has neither of the two.
+pub(crate) fn title_of(file_name: &str) -> String {
+    let name = file_name.rsplit(['/', '\\']).next().unwrap_or(file_name);
+    let name = name.rsplit_once('.').filter(|(_, extension)| !extension.contains(' ')).map_or(name, |(n, _)| n);
+    if name.contains([' ', '_']) { name.replace('_', " ") } else { name.replace('-', " ") }
+}
+
+/// A manuscript or a plain text as a book, from its sections in order. `whole` says that no
+/// headings divide it, in which case a long one is cut into parts.
+pub(crate) fn finished(source: &[u8], meta: Meta, mut sections: Vec<Section>, whole: bool) -> Result<Book, Error> {
+    for s in &mut sections {
+        trim_breaks(&mut s.blocks);
+    }
+    let mut sections = parted(sections);
+    if whole {
+        sections = in_parts(sections);
+    }
+    if sections.is_empty() {
+        return Err(Error::Empty);
+    }
+    for s in sections.iter_mut().filter(|s| s.kind == SectionKind::Chapter) {
+        if let Some(b) = s.blocks.iter_mut().find(|b| b.kind == Kind::P) {
+            apply_lead_in(b);
+        }
+    }
+    Ok(finish_book(source, meta, sections))
+}
+
 /// Removes the scene breaks at the start and the end of a chapter, where they part nothing.
 pub(crate) fn trim_breaks(blocks: &mut Vec<Block>) {
     blocks.drain(..blocks.iter().take_while(|b| b.kind == Kind::Break).count());
@@ -283,7 +281,7 @@ pub(crate) fn trim_breaks(blocks: &mut Vec<Block>) {
 
 /// Joins headings that have no text under them to the next chapter, as its part ("Part One", then
 /// "Chapter 1"). Trailing ones become the last lines of the text.
-pub(crate) fn parted(sections: Vec<Section>) -> Vec<Section> {
+fn parted(sections: Vec<Section>) -> Vec<Section> {
     let mut out: Vec<Section> = Vec::new();
     let mut part: Vec<String> = Vec::new();
     let mut key = 0;
@@ -306,26 +304,22 @@ pub(crate) fn parted(sections: Vec<Section>) -> Vec<Section> {
     out
 }
 
-/// Cuts a text without headings into parts of about 2,600 words, called "Part 1", "Part 2"…, or
-/// makes it one chapter if not `cut`. No part starts with a scene break.
-pub(crate) fn parts(blocks: Vec<Block>, cut: bool) -> Vec<Section> {
+/// Cuts a text of more than 5,000 words into parts of about 2,600, called "Part 1", "Part 2"… No
+/// part starts with a scene break.
+fn in_parts(sections: Vec<Section>) -> Vec<Section> {
+    let words = |b: &Block| typeset_model::words(&b.text);
+    if sections.iter().flat_map(|s| &s.blocks).map(words).sum::<usize>() <= 5000 {
+        return sections;
+    }
     let mut out: Vec<Section> = Vec::new();
-    let mut w = 0;
-    for b in blocks {
-        if out.is_empty() || (cut && w > 2600 && b.kind != Kind::Break) {
-            let n = out.len() + 1;
-            out.push(Section {
-                kind: SectionKind::Chapter,
-                part: String::new(),
-                label: if cut { format!("Part {n}") } else { String::new() },
-                num: n.to_string(),
-                title: String::new(),
-                blocks: Vec::new(),
-                head: None,
-            });
-            w = 0;
+    let mut n = 0;
+    for b in sections.into_iter().flat_map(|s| s.blocks) {
+        if out.is_empty() || (n > 2600 && b.kind != Kind::Break) {
+            let part = (out.len() + 1).to_string();
+            out.push(section(SectionKind::Chapter, format!("Part {part}"), part, String::new()));
+            n = 0;
         }
-        w += typeset_model::words(&b.text);
+        n += words(&b);
         out.last_mut().unwrap().blocks.push(b);
     }
     out
