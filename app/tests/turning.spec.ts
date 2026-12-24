@@ -1,8 +1,10 @@
-/** Turning pages: keys, the wheel, a trackpad, a drag, a gesture during a turn. */
+/** Tests turning pages with keys, the wheel, a trackpad and a drag, and a gesture made during a
+ *  turn. */
 import { cur, expect, openSample, settled, test, toChapterOne, turn, withSample } from './fixtures';
 
-test('less motion is the default: a key turns the page at once, and Aa says so', async ({ browser }, info) => {
-  // (a context of its own: the tests' pages follow the system's motion, base.ts)
+test('less motion is the default, and a key turns the page at once', async ({ browser }, info) => {
+  // This test has a context of its own, because the pages of the others follow the system's setting
+  // (base.ts).
   const ctx = await browser.newContext({ baseURL: info.project.use.baseURL });
   await withSample(ctx);
   const p = await ctx.newPage();
@@ -15,21 +17,19 @@ test('less motion is the default: a key turns the page at once, and Aa says so',
         const r = (window as any).__typeset.reader;
         dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
         dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', bubbles: true }));
-        // (at once: the next frame finds it there, nothing moving)
+        // In the next frame the page has turned and nothing moves.
         requestAnimationFrame(() => done([r.cur, r.motion.moving]));
       }),
   );
   expect(turned).toEqual([k + 1, false]);
-  // (on Style, one step into Aa)
+  // The switch is on the Style page of the panel.
   await p.keyboard.press('s');
   await p.keyboard.press('c');
   await expect(p.getByRole('switch', { name: 'Less motion' })).toHaveAttribute('aria-checked', 'true');
   await ctx.close();
 });
 
-test('a trackpad: a swipe turns one page, however long it and its momentum run; a new swipe turns the next', async ({
-  page: p,
-}) => {
+test("a trackpad's swipe turns one page, however long its momentum runs", async ({ page: p }) => {
   await openSample(p);
   await p.evaluate(() => (window as any).__typeset.reader.jump(20));
   const rest = async () => {
@@ -38,8 +38,8 @@ test('a trackpad: a swipe turns one page, however long it and its momentum run; 
     await p.waitForTimeout(300);
     return cur(p);
   };
-  // wheel events as a trackpad sends them, 16 ms apart (`legacy`: the engine's wheelDelta
-  // along with them, as Safari's and Chrome's on a Mac have it, three times the delta)
+  // Sends wheel events as a trackpad does, 16 ms apart. With `legacy` they have a `wheelDelta` of
+  // three times the delta, as in Safari and Chrome on a Mac.
   const swipe = (deltas: number[], legacy = false) =>
     p.evaluate(
       async ([deltas, legacy]) => {
@@ -53,34 +53,33 @@ test('a trackpad: a swipe turns one page, however long it and its momentum run; 
       },
       [deltas, legacy] as [number[], boolean],
     );
-  // momentum as it comes: falling slowly, a value often twice, for a second and more (a
-  // flick's runs to thousands of pixels: several columns, followed one to one)
+  // Momentum falls slowly, often with the same value twice, for a second or more. A flick adds up
+  // to thousands of pixels, which is the width of several columns.
   const tail = (from: number, n: number) =>
     Array.from({ length: n }, (_, i) => Math.max(1, +(from * 0.97 ** Math.floor(i / 2)).toFixed(1)));
   const k0 = await cur(p);
-  // a Mac's swipe and a second of its momentum: one page
+  // A swipe on a Mac with a second of momentum turns one page.
   await swipe([1.5, 4.2, 9.8, 18.4, 27.1, 33.6, ...tail(31, 60)], true);
   expect(await rest()).toBe(k0 + 1);
-  // a laptop's, in whole steps of 20 px and more (Chrome on Linux): one page, not one an event
+  // Chrome on Linux sends whole steps, of 20 px and more. They turn one page, not one for each
+  // event.
   await swipe([3, 8, 15, 24, 33, 41, 47, 50, ...tail(50, 70).map(Math.round)]);
   expect(await rest()).toBe(k0 + 2);
-  // the fingers pushing again in the momentum of the last: the next page
+  // A second swipe during the momentum of the first turns the next page.
   await swipe([2, 7, 16, 28, 36, ...tail(34, 14), 4, 11, 24, 37, 41, ...tail(38, 30)], true);
   expect(await rest()).toBe(k0 + 4);
-  // back the other way
+  // A swipe the other way turns back.
   await swipe([-2, -9, -21, -34, -30, ...tail(-26, 20)], true);
   expect(await rest()).toBe(k0 + 3);
-  // a brush: nothing
+  // A light touch turns nothing.
   await swipe([1.2, 2.1, 1.4]);
   expect(await rest()).toBe(k0 + 3);
-  // one that begins as a wheel's notch would (a whole 120): its next events say otherwise
+  // The first event is like a notch of a mouse wheel (a whole 120), but the next ones are not.
   await swipe([120, 96, 140, 131, ...tail(120, 50).map(Math.round)]);
   expect(await rest()).toBe(k0 + 4);
 });
 
-test('past either end a drag meets a band: the track goes a little way and no further, and follows the hand back', async ({
-  page: p,
-}) => {
+test('a drag past either end moves the track a little, and back with the hand', async ({ page: p }) => {
   await openSample(p);
   const r = await p.evaluate(() => {
     const rd = (window as any).__typeset.reader,
@@ -111,7 +110,7 @@ test('past either end a drag meets a band: the track goes a little way and no fu
   }
 });
 
-test('a mouse wheel notch is one turn', async ({ page: p }) => {
+test('one notch of a mouse wheel turns one page', async ({ page: p }) => {
   await openSample(p);
   await toChapterOne(p);
   const k0 = await cur(p);
@@ -122,8 +121,8 @@ test('a mouse wheel notch is one turn', async ({ page: p }) => {
   expect(await cur(p)).toBe(k0 + 1);
 });
 
-test('a drag moves the track one to one and settles on the column nearest where it let go', async ({ page: p }) => {
-  // (a mouse takes the track from beside the text; in the text it selects)
+test('a drag moves the track with the pointer and ends at the nearest column', async ({ page: p }) => {
+  // The drag starts beside the text, because a mouse drag in the text selects.
   await openSample(p);
   await toChapterOne(p);
   const k0 = await cur(p);
@@ -136,30 +135,29 @@ test('a drag moves the track one to one and settles on the column nearest where 
       await p.waitForTimeout(16);
     }
     const mid = await p.evaluate(() => (window as any).__typeset.reader.motion.p);
-    await p.waitForTimeout(120); // the hand pauses, then lets go
+    await p.waitForTimeout(120); // after a pause, the release has no speed
     await p.mouse.up();
     await settled(p);
     return mid;
   };
   expect((await drag(0.3)) - k0).toBeCloseTo(0.3, 1);
-  expect(await cur(p)).toBe(k0); // 0.3 of the way: stays
+  expect(await cur(p)).toBe(k0); // 0.3 of a column returns
   expect((await drag(0.7)) - k0).toBeCloseTo(0.7, 1);
-  expect(await cur(p)).toBe(k0 + 1); // 0.7 of the way: the next column
+  expect(await cur(p)).toBe(k0 + 1); // 0.7 of a column goes on to the next
 });
 
-test('with less motion, a tap moves at once and a drag let go finishes briefly rather than snapping', async ({
-  page: p,
-}) => {
+test('with less motion a key turns at once, and a released drag still glides briefly', async ({ page: p }) => {
   await openSample(p);
   await toChapterOne(p);
   await p.evaluate(() => {
     (window as any).__typeset.settings.motion = 'reduce';
   });
   const k0 = await cur(p);
-  // a key: at once, no frames between
+  // A key turns the page at once, with no frames in between.
   await p.keyboard.press('ArrowRight');
   expect(await p.evaluate(() => (window as any).__typeset.reader.motion.p)).toBe(k0 + 1);
-  // a drag of 0.7 let go: carried to the next column over a few frames, not in one
+  // After a drag of 0.7 of a column, the track goes on to the next column over a few frames, not in
+  // one.
   const P = await p.evaluate(() => (window as any).__typeset.reader.M.P);
   await p.mouse.move(1260, 500);
   await p.mouse.down();
@@ -167,7 +165,7 @@ test('with less motion, a tap moves at once and a drag let go finishes briefly r
     await p.mouse.move(1260 - (i * P * 0.7) / 10, 500);
     await p.waitForTimeout(16);
   }
-  // every frame's position from just before the hand lets go
+  // Records the position in every frame, from just before the release.
   await p.evaluate(() => {
     const m = (window as any).__typeset.reader.motion,
       out: number[] = [];
@@ -182,25 +180,25 @@ test('with less motion, a tap moves at once and a drag let go finishes briefly r
   await settled(p);
   const trail: number[] = await p.evaluate(() => (window as any).trail);
   expect(await cur(p)).toBe(k0 + 2);
-  // in between: positions short of the end (not a single jump)
+  // Some frames are on the way to the end, so it is not a single jump.
   const between = trail.filter(x => x > k0 + 1.72 && x < k0 + 1.99);
   expect(between.length).toBeGreaterThan(1);
-  // (and quickly: the settle is a few frames, not a turn's length)
+  // It takes only a few frames, which is less than a turn.
   expect(trail.length).toBeLessThan(15);
 });
 
-test('a gesture during a turn waits; key repeat is ignored', async ({ page: p }) => {
+test('during a turn one more gesture is kept, and key repeats are ignored', async ({ page: p }) => {
   await openSample(p);
   await toChapterOne(p);
   const k0 = await cur(p);
   await p.keyboard.press('ArrowRight');
   await p.keyboard.press('ArrowRight');
   await p.keyboard.press('ArrowRight');
-  // one turn, then at most one waiting gesture
+  // The first press turns the page. Only one of the two presses during that turn is kept.
   await expect.poll(() => cur(p)).toBe(k0 + 2);
   await settled(p);
   expect(await cur(p)).toBe(k0 + 2);
-  // a repeated keydown (a key held by the system's own repeat) asks nothing of the motion
+  // A repeated keydown, which the system sends for a held key, starts no turn.
   const [before, after, moving] = await p.evaluate(() => {
     const m = (window as any).__typeset.reader.motion,
       t = m.target;
@@ -247,19 +245,18 @@ test('C cycles the columns in view', async ({ page: p }) => {
   await expect.poll(() => p.evaluate(() => (window as any).__typeset.reader.M.N)).toBe(2);
 });
 
-test('the wheel: every notch counts, partial notches add up, a short push does not fall back', async ({ page: p }) => {
+test('every wheel notch counts, partial ones add up, and a short push turns the page', async ({ page: p }) => {
   await openSample(p);
   await p.evaluate(() => (window as any).__typeset.reader.jump(20));
-  // (times here are the input's own: a quiet spell is what ends a wheel gesture and lets the
-  // next be read, `QUIET` in wheel.ts; the gaps between spins make them separate gestures,
-  // as a hand's would)
+  // These waits are part of the input. A wheel gesture ends after a time without events (`QUIET` in
+  // wheel.ts), so the pauses make each spin a separate gesture.
   const rest = async () => {
     await p.waitForTimeout(80);
     await settled(p);
     await p.waitForTimeout(250);
     return cur(p);
   };
-  // wheel events as a browser delivers them, spaced in time
+  // Sends wheel events as a browser does, spaced in time.
   const wheel = (deltas: number[], gap: number) =>
     p.evaluate(
       async ([deltas, gap]) => {
@@ -272,18 +269,18 @@ test('the wheel: every notch counts, partial notches add up, a short push does n
       [deltas, gap] as [number[], number],
     );
   const k0 = await cur(p);
-  await wheel([100], 0); // a classic notch
+  await wheel([100], 0); // one notch
   expect(await rest()).toBe(k0 + 1);
-  await wheel(Array(12).fill(100), 30); // a spin: every notch counts
+  await wheel(Array(12).fill(100), 30); // a spin of twelve notches
   expect(await rest()).toBe(k0 + 13);
   await p.waitForTimeout(500);
-  await wheel(Array(8).fill(12.5), 40); // eighth-notch steps, turned slowly
+  await wheel(Array(8).fill(12.5), 40); // eight steps of an eighth of a notch, turned slowly
   expect(await rest()).toBe(k0 + 14);
   await p.waitForTimeout(500);
   await wheel([3.1, 7.4, 14.9, 22.3, 25.8, 21.6, 15.2, 9.3, 4.1], 16); // a trackpad push of a fifth of a column
   expect(await rest()).toBe(k0 + 15);
   await p.waitForTimeout(500);
-  await wheel([1.2, 2.1, 1.4], 16); // a brush does nothing
+  await wheel([1.2, 2.1, 1.4], 16); // a light touch turns nothing
   expect(await rest()).toBe(k0 + 15);
   await p.waitForTimeout(500);
   await wheel([-153], 0); // WebKitGTK's notch, backwards

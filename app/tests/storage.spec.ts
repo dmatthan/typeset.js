@@ -1,11 +1,11 @@
-/** What the reader keeps in the browser: with no room for all of it, and with the same site
- *  open in two tabs. */
+/** Tests what the reader stores in the browser: when there is no room for all of it, and when the
+ *  same site is open in two tabs. */
 import type { Page } from '@playwright/test';
 import { comeBack, expect, openFile, openSample, test, toChapterOne } from './fixtures';
 
 const BEAGLE = new URL('../../bench/fixtures/beagle.epub', import.meta.url).pathname;
 
-test('what the browser has no room for costs nothing else, and is written once there is room', async ({ page: p }) => {
+test('a value that the browser has no room for is written once there is room', async ({ page: p }) => {
   await openSample(p);
   const kept = () => p.evaluate(() => [localStorage.getItem('typeset.large'), localStorage.getItem('typeset.small')]);
   await p.evaluate(() => {
@@ -28,7 +28,7 @@ test('what the browser has no room for costs nothing else, and is written once t
   await expect.poll(kept).toEqual(['"a note"', '2']);
 });
 
-test('the same book in two tabs: what is marked in one is not lost by marking in the other', async ({ page: a }) => {
+test('highlights made in two tabs of the same book are all kept', async ({ page: a }) => {
   const mark = (p: Page, n: number, note: string) =>
     p.evaluate(
       ([n, note]) => {
@@ -52,7 +52,7 @@ test('the same book in two tabs: what is marked in one is not lost by marking in
   await expect.poll(stored).toEqual(['before', 'in one']);
   await mark(b, 2, 'in the other');
   await expect.poll(stored).toEqual(['before', 'in one', 'in the other']);
-  // one taken away in a tab, one written over in the other: each as it was left
+  // One tab removes a highlight, and the other changes another. Both changes are kept.
   await a.evaluate(() => {
     const t = (window as any).__typeset.reader.ownNotes;
     t.remove(t.list[0].id);
@@ -63,7 +63,7 @@ test('the same book in two tabs: what is marked in one is not lost by marking in
     t.update(t.list[1].id, { note: 'there, again' });
   });
   await expect.poll(stored).toEqual(['in one', 'there, again']);
-  // and the book opened again has all of it
+  // Opened again, the book has the same highlights.
   await comeBack(b);
   expect(await b.evaluate(() => (window as any).__typeset.reader.ownNotes.list.map((x: any) => x.note))).toEqual([
     'in one',
@@ -72,7 +72,7 @@ test('the same book in two tabs: what is marked in one is not lost by marking in
   await b.close();
 });
 
-test('books kept from two tabs at once are both kept', async ({ page: a }) => {
+test('books stored from two tabs at the same time are all kept', async ({ page: a }) => {
   const b = await a.context().newPage();
   for (const p of [a, b]) await openSample(p);
   const add = (p: Page, tab: string) =>
@@ -101,7 +101,7 @@ for (const [how, refuse, why] of [
     'no room',
   ],
   [
-    // (site data blocked, as Chrome and Firefox do it in a frame of another site's)
+    // Chrome and Firefox do this in a frame of another site when site data is blocked.
     'may not store',
     () => {
       Object.defineProperty(window, 'localStorage', {
@@ -116,9 +116,7 @@ for (const [how, refuse, why] of [
     'denied',
   ],
 ] as const)
-  test(`a book the browser ${how} is read all the same, its pictures shown, and its page's author told`, async ({
-    page: p,
-  }) => {
+  test(`a book the browser ${how} can still be read, and the console says so`, async ({ page: p }) => {
     const said: string[] = [];
     p.on('console', m => said.push(m.text()));
     await p.addInitScript(refuse);
@@ -139,7 +137,7 @@ for (const [how, refuse, why] of [
         .first()
         .evaluate(im => (im as HTMLImageElement).naturalWidth);
     await expect.poll(shown).toBeGreaterThan(0);
-    // the engine started again has the book from the page
+    // After a fault, the engine starts again and gets the book from the page.
     const after = await p.evaluate(async () => {
       const R = (window as any).__typeset.reader;
       await R.core.faultForTest().catch(() => {});
