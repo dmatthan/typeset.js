@@ -339,13 +339,12 @@
     /* A highlight over several paragraphs has a blank line between them. */
     white-space: pre-line;
     cursor: pointer;
-    font: italic 400 var(--t-s) / 1.45 var(--f-book);
+    font: italic 400 var(--t-s) / 1.45 var(--f-text);
     color: var(--ink-2);
   }
   .note {
     margin: 0;
-    font-size: var(--t-s);
-    line-height: 1.45;
+    font: 400 var(--t-s) / 1.45 var(--f-text);
   }
   .acts,
   footer {
@@ -416,7 +415,7 @@
     line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
-    font: italic 400 var(--t-s) / 1.45 var(--f-book);
+    font: italic 400 var(--t-s) / 1.45 var(--f-text);
     color: var(--ink-2);
   }
   .bmk .rm {

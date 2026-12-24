@@ -107,7 +107,7 @@
     overscroll-behavior: contain;
     padding: 6px 14px 14px;
     border-radius: 0 0 12px 12px;
-    font: var(--wb, 400) var(--fs) / 1.45 var(--f-text, var(--f-book));
+    font: var(--wb, 400) var(--fs) / 1.45 var(--f-text);
     font-variation-settings:
       var(--fvs, 'wght' 400) 'opsz' 14,
       'wght' var(--wb, 400);

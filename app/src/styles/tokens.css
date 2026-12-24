@@ -50,7 +50,9 @@
   --hs4: oklch(0.68 0.15 355);
 
   --f-ui: -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, 'Inter', sans-serif;
-  --f-book: 'Literata', Georgia, serif;
+  /* The theme's typeface, for the book, the passages of it shown in the interface, and the user's
+     notes. The reader sets it for each theme (typeVars in paint.ts). */
+  --f-text: 'Literata', Georgia, serif;
 
   /* The type sizes of the interface. None is smaller than 13px. */
   --t-s: 13px;
@@ -262,7 +264,7 @@ textarea:focus {
 
 /* A search result: at most two lines, with the match marked (FindBar.svelte). */
 .snip {
-  font-family: var(--f-book);
+  font-family: var(--f-text);
   font-weight: 400;
   color: var(--ink-2);
   display: -webkit-box;
