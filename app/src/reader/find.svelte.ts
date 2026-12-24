@@ -10,7 +10,6 @@ export interface Hit {
   key: string;
   s: number;
   e: number;
-  near: boolean;
 }
 
 /** Find in book, from the reader's own bar (`open`) or the page around it (ui/Embed.svelte).
@@ -72,7 +71,7 @@ export class Finder {
     const v = await r.core.find(book.id, q, 5000);
     if (seq !== this.seq) return;
     const hits: Hit[] = [];
-    for (let i = 2; i + 4 < v.length + 1; i += 5) {
+    for (let i = 2; i < v.length; i += 4) {
       const sec = v[i],
         block = v[i + 1];
       hits.push({
@@ -81,7 +80,6 @@ export class Finder {
         key: book.sections[sec].blocks[block].key,
         s: v[i + 2],
         e: v[i + 3],
-        near: v[i + 4] === 1,
       });
     }
     this.total = v[0];
@@ -118,16 +116,7 @@ export class Finder {
     }
   }
 
-  /** Hit `i` becomes current (wrapping), without moving the page; its column. */
-  pick(i: number): number {
-    if (!this.hits.length) return -1;
-    this.cur = (i + this.hits.length) % this.hits.length;
-    this.paintCur();
-    this.reader.repaint();
-    return this.colOf(this.hits[this.cur]);
-  }
-
-  /** To hit `i`: it becomes current and comes into view. */
+  /** To hit `i` (wrapping): it becomes current and comes into view. */
   go(i: number) {
     if (!this.hits.length) return;
     this.cur = (i + this.hits.length) % this.hits.length;

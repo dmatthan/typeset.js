@@ -20,7 +20,7 @@ test("however small the box (a sidebar on someone's blog), the text keeps margin
       [800, 200],
       [180, 140],
     ]) {
-      const M = metrics(W, H);
+      const M = metrics(W, H, { size: 13, lineSpacing: 1.2, margins: 0 });
       if (M.x0 < 12 || M.x0 + M.focusW > W - 12) out.push(`${W}×${H}: the text from ${M.x0} to ${M.x0 + M.focusW}`);
       if (M.rows < 1 || M.y0 + M.colH > H) out.push(`${W}×${H}: ${M.rows} rows ending at ${M.y0 + M.colH}`);
     }
@@ -169,14 +169,21 @@ async function fitAll(p: Page) {
     await rd.settingsChanged();
     while (rd.strip.layouts.size !== rd.book.sections.length) await new Promise(r => setTimeout(r, 30));
     await new Promise(r => setTimeout(r, 60));
-    v.resetFitStats();
     let over = 0,
       lines = 0,
-      worst = 0;
+      worst = 0,
+      corrected = 0,
+      squeezed = 0,
+      most = 0;
     for (let k = 0; k < rd.strip.N; k++) {
       rd.jump(k);
-      for (const ln of document.querySelectorAll(`.col[data-col="${k}"] .ln:not(.brk)`)) {
+      for (const ln of document.querySelectorAll<HTMLElement>(`.col[data-col="${k}"] .ln:not(.brk)`)) {
         lines++;
+        // (an overrun under a quarter of a pixel cannot be seen)
+        const past = +(ln.dataset.past ?? 0);
+        if (past >= 0.25) corrected++;
+        if (ln.style.transform) squeezed++;
+        most = Math.max(most, past);
         const d = v.residual(ln);
         if (d > 0.5) {
           over++;
@@ -190,9 +197,9 @@ async function fitAll(p: Page) {
       lines,
       over,
       worst,
-      corrected: v.fitStats.fixed,
-      squeezed: v.fitStats.squeezed,
-      most: v.fitStats.maxPx,
+      corrected,
+      squeezed,
+      most,
       font: getComputedStyle(document.querySelector('.ln')!).fontFamily,
     };
   });

@@ -3,7 +3,7 @@
 //! Output is a compact binary table (see [`encode`]) the reader maps straight into
 //! typed arrays.
 
-pub mod brk;
+mod brk;
 pub mod fill;
 mod hang;
 pub mod hyph;
@@ -80,18 +80,13 @@ impl Press {
         let mut exact = shape::Measurer::new(&self.tf, Typo { round: false, app_units: false, ..*typo }, "en");
         let mut rounded = shape::Measurer::new(&self.tf, Typo { round: true, app_units: false, ..*typo }, "en");
         let mut sixtieths = shape::Measurer::new(&self.tf, Typo { round: false, app_units: true, ..*typo }, "en");
-        // word by word, as layout measures (and as browsers shape: no kerning across spaces);
-        // a probe starting "<i>" is measured in italic (diagnostics)
+        // word by word, as layout measures (and as browsers shape: no kerning across spaces)
         let w = |m: &mut shape::Measurer, t: &str| -> f32 {
-            let (st, t) = match t.strip_prefix("<i>") {
-                Some(r) => (typeset_model::style::ITALIC, r),
-                None => (0, t),
-            };
             let words: Vec<&str> = t.split(' ').collect();
-            let mut w = words.iter().map(|x| m.width(x, st)).sum::<f32>() + (words.len() - 1) as f32 * m.width(" ", st);
+            let mut w = words.iter().map(|x| m.width(x, 0)).sum::<f32>() + (words.len() - 1) as f32 * m.width(" ", 0);
             for p in words.windows(2) {
                 if let (Some(l), Some(r)) = (p[0].chars().last(), p[1].chars().next()) {
-                    w += m.space_kern(l, st, st, r, st);
+                    w += m.space_kern(l, 0, 0, r, 0);
                 }
             }
             w

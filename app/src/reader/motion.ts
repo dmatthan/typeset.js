@@ -111,7 +111,6 @@ class Cruise {
     v0: number,
     private dir: number,
     private scale: number,
-    private lo: number,
     private hi: number,
   ) {
     this.ps = [p0];
@@ -137,8 +136,8 @@ class Cruise {
     for (let i = 0; i < n; i++) {
       const v = this.vs[i] + this.as[i] * h,
         p = this.ps[i] + v * h;
-      if (p <= this.lo || p >= this.hi) {
-        this.ps.push(Math.max(this.lo, Math.min(this.hi, p)));
+      if (p <= 0 || p >= this.hi) {
+        this.ps.push(Math.max(0, Math.min(this.hi, p)));
         this.vs.push(0);
         this.as.push(0);
         this.end = (i + 1) * h;
@@ -150,7 +149,7 @@ class Cruise {
     }
     const p = this.ps[n],
       v = this.vs[n];
-    this.end = this.settled + Math.max(0, ((v > 0 ? this.hi : this.lo) - p) / v);
+    this.end = this.settled + Math.max(0, ((v > 0 ? this.hi : 0) - p) / v);
   }
 
   /** When the curved part ends, seconds in. */
@@ -167,7 +166,7 @@ class Cruise {
     if (t >= this.settled) {
       // the straight line (an end reached in the curve is where it stands)
       if (!v) return [this.ps[last], 0, 0];
-      return t >= this.end ? [v > 0 ? this.hi : this.lo, 0, 0] : [this.ps[last] + v * (t - this.settled), v, 0];
+      return t >= this.end ? [v > 0 ? this.hi : 0, 0, 0] : [this.ps[last] + v * (t - this.settled), v, 0];
     }
     const x = t * CRUISE_HZ,
       i = Math.min(Math.floor(x), last - 1),
@@ -187,8 +186,7 @@ class Cruise {
 type Mode = 'rest' | 'traj' | 'cruise' | 'direct';
 
 export interface MotionHost {
-  /** Bounds of the position. */
-  min(): number;
+  /** The last position; the first is 0. */
   max(): number;
   /** Columns a tap moves. */
   spread(): number;
@@ -234,7 +232,7 @@ export class Motion {
   }
 
   private clamp(x: number) {
-    return Math.max(this.host.min(), Math.min(this.host.max(), x));
+    return Math.max(0, Math.min(this.host.max(), x));
   }
 
   /** Puts the track at col at once. */
@@ -315,7 +313,7 @@ export class Motion {
     if (this.host.reduced()) return;
     this.sync();
     this.cruiseDir = d;
-    this.cruising = new Cruise(this.p, this.v, d, Math.sqrt(this.host.spread()), this.host.min(), this.host.max());
+    this.cruising = new Cruise(this.p, this.v, d, Math.sqrt(this.host.spread()), this.host.max());
     this.t0 = frameNow();
     this.mode = 'cruise';
     this.traj = null;
@@ -367,14 +365,13 @@ export class Motion {
   /** Moves by `dc` columns, with resistance past the ends. */
   directBy(dc: number) {
     if (this.mode !== 'direct') this.directStart();
-    const lo = this.host.min(),
-      hi = this.host.max();
+    const hi = this.host.max();
     // rubber band: past an end the track follows the hand less and less, never further than
     // the band's reach; the hand's own place (the band undone) is what moves, so pulling
     // back retraces the same curve
-    const hand = this.p < lo ? lo - this.unband(lo - this.p) : this.p > hi ? hi + this.unband(this.p - hi) : this.p;
+    const hand = this.p < 0 ? -this.unband(-this.p) : this.p > hi ? hi + this.unband(this.p - hi) : this.p;
     const h = hand + dc;
-    const p = h < lo ? lo - this.band(lo - h) : h > hi ? hi + this.band(h - hi) : h;
+    const p = h < 0 ? -this.band(-h) : h > hi ? hi + this.band(h - hi) : h;
     this.p = p;
     const now = performance.now();
     this.samples.push([now, p]);

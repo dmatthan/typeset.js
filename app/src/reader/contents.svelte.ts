@@ -55,12 +55,6 @@ export class Contents {
     this.r.stage?.focus({ preventScroll: true });
   }
 
-  toggle(tab?: typeof cs.tab) {
-    if (ui.contents && (!tab || tab === cs.tab)) this.close();
-    else if (ui.contents && tab) cs.tab = tab;
-    else this.open(tab);
-  }
-
   /** The bookmarks in the book's order, each where it is now (reading `reader.bookmarks.list`:
    *  a component deriving from this follows them). */
   bookmarks(): BookmarkItem[] {

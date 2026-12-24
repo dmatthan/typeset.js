@@ -297,11 +297,8 @@ export function setOption<K extends keyof Options>(t: Theme, k: K, v: Options[K]
   themes.opts = { ...themes.opts, [t.id]: o };
   kv.set('themeOpts', themes.opts);
 }
-export function resetOptions(t: Theme, k?: keyof Options) {
-  const o = { ...themes.opts[t.id] };
-  if (k) delete o[k];
-  else for (const key of Object.keys(o)) delete (o as any)[key];
-  themes.opts = { ...themes.opts, [t.id]: o };
+export function resetOptions(t: Theme) {
+  themes.opts = { ...themes.opts, [t.id]: {} };
   kv.set('themeOpts', themes.opts);
 }
 

@@ -7,7 +7,7 @@ import { Contents } from '../reader/contents.svelte';
 import { kv } from '../core/kv';
 import { settings } from '../reader/settings.svelte';
 import { resetOptions, setOption, themeById, themes } from '../reader/themes.svelte';
-import { fitStats, resetFitStats, residual } from '../reader/verify';
+import { residual } from '../reader/verify';
 import { ui } from '../state.svelte';
 
 export function reading(core: Core): { reader: Reader; contents: Contents } {
@@ -25,8 +25,6 @@ export function reading(core: Core): { reader: Reader; contents: Contents } {
       setOption,
       resetOptions,
       themeById,
-      fitStats,
-      resetFitStats,
       residual,
     };
   // the colour around the page: at once as the book shows, faded for the large picture

@@ -9,35 +9,16 @@
  *  in one pass and written in another, and columns are layout-contained, so the check
  *  costs one layout of one column.
  *
- *  Every correction is counted (`fitStats`): the tests read it, and a model that needs
- *  correcting often is a model with a gap. */
+ *  A line it corrects has how far it was past its box, in px, as `data-past`, which the tests and
+ *  bench/fidelity.mjs read. */
 
 /** Word spaces may tighten by up to this many em each (justification varies them more). */
 const MAX_WS_EM = 0.12;
 /** Letters may close up by up to this many em each. */
 const MAX_LS_EM = 0.025;
 
-export const fitStats = {
-  columns: 0,
-  lines: 0,
-  fixed: 0,
-  subpx: 0,
-  squeezed: 0,
-  maxPx: 0,
-  shrunk: 0,
-  samples: [] as string[],
-};
-export function resetFitStats() {
-  Object.assign(fitStats, { columns: 0, lines: 0, fixed: 0, subpx: 0, squeezed: 0, maxPx: 0, shrunk: 0, samples: [] });
-  counted.clear();
-}
-/** Lines already counted: a column rebuilt is not a new miss. */
-const counted = new Set<string>();
-
 export function fitColumn(col: HTMLElement, fs: number) {
   const lines = col.querySelectorAll<HTMLElement>('.ln:not(.brk)');
-  fitStats.columns++;
-  fitStats.lines += lines.length;
   // read: which lines are wider than their box, and by how much
   const over: [HTMLElement, number][] = [];
   for (const ln of lines) {
@@ -62,10 +43,8 @@ export function fitColumn(col: HTMLElement, fs: number) {
       return t.width > 0 && (t.left < box.left - 0.5 || t.right > box.right + 0.5);
     };
     for (const el of disp) {
-      for (let i = 0; i < 16 && outside(el); i++) {
+      for (let i = 0; i < 16 && outside(el); i++)
         el.style.fontSize = parseFloat(getComputedStyle(el).fontSize) * 0.95 + 'px';
-        fitStats.shrunk++;
-      }
     }
   }
   // write: spacing first
@@ -73,21 +52,8 @@ export function fitColumn(col: HTMLElement, fs: number) {
   for (const [ln, d0] of over) {
     // a little more than the deficit, so the line ends inside its box, never on its edge
     const d = d0 + 0.25;
-    // an overrun under a quarter pixel cannot be seen: corrected, but not counted as a miss
-    const id = `${col.dataset.col}/${ln.dataset.b}/${ln.dataset.s}`;
-    const fresh = !counted.has(id);
-    counted.add(id);
-    if (fresh) {
-      if (d0 < 0.25) fitStats.subpx++;
-      else fitStats.fixed++;
-    }
-    fitStats.maxPx = Math.max(fitStats.maxPx, +d0.toFixed(2));
-    // a few of the lines the model missed, for diagnosis
+    ln.dataset.past = d0.toFixed(2);
     const text = ln.textContent || '';
-    if (fresh && d0 >= 0.25 && fitStats.samples.length < 12)
-      fitStats.samples.push(
-        `${d0.toFixed(2)}px w=${ln.clientWidth} fit=${ln.style.getPropertyValue('--fit') || 0} spaces=${(text.match(/[ \u00a0]/g) || []).length} ${ln.className}: ${ln.innerHTML.slice(0, 160)}`,
-      );
     const spaces = (text.match(/[ \u00a0]/g) || []).length;
     const chars = [...text].length;
     let left = d;
@@ -110,7 +76,6 @@ export function fitColumn(col: HTMLElement, fs: number) {
     const d = past(ln),
       w = widthOf(ln);
     if (d <= 0) continue;
-    fitStats.squeezed++;
     ln.style.transformOrigin = ln.classList.contains('rtl') ? '100% 0' : '0 0';
     ln.style.transform = `scaleX(${((w - 0.75) / (w + d)).toFixed(4)})`;
   }

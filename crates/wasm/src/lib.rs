@@ -98,6 +98,7 @@ impl Engine {
         self.0.import(bytes, name).map_err(|e| JsError::new(&e))
     }
 
+    /// The same for its chapters `from` to `to`, counted from 1.
     pub fn import_chapters(&mut self, bytes: &[u8], name: &str, from: u32, to: u32) -> Result<String, JsError> {
         self.0.import_chapters(bytes, name, from as usize, to as usize).map_err(|e| JsError::new(&e))
     }
@@ -146,7 +147,7 @@ impl Engine {
         self.0.book_json(id)
     }
 
-    /// Find in book: `[total, phrase, (sec, block, s, e, near) × hits]`.
+    /// Find in book: `[total, phrase, (sec, block, s, e) × hits]`.
     pub fn find(&mut self, id: &str, query: &str, limit: usize) -> Option<Vec<u32>> {
         self.0.find(id, query, limit)
     }

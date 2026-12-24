@@ -5,12 +5,12 @@
 //! language (`assets/hyph/<code>.bin`, hypher's own tries, which scripts/hyph.mjs takes
 //! from a pinned version of the crate).
 
-use std::sync::Arc;
+use std::rc::Rc;
 
 /// One language's patterns.
 #[derive(Clone)]
 pub struct Patterns {
-    data: Arc<[u8]>,
+    data: Rc<[u8]>,
     /// The least letters a word takes to the next line.
     least: usize,
 }

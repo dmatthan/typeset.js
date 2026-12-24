@@ -21,7 +21,6 @@ export interface Calibration {
   appUnits: boolean;
   spaceKern: 0 | 1 | 2;
   linkRuns: boolean;
-  err: number;
 }
 const cache = new Map<string, Calibration>();
 
@@ -77,7 +76,6 @@ export async function calibrate(
     appUnits: best % 3 === 2,
     spaceKern: modes[Math.floor(best / 3)],
     linkRuns,
-    err: e[best] / PROBES.length,
   };
   cache.set(key, res);
   return res;

@@ -19,7 +19,7 @@ ringFollowsKeys();
 const target = document.getElementById('app')!;
 try {
   // (nothing of the reader's is kept unless the page asked for it; the book is, a day: `visited`)
-  await initKV({ memory: !embedOpts.remember });
+  initKV({ memory: !embedOpts.remember });
   // (loaded only once the state is: its modules read their stored settings as they load)
   const { default: Embed } = await import('./ui/Embed.svelte');
   mount(Embed, { target, props: { core: webCore() } });
