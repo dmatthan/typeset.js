@@ -143,8 +143,8 @@ fn is_head(p: &str) -> bool {
 }
 
 /// The paragraphs as chapters. Each heading starts one, and a short line after a heading without a
-/// title is its title. The text before the first heading is an "Opening". Block keys are made from
-/// `file` and each block's place.
+/// title is its title. The text before the first heading is an "Opening". A text that has no
+/// headings is one chapter without a title. Block keys are made from `file` and each block's place.
 fn chapters(paras: &[String], file: u64) -> Vec<Section> {
     let mut ord = 0u64;
     let mut block = |s: &str| {
@@ -176,7 +176,8 @@ fn chapters(paras: &[String], file: u64) -> Vec<Section> {
             continue;
         }
         if sections.is_empty() {
-            sections.push(chapter(String::new(), "1".into(), "Opening".into()));
+            let title = if paras.iter().any(|p| is_head(p)) { "Opening" } else { "" };
+            sections.push(chapter(String::new(), "1".into(), title.into()));
         }
         let b = if doc::is_break(p) { Block::new(0, Kind::Break, String::new(), vec![]) } else { block(p) };
         sections.last_mut().unwrap().blocks.push(b);

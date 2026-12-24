@@ -232,6 +232,23 @@ fn a_text_without_headings_is_cut_into_parts_by_its_length_in_words() {
 }
 
 #[test]
+fn a_long_text_under_one_heading_keeps_it_over_its_first_part() {
+    let long = ("Words of a paragraph. ".repeat(50) + "\n\n").repeat(30);
+    let heads = |txt: &str| -> Vec<[String; 3]> {
+        let b = typeset_ingest::any(txt.as_bytes(), "a.txt").unwrap();
+        b.sections.into_iter().map(|s| [s.part, s.label, s.title]).collect()
+    };
+    let part = |part: &str, label: &str| [part.to_string(), label.to_string(), String::new()];
+    let rest = [part("", "Part 2"), part("", "Part 3")];
+    let named = heads(&format!("THE YELLOW WALLPAPER\n\n{long}"));
+    assert_eq!((&named[0], &named[1..]), (&part("The Yellow Wallpaper", "Part 1"), &rest[..]));
+    // without a heading there is nothing to keep, and a short text has no made-up one
+    let bare = heads(&long);
+    assert_eq!((&bare[0], &bare[1..]), (&part("", "Part 1"), &rest[..]));
+    assert_eq!(heads("Words of a paragraph."), [part("", "")]);
+}
+
+#[test]
 fn a_plain_texts_header_is_only_at_its_start() {
     let txt = "Title: The Interview\nDate: May\nAuthor: B. Writer\n\nHe sat down.\n\nInterviewer: Why?\n\nAuthor: Because it was there.\n\nTitle: a word I dislike.";
     let b = typeset_ingest::any(txt.as_bytes(), "a.txt").unwrap();

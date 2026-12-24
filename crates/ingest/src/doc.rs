@@ -249,8 +249,8 @@ pub(crate) fn finished(source: &[u8], meta: Meta, mut sections: Vec<Section>, wh
         trim_breaks(&mut s.blocks);
     }
     let mut sections = parted(sections);
-    if whole {
-        sections = in_parts(sections);
+    if whole && let Some(only) = sections.pop() {
+        sections = in_parts(only);
     }
     if sections.is_empty() {
         return Err(Error::Empty);
@@ -277,12 +277,11 @@ fn parted(sections: Vec<Section>) -> Vec<Section> {
     let mut key = 0;
     for mut s in sections {
         if !s.blocks.is_empty() {
-            s.part = std::mem::take(&mut part).join(" · ");
+            s.part = joined(&std::mem::take(&mut part));
             key = s.blocks.last().map_or(key, |b| b.key);
             out.push(s);
         } else {
-            let heading = [s.label, s.title].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>();
-            part.extend((!heading.is_empty()).then(|| heading.join(" · ")));
+            part.extend(Some(joined(&[s.label, s.title])).filter(|heading| !heading.is_empty()));
         }
     }
     if let Some(last) = out.last_mut() {
@@ -294,16 +293,22 @@ fn parted(sections: Vec<Section>) -> Vec<Section> {
     out
 }
 
-/// Cuts a text of more than 5,000 words into parts of about 2,600, called "Part 1", "Part 2"… No
-/// part starts with a scene break.
-fn in_parts(sections: Vec<Section>) -> Vec<Section> {
+/// Several names in one line, without the empty ones.
+fn joined(names: &[String]) -> String {
+    let names: Vec<&str> = names.iter().map(String::as_str).filter(|n| !n.is_empty()).collect();
+    names.join(" · ")
+}
+
+/// Cuts a text of more than 5,000 words into parts of about 2,600, called "Part 1", "Part 2"… Its
+/// heading, if it has one, is put over the first. No part starts with a scene break.
+fn in_parts(whole: Section) -> Vec<Section> {
     let words = |b: &Block| typeset_model::words(&b.text);
-    if sections.iter().flat_map(|s| &s.blocks).map(words).sum::<usize>() <= 5000 {
-        return sections;
+    if whole.blocks.iter().map(words).sum::<usize>() <= 5000 {
+        return vec![whole];
     }
     let mut out: Vec<Section> = Vec::new();
     let mut n = 0;
-    for b in sections.into_iter().flat_map(|s| s.blocks) {
+    for b in whole.blocks {
         if out.is_empty() || (n > 2600 && b.kind != Kind::Break) {
             let part = (out.len() + 1).to_string();
             out.push(section(SectionKind::Chapter, format!("Part {part}"), part, String::new()));
@@ -312,5 +317,6 @@ fn in_parts(sections: Vec<Section>) -> Vec<Section> {
         n += words(&b);
         out.last_mut().unwrap().blocks.push(b);
     }
+    out[0].part = joined(&[whole.part, whole.label, whole.title]);
     out
 }
