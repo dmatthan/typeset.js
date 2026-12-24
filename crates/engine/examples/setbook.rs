@@ -1,4 +1,7 @@
-//! cargo run --release -p typeset-engine --example setbook -- book.epub [size] [measure] [rows]
+//! Lays out a whole book with the press alone, and prints the time it takes, the number of lines
+//! and hyphens, and how far the word spaces are stretched:
+//!
+//!     cargo run --release -p typeset-engine --example setbook -- book.epub [size] [measure] [rows]
 use std::time::Instant;
 use typeset_press::{Params, Press, Typeface, Typo};
 
@@ -40,7 +43,7 @@ fn main() {
     let lines: usize = all.iter().map(|l| l.lines.len()).sum();
     let cols: u32 = all.iter().map(|l| l.cols).sum();
     let hyph = all.iter().flat_map(|l| &l.lines).filter(|l| l.flags & typeset_press::flag::HYPH != 0).count();
-    // word-space stretch on justified lines: how far spaces grew beyond their natural width
+    // How far the spaces of justified lines are stretched, as a fraction of their natural width.
     let space = size * 0.2;
     let mut stretch: Vec<f32> = all
         .iter()

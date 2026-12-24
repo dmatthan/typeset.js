@@ -105,14 +105,15 @@ test('a change of size, font or window keeps the old page until the new one is r
     });
 
   // Changes the text size. The page's number may only be the old one or the final one, never an
-  // estimate. A call that lays out the whole book at once takes 500 ms longer here, as on a phone.
+  // estimate. The first call is for the section in view. The calls for the rest take 300 ms longer
+  // here, as on a phone.
   await p.evaluate(() => {
     const core = (window as any).__typeset.reader.core,
       layout = core.layout.bind(core);
     core.layout = (id: string, secs: number[], ...how: unknown[]) =>
-      secs.length
+      secs.length === 1
         ? layout(id, secs, ...how)
-        : new Promise(r => setTimeout(r, 500)).then(() => layout(id, secs, ...how));
+        : new Promise(r => setTimeout(r, 300)).then(() => layout(id, secs, ...how));
   });
   await expect(p.locator('.bar')).toHaveClass(/away/, { timeout: 10_000 });
   const was = await p.locator('.pn').allTextContents();

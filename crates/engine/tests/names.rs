@@ -1,5 +1,5 @@
-//! A file's book is known by what is in the file, without its being read: the browser keeps
-//! books by that name, and does not read again one it has.
+//! The id of a book can be computed from its file without importing it. The browser stores books by
+//! id, and does not import a file again if it has the book.
 use typeset_engine::{Engine, book_id};
 
 #[test]
@@ -16,7 +16,7 @@ fn a_book_has_the_id_its_file_said_it_would() {
         seen += 1;
     }
     assert!(seen > 3);
-    // (text in another encoding, too: the file's own bytes, not what they were read as)
+    // The id depends on the bytes of the file, also if the text is in another encoding.
     for (bytes, name) in
         [(&b"Caf\xe9.\n\nMore."[..], "a.txt"), (b"\xef\xbb\xbf# One\n\nText.\n\n# Two\n\nText.", "a.md")]
     {

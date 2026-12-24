@@ -281,6 +281,20 @@ test('an invalid attribute value is ignored, and the console says what is valid'
     ).toHaveLength(1);
 });
 
+test('the last page has the link of end-href, with a default text or up to 60 characters', async ({ page: p }) => {
+  const link = p.frameLocator('typeset-book iframe').locator('.co-way a');
+  const atEnd = async (attrs: string) => {
+    await show(p, `chapters="1" end-href="/shop?a=1&amp;b=2" ${attrs}`);
+    await p.evaluate(() => (document.querySelector('typeset-book') as any).goTo({ at: 1 }));
+    await expect(link).toBeVisible();
+    expect(new URL((await link.getAttribute('href'))!).href).toBe(new URL('/shop?a=1&b=2', p.url()).href);
+    return link.textContent();
+  };
+  expect(await atEnd('')).toBe('Continue reading');
+  const long = 'Buy the whole book, in paper or as an EPUB, from the shop in our village';
+  expect(await atEnd(`end-label="${long}"`)).toBe(long.slice(0, 60));
+});
+
 test('<typeset-open>, open() and <typeset-library> take the same settings', async ({ page: p }) => {
   await hostPage(p, `<typeset-open src="${BOOK}" start="3" size="2"><button id="go">Read</button></typeset-open>`);
   await p.locator('#go').click();

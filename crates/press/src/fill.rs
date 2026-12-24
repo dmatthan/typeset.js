@@ -1,6 +1,6 @@
-//! Column filling: a section's paragraphs, broken into lines, poured into columns of
-//! a fixed number of rows. All vertical space is whole rows, so every column bottom
-//! lines up.
+//! Breaks a section's blocks into lines and places the lines in columns with a fixed number of
+//! rows. All vertical space is a whole number of rows, so the lines of all columns are at the same
+//! heights.
 
 use crate::brk::{Shape, break_lines};
 use crate::hyph::Patterns;
@@ -11,18 +11,20 @@ use typeset_model::{Block, Image, Kind, Section, style};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Params {
-    /// Size, weights, spacing and axes.
+    /// Size, weights, spacing and font axes.
     pub typo: Typo,
     /// Column width in px.
     pub measure: f32,
-    /// Rows per column.
+    /// Rows in a column.
     pub rows: u32,
-    /// Rows the chapter head takes at the top of a chapter's first column.
+    /// Rows of the reader's own chapter head, at the top of the chapter's first column. The reader
+    /// sets its own head if the book gives none.
     pub head_rows: u32,
-    /// Height of a row in px (images are fitted to whole rows).
+    /// Row height in px. An image takes a whole number of rows.
     pub lh: f32,
-    /// The renderer shapes each inline element on its own, so kerning does not cross a
-    /// link's edge (WebKit; Chromium shapes across). Calibration finds out.
+    /// Whether the browser shapes each inline element on its own, so that there is no kerning
+    /// across the edge of a link. WebKit does and Chromium does not. app/src/reader/calibrate.ts
+    /// measures it.
     pub link_runs: bool,
     pub justify: bool,
     pub hyphenate: bool,
@@ -37,35 +39,39 @@ pub mod flag {
     pub const BREAK: u16 = 128;
     /// First line of its block.
     pub const FIRST: u16 = 256;
-    /// The first line of a list's item: its mark hangs before it.
+    /// First line of a list item, whose marker is drawn before it.
     pub const BULLET: u16 = 512;
-    /// An image: `x`, `avail` and `natural` are its left, width and height in px, and
-    /// `spaces` the rows it spans; the rows after it are `IMAGE_ROW` lines.
+    /// The first row of an image. `x`, `avail` and `natural` are the left edge, width and height of
+    /// the image in px, and `spaces` is the number of rows it takes. Its other rows are `IMAGE_ROW`
+    /// lines.
     pub const IMAGE: u16 = 1024;
     pub const IMAGE_ROW: u16 = 2048;
-    /// A line of a table cell (set ragged at `x` within the cell's width).
+    /// A line of a table cell, ragged right. `x` and `avail` are the left edge and width of the
+    /// cell.
     pub const CELL: u16 = 4096;
-    /// On the same grid row as the line before it (the cells of a table row).
+    /// On the same row of the grid as the line before it. The cells of a table row are set like
+    /// this.
     pub const SAME_ROW: u16 = 8192;
-    /// A table's rule: a hairline across `avail` at the top of its row.
+    /// A hairline at the top of its row, `avail` px wide: between the rows of a table, or the rule
+    /// that a book draws as a section break.
     pub const RULE: u16 = 16384;
-    /// Set at its own size, in `spaces` (sixteenths of a px) instead of a count of spaces:
-    /// preformatted text (in the monospaced face), and the cells of a table set smaller to
-    /// fit the measure.
+    /// The line has its own type size, and `spaces` is that size in sixteenths of a px instead of
+    /// the number of spaces. Used for preformatted text, which is in the monospaced face, and for a
+    /// table that is set smaller to fit the measure.
     pub const SIZED: u16 = 32768;
 }
 
-/// One set line, positioned on the column grid.
+/// A line with its place on the grid of columns and rows.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PLine {
     pub col: u32,
     pub row: u32,
-    /// Block index within the section.
+    /// Index of the block in the section.
     pub block: u32,
-    /// UTF-16 range in the block text.
+    /// UTF-16 range in the block's text.
     pub s: u32,
     pub e: u32,
-    /// Left offset and available width, px.
+    /// Left edge and available width, in px.
     pub x: f32,
     pub avail: f32,
     pub natural: f32,
@@ -77,31 +83,32 @@ pub struct PLine {
 pub struct SectionLayout {
     pub cols: u32,
     pub lines: Vec<PLine>,
-    /// The rows the chapter's head takes at the top of its first column (none for front
-    /// matter): the text begins on the row after it.
+    /// The rows that the chapter's head takes at the top of the first column, 0 for front matter.
+    /// The text starts on the next row.
     pub head_rows: u32,
 }
 
-/// Paragraph-level result before filling: lines plus the rules for placing them.
+/// The lines of a paragraph, and the rules for placing them in columns. The spaces are in rows.
 pub(crate) struct Para {
     pub(crate) lines: Vec<PLine>,
     pub(crate) space_before: u32,
     pub(crate) space_after: u32,
     pub(crate) keep_with_next: bool,
-    /// Never split: a picture, a break, preformatted text, a table's row.
+    /// The paragraph is kept in one column if it fits in one: a picture, a section break,
+    /// preformatted text, a row of a table.
     pub(crate) whole: bool,
 }
 
 const EM_INDENT: f32 = 1.3;
-/// Between a list item's mark and its text. Must match the CSS (`.bul`).
+/// The gap between a list item's marker and its text, in em. Must match the CSS (`.bul`).
 const MARK_GAP: f32 = 0.45;
 const EM_QUOTE: f32 = 1.4;
 const EM_VERSE: f32 = 1.2;
 const EM_VERSE_HANG: f32 = 1.3;
 
-/// A block's style spans, with `add` styles. When the renderer shapes each inline element
-/// on its own (`Params::link_runs`: WebKit), spans are also cut at link edges, so text on
-/// either side is measured apart, as it will be drawn (no kerning across the edge).
+/// A block's style spans, with the `add` styles added to each. With `link_runs`, spans are also cut
+/// at the edges of links, so that the text on the two sides is measured separately, as the browser
+/// draws it (see `Params::link_runs`).
 pub(crate) fn spans_with(b: &typeset_model::Block, add: u8, link_runs: bool) -> Vec<(usize, usize, u8)> {
     let mut out: Vec<(usize, usize, u8)> = b.spans().map(|(s, e, st)| (s, e, st | add)).collect();
     if link_runs && !b.links.is_empty() {
@@ -122,14 +129,14 @@ pub(crate) fn spans_with(b: &typeset_model::Block, add: u8, link_runs: bool) -> 
     out
 }
 
-/// The styles of `s..e` of a text, counted from its start.
+/// The spans of `s..e`, with offsets from `s`.
 pub(crate) fn spans_within(spans: &[(usize, usize, u8)], s: usize, e: usize) -> Vec<(usize, usize, u8)> {
     spans_of(spans, s, e).iter().map(|&(a, z, st)| (a.max(s) - s, z.min(e) - s, st)).collect()
 }
 
-/// Lines from the line breaker placed in a block: at `x.0` the first, `x.1` the rest, their
-/// UTF-16 range from `base` in its text, with `flags` (the first marked as the block's start,
-/// a bullet only on it).
+/// The breaker's lines as lines of a block. The first is at `x.0` and the others at `x.1`. `base`
+/// is the offset in the block at which the broken text starts. All lines get `flags`, except that
+/// only the first line of the block keeps `BULLET`. That line also gets `FIRST`.
 fn place_lines(
     lines: Vec<crate::brk::Line>,
     cur: &mut U16Cursor,
@@ -154,22 +161,23 @@ fn place_lines(
             f &= !flag::BULLET;
         }
         let (s, e) = (cur.at(base + l.s as usize), cur.at(base + l.e as usize));
-        // (what hangs is in the margins: the line's box reaches out to hold it)
+        // The line's box is widened by what hangs at its two ends.
         let (start, end) = l.hang;
         let (x, avail) = (x - start, measure - x + start + end);
         PLine { col: 0, row: 0, block, s, e, x, avail, natural: l.natural, spaces: l.spaces, flags: f }
     })
 }
 
-/// A line that holds no text: an image's further rows, a break's, a rule.
+/// A line without text: a row of an image after the first, a section break, or a rule.
 pub(crate) fn bare(block: u32, x: f32, avail: f32, flags: u16) -> PLine {
     PLine { col: 0, row: 0, block, s: 0, e: 0, x, avail, natural: 0.0, spaces: 0, flags }
 }
 
-/// An image fitted to the measure and to a column, rounded up to whole rows, centred: its
-/// first row holds it (its size, and the rows it spans), the rest are kept for it.
+/// An image, centred, and scaled down if it is larger than the measure or the column. Its height is
+/// rounded up to whole rows. The first line has the size of the image and its number of rows, and
+/// the other lines reserve those rows.
 fn set_image(b: &Block, bi: u32, images: &[Image], p: &Params) -> Para {
-    // (a column of one row: the picture has it)
+    // The greatest height in rows: one fewer than the column has, and at least one.
     let most = p.rows.max(2) - 1;
     let (iw, ih) = b
         .image
@@ -201,8 +209,9 @@ fn set_image(b: &Block, bi: u32, images: &[Image], p: &Params) -> Para {
     Para { lines, space_before: 1, space_after: 1, keep_with_next: false, whole: true }
 }
 
-/// A break: two rows, the reader's mark on the first, or the rule its book draws between
-/// them (at its width and place, drawn as a table's rule is, at the second's top).
+/// A section break, which takes two rows. The reader's own mark is on the first. If the book draws
+/// a rule instead, it is at the top of the second, with the width and alignment that the book
+/// gives.
 fn set_break(b: &Block, bi: u32, p: &Params) -> Para {
     let lines = match b.rule {
         Some(r) => {
@@ -222,8 +231,8 @@ fn set_break(b: &Block, bi: u32, p: &Params) -> Para {
     Para { lines, space_before: 0, space_after: 0, keep_with_next: false, whole: true }
 }
 
-/// Verse: each of its lines broken on its own, ragged and unhyphenated, indented, and hung
-/// further where it wraps.
+/// Verse. Each of its lines is broken separately, ragged right and without hyphenation. The lines
+/// are indented, and where one wraps, its continuation is indented further.
 fn set_verse(m: &mut Measurer, b: &Block, bi: u32, p: &Params) -> Para {
     let em = p.typo.size;
     let (x1, x2) = (EM_VERSE * em, (EM_VERSE + EM_VERSE_HANG) * em);
@@ -247,14 +256,14 @@ fn set_verse(m: &mut Measurer, b: &Block, bi: u32, p: &Params) -> Para {
     Para { lines, space_before: 1, space_after: 1, keep_with_next: false, whole: false }
 }
 
-/// How far each list item is set in, px (0 for what is none): a step for each list it is in,
-/// wide enough for the widest mark of that list, which hangs in it. All of them at most half
-/// the measure.
+/// The indent of each block in px, which is 0 for a block that is not a list item. An item is
+/// indented by one step for each list it is in. The step is the width of the list's widest marker
+/// plus the gap after it, and at least `EM_INDENT`. The total is at most half the measure.
 fn list_indents(m: &mut Measurer, blocks: &[Block], p: &Params) -> Vec<f32> {
     let em = p.typo.size;
     let mut out = vec![0.0; blocks.len()];
-    // stretches of blocks in one list, and how deep it is: each adds its step, and what is
-    // deeper in it is a stretch of its own
+    // A stack of ranges of blocks, each with a depth. Every run of items at that depth or deeper is
+    // indented by one step. A run with deeper items is pushed again for the next depth.
     let depth = |b: &Block| (b.kind == Kind::Li).then(|| b.listed().0);
     let mut lists: Vec<(std::ops::Range<usize>, u8)> = vec![(0..blocks.len(), 0)];
     while let Some((range, at)) = lists.pop() {
@@ -283,7 +292,7 @@ fn list_indents(m: &mut Measurer, blocks: &[Block], p: &Params) -> Vec<f32> {
     out
 }
 
-/// Sets one section's paragraphs into lines (no columns yet).
+/// Breaks the blocks of a section into lines, without placing them in columns.
 fn set_paras(
     m: &mut Measurer,
     mono: &mut Mono,
@@ -294,13 +303,13 @@ fn set_paras(
 ) -> Vec<Para> {
     let em = p.typo.size;
     let mut out: Vec<Para> = Vec::with_capacity(sec.blocks.len());
-    // (the house's indent: none after a head, a break or anything but a paragraph, or at the start)
+    // The reader's own indent applies only to a paragraph that follows another paragraph.
     let mut no_indent = true;
     let indents = list_indents(m, &sec.blocks, p);
     for (bi, b) in sec.blocks.iter().enumerate() {
         let hung = indents[bi];
         let bi = bi as u32;
-        // a block of text broken over the measure, at `x` (first line, the rest)
+        // Breaks the block's text. `x` is the indent of the first line and of the other lines.
         let text = |m: &mut Measurer, add: u8, x: (f32, f32), sh: (bool, bool), lang: Option<&Patterns>, flags: u16| {
             let (justify, hyphenate) = sh;
             let sh = Shape {
@@ -346,30 +355,31 @@ fn set_paras(
                 let (add, f) = match b.kind {
                     Kind::Attrib => (0, flag::RIGHT),
                     Kind::Sign => (style::SMALLCAPS, flag::RIGHT),
-                    // (centred as the publisher centred it; italic only where its text is)
+                    // Centred text has only the styles that the book gives it.
                     _ => (0, flag::CENTER),
                 };
                 let spaced = u32::from(b.kind == Kind::Center);
                 Para { space_before: spaced, space_after: spaced, ..text(m, add, (0.0, 0.0), (false, false), None, f) }
             }
             Kind::P | Kind::Q | Kind::Li => {
-                // (a paragraph its book sets ragged apart from a justified text stays so)
+                // A paragraph that the book sets ragged in a justified text stays ragged.
                 let justify = p.justify && !b.set.is_some_and(|s| s.ragged);
-                // (its space above in whole rows: half a row or more is one)
+                // The space above is rounded to whole rows, so half a row becomes one.
                 let above = b.set.map_or(0, |s| (s.above * em / p.lh).round() as u32);
                 let (x1, x2, f) = match (b.kind, b.set) {
                     (Kind::Q, _) => (EM_QUOTE * em, EM_QUOTE * em, 0),
                     (Kind::Li, _) => (hung, hung, flag::BULLET),
-                    // a paragraph as its book sets it
+                    // The indent that the book gives.
                     (_, Some(s)) => (s.indent * em, 0.0, 0),
-                    // the house's: indented unless it follows a head, a break or the start
+                    // The reader's own indent, if the book gives none.
                     _ => (if no_indent { 0.0 } else { EM_INDENT * em }, 0.0, 0),
                 };
                 Para { space_before: above, ..text(m, 0, (x1, x2), (justify, p.hyphenate), lang, f) }
             }
         };
         no_indent = b.kind != Kind::P;
-        // attribution belongs with its verse: move the verse's space after past it
+        // An attribution is kept with the verse before it, and the space after the verse is moved
+        // to after the attribution.
         if b.kind == Kind::Attrib
             && let Some(prev) = out.last_mut()
             && prev.space_after > 0
@@ -385,9 +395,11 @@ fn set_paras(
     out
 }
 
-/// The rows a paragraph kept with the next needs: its own and two more, or, if that is
-/// more, the space after it and all of a next kept whole, or what the next needs if it is
-/// kept with its own. (Where all that is more than a column, two rows must do.)
+/// The rows needed to keep the first paragraph with the next one: its height, the space between
+/// them, and two rows of the next, or all rows of a next that is not split. If the next is itself
+/// kept with the one after it, that one is counted in the same way. The result is at least the
+/// first paragraph's height plus two rows. If the total is more than a column has, the result is
+/// that minimum.
 fn with_next(paras: &[Para], rows: u32) -> u32 {
     let height = |p: &Para| p.lines.iter().filter(|l| l.flags & flag::SAME_ROW == 0).count() as u32;
     let mut need = 0;
@@ -406,7 +418,7 @@ fn with_next(paras: &[Para], rows: u32) -> u32 {
     if need > rows { least } else { need.max(least) }
 }
 
-/// Pours paragraphs into columns.
+/// Places paragraphs in columns.
 fn pour(paras: Vec<Para>, p: &Params, head_rows: u32) -> SectionLayout {
     let rows = p.rows.max(1);
     let mut col = 0u32;
@@ -418,7 +430,8 @@ fn pour(paras: Vec<Para>, p: &Params, head_rows: u32) -> SectionLayout {
         let gap = para.space_before.max(pending_after);
         pending_after = para.space_after;
         if row > 0 && gap > 0 {
-            // a gap the head or column start already provides is not added again
+            // The space above a paragraph is dropped at the top of a column and directly below the
+            // head.
             if !(head_rows > 0 && col == 0 && row == head_rows) {
                 row += gap;
             }
@@ -427,7 +440,8 @@ fn pour(paras: Vec<Para>, p: &Params, head_rows: u32) -> SectionLayout {
             col += 1;
             row = 0;
         }
-        // a group is the lines that share a grid row (a table row's cells); for prose, one line
+        // A group is the lines on one row of the grid: the cells of a table row, or one line of
+        // prose.
         let mut groups: Vec<std::ops::Range<usize>> = Vec::new();
         for (j, l) in para.lines.iter().enumerate() {
             if l.flags & flag::SAME_ROW != 0 && !groups.is_empty() {
@@ -437,7 +451,7 @@ fn pour(paras: Vec<Para>, p: &Params, head_rows: u32) -> SectionLayout {
             }
         }
         let total = groups.len() as u32;
-        // kept whole only if it can be: taller than a column, it splits like prose
+        // A paragraph taller than a column is split, even if it would otherwise be kept whole.
         let whole = para.whole && total <= rows;
         let rem = rows - row;
         if whole && total > rem {
@@ -453,11 +467,13 @@ fn pour(paras: Vec<Para>, p: &Params, head_rows: u32) -> SectionLayout {
             let rem = (rows - row) as usize;
             let mut k = left.len().min(rem);
             if k < left.len() {
-                // orphan: one line alone at a column foot moves on with the rest
+                // No orphans: if only the first line fits at the foot of a column, it moves to the
+                // next column.
                 if k == 1 && row > 0 {
                     k = 0;
                 }
-                // widow: leave at least two lines for the next column
+                // No widows: the last line does not go to the next column alone, unless only two
+                // lines fit in this one.
                 if left.len() - k == 1 && k >= 3 {
                     k -= 1;
                 }
@@ -482,7 +498,7 @@ fn pour(paras: Vec<Para>, p: &Params, head_rows: u32) -> SectionLayout {
     SectionLayout { cols: cols.max(1), lines, head_rows }
 }
 
-/// Sets a section's paragraphs and pours them into columns under a head of `head_rows`.
+/// Breaks a section into lines and places them in columns, below a head of `head_rows` rows.
 pub fn layout_section(
     m: &mut Measurer,
     mono: &mut Mono,
@@ -507,7 +523,7 @@ mod tests {
         Typeface::single(files.iter().map(|f| std::fs::read(format!("{d}{f}")).unwrap()).collect()).unwrap()
     }
 
-    /// The press as these tests set text: 19 px on rows of 28, `measure` wide.
+    /// The parameters of these tests: type of 19 px on rows of 28 px, at the given measure.
     fn params(measure: f32) -> Params {
         Params {
             typo: Typo::plain(19.0, false),
@@ -521,12 +537,12 @@ mod tests {
         }
     }
 
-    /// Words measured in Literata at `p`'s size.
+    /// A measurer with Literata at the size in `p`.
     fn literata(p: &Params) -> Measurer {
         Measurer::new(&face(&["Literata.ttf"]), p.typo, "en")
     }
 
-    /// A chapter of one block.
+    /// A chapter with one block.
     fn alone(block: Block) -> Section {
         Section {
             kind: SectionKind::Chapter,
@@ -539,8 +555,8 @@ mod tests {
         }
     }
 
-    /// A block of preformatted text set alone, in a measure of 400 px; the monospaced face
-    /// it was set in, to measure with.
+    /// The layout of a block of preformatted text on its own, at a measure of 400 px. Also returns
+    /// the parameters and the monospaced face, to measure with.
     fn preformatted(text: &str) -> (SectionLayout, Params, Mono) {
         let p = params(400.0);
         let mut mono = Mono::new(Some(face(&["JetBrainsMono.ttf"])));
@@ -564,20 +580,21 @@ mod tests {
         let text = "  Lat.    Summer   Winter\n\n  50 N      15.2     3.1\n".to_string() + &"0123456789 ".repeat(20);
         let (lay, p, _) = preformatted(&text);
         let pre: Vec<&PLine> = lay.lines.iter().filter(|l| l.flags & flag::SIZED != 0).collect();
-        // one size for the whole block: too long a line for any size wraps rather than shrinks past
-        // 0.55 em
+        // The whole block has one size. The long line wraps, because the size does not go below
+        // 0.55 em.
         let size = pre[0].spaces as f32 / 16.0;
         assert!(pre.iter().all(|l| l.spaces == pre[0].spaces));
         assert!((19.0 * 0.55..=19.0 * 0.82).contains(&size), "{size}");
         assert!(pre.iter().all(|l| l.natural <= l.avail), "{:?}", pre.iter().map(|l| l.natural).collect::<Vec<_>>());
-        // the source lines and the blank one survive, and the long one wraps into several
+        // Each source line is there, the empty one too, and the long one takes several lines.
         let u16s: Vec<u16> = text.encode_utf16().collect();
         let got: Vec<String> =
             pre.iter().map(|l| String::from_utf16(&u16s[l.s as usize..l.e as usize]).unwrap()).collect();
         assert_eq!(got[0], "  Lat.    Summer   Winter");
         assert_eq!(got[1], "");
         assert!(got.len() >= 5, "{got:?}");
-        // wrapped at spaces (which go, as at any line's end), whole numbers kept, hung
+        // The long line wraps at its spaces, which are dropped at the end of a line. No number is
+        // divided, and the lines after the first are indented.
         assert_eq!(got[3..].join(" ").trim_end(), "0123456789 ".repeat(20).trim_end());
         assert!(got[3..].iter().all(|l| l.trim_end().split(' ').all(|n| n == "0123456789")));
         assert!(pre[3].x == 0.0 && pre[4..].iter().all(|l| l.x > 0.0 && l.x + l.avail <= p.measure + 0.01));
@@ -586,15 +603,15 @@ mod tests {
 
     #[test]
     fn a_long_unbroken_preformatted_line_is_cut_in_few_measurements() {
-        // minified code or base64: one line, no spaces, far wider than any measure. Each
-        // piece's end is searched for, not walked back to a character at a time (which
-        // shaped every prefix of the line: minutes, and a cache entry each)
+        // Minified code or base64: one line without spaces, far wider than any measure. The end of
+        // each piece is found by a search. Going back one character at a time would shape every
+        // prefix of the line, which takes minutes, and cache each of them.
         let text = "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo".repeat(400);
         let t = std::time::Instant::now();
         let (lay, _, mut mono) = preformatted(&text);
         assert!(t.elapsed().as_secs_f32() < 2.0, "{:?}", t.elapsed());
         let pre: Vec<&PLine> = lay.lines.iter().filter(|l| l.flags & flag::SIZED != 0).collect();
-        // every piece fits, and is as long as fits: one more character would not
+        // Every piece fits, and with one more character it would not.
         assert!(pre.iter().all(|l| l.natural <= l.avail));
         let u16s: Vec<u16> = text.encode_utf16().collect();
         let size = pre[0].spaces as f32 / 16.0;
@@ -605,7 +622,7 @@ mod tests {
         assert_eq!(pre.iter().map(|l| (l.e - l.s) as usize).sum::<usize>(), u16s.len());
     }
 
-    /// A chapter of one table of `cols` columns (rows by '\n', cells by '\t').
+    /// A chapter with one table of `cols` columns. In `text`, '\n' separates rows and '\t' cells.
     fn table(text: &str, cols: u32) -> Section {
         alone(Block {
             table: Some(typeset_model::TableShape { cols, header_rows: 0, spans: vec![] }),
@@ -618,7 +635,8 @@ mod tests {
         let p = params(560.0);
         let mut m = literata(&p);
         let mut mono = Mono::default();
-        // six columns whose widest words fill more than the measure at 19 px, less at 15
+        // The widest words of the six columns are together wider than the measure at 19 px, but not
+        // at 15 px.
         let row = "Temperature\tPressure\tHumidity\tVisibility\tDirection\tVelocity";
         let wide = table(&format!("{row}\n1\t2\t3\t4\t5\t6"), 6);
         let lay = layout_section(&mut m, &mut mono, &wide, &[], &p, None, 0);
@@ -626,10 +644,10 @@ mod tests {
         assert!(cells.iter().all(|l| l.flags & flag::SIZED != 0));
         let size = cells[0].spaces as f32 / 16.0;
         assert!(size < 19.0 && size >= (19.0f32 * 0.75).ceil() && size.fract() == 0.0, "{size}");
-        // smaller, every word stays whole: twelve cells, twelve lines
+        // At the smaller size no word is broken: twelve cells give twelve lines.
         assert_eq!(cells.len(), 12);
         assert!(cells.iter().all(|l| l.natural <= l.avail + 0.01 && l.x + l.avail <= p.measure + 0.01));
-        // a table that fits is set at the text's size
+        // A table that fits is set at the size of the text.
         let narrow = table("One\tTwo\nThree\tFour", 2);
         let lay = layout_section(&mut m, &mut mono, &narrow, &[], &p, None, 0);
         assert!(lay.lines.iter().all(|l| l.flags & flag::SIZED == 0));

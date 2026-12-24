@@ -1,7 +1,7 @@
-//! A character taken apart (Unicode's compatibility decomposition: a letter and its accents, a
-//! ligature's letters), for find. The browser has the tables for it, a twentieth of the
-//! engine every reader would download, so in one it is asked; elsewhere a crate does it. (The two
-//! differ only in characters newer than the browser.)
+//! Compatibility decomposition of a character (Unicode's NFKD: a letter and its accents, the
+//! letters of a ligature), for searching. In the browser, `String.prototype.normalize` does it,
+//! because the tables would add a twentieth to the size of the engine. Other builds use a crate.
+//! The two differ only in characters that are newer than the browser.
 
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn apart(c: char) -> String {

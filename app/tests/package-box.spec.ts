@@ -111,7 +111,7 @@ test("a book's text is 13 px in its box and 16 px when it fills the window", asy
   await expect.poll(type).toBe(13);
 });
 
-test("by default a box has the size of one page or two; the page's CSS can change it", async ({ page: p }) => {
+test("by default a box has the size of one to three pages; the page's CSS can change it", async ({ page: p }) => {
   const size = async (w: number, h: number, attrs = '', css = '') => {
     await p.setViewportSize({ width: w, height: h });
     await hostPage(
@@ -125,6 +125,7 @@ test("by default a box has the size of one page or two; the page's CSS can chang
   };
   expect(await size(1280, 900, 'start="2"')).toEqual({ x: 390, width: 500, height: 650, pages: 1 });
   expect(await size(1280, 900, 'start="2" columns="2"')).toEqual({ x: 140, width: 1000, height: 650, pages: 2 });
+  expect(await size(1700, 900, 'start="2" columns="3"')).toEqual({ x: 100, width: 1500, height: 650, pages: 3 });
   // A laptop's low window, a phone, and a phone held sideways.
   expect(await size(1280, 720)).toMatchObject({ width: 500, height: 612 });
   expect(await size(390, 844)).toMatchObject({ x: 0, width: 390, height: 650 });
