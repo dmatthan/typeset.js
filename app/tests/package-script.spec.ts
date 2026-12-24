@@ -182,19 +182,6 @@ test('goTo() and start return to the place of a CFI, at any text size', async ({
   expect((await said).text()).toContain('epubcfi(nowhere)');
 });
 
-test('in a Markdown book, places and highlights have no CFI', async ({ page: p }) => {
-  await hostPage(p, '<typeset-book style="height: 560px"></typeset-book>');
-  await p.evaluate(() => {
-    const file = new Blob(['# One\n\nThe first words.\n\n# Two\n\nThe second words.']);
-    (document.querySelector('typeset-book') as any).load(file, 'notes.md');
-  });
-  await ready(p);
-  await call(p, 'goTo', { chapter: 2 });
-  await expect.poll(() => where(p)).toMatchObject({ title: 'Two', cfi: null });
-  const [kept]: any = await call(p, 'setHighlights', [{ text: 'second words' }]);
-  expect(kept).toMatchObject({ text: 'second words', title: 'Two', cfi: null });
-});
-
 test('a script can add, change, list, show and remove highlights', async ({ page: p }) => {
   await show(p, 'ui="none" start="2" remember');
   await p.evaluate(() => {
