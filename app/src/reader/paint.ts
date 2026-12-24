@@ -4,7 +4,8 @@
  *  A style that reached the page before its text did drew the lines already shown in a
  *  face, size or spacing they were not set for. */
 import { FADE, type Metrics } from './geometry';
-import { uiPalette, type Palette, type Resolved } from './themes.svelte';
+import type { Resolved } from './themes.svelte';
+import { uiPalette, type Palette } from './palette';
 
 export type Vars = Record<string, string>;
 

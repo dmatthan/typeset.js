@@ -1,7 +1,6 @@
-# One of Playwright's browsers at the version app/package-lock.json installs, kept between
-# runs, with the packages of the system libraries it needs. Needs `npm --prefix app ci` first.
+# Needs `npm --prefix app ci` first.
 name: Browser
-description: A Playwright browser, cached by Playwright's version.
+description: Installs one of Playwright's browsers and the system packages it needs, from a cache.
 inputs:
   browser:
     description: chromium, firefox or webkit.
@@ -12,14 +11,13 @@ runs:
     - id: version
       shell: bash
       run: echo "playwright=$(node -p "require('./app/node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-    # (the packages too: Ubuntu's mirror is at times so slow that they take the job's half hour)
+    # The system packages are cached too, because Ubuntu's mirror is sometimes very slow.
     - uses: actions/cache@v6
       with:
         path: |
           ~/.cache/ms-playwright
           ~/.cache/apt-packages
         key: browser-${{ runner.os }}-${{ steps.version.outputs.playwright }}-${{ inputs.browser }}
-    # (what is cached is not downloaded again, unless Ubuntu has a newer one)
     - shell: bash
       env: { BROWSER: "${{ inputs.browser }}" }
       run: |
@@ -27,4 +25,4 @@ runs:
         mkdir -p "$packages"
         printf 'Dir::Cache::archives "%s";\nAPT::Keep-Downloaded-Packages "true";\n' "$packages" | sudo tee /etc/apt/apt.conf.d/99keep >/dev/null
         npx --prefix app playwright install --with-deps "$BROWSER"
-        sudo rm -rf "$packages/partial" "$packages/lock" # (apt's own, not readable by the cache)
+        sudo rm -rf "$packages/partial" "$packages/lock" # not readable by the cache action

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# volumen.page, built into site/dist: the reader as the package has it (app/, the engine built
-# first: scripts/build-wasm.sh), and the site's own pages (site/public) beside it.
-#   scripts/site.sh
+# Builds the website into site/dist: the reader (app/) and the site's own pages (site/public). Needs the
+# engine built (scripts/build-wasm.sh).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 (cd app && npx vite build --outDir ../site/dist --logLevel warn)

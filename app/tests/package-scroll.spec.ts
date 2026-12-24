@@ -2,7 +2,7 @@
  *  bigger than its box, both are the book's again. And a book not yet scrolled to. */
 import type { Page } from '@playwright/test';
 import { expect, test } from './base';
-import { fullButton, heardOf, hostPage, ready } from './page';
+import { fullButton, heardOf, hostPage, place, ready, readerFrame } from './page';
 
 const BOOK = '<typeset-book src="/books/meditations.epub" style="height: 500px"></typeset-book>';
 /** The book with 600 px of page above it and plenty below. */
@@ -14,13 +14,13 @@ const open = async (p: Page) => {
   await p.evaluate(() => (document.querySelector('typeset-book') as any).goTo({ at: 0.3 }));
   await expect.poll(() => page(p)).toBeGreaterThan(20);
 };
-const place = (p: Page) =>
-  p
-    .frameLocator('typeset-book iframe')
-    .getByRole('slider', { name: 'Place in the book' })
-    .getAttribute('aria-valuetext')
-    .then(t => (/^Page (\d+) of (\d+)/.exec(t ?? '') ?? []).slice(1).map(Number));
-const page = async (p: Page) => (await place(p))[0];
+/** The page in view, and the number of pages. */
+const pages = async (p: Page) =>
+  /^Page (\d+) of (\d+)/
+    .exec(await place(p))!
+    .slice(1)
+    .map(Number);
+const page = async (p: Page) => (await pages(p))[0];
 const scrolled = (p: Page) => p.evaluate(() => scrollY);
 const middle = async (p: Page) => {
   const b = (await p.locator('typeset-book').boundingBox())!;
@@ -67,11 +67,11 @@ test("a trackpad's scroll that wavers sideways goes on scrolling, and turns noth
 
 test('filling the window, the wheel turns the book; back in its box it scrolls the page again', async ({ page: p }) => {
   await open(p);
-  const [, pages] = await place(p);
+  const [, count] = await pages(p);
   await fullButton(p, 'Expand');
   await p.mouse.move(640, 400);
   // (its pages are other ones there, two side by side)
-  await expect.poll(async () => (await place(p))[1]).not.toBe(pages);
+  await expect.poll(async () => (await pages(p))[1]).not.toBe(count);
   const wide = await page(p);
   await p.mouse.wheel(0, 120);
   await expect.poll(() => page(p)).toBe(wide + 1);
@@ -79,7 +79,7 @@ test('filling the window, the wheel turns the book; back in its box it scrolls t
   await expect(p.frameLocator('typeset-book iframe').locator('.bar')).toHaveClass(/away/);
   await fullButton(p, 'Close');
   await expect.poll(() => scrolled(p)).toBe(500);
-  await expect.poll(async () => (await place(p))[1]).toBe(pages);
+  await expect.poll(async () => (await pages(p))[1]).toBe(count);
   const then = await page(p);
   await p.mouse.move(...(await middle(p)));
   await p.mouse.wheel(0, 120);
@@ -107,7 +107,7 @@ test.describe('a finger', () => {
   }) => {
     await open(p);
     const at = await page(p);
-    const fr = p.frames().find(f => f.url().includes('embed.html'))!;
+    const fr = readerFrame(p);
     const selected = () => fr.evaluate(() => getSelection()!.toString().length);
     await fr.evaluate(() => {
       const ln = [...document.querySelectorAll('.col .ln[data-b]')].find(e => {

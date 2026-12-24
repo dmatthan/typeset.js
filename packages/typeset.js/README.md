@@ -348,7 +348,8 @@ cover read from the EPUB file. `title` sets the cover's label, and `typeset-open
 style, such as its width.
 
 The element takes the attributes of `<typeset-book>` except `back`. Changes to `theme`, `paper`,
-`size`, `margins`, `line-spacing`, `columns`, `align` and `appearance` are applied to the open book.
+`size`, `margins`, `line-spacing`, `columns`, `align` and `appearance` are applied to the open book;
+changes to `src` and the others, to the next one it opens.
 
 | Member | |
 | --- | --- |
@@ -358,7 +359,7 @@ The element takes the attributes of `<typeset-book>` except `back`. Changes to `
 
 × and the browser's Back button close the book and return to the page as it was. With `ui="minimal"`
 or `ui="none"` there is no ×: the user closes the book with Escape or Back, or your code calls
-`close()`.
+`close()`. One book fills the window at a time: opening another closes the first.
 
 The function `open(options, onclose)` does the same from a script:
 
@@ -397,7 +398,8 @@ if the server supports them; a book without a cover shows its title.
 
 The element takes `remember`, `start`, `ui`, `off`, `theme`, `paper`, `size`, `margins`,
 `line-spacing`, `columns`, `align` and `appearance`, and applies them to each book it opens. The
-open book's events bubble to the library, and `library.book` is its `<typeset-book>`, or `null`.
+open book's events bubble to the library, and `library.book` is its `<typeset-book>`, or `null`. If
+the list cannot be read, the library shows a message and dispatches `typeset-error`.
 
 ## Supported formats
 

@@ -1,5 +1,6 @@
 /** The surface: the columns in view on the page, a few built ahead of the motion, and the
  *  track that moves them. */
+import { whenIdle } from '../core/env';
 import { across, slot, type Metrics } from './geometry';
 import type { Strip } from './strip';
 import { fitColumn } from './verify';
@@ -12,22 +13,6 @@ const LEAD_S = 0.1;
 /** How long the track rests before the next turn's columns are built: past the end of
  *  whatever else was moving (a turn's last frames, the bar fading). */
 const SETTLE_MS = 250;
-
-/** Runs `f` when the page has a moment: in idle time where the browser says when that is,
- *  else just after a frame is drawn (Safari), the most time before the next. Returns how
- *  to call it off. */
-function whenIdle(f: () => void): () => void {
-  if (window.requestIdleCallback) {
-    const h = window.requestIdleCallback(f, { timeout: 400 });
-    return () => window.cancelIdleCallback(h);
-  }
-  let t = 0;
-  const raf = requestAnimationFrame(() => (t = window.setTimeout(f, 0)));
-  return () => {
-    cancelAnimationFrame(raf);
-    clearTimeout(t);
-  };
-}
 
 export interface RenderSource {
   strip: Strip;
@@ -164,8 +149,6 @@ export class Surface {
     const want: number[] = [];
     for (let d = 1; d <= Math.min(M.N + 1, 4); d++) want.push(hi + d, lo - d);
     const next = () => {
-      // (the book may have closed, or another opened, while it waited)
-      if (this.src().strip !== strip) return;
       const col = want.find(c => c >= 0 && c < strip.N && !this.cols.has(c));
       if (col === undefined) return;
       this.make(col);

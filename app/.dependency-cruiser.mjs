@@ -1,16 +1,12 @@
-// The reader's layers, as dependency-cruiser holds them, and its module graph. `npm run layers`
-// checks them (scripts/lint.sh; scripts/layers.mjs gives each breach its line); `npm run
-// graph` writes the graph, module by module and layer by layer, as Mermaid (app/graph/).
+// The rules for imports between the reader's layers, and the options for its module graph.
+// `npm run layers` checks the rules; `npm run graph` writes the graph to app/graph/ as Mermaid.
 //
-//   - `core/` is the platform and imports nothing above it: not `reader/`, `ui/` or the
-//     shared state.
-//   - `reader/` does not import the interface (`ui/`).
+//   - `core/` (the platform) does not import `reader/`, `ui/` or the shared state.
+//   - `reader/` does not import `ui/`.
 //   - The shared state (`state.svelte.ts`) imports types only.
 //
-// A type alone may cross: an `import type`, an `export type … from` or a type's
-// `import('…')`, which are erased and cost nothing at run time. (`import { type X }` is not
-// erased under verbatimModuleSyntax: it stays as `import {} from`, which loads the module;
-// ESLint's no-import-type-side-effects has it written `import type`.)
+// Imports of types are exempt, since they are erased. `import { type X }` is not erased under
+// verbatimModuleSyntax and still loads the module; ESLint's no-import-type-side-effects reports it.
 const TYPES = ['type-only', 'type-import'];
 
 /** @type {import('dependency-cruiser').IConfiguration} */
@@ -18,14 +14,14 @@ export default {
   forbidden: [
     {
       name: 'core-is-the-platform',
-      comment: 'core/ is the platform: nothing above it',
+      comment: 'core/ does not import reader/, ui/ or the shared state',
       severity: 'error',
       from: { path: '^src/core/' },
       to: { path: '^src/((reader|ui)/|state\\.svelte)', dependencyTypesNot: TYPES },
     },
     {
       name: 'reader-not-ui',
-      comment: 'the reader does not know the interface',
+      comment: 'reader/ does not import ui/',
       severity: 'error',
       from: { path: '^src/reader/' },
       to: { path: '^src/ui/', dependencyTypesNot: TYPES },
@@ -39,11 +35,10 @@ export default {
     },
   ],
   options: {
-    // the reader's own modules (the layers are theirs; a package belongs to none), the
-    // engine's generated bindings one box
+    // the reader's own modules, with the engine's generated bindings as one
     includeOnly: '^src/',
     collapse: '^src/core/pkg/',
-    // tells an `import type` from one that runs
+    // needed to tell type imports from the others
     tsPreCompilationDeps: true,
     tsConfig: { fileName: 'tsconfig.json' },
   },

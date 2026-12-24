@@ -4,18 +4,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from './base';
-import { OTHER, heardOf, hostPage, kitSite, ready } from './page';
+import { OTHER, heardOf, hostPage, kitSite, place, ready } from './page';
 
 // (the pages as they come: an embed's storage is what one of these checks; base.ts)
 test.use({ motion: null });
 
 const SAMPLE = join(process.cwd(), '../site/public/sample.epub');
 const titles = async (p: Page) => (await heardOf(p, 'ready')).map((d: any) => d.title);
-const at = (p: Page) =>
-  p
-    .frameLocator('typeset-book iframe')
-    .getByRole('slider', { name: 'Place in the book' })
-    .getAttribute('aria-valuetext');
 
 for (const [where, origin] of [
   ['on the page’s own site', ''],
@@ -41,11 +36,10 @@ for (const [where, origin] of [
     await visit('sample.epub');
     expect(await titles(p)).toEqual(['Meditations']);
     await p.evaluate(() => (document.querySelector('typeset-book') as any).goTo({ chapter: 5 }));
-    await expect.poll(() => at(p)).toMatch(/\bV\b/);
-    const there = await at(p);
-    await p.waitForTimeout(1000); // (the place is kept a moment after the page rests)
+    await expect.poll(() => place(p)).toMatch(/\bV\b/);
+    const there = await place(p);
     await visit('the same, renamed.epub');
-    await expect.poll(() => at(p)).toBe(there);
+    await expect.poll(() => place(p)).toBe(there);
   });
 
 test('load(): a book in its box from a Blob or bytes, with a name; another in its place; then an address', async ({

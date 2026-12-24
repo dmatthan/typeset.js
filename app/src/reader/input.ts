@@ -74,12 +74,12 @@ export class ReaderInput {
    *  (in the stage's coordinates); null when nothing of the book is selected. `finger`: a
    *  finger's selection, beside which the system shows a menu of its own. */
   private selected(finger: boolean) {
-    const s = getSelection(),
-      strip = this.r.strip;
+    const s = getSelection();
     // (spaces alone are no text: a press between two words of a justified line, its spaces
     // wide, can select one)
-    if (!s || s.isCollapsed || !s.rangeCount || !strip || !s.toString().trim()) return null;
-    const r0 = s.getRangeAt(0);
+    if (!s || s.isCollapsed || !s.rangeCount || !this.r.opened || !s.toString().trim()) return null;
+    const { strip } = this.r.opened,
+      r0 = s.getRangeAt(0);
     const a = pointAt(strip, r0.startContainer, r0.startOffset),
       z = pointAt(strip, r0.endContainer, r0.endOffset);
     if (!a || !z || (a[0] === z[0] && a[1] === z[1] && a[2] === z[2])) return null;
@@ -120,7 +120,6 @@ export class ReaderInput {
 
   /** Reader keys. Returns true if handled. */
   key(e: KeyboardEvent): boolean {
-    if (!this.r.strip) return false;
     const k = e.key;
     // choosing a paragraph from the keyboard (V): its keys; a turn ends it and turns; any
     // other key is held back while it lasts
@@ -186,8 +185,10 @@ export class ReaderInput {
     ['figure.img', el => this.r.references.openImage(+el.dataset.i!, el)],
     ['.nd', el => this.openNote(el.dataset.a!)],
   ];
-  /** A note, in its dialog. */
+  /** A note, in its dialog; told to the page, which may show one where the reader does not. */
   private openNote(id: string) {
+    this.r.onPress?.(id);
+    if (!features.highlights) return;
     ui.chip = null;
     ui.noteFor = id;
     ui.dialog = 'note';
@@ -256,7 +257,7 @@ export class ReaderInput {
   private onWheel(e: WheelEvent) {
     if (this.scrolls(e.target) || this.forPage(e)) return;
     e.preventDefault();
-    if (!this.r.strip || ui.contents || ui.dialog) return;
+    if (!this.r.opened || ui.contents || ui.dialog) return;
     // (a trackpad's pinch: the page does not zoom, and nothing else answers it)
     if (e.ctrlKey) return;
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1,
@@ -279,7 +280,7 @@ export class ReaderInput {
       if (GS) clearTimeout(GS.holdT);
     };
     stage.addEventListener('pointerdown', e => {
-      if (ui.contents || !this.r.strip || e.button > 0) return;
+      if (ui.contents || !this.r.opened || e.button > 0) return;
       // a card over the page (a book's note) takes its own presses: never a turn or a
       // selection of the page beneath it
       if ((e.target as Element).closest?.('.bn')) return;

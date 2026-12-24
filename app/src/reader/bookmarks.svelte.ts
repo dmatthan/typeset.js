@@ -5,7 +5,7 @@
  *  when. Kept per book (`bm.<id>`). */
 import { kv } from '../core/kv';
 import type { BookData, Core, NoteAnchor } from '../core/types';
-import { CTX } from './annotations';
+import { anchorOver, unmoved } from './annotations';
 import type { Strip } from './strip';
 import type { Reader } from './reader.svelte';
 
@@ -39,14 +39,10 @@ export function bookmarkAt(book: BookData, strip: Strip, col: number): Bookmark 
   if (!at) return null;
   const h = strip.keyIndex.get(at.key)!;
   const t = book.sections[h[0]].blocks[h[1]].t;
-  const e = Math.min(t.length, at.off + WORDS);
+  const { key, s: off, quote, prefix, suffix } = anchorOver(t, at.key, at.off, Math.min(t.length, at.off + WORDS));
   return {
     id: 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-    key: at.key,
-    off: at.off,
-    quote: t.slice(at.off, e),
-    prefix: t.slice(Math.max(0, at.off - CTX), at.off),
-    suffix: t.slice(e, e + CTX),
+    ...{ key, off, quote, prefix, suffix },
     at: Date.now(),
   };
 }
@@ -82,14 +78,13 @@ export class Bookmarks {
     this.list = loadBookmarks(bookId);
   }
 
-  /** Finds again, by their words, those whose words are no longer where they were (another
-   *  version of the book). One not found is kept, and not shown (`here`). */
+  /** Looks for the bookmarks whose text has changed or moved, as `Annotations.place` does. One that
+   *  is not found is kept, but not shown (`here`). */
   async place(core: Core) {
     const { book, strip } = this.r;
-    if (!book || !strip) return;
     const off = this.list.filter(b => {
       const h = strip.keyIndex.get(b.key);
-      return !h || !book.sections[h[0]].blocks[h[1]].t.startsWith(b.quote, b.off);
+      return !unmoved(h && book.sections[h[0]].blocks[h[1]].t, anchorOfBookmark(b));
     });
     if (!off.length) return;
     const placed = await core.place(book.id, off.map(anchorOfBookmark));
@@ -104,25 +99,24 @@ export class Bookmarks {
   /** Those with a place in this version of the book. */
   here(): Bookmark[] {
     const { strip } = this.r;
-    return strip ? this.list.filter(b => strip.keyIndex.has(b.key)) : [];
+    return this.list.filter(b => strip.keyIndex.has(b.key));
   }
 
   /** The bookmarks on the columns in view. */
   inView(): Bookmark[] {
-    const { strip, M, cur } = this.r;
-    return strip && M ? bookmarksIn(this.here(), strip, cur, cur + M.N - 1) : [];
+    const { M, cur } = this.r;
+    return M ? bookmarksIn(this.here(), this.r.strip, cur, cur + M.N - 1) : [];
   }
 
   /** Whether the page in view has a bookmark, or can have one (`markable`). */
   canMark(): boolean {
-    const { strip, cur } = this.r;
-    return !!strip && (this.inView().length > 0 || !!markable(strip, cur));
+    const { opened, cur } = this.r;
+    return !!opened && (this.inView().length > 0 || !!markable(opened.strip, cur));
   }
 
   /** The page in view marked to come back to; or, marked already, unmarked. */
   toggle() {
     const { book, strip, cur } = this.r;
-    if (!book || !strip) return;
     const here = this.inView();
     if (here.length) this.list = this.list.filter(b => !here.includes(b));
     else {
@@ -134,6 +128,6 @@ export class Bookmarks {
 
   remove(id: string) {
     this.list = this.list.filter(b => b.id !== id);
-    if (this.r.book) saveBookmarks(this.r.book.id, this.list);
+    saveBookmarks(this.r.book.id, this.list);
   }
 }

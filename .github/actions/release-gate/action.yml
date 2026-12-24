@@ -1,14 +1,14 @@
-# Before anything is published for a tag: the tag names the release version
-# (scripts/version.mjs), and CI passed on the tagged commit. Needs the repository checked
-# out and the token's `actions: read`.
+# Run before a release is published. Needs the repository checked out and `actions: read`.
 name: Release gate
-description: The tag names the release version, and CI passed on the tagged commit.
+description: Checks that the tag matches the package's version and that CI passed on its commit.
 runs:
   using: composite
   steps:
-    - name: The tag names the package's version
+    - name: The tag is v followed by the package's version
       shell: bash
-      run: node scripts/version.mjs --tag "$GITHUB_REF_NAME"
+      run: |
+        version=$(node -p "require('./packages/typeset.js/package.json').version")
+        [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "The tag is $GITHUB_REF_NAME; the package's version is $version."; exit 1; }
     - name: CI passed on the tagged commit
       shell: bash
       env: { GH_TOKEN: "${{ github.token }}" }

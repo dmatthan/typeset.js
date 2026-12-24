@@ -42,7 +42,7 @@ test('a note is a dot in the gutter beside its line: a press opens it, to read, 
   expect(await cur(p)).toBe(k);
   await dots.first().click();
   await expect(field).toHaveValue('On second thought.');
-  await dialog.getByRole('button', { name: 'Remove' }).click();
+  await dialog.getByRole('button', { name: 'Remove highlight' }).click();
   await expect(dots).toHaveCount(1);
   await dots.first().click();
   await expect(field).toHaveValue('A second, longer thought about the passage.');
@@ -128,7 +128,7 @@ test("one's highlights are taken away as Markdown to read, and as Web Annotation
     return r.ownNotes.add(ranges, 2, 'Both of them.').ranges.map((x: any) => x.quote);
   });
   await p.keyboard.press('m');
-  await p.getByRole('tab', { name: 'Highlights' }).click();
+  await p.getByRole('button', { name: 'Highlights' }).click();
   const saved = async (button: string) => {
     const [dl] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: button }).click()]);
     const text = await (await dl.createReadStream()).toArray().then(c => Buffer.concat(c).toString());
@@ -149,5 +149,6 @@ test("one's highlights are taken away as Markdown to read, and as Web Annotation
   expect(anno.first.items).toHaveLength(1);
   const [{ target, body }] = anno.first.items;
   expect(target.map((t: any) => t.selector[0].exact)).toEqual(words);
+  for (const { selector } of target) expect(selector[1].value).toMatch(/^epubcfi\(.+,.+,.+\)$/);
   expect(JSON.stringify(body)).toContain('Both of them.');
 });

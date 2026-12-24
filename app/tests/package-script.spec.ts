@@ -68,6 +68,12 @@ test('find: what is found, marked in the book and gone to; asked again, the last
     expect(r.match).toMatch(/rusticus/i);
     expect(contents).toContainEqual({ section: r.section, chapter: r.chapter, title: r.title });
   }
+  // words that are not found as a phrase: every match of each word is counted
+  const words: any = await call(p, 'find', 'Rusticus from');
+  expect(words.results.length).toBeGreaterThan(1);
+  expect(words.total).toBe(words.results.length);
+  expect(new Set(words.results.map((r: any) => r.match.toLowerCase())).size).toBeGreaterThan(1);
+  await call(p, 'find', 'Rusticus');
   // gone to: its part of the book, its words marked there
   const last = found.results.at(-1);
   await call(p, 'goTo', { result: last.result });
@@ -96,7 +102,45 @@ test('find: what is found, marked in the book and gone to; asked again, the last
     b.setAttribute('chapters', '2');
     return asked;
   });
-  expect(gone).toMatch(/opened again/);
+  expect(gone).toMatch(/reopened or removed/);
+});
+
+test('find gives the first 1000 matches and the number of all', async ({ page: p }) => {
+  await show(p);
+  const { total, results }: any = await call(p, 'find', 'the');
+  expect(total).toBeGreaterThan(1000);
+  expect(results).toHaveLength(1000);
+});
+
+test('before typeset-ready, methods that need an open book throw or reject', async ({ page: p }) => {
+  await hostPage(p, '<typeset-book style="height: 560px"></typeset-book>');
+  const said = await p.evaluate(async () => {
+    const b = document.querySelector('typeset-book') as any;
+    const of = async (run: () => unknown) => {
+      try {
+        const answer = run();
+        return answer instanceof Promise ? await answer.then(String, (e: Error) => `rejects: ${e.message}`) : 'nothing';
+      } catch (e) {
+        return `throws: ${(e as Error).message}`;
+      }
+    };
+    return [await of(() => b.next()), await of(() => b.goTo({ chapter: 2 })), await of(() => b.find('virtue'))];
+  });
+  const why = 'The book is not open yet. Wait for the typeset-ready event.';
+  expect(said).toEqual([`throws: ${why}`, `throws: ${why}`, `rejects: ${why}`]);
+});
+
+test('with `chapters`, goTo and the events count from the first chapter shown', async ({ page: p }) => {
+  await show(p);
+  const [whole] = await heardOf(p, 'ready');
+  const title = (n: number) => whole.contents.find((c: any) => c.chapter === n).title;
+  await show(p, 'ui="none" chapters="3-4" start="2"');
+  const [part] = await heardOf(p, 'ready');
+  expect(part.chapters).toBe(2);
+  expect(part.contents.map((c: any) => c.title)).toEqual([title(3), title(4)]);
+  await expect.poll(() => where(p)).toMatchObject({ chapter: 2, title: title(4) });
+  await call(p, 'goTo', { chapter: 1 });
+  await expect.poll(() => where(p)).toMatchObject({ chapter: 1, title: title(3) });
 });
 
 test('a place kept as a CFI is come back to, whatever the type; a stretch by its beginning', async ({ page: p }) => {
@@ -196,7 +240,6 @@ test("highlights: what is selected is told, and highlighted, changed, listed, go
   await call(p, 'goTo', { highlight: made.highlight });
   await expect(f.locator('.col mark.h4')).toBeInViewport();
   // kept with the book, and removed
-  await p.waitForTimeout(1000);
   await show(p, 'ui="none" start="2" remember');
   expect(await call(p, 'highlights', undefined)).toEqual([{ ...made, color: 'pink' }]);
   await call(p, 'removeHighlight', made.highlight);
@@ -243,7 +286,16 @@ test('highlights the page kept are put back, by their CFIs or their words, and o
   await expect(marks.first()).toBeInViewport();
   await marks.first().click();
   await expect.poll(() => heardOf(p, 'press')).toEqual([made[0]]);
-  await expect(p.frameLocator('typeset-book iframe').locator('.chip')).toHaveCount(0);
+  await expect(p.frameLocator('typeset-book iframe').locator('.chip-pop')).toHaveCount(0);
+  // the dot of one with a note, the same; and the book turns after it
+  await call(p, 'goTo', { highlight: made[1].highlight });
+  const dot = p.frameLocator('typeset-book iframe').locator('.col .nd').first();
+  await expect(dot).toBeInViewport();
+  await dot.click();
+  await expect.poll(() => heardOf(p, 'press')).toEqual([made[0], made[1]]);
+  const { at } = (await heardOf(p, 'progress')).at(-1);
+  await p.locator('typeset-book').evaluate((b: any) => b.next());
+  await expect.poll(async () => (await heardOf(p, 'progress')).at(-1).at).toBeGreaterThan(at);
   // none
   expect(await call(p, 'setHighlights', [])).toEqual([]);
   await expect(marks).toHaveCount(0);

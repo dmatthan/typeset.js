@@ -34,7 +34,7 @@
 
   $effect(() => {
     curRow;
-    void tick().then(() => list?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }));
+    void tick().then(() => list?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }));
   });
 
   function key(e: KeyboardEvent) {
@@ -68,7 +68,7 @@
         ? 'No matches'
         : f.phrase
           ? `${f.cur + 1} of ${f.total}`
-          : `${f.total} paragraph${f.total === 1 ? '' : 's'} with every word`,
+          : `${f.paragraphs} paragraph${f.paragraphs === 1 ? '' : 's'} with every word`,
   );
 </script>
 
@@ -97,7 +97,8 @@
         f.prev();
       }}
       disabled={!f.hits.length}
-      aria-label="Previous match (Shift+Enter)"
+      aria-label="Previous match"
+      title="Previous match (⇧ Enter)"
     >
       <Icon sign="up" />
     </button>
@@ -107,24 +108,24 @@
         f.next();
       }}
       disabled={!f.hits.length}
-      aria-label="Next match (Enter)"
+      aria-label="Next match"
+      title="Next match (Enter)"
     >
       <Icon sign="down" />
     </button>
-    <button onclick={close} aria-label="End the search (Esc)">
+    <button onclick={close} aria-label="Close" title="Close (Esc)">
       <Icon sign="close" />
     </button>
   </div>
   {#if focused && listing && rows.length}
     <!-- the frame casts the shadow and stays still; the list scrolls inside it -->
     <div class="frame lift r12">
-      <div class="list" bind:this={list} role="listbox" aria-label="Matches">
+      <div class="list" bind:this={list} role="group" aria-label="Matches">
         {#each rows as r, j (r.i)}
           {#if j === 0 || rows[j - 1].sec !== r.sec}<div class="ch" lang={ui.lang}>{r.chapter}</div>{/if}
           <button
             class="hit"
-            role="option"
-            aria-selected={j === curRow}
+            aria-current={j === curRow ? 'true' : undefined}
             onmousedown={e => e.preventDefault()}
             onclick={() => f.go(r.i)}
           >
@@ -255,10 +256,10 @@
     padding: 8px 10px;
     border-radius: 9px;
   }
-  :global(html:not(.touchui)) .hit:not([aria-selected='true']):hover {
+  :global(html:not(.touchui)) .hit:not([aria-current]):hover {
     background: var(--hover);
   }
-  .hit[aria-selected='true'] {
+  .hit[aria-current] {
     background: var(--wash);
   }
   .snip {

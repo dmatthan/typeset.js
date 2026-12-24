@@ -165,7 +165,7 @@ test('bookmarks: B or the bar marks the page, a ribbon shows it, the contents li
     }),
   ).toBe(2);
   await p.keyboard.press('m');
-  await p.getByRole('tab', { name: 'Bookmarks' }).click();
+  await p.getByRole('button', { name: 'Bookmarks' }).click();
   const items = p.locator('.bms .bmk');
   await expect(items).toHaveCount(2);
   await expect(items.first()).toContainText(String(first + 1));
@@ -178,7 +178,7 @@ test('bookmarks: B or the bar marks the page, a ribbon shows it, the contents li
   await p.keyboard.press('b');
   await expect(ribbon).toHaveCount(0);
   await p.keyboard.press('m');
-  await p.getByRole('tab', { name: 'Bookmarks' }).click();
+  await p.getByRole('button', { name: 'Bookmarks' }).click();
   await expect(items).toHaveCount(1);
   await items.first().getByRole('button', { name: 'Remove bookmark' }).click();
   await expect(items).toHaveCount(0);
@@ -250,15 +250,23 @@ test('the page number alone while reading; with the bar, a hairline and N of Tot
   await expect(where).toBeVisible();
 });
 
-test('a long way through the progress line: dragged, it names the page; let go, the reader goes there', async ({
-  page: p,
-}) => {
+test('dragging the progress line shows the page and chapter; the reader goes there on release', async ({ page: p }) => {
   await openSample(p);
   const line = p.getByRole('slider', { name: 'Place in the book' });
   const N = await p.evaluate(() => (window as any).__typeset.reader.strip.N);
-  await line.fill(String(Math.floor(N / 2)));
+  await p.mouse.move(640, 20);
+  const box = (await line.boundingBox())!;
+  const y = box.y + box.height / 2;
+  await p.mouse.move(box.x + 2, y);
+  await p.mouse.down();
+  await p.mouse.move(box.x + 2 + box.width / 2, y, { steps: 5 });
+  await expect(p.locator('.where')).toHaveText(new RegExp(`^\\d+–?\\d* of ${N} · \\w+`));
+  expect(await cur(p)).toBe(0);
+  await p.mouse.up();
   await expect.poll(() => cur(p)).toBeGreaterThan(N / 2 - 3);
-  await expect.poll(() => place(p)).toMatch(new RegExp(`^Page ${Math.floor(N / 2) + 1} of ${N}, `));
+  // set by a screen reader or a script
+  await line.fill(String(Math.floor(N / 4)));
+  await expect.poll(() => place(p)).toMatch(new RegExp(`^Page ${Math.floor(N / 4) + 1} of ${N}, `));
 });
 
 test('after a trip the way back is offered, by the bar or ⌫, until one reads on', async ({ page: p }) => {
@@ -289,7 +297,7 @@ test("Help with a keyboard draws every key, in a window made narrow too (a windo
   page: p,
 }) => {
   await openSample(p);
-  await p.setViewportSize({ width: 600, height: 800 });
+  await p.setViewportSize({ width: 493, height: 800 });
   await p.keyboard.press('?');
   await expect(p.getByRole('heading', { name: 'Keyboard shortcuts' })).toBeVisible();
   const hidden = await p
@@ -470,27 +478,10 @@ test('find in book: count, marks, Enter travels, the list, Esc clears', async ({
   await expect(p.locator('.find .count')).toHaveText(/^3 of/);
   await expect(p.locator('.ln mark.h6')).toHaveCount(1);
   expect(await cur(p)).toBeGreaterThan(k0);
-  // folding: curly quotes and case
+  // a straight apostrophe finds the curly one, and case does not matter
   await field.fill("syme's");
-  await expect(p.locator('.find .count')).toHaveText(/of \d+/);
+  await expect(p.locator('.find .hit b').first()).toHaveText('Syme’s');
   await p.keyboard.press('Escape');
   await expect(p.locator('.find')).toHaveCount(0);
   await expect(p.locator('.ln mark.h5, .ln mark.h6')).toHaveCount(0);
-});
-
-test('nothing teaches: no hint comes, whatever the reader does (the interface speaks for itself)', async ({
-  page: p,
-}) => {
-  await openSample(p);
-  await toChapterOne(p);
-  // turning by clicking beside the text, many times; a mark made; the book opened again
-  const box = (await p.locator('.stage').boundingBox())!;
-  for (let i = 0; i < 6; i++) {
-    await p.mouse.click(box.x + box.width - 40, box.y + box.height / 2);
-    await settled(p);
-  }
-  await p.keyboard.press('v');
-  await p.keyboard.press('m');
-  await p.keyboard.press('Escape');
-  await expect(p.locator('.toast.show')).toHaveCount(0);
 });

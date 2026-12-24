@@ -82,7 +82,7 @@ test('npx typeset.js puts the reader in a folder of the site, puts it there agai
   // a folder with anything else in it is left as it is
   mkdirSync(join(site, 'public/books'));
   writeFileSync(join(site, 'public/books/index.html'), 'mine');
-  expect(() => run('public/books')).toThrow(/not a reader/);
+  expect(() => run('public/books')).toThrow(/does not contain the reader/);
   expect(readdirSync(join(site, 'public/books'))).toEqual(['index.html']);
   expect(readFileSync(join(site, 'public/books/index.html'), 'utf8')).toBe('mine');
 });
@@ -99,6 +99,16 @@ test("npx typeset.js, run again, keeps what is the site's own in the reader's fo
   expect(mine.filter(f => !existsSync(join(site, 'public', f)))).toEqual([]);
 });
 
+test('npx typeset.js, given an option it does not have, or two folders, writes nothing', () => {
+  const bin = join(process.cwd(), '../packages/typeset.js/bin/typeset.mjs'),
+    site = mkdtempSync(join(tmpdir(), 'typeset-'));
+  for (const args of [['--version'], ['public', '--force'], ['public', 'typeset']]) {
+    const r = spawnSync('node', [bin, ...args], { cwd: site, encoding: 'utf8' });
+    expect([r.status, readdirSync(site)], args.join(' ')).toEqual([1, []]);
+    expect(r.stderr).toContain('npx typeset.js [folder]');
+  }
+});
+
 test('npx typeset.js, given a file, says so and leaves it', () => {
   const bin = join(process.cwd(), '../packages/typeset.js/bin/typeset.mjs'),
     site = mkdtempSync(join(tmpdir(), 'typeset-'));
@@ -106,7 +116,7 @@ test('npx typeset.js, given a file, says so and leaves it', () => {
   const r = spawnSync('node', [bin, 'page.html'], { cwd: site, encoding: 'utf8' });
   expect([r.status, r.stderr]).toEqual([
     1,
-    "page.html is not a reader's folder: nothing was written. Name a new folder, or an empty one.\n",
+    'page.html is not an empty folder, and does not contain the reader. Nothing was copied.\n',
   ]);
   expect(readFileSync(join(site, 'page.html'), 'utf8')).toBe('mine');
 });
@@ -166,7 +176,7 @@ test("a reader's folder that is not served is said so, on the page and in the co
   const book = '<typeset-book src="/books/meditations.epub"></typeset-book>';
   for (const folder of ['/nowhere/', '/spa/']) {
     await site(folder, book);
-    await expect.poll(heard).toEqual([['error', { message: expect.stringContaining(` ${folder} `) }]]);
+    await expect.poll(heard).toEqual([['error', { message: expect.stringContaining(` ${folder},`) }]]);
     expect(said.filter(m => m.includes(folder) && m.includes('npx typeset.js'))).toHaveLength(1);
   }
   // over the window: the page is not left locked under a book that will not come
@@ -180,24 +190,27 @@ test("a reader's folder that is not served is said so, on the page and in the co
   await expect.poll(heard).toEqual([['ready', expect.anything()]]);
 });
 
-test("a reader's folder with a part missing (an upload cut short) is told to the page, whichever part it is", async ({
-  page: p,
-}) => {
-  for (const [part, why] of [
-    [/assets\/embed-.*\.js/, 'There is no reader at /typeset/'],
-    [/assets\/Embed-.*\.js/, 'The reader could not start'],
-    [/assets\/Embed-.*\.css/, 'The reader could not start'],
-    [/assets\/worker-/, 'it could not start'],
-    [/\.wasm$/, 'Wasm'],
-    [/\/fonts\//, 'typeface'],
-  ] as const) {
-    await p.route(part, r => r.fulfill({ status: 404, body: 'Not found' }));
-    await hostPage(p, '<typeset-book src="/books/meditations.epub"></typeset-book>');
-    await expect
-      .poll(() => heardOf(p, 'error'), { message: String(part) })
-      .toEqual([{ message: expect.stringContaining(why) }]);
-    await p.unroute(part);
-  }
+test.describe(() => {
+  test.use({ throws: true });
+  test("a reader's folder with a part missing (an upload cut short) is told to the page, whichever part it is", async ({
+    page: p,
+  }) => {
+    for (const [part, why] of [
+      [/assets\/embed-.*\.js/, 'The reader was not found at /typeset/'],
+      [/assets\/Embed-.*\.js/, 'The reader could not start'],
+      [/assets\/Embed-.*\.css/, 'The reader could not start'],
+      [/assets\/worker-/, 'it could not start'],
+      [/\.wasm$/, 'Wasm'],
+      [/\/fonts\//, 'typeface'],
+    ] as const) {
+      await p.route(part, r => r.fulfill({ status: 404, body: 'Not found' }));
+      await hostPage(p, '<typeset-book src="/books/meditations.epub"></typeset-book>');
+      await expect
+        .poll(() => heardOf(p, 'error'), { message: String(part) })
+        .toEqual([{ message: expect.stringContaining(why) }]);
+      await p.unroute(part);
+    }
+  });
 });
 
 test('an attribute is an attribute to a framework too: set as a property, as React would where there is one, it is the same', async ({

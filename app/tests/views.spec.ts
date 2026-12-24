@@ -2,10 +2,9 @@ import { devices, type Page } from '@playwright/test';
 import { expect, firstCol, openFile, openSample, test } from './fixtures';
 import { layout, access, still } from './audit';
 
-// Every view, at every size it may be met at: a wide screen to a small phone held either
-// way, light and dark. Each must hold to the layout's rules (tests/audit.ts) and, at three
-// of the sizes, pass an accessibility audit. SHOTS=dir keeps a picture of each view, to
-// look at: what the rules cannot see.
+// Every view at sizes from a wide screen to a small phone, light and dark: the layout rules in
+// audit.ts and, at three of the sizes, an accessibility audit. With SHOTS=dir it saves a screenshot
+// of each view, and also runs in Firefox and WebKit.
 const SHOTS = process.env.SHOTS;
 const device = (n: string) => {
   const { defaultBrowserType: _, ...d } = devices[n];
@@ -62,7 +61,10 @@ for (const { size, use, axe, books } of SIZES)
     const touch = !!(use as { hasTouch?: boolean }).hasTouch;
 
     test(`every view holds its shape (${size})`, async ({ page: p, browserName }) => {
-      test.skip(browserName !== 'chromium', 'the layout is checked in one engine; the others run the interactions');
+      test.skip(
+        browserName !== 'chromium' && !SHOTS,
+        'the layout is checked in one engine; the others run the interactions',
+      );
       test.setTimeout(240_000);
       const found: string[] = [];
       const check = async (where: string, roots: string[], clear = '') => {
@@ -94,14 +96,15 @@ for (const { size, use, axe, books } of SIZES)
       await check('reader', ['.bar', '.progress', '.stage'], lines);
       const st = (await p.locator('.stage').boundingBox())!;
       // (a finger's tap in the middle shows the bar once it has gone after the opening)
-      if (touch) {
-        await expect(p.locator('.bar')).toHaveClass(/away/, { timeout: 10_000 });
-        await p.touchscreen.tap(st.x + st.width / 2, st.y + st.height / 2);
-      } else await p.mouse.move(st.x + st.width / 2, 20);
+      const middle = [st.x + st.width / 2, st.y + st.height / 2] as const;
+      if (touch) await p.touchscreen.tap(...middle);
+      else await p.mouse.move(middle[0], 20);
       await expect(p.locator('.bar')).not.toHaveClass(/away/);
       await check('bar', ['.bar', '.progress', '.more'], lines);
-      // the menu at the end of the foot
+      // the menu at the end of the foot (the bar may have gone during the check: shown again)
       const more = p.getByRole('button', { name: 'More' });
+      if (!touch) await p.mouse.move(middle[0], 24);
+      else if (await p.locator('.bar.away').count()) await p.touchscreen.tap(...middle);
       if (touch) await more.tap();
       else await more.click();
       await expect(p.getByRole('menu')).toBeVisible();
@@ -132,6 +135,8 @@ for (const { size, use, axe, books } of SIZES)
       // the highlight's own menu: its colours and its actions in one row, on any phone but the
       // narrowest (a 320 one wraps)
       const mark = p.locator('.col mark.hl[data-a]').first();
+      // (the bar came back as the note closed, and the foot's numbers fade as it goes)
+      await expect(p.locator('.bar')).toHaveClass(/away/);
       if (touch) await mark.tap();
       else await mark.click();
       await expect(p.getByRole('button', { name: 'Remove highlight' })).toBeVisible();
@@ -161,9 +166,9 @@ for (const { size, use, axe, books } of SIZES)
       await p.keyboard.press('m');
       await expect(p.locator('.contents')).toBeVisible();
       await check('contents', ['.contents']);
-      await p.getByRole('tab', { name: 'Bookmarks' }).click();
+      await p.getByRole('button', { name: 'Bookmarks' }).click();
       await check('bookmarks', ['.contents']);
-      await p.getByRole('tab', { name: 'Highlights' }).click();
+      await p.getByRole('button', { name: 'Highlights' }).click();
       await check('highlights', ['.contents']);
       await esc('.contents');
 
@@ -208,7 +213,10 @@ for (const { size, use, axe, books } of SIZES)
     });
 
     test(`a book's notes and pictures hold their shape (${size})`, async ({ page: p, browserName }) => {
-      test.skip(browserName !== 'chromium' || !books, 'the layout is checked in one engine, at a few sizes');
+      test.skip(
+        (browserName !== 'chromium' && !SHOTS) || !books,
+        'the layout is checked in one engine, at a few sizes',
+      );
       test.setTimeout(240_000);
       const found: string[] = [];
       const check = async (where: string, roots: string[]) => {

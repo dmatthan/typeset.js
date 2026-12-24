@@ -7,13 +7,19 @@ import { relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const from = fileURLToPath(new URL('../reader/', import.meta.url));
-const arg = process.argv[2];
+const [arg, ...more] = process.argv.slice(2);
+const usage =
+  'Usage: npx typeset.js [folder]\nCopies the reader into a folder of your site (public/typeset if none is given).';
 if (arg === '-h' || arg === '--help') {
-  console.log('npx typeset.js [folder]   the reader, put in a folder of your site (public/typeset when none is named)');
+  console.log(usage);
   process.exit(0);
 }
+if (arg?.startsWith('-') || more.length) {
+  console.error(usage);
+  process.exit(1);
+}
 if (!existsSync(from)) {
-  console.error('This copy of the package has no reader in it. In a clone, build it first: npm --prefix app run build');
+  console.error('The reader has not been built. In a clone of the repository, run: npm --prefix app run build');
   process.exit(1);
 }
 const to = resolve(arg ?? 'public/typeset');
@@ -22,7 +28,7 @@ const isReader = d => existsSync(resolve(d, 'embed.html')) && existsSync(resolve
 if (existsSync(to) && (!statSync(to).isDirectory() || readdirSync(to).length)) {
   if (!isReader(to)) {
     console.error(
-      `${relative('.', to) || to} is not a reader's folder: nothing was written. Name a new folder, or an empty one.`,
+      `${relative('.', to) || to} is not an empty folder, and does not contain the reader. Nothing was copied.`,
     );
     process.exit(1);
   }
@@ -50,8 +56,8 @@ cpSync(from, to, { recursive: true });
 const parts = relative('.', to).split(sep);
 const pub = parts.findLastIndex(p => p === 'public' || p === 'static');
 const served = '/' + (pub >= 0 ? parts.slice(pub + 1) : parts.slice(-1)).join('/') + '/';
-console.log(`The reader is in ${relative('.', to) || to}. Served at ${served}, a page shows a book with:
+console.log(`Copied the reader to ${relative('.', to) || to}. If that folder is served at ${served}, a page shows a book with:
 
   <script type="module" src="${served}typeset.js"></script>
   <typeset-book src="/books/your-book.epub"></typeset-book>
-${served === '/typeset/' ? '' : `\n(imported into a script of the site's own: serveFrom('${served}') first)\n`}`);
+${served === '/typeset/' ? '' : `\nA script that imports typeset.js from npm calls serveFrom('${served}') first.\n`}`);

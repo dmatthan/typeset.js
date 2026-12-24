@@ -60,8 +60,9 @@ remain separate files and are loaded when needed.
 
 The element passes its options to the reader in the fragment of the iframe's URL. After that, the
 page and the iframe exchange messages with `postMessage`. `app/src/core/embed.ts` documents the
-options and the messages, `reader/told.ts` builds the descriptions of places that are sent to the
-page, and `reader/asked.ts` answers the page's requests.
+options and the messages, and `core/source.ts` gets the book. `reader/host.ts` opens it and runs the
+page's commands, `reader/asked.ts` answers requests about searches and highlights, and
+`reader/told.ts` builds the descriptions of places that are sent to the page.
 
 `site/` is the website, volumen.page: static pages that embed the reader.
 

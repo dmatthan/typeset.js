@@ -5,14 +5,15 @@
    *  own. Nothing here blurs. */
   import Icon from './Icon.svelte';
   import { copyText } from '../core/clipboard';
-  import { wrapTab } from './focus';
+  import { closeOnPressOutside, wrapTab } from './focus';
   import { onMount, tick } from 'svelte';
-  import { touchUI } from './touch';
+  import { on } from 'svelte/events';
   import type { Reader } from '../reader/reader.svelte';
   import { ui, toast } from '../state.svelte';
   import { settings, save, sizeOf, SIZES, type Settings, type Layout } from '../reader/settings.svelte';
   import {
     allThemes,
+    themes,
     themeById,
     optionsOf,
     optionChanged,
@@ -21,12 +22,13 @@
     resetOptions,
     resolve,
     deleteUserTheme,
-    exportTheme,
     FACES,
     typeOf,
     type Options,
     type Theme,
   } from '../reader/themes.svelte';
+  import { STOCK } from '../reader/palette';
+  import { exportTheme } from '../reader/themefile';
   import { loadPreviews, previewFace, previewFamily, previewsHere } from './previews.svelte';
   import { editor } from './editor.svelte';
   import { shell } from '../core/shell';
@@ -47,19 +49,13 @@
 
   onMount(() => {
     focusFirst();
-    const away = (e: PointerEvent) => {
-      const t = e.target as Element;
-      if (panel.contains(t) || t.closest?.('.wrap')) return;
-      // a tap beside the panel only puts it away (on a phone it would turn the page too)
-      if (e.pointerType !== 'mouse') e.stopPropagation();
-      close();
-    };
-    window.addEventListener('pointerdown', away, true);
-    // keys reach the panel wherever focus is while it is open
-    window.addEventListener('keydown', key, true);
+    // (`.wrap` is a dialog, which the panel can open)
+    const stop = closeOnPressOutside(t => panel.contains(t) || !!t.closest('.wrap'), close);
+    // the panel takes its keys wherever the focus is
+    const stopKeys = on(window, 'keydown', key, { capture: true });
     return () => {
-      window.removeEventListener('pointerdown', away, true);
-      window.removeEventListener('keydown', key, true);
+      stop();
+      stopKeys();
       prev?.focus?.({ preventScroll: true });
     };
   });
@@ -125,9 +121,10 @@
     shell.saveText(`${theme.name}.theme.json`, text, 'json');
   }
   function deleteIt() {
-    const name = theme.name;
+    // (read before `theme` is another)
+    const { id, name } = theme;
     set('theme', 'book');
-    deleteUserTheme(theme.id);
+    deleteUserTheme(id);
     void go('main');
     toast(`${name} deleted`);
   }
@@ -189,8 +186,8 @@
   }
 
   const card = (t: Theme) => {
-    const p = resolve(t, dark).palette;
-    return p ? `--pp:${p.paper};--pi:${p.ink}` : '';
+    const p = resolve(t, dark).palette ?? STOCK[dark ? 'dark' : 'light'];
+    return `--pp:${p.paper};--pi:${p.ink}`;
   };
   const face = (t: Theme) => {
     const r = resolve(t, dark);
@@ -246,14 +243,9 @@
   </button>
 {/snippet}
 {#snippet seg<T>(label: string, items: { v: T; t: string; k?: string }[], cur: T, pick: (v: T) => void)}
-  <div class="seg" role="radiogroup" aria-label={label}>
+  <div class="seg" role="group" aria-label={label}>
     {#each items as it}
-      <button
-        role="radio"
-        aria-checked={cur === it.v}
-        onclick={() => pick(it.v)}
-        title={it.k ? `${it.t} (${it.k})` : it.t}
-      >
+      <button aria-pressed={cur === it.v} onclick={() => pick(it.v)} title={it.k ? `${it.t} (${it.k})` : it.t}>
         {it.t}
       </button>
     {/each}
@@ -283,15 +275,9 @@
             <span class="a2">A</span>
           </button>
         </div>
-        <div class={['themes', { in: facesIn }]} role="radiogroup" aria-label="Theme">
+        <div class={['themes', { in: facesIn }]} role="group" aria-label="Theme">
           {#each allThemes() as t (t.id)}
-            <button
-              class="th"
-              role="radio"
-              aria-checked={t.id === theme.id}
-              onclick={() => set('theme', t.id)}
-              title={`${t.name} (T)`}
-            >
+            <button class="th" aria-pressed={t.id === theme.id} onclick={() => set('theme', t.id)}>
               <span class="aa" style="{card(t)};{face(t)}">Aa</span>
               <span class="nm">{t.name}</span>
             </button>
@@ -327,7 +313,7 @@
               Font, spacing, margins <span class="chev"><Icon sign="right" size={18} /></span>
             </span>
           </button>
-          {#if touchUI()}
+          {#if ui.touch}
             <button class="row nav" onclick={() => (ui.dialog = 'help')}>
               <span class="lbl">Gestures</span>
               <span class="chev"><Icon sign="right" size={18} /></span>
@@ -352,9 +338,9 @@
             Reset
           </button>
         </header>
-        <div class="faces" role="radiogroup" aria-label="Font">
+        <div class="faces" role="group" aria-label="Font">
           {#each faces as f (f.family)}
-            <button role="radio" aria-checked={o.face === f.family} onclick={() => opt('face', f.family)}>
+            <button aria-pressed={o.face === f.family} onclick={() => opt('face', f.family)}>
               <span style="font-family: {previewFamily(f)}">{f.family}</span>
               {#if f.family === theme.type.family}<span class="own">{theme.name}’s</span>{/if}
             </button>
@@ -362,8 +348,8 @@
         </div>
         <div class="list">
           {@render slider('Line spacing', 'lineSpacing', o.lineSpacing.toFixed(2))}
-          {@render slider('Letters', 'charSpacing', pct(o.charSpacing))}
-          {@render slider('Words', 'wordSpacing', pct(o.wordSpacing))}
+          {@render slider('Letter spacing', 'charSpacing', pct(o.charSpacing))}
+          {@render slider('Word spacing', 'wordSpacing', pct(o.wordSpacing))}
           {@render slider('Margins', 'margins', pct(o.margins))}
         </div>
         <div class="list">
@@ -394,7 +380,7 @@
               )}
             </div>
             {#if settings.layout !== 'auto' && ui.colsReduced}<p class="note">
-                Too narrow for {settings.layout} here; showing {ui.cols}.
+                Not enough width for {settings.layout} columns; showing {ui.cols}.
               </p>{/if}
           {/if}
           {@render toggle(
@@ -406,7 +392,7 @@
         </div>
         <div class="foot">
           <button class="txt" onclick={newTheme} title="New theme (N)">New theme from this</button>
-          {#if !theme.builtin}
+          {#if themes.user.some(t => t.id === theme.id)}
             <span class="sp"></span>
             <button class="txt" onclick={editTheme}>Edit</button>
             <button class="txt" onclick={exportIt}>Export</button>
@@ -566,8 +552,6 @@
     color: var(--ink-2);
   }
   .th .aa {
-    --pp: oklch(0.982 0.006 80);
-    --pi: var(--ink);
     width: 52px;
     height: 52px;
     border-radius: 50%;
@@ -583,14 +567,6 @@
   .themes.in .th .aa {
     color: var(--pi);
   }
-  :global([data-theme='dark']) .th .aa {
-    --pp: oklch(0.205 0.006 80);
-  }
-  @media (prefers-color-scheme: dark) {
-    :global(:root:not([data-theme='light'])) .th .aa {
-      --pp: oklch(0.205 0.006 80);
-    }
-  }
   /* (a line as tall as its face: the ellipsis clips, and 1.2 lost the foot of a p) */
   .th .nm {
     font: 500 13px/1.4 var(--f-ui);
@@ -599,10 +575,10 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .th[aria-checked='true'] {
+  .th[aria-pressed='true'] {
     color: var(--ink);
   }
-  .th[aria-checked='true'] .aa {
+  .th[aria-pressed='true'] .aa {
     box-shadow:
       0 0 0 2px var(--dialog),
       0 0 0 4px var(--accent);
@@ -648,11 +624,11 @@
     font-size: 16px;
     color: var(--ink);
   }
-  .faces button[aria-checked='true'] {
+  .faces button[aria-pressed='true'] {
     background: var(--dialog);
     box-shadow: 0 0 0 1px var(--rule);
   }
-  :global(html:not(.touchui)) .faces button:not([aria-checked='true']):hover {
+  :global(html:not(.touchui)) .faces button:not([aria-pressed='true']):hover {
     background: var(--hover);
   }
   .faces .own {
@@ -713,10 +689,10 @@
     font: 600 13px/1 var(--f-ui);
     color: var(--ink-2);
   }
-  :global(html:not(.touchui)) .seg button:not([aria-checked='true']):hover {
+  :global(html:not(.touchui)) .seg button:not([aria-pressed='true']):hover {
     background: var(--hover);
   }
-  .seg button[aria-checked='true'] {
+  .seg button[aria-pressed='true'] {
     background: var(--dialog);
     color: var(--ink);
     box-shadow: 0 0 0 1px var(--rule);

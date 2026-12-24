@@ -2,19 +2,19 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
     "tests/**/*.ts",
-    // checks the type checker alone reads (a type held to another side's record)
+    // read by the type checker only
     "src/**/*.check.ts"
   ],
   "project": [
     "src/**/*.{ts,svelte}"
   ],
-  // used, but not from anything knip reads in this folder
+  // used from outside this folder
   "ignoreDependencies": [
-    // the copy check, run from the repository's root (scripts/lint.sh)
+    // scripts/lint.sh
     "jscpd",
-    // Prettier's Svelte plugin, named by path in the repository's .prettierrc.json
+    // .prettierrc.json
     "prettier-plugin-svelte",
-    // the package's types as a React site uses them (tsconfig.react.json)
+    // tsconfig.types.json
     "@types/react"
   ],
   "ignoreExportsUsedInFile": true,
