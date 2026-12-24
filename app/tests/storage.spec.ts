@@ -78,7 +78,8 @@ test('books kept from two tabs at once are both kept', async ({ page: a }) => {
   const add = (p: Page, tab: string) =>
     p.evaluate(async tab => {
       const db = await import(/* @vite-ignore */ '/src/core/db.ts' as string);
-      for (let i = 0; i < 40; i++) await db.changeList((l: any[]) => [...l, { ...l[0], id: tab + i }]);
+      const [k] = await db.kept();
+      for (let i = 0; i < 40; i++) await db.keep({ kept: { ...k, id: tab + i }, saved: new Uint8Array(1), images: [] });
     }, tab);
   await Promise.all([add(a, 'a'), add(b, 'b')]);
   const ids = await a.evaluate(async () => {
