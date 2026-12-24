@@ -72,7 +72,7 @@ pub(super) struct Ctx {
 #[derive(Default)]
 pub(super) struct Extractor {
     pub(super) sections: Vec<RawSection>,
-    pub(super) para: Option<TextBuilder>,
+    pub(super) para: Option<Text>,
     pub(super) doc: Doc,
     pub(super) refs: Refs,
     pub(super) lists: Lists,
@@ -95,9 +95,9 @@ pub(super) enum Met<'e> {
     Drawn(ElementRef<'e>),
 }
 
-/// An image element's source as a zip path, its description, and the pixel density of
-/// the source chosen (the densest a srcset offers).
-pub(super) fn image_src(e: &ElementRef, path: &str) -> Option<(String, String, f32)> {
+/// The picture that an element of the document at `path` shows: of the files that a `srcset`
+/// offers, the one for the highest pixel density.
+pub(super) fn picture_of(e: &ElementRef, path: &str) -> Option<Picture> {
     // (an object is described by what is inside it)
     let alt = if e.value().name() == "object" { text_of(*e) } else { e.attr("alt").unwrap_or("").trim().to_string() };
     // (an SVG `image` names its file by `href`, in XLink's namespace in most books; an
@@ -119,11 +119,11 @@ pub(super) fn image_src(e: &ElementRef, path: &str) -> Option<(String, String, f
             }
         }
     }
-    let (src, d) = best?;
+    let (src, density) = best?;
     if src.starts_with("data:") || src.contains("://") {
         return None;
     }
-    Some((resolve(path, src), alt, d))
+    Some(Picture::File { path: resolve(path, src), alt, density })
 }
 
 pub(super) const SKIP: &[&str] = &["script", "style", "head", "title", "video", "audio", "iframe", "canvas", "nav"];
@@ -186,7 +186,7 @@ impl Extractor {
         self.sections.push(RawSection { toc_label: label, blocks: Vec::new(), matter });
     }
 
-    pub(super) fn push(&mut self, kind: Kind, b: TextBuilder) -> Option<u64> {
+    pub(super) fn push(&mut self, kind: Kind, b: Text) -> Option<u64> {
         if b.is_empty() && kind != Kind::Break && kind != Kind::Image {
             return None;
         }
@@ -223,16 +223,16 @@ impl Extractor {
         self.push_image(picture, e.id());
     }
 
-    fn drawn(&mut self, e: ElementRef) -> Picture {
+    fn drawn(&self, e: ElementRef) -> Picture {
         let text: String = e.text().collect::<Vec<_>>().join(" ").split_whitespace().collect::<Vec<_>>().join(" ");
         let alt = e.attr("alttext").or(e.attr("aria-label")).map(str::to_string).unwrap_or(text);
-        self.pictures.of_rich(self.doc.fragment(&e), alt)
+        Picture::Rich { xhtml: self.doc.fragment(&e), alt }
     }
 
     pub(super) fn push_image(&mut self, img: Picture, node: NodeId) {
-        let mut b = TextBuilder::new();
+        let mut b = Text::new();
         b.from(node);
-        b.push(&img.1, 0);
+        b.push(img.alt(), 0);
         let idx = self.pictures.add(img);
         if self.push(Kind::Image, b).is_some() {
             self.last().image = Some(idx);
@@ -301,7 +301,7 @@ impl Extractor {
             match child.value() {
                 Node::Text(t) => {
                     if !t.trim().is_empty() {
-                        let p = self.para.get_or_insert_with(TextBuilder::new);
+                        let p = self.para.get_or_insert_with(Text::new);
                         p.from(child.id());
                         p.push(t, 0);
                     } else if let Some(p) = self.para.as_mut() {
@@ -331,7 +331,7 @@ impl Extractor {
                     // what the press cannot set from text: drawn as the publisher made it
                     // (a formula in a line of text is set in it: `inline`)
                     if (name == "table" && rich::is_diagram_table(&e))
-                        || (name == "math" && self.para.as_ref().is_none_or(TextBuilder::is_empty))
+                        || (name == "math" && self.para.as_ref().is_none_or(Text::is_empty))
                     {
                         self.flush_para(ctx);
                         self.check_within(&e);
@@ -364,7 +364,7 @@ impl Extractor {
                             self.check_target(&e);
                         }
                         let mut cx = Inl { doc: &self.doc, ids: vec![], met: vec![] };
-                        let p = self.para.get_or_insert_with(TextBuilder::new);
+                        let p = self.para.get_or_insert_with(Text::new);
                         inline_element(e, p, 0, &mut cx);
                         let Inl { ids, met, .. } = cx;
                         self.absorb(ids, met);
@@ -398,7 +398,7 @@ impl Extractor {
             return false;
         }
         for n in notes {
-            let mut b = TextBuilder::new();
+            let mut b = Text::new();
             let mut cx = Inl { doc: &self.doc, ids: vec![], met: vec![] };
             inline(n, &mut b, 0, &mut cx);
             self.refs.asides.insert(self.doc.place(n.value().id().unwrap_or_default()), b.finish_with_links());
@@ -407,7 +407,7 @@ impl Extractor {
     }
 
     /// Text collected inline from `e`, with what it noticed absorbed.
-    pub(super) fn collect(&mut self, e: ElementRef, b: &mut TextBuilder, st: u8) {
+    pub(super) fn collect(&mut self, e: ElementRef, b: &mut Text, st: u8) {
         let st = css::apply(st, self.doc.styles.of(&e));
         let mut cx = Inl { doc: &self.doc, ids: vec![], met: vec![] };
         inline(e, b, st, &mut cx);
@@ -470,7 +470,7 @@ impl Extractor {
     /// wide as the text, as in a browser. If its border is hidden, it is the reader's own break.
     fn rule(&mut self, e: ElementRef) {
         let p = self.doc.styles.of(&e);
-        if self.push(Kind::Break, TextBuilder::new()).is_some() && p.border.unwrap_or(true) {
+        if self.push(Kind::Break, Text::new()).is_some() && p.border.unwrap_or(true) {
             let rule = typeset_model::Rule {
                 width: p.width.unwrap_or(1.0).clamp(0.05, 1.0),
                 align: u8::from(p.centred.unwrap_or(true)),
@@ -490,7 +490,7 @@ impl Extractor {
             .iter()
             .rev()
             .fold(0, |st, a| css::apply(st, self.doc.styles.of(a)));
-        let mut b = TextBuilder::new();
+        let mut b = Text::new();
         self.collect(e, &mut b, inherited);
         if self.push(Kind::H, b).is_some() {
             let m = head_metrics(&e, &self.doc.styles);
@@ -507,7 +507,7 @@ impl Extractor {
             self.walk(e, ctx);
             return;
         }
-        let mut b = TextBuilder::new();
+        let mut b = Text::new();
         self.collect(e, &mut b, 0);
         let text = b.text().trim_end_matches([' ', '\n']);
         let (lines, attrib) = match text.rfind('\n') {
@@ -523,7 +523,7 @@ impl Extractor {
     /// A block of text: a list item, a quotation, centred or right-aligned text, a signature,
     /// or a paragraph as its book sets it; and the space it leaves below.
     fn text(&mut self, e: ElementRef, name: &str, ctx: Ctx) {
-        let mut b = TextBuilder::new();
+        let mut b = Text::new();
         self.collect(e, &mut b, 0);
         let p = self.doc.styles.of(&e);
         let kind = kind_of(e, ctx, p.align);
@@ -606,7 +606,7 @@ pub(super) fn contains_target(e: &ElementRef, targets: &HashMap<String, String>)
 }
 
 /// The text inside `e`, in style `st`, with what it holds that is not text noted in `cx`.
-pub(super) fn inline<'e>(e: ElementRef<'e>, b: &mut TextBuilder, st: u8, cx: &mut Inl<'_, 'e>) {
+pub(super) fn inline<'e>(e: ElementRef<'e>, b: &mut Text, st: u8, cx: &mut Inl<'_, 'e>) {
     for child in e.children() {
         match child.value() {
             Node::Text(t) => {
@@ -619,13 +619,13 @@ pub(super) fn inline<'e>(e: ElementRef<'e>, b: &mut TextBuilder, st: u8, cx: &mu
     }
 }
 
-fn inline_element<'e>(c: ElementRef<'e>, b: &mut TextBuilder, st: u8, cx: &mut Inl<'_, 'e>) {
+fn inline_element<'e>(c: ElementRef<'e>, b: &mut Text, st: u8, cx: &mut Inl<'_, 'e>) {
     let n = c.value().name().to_ascii_lowercase();
     if let Some(id) = c.value().id() {
         cx.ids.push((cx.doc.place(id), notelike(&c)));
     }
     if n == "img" || n == "image" {
-        cx.met.extend(image_src(&c, &cx.doc.path).map(|p| Met::Picture(p, c.id())));
+        cx.met.extend(picture_of(&c, &cx.doc.path).map(|p| Met::Picture(p, c.id())));
         return;
     }
     if SKIP.contains(&n.as_str()) || has_class(&c, SKIP_CLASSES) || cx.doc.styles.hidden(&c) {
@@ -636,7 +636,7 @@ fn inline_element<'e>(c: ElementRef<'e>, b: &mut TextBuilder, st: u8, cx: &mut I
         cx.met.extend(
             c.descendent_elements()
                 .filter(|d| d.value().name() == "image")
-                .filter_map(|d| image_src(&d, &cx.doc.path).map(|p| Met::Picture(p, d.id()))),
+                .filter_map(|d| picture_of(&d, &cx.doc.path).map(|p| Met::Picture(p, d.id()))),
         );
         if rich::is_figure_svg(&c) {
             cx.met.push(Met::Drawn(c));
@@ -654,7 +654,7 @@ fn inline_element<'e>(c: ElementRef<'e>, b: &mut TextBuilder, st: u8, cx: &mut I
     }
     // (another kind of object gives way to what is inside it)
     if n == "object" && c.attr("type").is_some_and(|t| t.starts_with("image/")) {
-        cx.met.extend(image_src(&c, &cx.doc.path).map(|p| Met::Picture(p, c.id())));
+        cx.met.extend(picture_of(&c, &cx.doc.path).map(|p| Met::Picture(p, c.id())));
         return;
     }
     // a reading (ruby) follows what it is over in parentheses, unless the book gives its own

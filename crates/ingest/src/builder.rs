@@ -2,7 +2,7 @@
 //! also records where each piece came from.
 
 use ego_tree::NodeId;
-use typeset_model::{Block, Kind, Run, style, utf16::u16_len};
+use typeset_model::{Block, Kind, Run, Target, style, utf16::u16_len};
 
 /// Where a piece of a block's text came from: from byte `at` to the next `Origin`, the text is that
 /// of `node`, starting `off` UTF-16 units into it. `source.rs` makes a `typeset_model::Mark` of it.
@@ -17,19 +17,20 @@ pub(crate) struct Origin {
 const SEEN: u8 = style::STRUCK | style::CODE;
 
 /// Builds block text and runs from styled pieces, merging neighbours with one style
-/// and collapsing whitespace the way HTML does.
-#[derive(Default, Clone)]
-pub(crate) struct TextBuilder {
+/// and collapsing whitespace the way HTML does. `L` is where a link leads: a `Target`, or what an
+/// importer has until it knows the target.
+#[derive(Clone)]
+pub(crate) struct TextBuilder<L = Target> {
     /// The text so far. It never ends in a space, which is added with the word after it.
     text: String,
     runs: Vec<Run>,
     /// White space met since the last word, and the style it was in.
     pending_space: bool,
     space: u8,
-    /// Links recorded while building: byte range and a payload the importer reads back.
-    pub links: Vec<(u32, u32, String)>,
-    /// A link being built: where it starts (once its first text arrives) and its payload.
-    open_link: Option<(Option<u32>, String)>,
+    /// The links so far, by the bytes that they are on.
+    pub links: Vec<(u32, u32, L)>,
+    /// The link being built, and where it starts, which is known once it has text.
+    open_link: Option<(Option<u32>, L)>,
     /// Whether this is the text of a table's cell. Its lines are separated by U+2028, as '\n'
     /// separates the table's rows.
     in_cell: bool,
@@ -40,7 +41,24 @@ pub(crate) struct TextBuilder {
     next: Option<(NodeId, u32)>,
 }
 
-impl TextBuilder {
+impl<L> Default for TextBuilder<L> {
+    fn default() -> Self {
+        TextBuilder {
+            text: String::new(),
+            runs: Vec::new(),
+            pending_space: false,
+            space: 0,
+            links: Vec::new(),
+            open_link: None,
+            in_cell: false,
+            origins: Vec::new(),
+            from: None,
+            next: None,
+        }
+    }
+}
+
+impl<L: Clone> TextBuilder<L> {
     pub fn new() -> Self {
         Self::default()
     }
@@ -142,16 +160,16 @@ impl TextBuilder {
     }
 
     /// Appends a text built apart (a table's cell), with its styles, links and origins.
-    pub fn join(&mut self, other: TextBuilder) {
+    pub fn join(&mut self, other: Self) {
         let (base, origins) = (self.text.len() as u32, other.origins());
         let (text, runs, links) = other.finish_with_links();
-        self.append(&text, &runs, &links);
+        self.append(&text, &runs, links);
         self.origins.extend(origins.iter().map(|o| Origin { at: o.at + base, ..*o }));
         self.next = None;
     }
 
     /// The part of the text from `start` to `end`, with its styles, links and origins.
-    pub fn part(&self, start: usize, end: usize) -> TextBuilder {
+    pub fn part(&self, start: usize, end: usize) -> Self {
         let within = |s: u32, e: u32| {
             let (s, e) = ((s as usize).max(start), (e as usize).min(end));
             (s < e).then(|| ((s - start) as u32, (e - start) as u32))
@@ -175,11 +193,11 @@ impl TextBuilder {
     }
 
     /// Appends text built elsewhere, its runs and links shifted along.
-    pub fn append(&mut self, text: &str, runs: &[Run], links: &[(u32, u32, String)]) {
+    pub fn append(&mut self, text: &str, runs: &[Run], links: Vec<(u32, u32, L)>) {
         let base = self.text.len() as u32;
         self.text.push_str(text);
         self.runs.extend(runs.iter().map(|r| Run { start: r.start + base, end: r.end + base, style: r.style }));
-        self.links.extend(links.iter().map(|(s, e, p)| (s + base, e + base, p.clone())));
+        self.links.extend(links.into_iter().map(|(s, e, to)| (s + base, e + base, to)));
         self.pending_space = false;
     }
 
@@ -200,15 +218,15 @@ impl TextBuilder {
     }
 
     /// Starts a link over the text pushed until `end_link`.
-    pub fn begin_link(&mut self, payload: String) {
-        self.open_link = Some((None, payload));
+    pub fn begin_link(&mut self, to: L) {
+        self.open_link = Some((None, to));
     }
 
     pub fn end_link(&mut self) {
-        if let Some((Some(s), payload)) = self.open_link.take() {
+        if let Some((Some(s), to)) = self.open_link.take() {
             let e = self.text.trim_end_matches(self.line()).len() as u32;
             if e > s {
-                self.links.push((s, e, payload));
+                self.links.push((s, e, to));
             }
         }
     }
@@ -258,7 +276,7 @@ impl TextBuilder {
         (t, r)
     }
 
-    pub fn finish_with_links(mut self) -> (String, Vec<Run>, Vec<(u32, u32, String)>) {
+    pub fn finish_with_links(mut self) -> (String, Vec<Run>, Vec<(u32, u32, L)>) {
         self.text.truncate(self.text.trim_end_matches(self.line()).len());
         let len = self.text.len() as u32;
         self.runs.retain_mut(|r| {
@@ -364,7 +382,7 @@ mod tests {
 
     #[test]
     fn builder_collapses_space_and_merges_runs() {
-        let mut b = TextBuilder::new();
+        let mut b: TextBuilder = TextBuilder::new();
         b.push("  Hello\n  ", 0);
         b.push("brave", style::ITALIC);
         b.push(" ", style::ITALIC);
@@ -424,7 +442,7 @@ mod tests {
 
     #[test]
     fn typographic_spaces_are_kept() {
-        let mut b = TextBuilder::new();
+        let mut b: TextBuilder = TextBuilder::new();
         b.push("Mr.\u{a0}Brooke, 10\u{2009}000 —  stone\u{feff} \u{feff}…", 0);
         let (t, _) = b.finish();
         assert_eq!(t, "Mr.\u{a0}Brooke, 10\u{2009}000 — stone\u{a0}…");
@@ -435,7 +453,7 @@ mod tests {
         let mut b = TextBuilder::new();
         b.push("See note", 0);
         b.push(" ", 0);
-        b.begin_link("x".into());
+        b.begin_link("x");
         b.push("12", style::SUP);
         b.end_link();
         b.push(" here.", 0);

@@ -46,8 +46,6 @@ impl Para {
 }
 
 /// A manuscript: what the file says about itself, its paragraphs, its footnotes, its pictures.
-/// A link's payload says where it leads: `n:<index>` a footnote (over its marker), `u:<address>`
-/// the web, `b:<name>` a place in the text (`Para::Place`).
 pub(crate) struct Doc {
     pub meta: Meta,
     pub paras: Vec<Para>,
@@ -63,23 +61,16 @@ pub(crate) fn is_break(t: &str) -> bool {
     signs().next().is_some() && (signs().all(|c| c == '*') || (signs().count() <= 12 && signs().all(known)))
 }
 
+/// Where a link to the place called `name` leads (`Para::Place`). It has a hash of the name until
+/// every block has its key, which `lead` then puts there.
+pub(crate) fn to_place(name: &str) -> Target {
+    Target::Block(fnv64(name.as_bytes()))
+}
+
 fn block(b: TextBuilder, kind: Kind, key: u64) -> Block {
     let (text, runs, links) = b.finish_with_links();
-    let mut blk = Block::new(key, kind, text, runs);
-    blk.links = links
-        .into_iter()
-        .filter_map(|(s, e, p)| {
-            let to = match p.split_once(':')? {
-                ("n", n) => Target::Note(n.parse().ok()?),
-                ("u", u) => Target::Url(u.to_string()),
-                // (by its name, till every block has its key: `lead`)
-                ("b", place) => Target::Block(fnv64(place.as_bytes())),
-                _ => return None,
-            };
-            Some(Link { start: s, end: e, to })
-        })
-        .collect();
-    blk
+    let links = links.into_iter().map(|(start, end, to)| Link { start, end, to }).collect();
+    Block { links, ..Block::new(key, kind, text, runs) }
 }
 
 pub(crate) fn assemble(source: &[u8], name: &str, mut doc: Doc) -> Result<Book, Error> {

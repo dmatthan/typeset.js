@@ -31,18 +31,44 @@ pub(super) fn notelike(e: &ElementRef) -> bool {
     false
 }
 
-/// Where the link `a`, in the file at `path`, leads: "u|<address>" outside the book, else
-/// "<1 if marked a note reference>|<target path#id>|<its own path#id>".
-pub(super) fn link_of(a: &ElementRef, path: &str) -> Option<String> {
+/// Where a link leads, as its document says it.
+#[derive(Clone)]
+pub(super) enum LinkTo {
+    Web(String),
+    Place {
+        /// A document's path, or `path#id`.
+        to: String,
+        /// The `path#id` that a link back to this link has, if it has an id.
+        own: Option<String>,
+        /// Whether the link is marked as a reference to a note.
+        noteref: bool,
+    },
+}
+
+impl LinkTo {
+    /// The place in the book, if it leads to one.
+    pub(super) fn place(&self) -> Option<&str> {
+        match self {
+            LinkTo::Web(_) => None,
+            LinkTo::Place { to, .. } => Some(to),
+        }
+    }
+}
+
+/// The text of a block of an EPUB, with its links as they are in the document.
+pub(super) type Text = TextBuilder<LinkTo>;
+
+/// Where the link `a`, in the document at `path`, leads.
+pub(super) fn link_of(a: &ElementRef, path: &str) -> Option<LinkTo> {
     let href = a.attr("href")?;
     if href.contains("://") || href.starts_with("mailto:") {
-        return Some(format!("u|{href}"));
+        return Some(LinkTo::Web(href.into()));
     }
     let (file, frag) = split_href(href);
     let file = if file.is_empty() { path.to_string() } else { resolve(path, file) };
     let frag = frag.map(|f| format!("#{f}")).unwrap_or_default();
-    let own = own_id(a).map(|i| format!("{path}#{i}")).unwrap_or_default();
-    Some(format!("{}|{file}{frag}|{own}", u8::from(is_noteref(a))))
+    let own = own_id(a).map(|i| format!("{path}#{i}"));
+    Some(LinkTo::Place { to: file + &frag, own, noteref: is_noteref(a) })
 }
 
 /// The id a link back to the link `a` has: its own, that of an inline element holding only it,
@@ -92,10 +118,8 @@ pub(super) fn resolve_links(sections: &mut [Section], refs: &Refs, read: &[u64])
     // which blocks link to which ids (to find links back)
     let mut back: HashMap<&str, Vec<u64>> = HashMap::new();
     for (key, links) in &refs.links {
-        for (_, _, p) in links {
-            if let Some(t) = p.split('|').nth(1) {
-                back.entry(t).or_default().push(*key);
-            }
+        for place in links.iter().filter_map(|(_, _, to)| to.place()) {
+            back.entry(place).or_default().push(*key);
         }
     }
     let short = |label: &str| {
@@ -113,21 +137,19 @@ pub(super) fn resolve_links(sections: &mut [Section], refs: &Refs, read: &[u64])
         let Some(raw) = refs.links.get(&b.key) else { continue };
         let mut links = Vec::new();
         let mut sup = Vec::new();
-        for (s, e, p) in raw {
-            let parts: Vec<&str> = p.splitn(3, '|').collect();
-            if parts[0] == "u" {
-                if typeset_model::outward(parts[1]) {
-                    links.push(Link { start: *s, end: *e, to: Target::Url(parts[1].to_string()) });
+        for (s, e, to) in raw {
+            let (target, own, explicit) = match to {
+                LinkTo::Place { to, own, noteref } => (to.as_str(), own.as_deref(), *noteref),
+                LinkTo::Web(url) => {
+                    if typeset_model::outward(url) {
+                        links.push(Link { start: *s, end: *e, to: Target::Url(url.clone()) });
+                    }
+                    continue;
                 }
-                continue;
-            }
-            let (explicit, target, own) = (parts[0] == "1", parts[1], parts.get(2).copied().unwrap_or(""));
+            };
             let label = b.text.get(*s as usize..*e as usize).unwrap_or("");
             // whether a link leads back here: to this reference, or to the block it is in
-            let leads_back = |p: &str| {
-                let to = p.split('|').nth(1).unwrap_or("");
-                !to.is_empty() && (to == own || refs.key_of(to) == Some(b.key))
-            };
+            let leads_back = |l: &LinkTo| l.place().is_some_and(|to| Some(to) == own || refs.key_of(to) == Some(b.key));
             // a note: printed nowhere (an aside), or printed in the book
             let found = if let Some(n) = note_of.get(target) {
                 Some(n.clone())
@@ -140,7 +162,7 @@ pub(super) fn resolve_links(sections: &mut [Section], refs: &Refs, read: &[u64])
                 let start = pos.get(&tk).copied();
                 // the block within a few after the target that links back to this reference
                 let back_at = start.and_then(|st| {
-                    let from = back.get(own).filter(|_| !own.is_empty())?;
+                    let from = back.get(own?)?;
                     (st..(st + 8).min(order.len()))
                         .find(|&i| from.contains(&block(&sections[order[i].0], order[i].1).key))
                 });
@@ -217,14 +239,14 @@ fn block_mut(sec: &mut Section, i: usize) -> &mut Block {
 /// A note's text as it is collected from the blocks it is printed in.
 #[derive(Default)]
 struct Printed {
-    text: TextBuilder,
+    text: Text,
     /// The words of the links that led back to the reference, which are left out.
     back: Vec<String>,
 }
 
 impl Printed {
     /// Adds a block on a line of its own, without the links in it that lead back.
-    fn add(&mut self, text: &str, runs: &[Run], links: &[RawLink], leads_back: impl Fn(&str) -> bool) {
+    fn add(&mut self, text: &str, runs: &[Run], links: &[RawLink], leads_back: impl Fn(&LinkTo) -> bool) {
         if !self.text.is_empty() {
             self.text.newline();
         }

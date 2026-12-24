@@ -232,7 +232,7 @@ pub fn parse(bytes: &[u8]) -> Result<crate::Book, Error> {
     if sections.is_empty() {
         return Err(Error::Empty);
     }
-    let images = load_images(&mut z, &ex.pictures.list, &ex.pictures.rich, &mut sections);
+    let images = load_images(&mut z, ex.pictures.list, &mut sections);
     if z.over {
         return Err(Error::Unreadable(crate::TOO_LARGE));
     }

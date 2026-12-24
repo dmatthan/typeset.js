@@ -162,7 +162,7 @@ fn named(b: &Block, refs: &Refs) -> String {
     for (s, e, to) in refs.links.get(&b.key).into_iter().flatten().rev() {
         let (s, e) = (*s as usize, *e as usize);
         let raised = b.spans().any(|(a, z, st)| a <= s && z >= e && st & style::SUP != 0);
-        if to.starts_with("1|") || raised {
+        if raised || matches!(to, LinkTo::Place { noteref: true, .. }) {
             text.replace_range(s..e, "");
         }
     }

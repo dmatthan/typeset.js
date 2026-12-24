@@ -9,12 +9,12 @@ use super::numbering::Numbering;
 use super::styles::{RunProps, Style, attr, entity, kind_of, local, resolved, toggle};
 use super::table::Table;
 use crate::builder::TextBuilder;
-use crate::doc::Para;
+use crate::doc::{Para, to_place};
 use crate::lists::BULLET;
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::reader::Reader;
 use std::collections::HashMap;
-use typeset_model::{Item, outward, style};
+use typeset_model::{Item, Target, outward, style};
 
 /// How many notes, cells and text boxes can be open inside each other, which is far more than Word
 /// files have. What is nested deeper is skipped. A paragraph is moved once for each of them that it
@@ -104,7 +104,7 @@ struct Open {
 
 impl Open {
     /// A link to `to` from here on: false where there is one already.
-    fn link(&mut self, to: Option<String>) -> bool {
+    fn link(&mut self, to: Option<Target>) -> bool {
         let Some(to) = to.filter(|_| !self.linked) else { return false };
         self.b.begin_link(to);
         self.linked = true;
@@ -132,13 +132,13 @@ impl Reading<'_> {
     }
 }
 
-/// The web's or the mail's address as a link's payload (doc.rs); none for anything else.
-fn web(url: &str) -> Option<String> {
-    outward(url).then(|| format!("u:{url}"))
+/// Where a link to an address leads. None for what is not the web's or the mail's.
+fn web(url: &str) -> Option<Target> {
+    outward(url).then(|| Target::Url(url.into()))
 }
 
 /// Where a field leads: `HYPERLINK "address"`, `HYPERLINK \l "place"`, `REF place \h`.
-fn field_link(code: &str) -> Option<String> {
+fn field_link(code: &str) -> Option<Target> {
     let mut words = code.split('"').enumerate().flat_map(|(i, s)| {
         // (what is in quotation marks is one word)
         if i % 2 == 1 { vec![s] } else { s.split_whitespace().collect() }
@@ -157,12 +157,12 @@ fn field_link(code: &str) -> Option<String> {
             match (to, place) {
                 (Some(to), Some(place)) => web(&format!("{to}#{place}")),
                 (Some(to), None) => web(to),
-                (None, place) => place.map(|p| format!("b:{p}")),
+                (None, place) => place.map(to_place),
             }
         }
         "REF" => {
             let place = words.next()?;
-            words.any(|w| w == "\\h").then(|| format!("b:{place}"))
+            words.any(|w| w == "\\h").then(|| to_place(place))
         }
         _ => None,
     }
@@ -332,7 +332,7 @@ impl Walk<'_> {
                 let to = match (st.related(e, "id"), place) {
                     (Some(url), Some(place)) => web(&format!("{url}#{place}")),
                     (Some(url), None) => web(&url),
-                    (None, place) => place.map(|p| format!("b:{p}")),
+                    (None, place) => place.map(|p| to_place(&p)),
                 };
                 let linked = st.p.as_mut().is_some_and(|p| p.link(to));
                 st.links.push(linked);
@@ -375,7 +375,7 @@ impl Walk<'_> {
             self.refs.push((endnote, id));
             self.refs.len() - 1
         });
-        p.b.begin_link(format!("n:{i}"));
+        p.b.begin_link(Target::Note(i as u32));
         p.b.push(&(i + 1).to_string(), style::SUP);
         p.b.end_link();
     }

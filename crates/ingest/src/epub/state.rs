@@ -1,7 +1,7 @@
 //! What the walk through an EPUB's documents (xhtml.rs, `Extractor`) keeps as it goes, by
 //! what each part is for: the document being read, ids and the links to them, pictures, and
 //! the space between blocks. Each keeps its own rules in its methods.
-use super::{css, rich};
+use super::{LinkTo, css, rich};
 use crate::builder::Origin;
 use ego_tree::NodeId;
 use scraper::ElementRef;
@@ -71,8 +71,8 @@ impl Doc {
     }
 }
 
-/// A link as found in a block: its range and payload (see `Inl::link`).
-pub(super) type RawLink = (u32, u32, String);
+/// A link found in a block, by the bytes that it is on.
+pub(super) type RawLink = (u32, u32, LinkTo);
 
 struct IdInfo {
     /// The block it opens, once there is one.
@@ -124,8 +124,8 @@ impl Refs {
 
     /// Whether a link leads into the document at `path`.
     pub(super) fn lead_to(&self, path: &str) -> bool {
-        let into = |p: &str| p.split('|').nth(1).is_some_and(|t| t.split('#').next() == Some(path));
-        self.links.values().flatten().any(|(_, _, p)| into(p))
+        let mut places = self.links.values().flatten().filter_map(|(_, _, to)| to.place());
+        places.any(|place| place.split('#').next() == Some(path))
     }
 
     pub(super) fn notelike(&self, target: &str) -> bool {
@@ -133,15 +133,26 @@ impl Refs {
     }
 }
 
-/// A picture to read once the walk is done: path, description, pixel density.
-pub(super) type Picture = (String, String, f32);
+/// A picture of the text, with its description.
+pub(super) enum Picture {
+    /// A file of the book, read once the walk is done, and the pixel density that it is meant for.
+    File { path: String, alt: String, density: f32 },
+    /// A rich block (rich.rs), as XHTML.
+    Rich { xhtml: String, alt: String },
+}
+
+impl Picture {
+    pub(super) fn alt(&self) -> &str {
+        match self {
+            Picture::File { alt, .. } | Picture::Rich { alt, .. } => alt,
+        }
+    }
+}
 
 /// The book's pictures in order; a block names its own by its place here.
 #[derive(Default)]
 pub(super) struct Pictures {
     pub(super) list: Vec<Picture>,
-    /// Rich blocks' XHTML: the picture `rich:<n>` is the nth.
-    pub(super) rich: Vec<String>,
     /// Met inside the open paragraph, set after it.
     waiting: Vec<(Picture, NodeId)>,
 }
@@ -150,12 +161,6 @@ impl Pictures {
     pub(super) fn add(&mut self, p: Picture) -> u32 {
         self.list.push(p);
         self.list.len() as u32 - 1
-    }
-
-    /// A rich block as a picture (to be added like any other).
-    pub(super) fn of_rich(&mut self, xhtml: String, alt: String) -> Picture {
-        self.rich.push(xhtml);
-        (format!("rich:{}", self.rich.len() - 1), alt, 1.0)
     }
 
     /// A picture met, and the element it is.

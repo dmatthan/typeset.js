@@ -4,25 +4,21 @@ use crate::pictures;
 
 /// Reads and measures the pictures found in the text. The blocks of those that cannot be shown,
 /// or are under 24 px (icons and buttons), are removed.
-pub(super) fn load_images(
-    z: &mut Zip,
-    found: &[(String, String, f32)],
-    rich: &[String],
-    sections: &mut [Section],
-) -> Vec<typeset_model::Image> {
+pub(super) fn load_images(z: &mut Zip, found: Vec<Picture>, sections: &mut [Section]) -> Vec<typeset_model::Image> {
     // only images whose blocks survived shaping (a dropped title page takes its art along)
     let used: HashSet<u32> = sections.iter().flat_map(|s| &s.blocks).filter_map(|b| b.image).collect();
     let mut out: Vec<typeset_model::Image> = Vec::new();
     let mut remap: Vec<Option<u32>> = Vec::with_capacity(found.len());
-    for (i, (path, alt, density)) in found.iter().enumerate() {
+    for (i, picture) in found.into_iter().enumerate() {
         let img = (|| {
             if !used.contains(&(i as u32)) {
                 return None;
             }
-            if let Some(n) = path.strip_prefix("rich:").and_then(|n| n.parse::<usize>().ok()) {
-                return Some(rich_image(alt, rich.get(n)?.clone()));
-            }
-            let bytes = z.bytes(path)?;
+            let (path, alt, density) = match picture {
+                Picture::Rich { xhtml, alt } => return Some(rich_image(alt, xhtml)),
+                Picture::File { path, alt, density } => (path, alt, density),
+            };
+            let bytes = z.bytes(&path)?;
             if bytes.len() > pictures::LIMIT {
                 return None;
             }
@@ -31,11 +27,8 @@ pub(super) fn load_images(
             }
             let (mime, w, h) = pictures::measured(&bytes)?;
             // Gutenberg names images by number and repeats it as their description
-            let alt = if alt.chars().all(|c| c.is_ascii_digit() || c.is_whitespace() || c == '_') {
-                String::new()
-            } else {
-                alt.clone()
-            };
+            let numbered = alt.chars().all(|c| c.is_ascii_digit() || c.is_whitespace() || c == '_');
+            let alt = if numbered { String::new() } else { alt };
             pictures::shown(mime, w / density, h / density, alt, bytes)
         })();
         remap.push(img.map(|i| {
@@ -59,8 +52,8 @@ pub(super) fn load_images(
 }
 
 /// A rich block: its XHTML, its size not known until a browser draws it.
-fn rich_image(alt: &str, xhtml: String) -> typeset_model::Image {
-    typeset_model::Image { mime: typeset_model::RICH.into(), w: 0, h: 0, alt: alt.into(), bytes: xhtml.into_bytes() }
+fn rich_image(alt: String, xhtml: String) -> typeset_model::Image {
+    typeset_model::Image { mime: typeset_model::RICH.into(), w: 0, h: 0, alt, bytes: xhtml.into_bytes() }
 }
 
 /// An SVG file as a rich block, so that it holds only what draws and is inked for the paper

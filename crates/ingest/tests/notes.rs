@@ -110,6 +110,13 @@ fn a_note_in_a_chapters_heading_in_verse_and_in_a_table_opens() {
 }
 
 #[test]
+fn a_web_address_is_kept_whole() {
+    let address = "https://example.org/list?titles=One|Two";
+    let b = read(&[("Chapter One", chapter(&format!(r#"<p>See <a href="{address}">both</a>.</p>"#)))]);
+    assert_eq!(links(&b), [pair("both", address)]);
+}
+
+#[test]
 fn a_link_to_a_heading_leads_to_the_text_under_it() {
     let named = |n: &str| format!("<h1 id=\"h\">{n}</h1><p>{n} begins. {}</p>", "Words enough. ".repeat(10));
     let b = read(&[

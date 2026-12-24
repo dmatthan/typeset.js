@@ -6,7 +6,7 @@ impl Extractor {
     /// A figure's caption, in italic, as captions are set (its own styles may still undo it).
     pub(super) fn caption(&mut self, e: ElementRef) {
         self.see_id(&e, false);
-        let mut b = TextBuilder::new();
+        let mut b = Text::new();
         self.collect(e, &mut b, style::ITALIC);
         self.push(Kind::Center, b);
         self.flush_para(Ctx::default());
@@ -30,7 +30,7 @@ impl Extractor {
             }
         }
         rows_of(e, &mut rows);
-        let mut b = TextBuilder::new();
+        let mut b = Text::new();
         let mut shape = typeset_model::TableShape::default();
         let mut first_row = true;
         // cells that go on from a row above, by their first column: rows to go, and columns
@@ -54,7 +54,7 @@ impl Extractor {
                 shape.spans.push(span);
                 cols += span as u32;
                 let Some(c) = c else { continue };
-                let mut cell = TextBuilder::new_cell();
+                let mut cell = Text::new_cell();
                 self.collect(c, &mut cell, if is(&c, "th") { style::BOLD } else { 0 });
                 b.join(cell);
             }
@@ -122,9 +122,9 @@ impl Extractor {
             .map(|l| l.len() - l.trim_start_matches(' ').len())
             .min()
             .unwrap_or(0);
-        let mut b = TextBuilder::new();
+        let mut b = Text::new();
         b.from(e.id());
-        b.append(&lines.iter().map(|l| l.get(common..).unwrap_or("")).collect::<Vec<_>>().join("\n"), &[], &[]);
+        b.append(&lines.iter().map(|l| l.get(common..).unwrap_or("")).collect::<Vec<_>>().join("\n"), &[], vec![]);
         self.push(Kind::Pre, b);
     }
 }
