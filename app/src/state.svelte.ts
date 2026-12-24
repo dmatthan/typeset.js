@@ -4,7 +4,7 @@
 import type { Sel } from './reader/selection';
 
 /** The dialog that is open, or null. Only one can be open at a time. */
-export type DialogId = null | 'settings' | 'theme' | 'help' | 'note' | 'link';
+export type DialogId = null | 'settings' | 'help' | 'note' | 'link';
 
 /** Reactive state for the interface. */
 export const ui = $state({

@@ -79,7 +79,6 @@
         ['B | J | Y', 'Bold, justify, hyphenate'],
         ['1 | 2 | 3 | A', 'Columns'],
         ['0', 'Reset the style'],
-        ['N', 'New theme'],
       ],
       'settings',
     ],

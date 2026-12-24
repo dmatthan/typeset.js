@@ -213,7 +213,7 @@ export class TypesetBook extends Base {
     await this.ask('remove', { highlight });
   }
 
-  /** Sets a theme, by name or as the object that the reader exports.
+  /** Sets a theme, by name or as an object.
    *  @param {string | { format: 'typeset-theme/1', [k: string]: unknown }} theme */
   setTheme(theme) {
     this.send({ type: 'theme', theme });

@@ -1,7 +1,7 @@
-/** The themes: the built-in ones, the user's own, and the options that the user changed in each.
- *  `resolve` gives the type and colours of a theme for light or dark. */
+/** The themes, and the options that the user changed in each. `resolve` gives the type and colours
+ *  of a theme for light or dark. */
 import { kv } from '../core/kv';
-import { BUNDLED, BUNDLED_SMCP } from '../core/fonts';
+import { BUNDLED_SMCP } from '../core/fonts';
 import { hexToRgb, luminance } from './color';
 import { onto, STOCK, type Palette } from './palette';
 
@@ -125,22 +125,7 @@ export function onPaper(t: Theme, paper: string): { palette: Palette; dark: bool
   return { palette: onto(paper, (dark ? t.dark : t.light) ?? STOCK[dark ? 'dark' : 'light']), dark };
 }
 
-const SANS =
-  /sans|grotesk|grotesque|gothic|inter|helvetica|arial|figtree|manrope|mulish|nunito|jakarta|montserrat|lato|roboto|ubuntu|cantarell|noto sans|dejavu sans|liberation sans/i;
-/** Whether a font family is a sans-serif, guessed from its name. */
-export const kindOf = (family: string): 'serif' | 'sans' => (SANS.test(family) ? 'sans' : 'serif');
-
-/** The type settings for a family: those of the built-in theme that uses it, or the usual weights
- *  for a family that only a theme file names. */
-export function typeFor(family: string): TypeSpec {
-  const f = FACES.find(x => x.family === family);
-  return f
-    ? { ...f, axes: { ...f.axes } }
-    : { family, fallback: kindOf(family), weight: 400, bold: 700, boldText: 500, axes: {} };
-}
-
 export const themes = $state({
-  user: kv.get<Theme[]>('themes', []),
   opts: kv.get<Record<string, Partial<Options>>>('themeOpts', {}),
   /** What the host page set, for the visit (hosted.ts): its paper for one theme, a theme of its own
    *  (`mine`), which replaces Book in the list, and options for every theme (`asked`). None of it
@@ -153,9 +138,8 @@ export const themes = $state({
   leading: null as number | null,
 });
 
-/** Every theme in the order in which they are listed: the built-in ones, then the user's own. A
- *  theme made by the host page replaces Book. */
-export const allThemes = (): Theme[] => [...BUILTIN.map(t => (t.id === 'book' && themes.mine) || t), ...themes.user];
+/** Every theme, in the order of the list. A theme made by the host page replaces Book. */
+export const allThemes = (): Theme[] => BUILTIN.map(t => (t.id === 'book' && themes.mine) || t);
 export const themeById = (id: string): Theme => allThemes().find(t => t.id === id) ?? BUILTIN[0];
 
 /** The options of a theme before the user's changes. Book takes the line spacing of the open book,
@@ -191,20 +175,6 @@ export function resetOptions(t: Theme) {
   kv.set('themeOpts', themes.opts);
 }
 
-export function saveUserTheme(t: Theme) {
-  const i = themes.user.findIndex(x => x.id === t.id);
-  themes.user = i >= 0 ? themes.user.map(x => (x.id === t.id ? t : x)) : [...themes.user, t];
-  kv.set('themes', themes.user);
-}
-export function deleteUserTheme(id: string) {
-  themes.user = themes.user.filter(t => t.id !== id);
-  const o = { ...themes.opts };
-  delete o[id];
-  themes.opts = o;
-  kv.set('themes', themes.user);
-  kv.set('themeOpts', themes.opts);
-}
-
 /** The typefaces that the user may choose for any theme: those of the built-in themes, with the
  *  weights set for each. */
 export const FACES = BUILTIN.map(t => t.type);
@@ -216,12 +186,11 @@ export function typeOf(t: Theme): TypeSpec {
 
 /* ---------- resolving a theme for the reader ---------- */
 
-/** The font families for the engine and the CSS: the theme's typeface, then bundled ones for the
- *  characters it does not have. A family that the reader does not include is left out: if it
- *  is installed on the device, the browser would use it, but the engine cannot measure with it. */
+/** The font families for the engine and the CSS: the theme's typeface, then others for the
+ *  characters it does not have. All are bundled, because the engine can only measure with those. */
 export function chainOf(t: TypeSpec): string[] {
   const rest = t.fallback === 'sans' ? ['Inter', 'Literata'] : ['Literata', 'Inter'];
-  return [t.family, ...rest.filter(f => f !== t.family)].filter(f => BUNDLED[f]);
+  return [t.family, ...rest.filter(f => f !== t.family)];
 }
 export const cssFamily = (chain: string[], fallback?: 'serif' | 'sans') =>
   [

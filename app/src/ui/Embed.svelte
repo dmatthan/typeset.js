@@ -66,8 +66,6 @@
   onkeydown={e => {
     if (readerKey(e, keyed)) e.preventDefault();
   }}
-  onkeyup={e => reader.input.keyUp(e)}
-  onblur={() => reader.input.blur()}
 />
 
 <div class="app">

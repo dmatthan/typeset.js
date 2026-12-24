@@ -95,8 +95,8 @@ export class Surface {
 
   /** Builds the columns that are visible at `pos` or will be before the next frame. If the end of
    *  the move is known (`to`), the columns up to there are built too, one per frame; after a rest
-   *  they usually exist already (`prebuild`). In a glide or a drag, columns are built ahead
-   *  depending on the speed. */
+   *  they usually exist already (`prebuild`). In a drag, columns are built ahead depending on the
+   *  speed. */
   private ensureVisible(pos: number, v = 0, to = NaN) {
     const { strip } = this.src();
     const [lo, hi] = this.seen(pos, pos + v * LEAD_S);

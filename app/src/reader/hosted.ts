@@ -1,9 +1,9 @@
 /** Applies the settings that the host page gives. They act as the defaults: a setting that the user
  *  has changed keeps the user's value. They last for the visit and are never stored. */
 import { either, ignored, type EmbedOptions } from '../core/embed';
+import { customTheme } from './customtheme';
 import { settings, startFrom } from './settings.svelte';
 import { BUILTIN, onPaper, themeById, themes } from './themes.svelte';
-import { parseTheme } from './themefile';
 
 /** The options last given by the page, and the theme it named last, by its attribute or by
  *  `setTheme`. */
@@ -20,8 +20,8 @@ export function setAs(o: EmbedOptions): boolean {
 }
 
 /** Shows the theme that the page passed to `setTheme`: the name of a built-in one, or a theme
- *  object (`typeset-theme/1`), which is checked as a theme file is. It replaces the theme that the
- *  user chose. Returns false if the theme is not valid. */
+ *  object (customtheme.ts). It replaces the theme that the user chose. Returns false if it is not a
+ *  theme. */
 export function useTheme(t: unknown): boolean {
   const id = typeof t === 'string' ? known(t) : made(t);
   if (!id) return false;
@@ -57,11 +57,11 @@ function known(name: string): string | null {
 }
 
 function made(t: unknown): string | null {
-  const parsed = t && typeof t === 'object' ? parseTheme(JSON.stringify(t)) : { error: 'This is not a theme.' };
-  if ('error' in parsed) {
-    console.warn(`typeset.js: ignoring the theme given to setTheme(). ${parsed.error}`);
+  const theme = customTheme(t);
+  if ('error' in theme) {
+    console.warn(`typeset.js: ignoring the theme given to setTheme(). ${theme.error}`);
     return null;
   }
-  themes.mine = { ...parsed.theme, id: 'page' };
-  return themes.mine.id;
+  themes.mine = theme;
+  return theme.id;
 }

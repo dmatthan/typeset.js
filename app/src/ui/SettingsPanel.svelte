@@ -8,11 +8,10 @@
   import { onMount, tick } from 'svelte';
   import { on } from 'svelte/events';
   import type { Reader } from '../reader/reader.svelte';
-  import { ui, toast } from '../state.svelte';
+  import { ui } from '../state.svelte';
   import { settings, save, sizeOf, SIZES, type Settings, type Layout } from '../reader/settings.svelte';
   import {
     allThemes,
-    themes,
     themeById,
     optionsOf,
     optionChanged,
@@ -20,17 +19,13 @@
     setOption,
     resetOptions,
     resolve,
-    deleteUserTheme,
     FACES,
     typeOf,
     type Options,
     type Theme,
   } from '../reader/themes.svelte';
   import { STOCK } from '../reader/palette';
-  import { exportTheme } from '../reader/themefile';
   import { loadPreviews, previewFace, previewFamily, previewsHere } from './previews.svelte';
-  import { editor } from './editor.svelte';
-  import { shell } from '../core/shell';
 
   let { reader }: { reader: Reader } = $props();
   type Page = 'main' | 'style';
@@ -48,8 +43,7 @@
 
   onMount(() => {
     focusFirst();
-    // `.wrap` is a dialog, which the panel can open.
-    const stop = closeOnPressOutside(t => panel.contains(t) || !!t.closest('.wrap'), close);
+    const stop = closeOnPressOutside(t => panel.contains(t), close);
     // The panel handles its keys wherever the focus is.
     const stopKeys = on(window, 'keydown', key, { capture: true });
     return () => {
@@ -107,27 +101,6 @@
       i = list.findIndex(t => t.id === theme.id);
     set('theme', list[(i + d + list.length) % list.length].id);
   }
-  function newTheme() {
-    editor.start(theme, true);
-    ui.dialog = 'theme';
-  }
-  function editTheme() {
-    editor.start(theme, false);
-    ui.dialog = 'theme';
-  }
-  function exportIt() {
-    shell.saveText(`${theme.name}.theme.json`, exportTheme({ ...theme, type: typeOf(theme), options: o }), 'json');
-    toast('Theme exported');
-  }
-  function deleteIt() {
-    // Read now, because `theme` changes with the setting.
-    const { id, name } = theme;
-    set('theme', 'book');
-    deleteUserTheme(id);
-    void go('main');
-    toast(`${name} deleted`);
-  }
-
   const APPEAR: Settings['appearance'][] = ['auto', 'light', 'dark'];
   const LAYOUTS: Layout[] = ['auto', 1, 2, 3];
 
@@ -152,7 +125,6 @@
     b: () => opt('boldText', !o.boldText),
     j: () => opt('justify', !o.justify),
     y: () => opt('hyphenate', !o.hyphenate),
-    n: newTheme,
   };
   /** The keys that go back from the second page to the first. */
   const BACK = new Set(['Backspace', 'ArrowLeft', 'h']);
@@ -389,15 +361,6 @@
             '',
           )}
         </div>
-        <div class="foot">
-          <button class="txt" onclick={newTheme} title="New theme (N)">New theme from this</button>
-          {#if themes.user.some(t => t.id === theme.id)}
-            <span class="sp"></span>
-            <button class="txt" onclick={editTheme}>Edit</button>
-            <button class="txt" onclick={exportIt}>Export…</button>
-            <button class="txt danger" onclick={deleteIt}>Delete</button>
-          {/if}
-        </div>
       {/if}
     </div>
   {/key}
@@ -506,10 +469,6 @@
     padding: 6px 4px;
     border-radius: var(--r-s);
   }
-  .txt.danger {
-    color: var(--danger);
-  }
-
   .pill {
     display: grid;
     grid-auto-flow: column;
@@ -735,17 +694,6 @@
   }
   [aria-checked='true'] > .sw::after {
     transform: translateX(16px);
-  }
-  .foot {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    padding: 2px 0 0;
-    border-top: 1px solid var(--rule);
-    padding-top: 8px;
-  }
-  .foot .sp {
-    flex: 1;
   }
   /* In a low window (a laptop at 200%) the rows are closer, so that the panel need not scroll. */
   @media (max-height: 700px) {

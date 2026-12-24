@@ -18,15 +18,18 @@ book.addEventListener('typeset-ready', e => {
 });
 const b: TypesetBook | null = document.querySelector('typeset-book');
 b?.setTheme('linen');
-// what the reader gives, given back
+b?.setTheme({ format: 'typeset-theme/1', font: { family: 'Charis' }, light: { paper: '#eef2f4' } });
+// @ts-expect-error: a custom theme has a format
+b?.setTheme({ name: 'Harbour' });
+// Values from the events and methods are accepted by the methods.
 b?.addEventListener('typeset-ready', e => b.goTo(e.detail.contents[0]));
 void b?.find('a').then(f => b.goTo(f.results[0]));
 void b?.highlights().then(h => b.goTo(h[0]));
 b?.addEventListener('typeset-select', e => e.detail.text && void b.highlight({ color: 'green' }));
-// @ts-expect-error: not a colour it has
+// @ts-expect-error: not one of the highlight colours
 void b?.highlight({ color: 'red' });
 void b?.find('virtue').then(({ results }) => b.goTo({ result: results[0].result }));
-// each element's own events, those of the book it opens, and the browser's
+// The elements have their own events, those of the book they open, and the browser's.
 const opener = document.querySelector('typeset-open');
 opener?.addEventListener('typeset-open', e => e.detail.book.next());
 opener?.addEventListener('typeset-close', () => {});
@@ -35,7 +38,7 @@ const shelf = document.querySelector('typeset-library');
 shelf?.addEventListener('typeset-progress', e => console.log(shelf.book === null, e.detail.at.toFixed(2)));
 shelf?.addEventListener('click', e => console.log(e.clientX));
 close();
-// @ts-expect-error: a book needs its address
+// @ts-expect-error: `src` is required
 open({ chapters: '2' });
-// @ts-expect-error: four columns are none it sets
+// @ts-expect-error: at most three columns
 open({ src: '/books/a.epub', columns: 4 });

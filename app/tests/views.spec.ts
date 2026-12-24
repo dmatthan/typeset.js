@@ -174,18 +174,14 @@ for (const { size, use, axe, books } of SIZES)
       await check('highlights', ['.contents']);
       await esc('.contents');
 
-      // The panel "Type and appearance", its Style page, and the theme editor. The bar has to be
-      // hidden first, for the reason above.
+      // The panel "Type and appearance" and its Style page. The bar has to be hidden first, for the
+      // reason above.
       await expect(p.locator('.bar')).toHaveClass(/away/);
       await p.keyboard.press('s');
       await expect(p.locator('.panel')).toBeVisible();
       await check('settings', ['.panel']);
       await p.locator('.panel .row.nav', { hasText: 'Style' }).click();
       await check('style', ['.panel']);
-      await p.getByRole('button', { name: 'New theme from this' }).click();
-      await expect(p.locator('.dialog')).toBeVisible();
-      await check('theme-editor', ['.dialog']);
-      await esc('.dialog');
       await p.evaluate(() => {
         (window as any).__typeset.ui.dialog = null;
       });

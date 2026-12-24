@@ -1,6 +1,6 @@
 // Measures the built reader with the sample book: a first visit (bytes downloaded, time until the
-// text is shown), a second visit, frame times while an arrow key is held, a change of text size,
-// and memory.
+// text is shown), a second visit, frame times while pages are turned, a change of text size, and
+// memory.
 //
 //   npm --prefix app run build
 //   node bench/budgets.mjs [chromium|webkit]
@@ -105,32 +105,25 @@ if (process.env.FILES) for (const f of files.sort((a, z) => z[2] - a[2])) consol
 await p.reload();
 const againMs = await visited();
 await p.waitForTimeout(2500);
-// frame times while an arrow key is held
-const frames = await p.evaluate(
-  () =>
-    new Promise(res => {
-      const d = [];
-      let last = performance.now(),
-        on = true;
-      const tick = t => {
-        d.push(t - last);
-        last = t;
-        if (on) requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-      document
-        .querySelector('.stage')
-        ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-      setTimeout(() => {
-        on = false;
-        res(d.slice(5));
-      }, 2500);
-    }),
-);
-await p.keyboard.down('ArrowRight');
-await p.waitForTimeout(2500);
-await p.keyboard.up('ArrowRight');
+// frame times while pages are turned
+await p.evaluate(() => {
+  const d = (window.__frames = []);
+  let last = performance.now();
+  const tick = t => {
+    d.push(t - last);
+    last = t;
+    window.__raf = requestAnimationFrame(tick);
+  };
+  window.__raf = requestAnimationFrame(tick);
+});
+for (let i = 0; i < 10; i++) {
+  await p.keyboard.press('ArrowRight');
+  await p.waitForTimeout(300);
+}
+const frames = await p.evaluate(() => {
+  cancelAnimationFrame(window.__raf);
+  return window.__frames.slice(5);
+});
 // a change of text size, from the key press to the first frame with the new text
 await p.keyboard.press('s');
 await p.waitForTimeout(800);

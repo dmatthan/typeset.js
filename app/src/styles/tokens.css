@@ -37,7 +37,6 @@
   --scrim: oklch(0.2 0.012 70 / 0.32);
   --focus: oklch(0.55 0.16 262);
   /* For actions that cannot be undone, such as deleting a theme. */
-  --danger: oklch(0.53 0.18 28);
   --hl-lift: oklch(1 0 0 / 0.9);
   --hl-edge: oklch(0.5 0.08 80 / 0.4);
   --hl1: oklch(0.9 0.12 95 / 0.55);
@@ -95,7 +94,6 @@ svg :is(path, line, polyline, polygon, circle, rect, ellipse) {
     --dialog: oklch(0.23 0.006 70);
     --scrim: oklch(0.06 0.01 70 / 0.55);
     --focus: oklch(0.78 0.12 262);
-    --danger: oklch(0.74 0.14 28);
     --hl-lift: oklch(1 0 0 / 0.16);
     --hl-edge: oklch(0.97 0.05 90 / 1);
     /* In the dark, highlights are stronger colours at a lower opacity. Other themes have the same
@@ -127,7 +125,6 @@ svg :is(path, line, polyline, polygon, circle, rect, ellipse) {
   --dialog: oklch(0.23 0.006 70);
   --scrim: oklch(0.06 0.01 70 / 0.55);
   --focus: oklch(0.78 0.12 262);
-  --danger: oklch(0.74 0.14 28);
   --hl-lift: oklch(1 0 0 / 0.16);
   --hl-edge: oklch(0.97 0.05 90 / 1);
   --hl1: oklch(0.8 0.16 88 / 0.42);
@@ -244,20 +241,13 @@ button {
 }
 html.keyed
   :focus-visible:not(
-    :where(
-      input:not([type='range'], [type='color'], [type='file']),
-      textarea,
-      [role='dialog'],
-      [role='menu'],
-      [role='region'],
-      aside
-    )
+    :where(input:not([type='range']), textarea, [role='dialog'], [role='menu'], [role='region'], aside)
   ) {
   outline: 2px solid var(--focus);
   outline-offset: var(--ring-offset, 2px);
 }
 /* This has to override a component's own border colour. */
-input:not([type='range'], [type='color'], [type='file']):focus,
+input:not([type='range']):focus,
 textarea:focus {
   outline: none;
   border-color: var(--accent);
@@ -362,7 +352,7 @@ kbd {
 
 /* On a touch screen (`.touchui`, ui/touch.ts), text fields have type of at least 16 px, because iOS
    zooms the page into a smaller one when it gets the focus. */
-.touchui input:not([type='range'], [type='color']),
+.touchui input:not([type='range']),
 .touchui textarea {
   font-size: max(16px, 1em) !important;
 }

@@ -1,24 +1,21 @@
 /**
- * Computes the position of the track during turns, glides and drags. The position is measured in
- * columns (the index of the first column in view), and time in seconds.
+ * Computes the position of the track during turns and drags. The position is measured in columns
+ * (the index of the first column in view), and time in seconds.
  *
  * A move to a target is a quintic polynomial from the current position, speed and acceleration to
  * the target with speed and acceleration 0 (a minimum-jerk path). New input starts a new polynomial
  * from the current state, so the track does not stop or jump. Only a tap from rest starts with a
- * speed (`TAP_KICK`). With reduced motion, which is the default, a tap moves the track at once and
- * a held key does not glide.
+ * speed (`TAP_KICK`). With reduced motion, which is the default, a tap moves the track at once.
  *
  *   tap     moves by all the columns in view (Space) or by one (arrow keys)
- *   cruise  the glide of a held key or press: the speed rises to a steady value, and on release the
- *           track slows down onto the next column
  *   direct  a drag moves the track 1:1; on release it settles on the nearest column, or after a
  *           flick on the next one in that direction
  *
- * The course of a move to a target and of a glide is known when it starts, so it is handed to the
- * compositor as an animation (`glide`). The compositor draws it at the screen's frame rate even if
- * the page gets fewer frames: Safari halves a page's rate in Low Power Mode and when the device is
- * hot. The loop here still runs, for what depends on the position (building the columns ahead, the
- * running head). A drag is followed frame by frame, because its course is not known.
+ * The course of a move to a target is known when it starts, so it is handed to the compositor as an
+ * animation (`glide`). The compositor draws it at the screen's frame rate even if the page gets
+ * fewer frames: Safari halves a page's rate in Low Power Mode and when the device is hot. The loop
+ * here still runs, for what depends on the position (building the columns ahead, the running head).
+ * A drag is followed frame by frame, because its course is not known.
  */
 
 /** Seconds for a turn by one column. Each further column adds `TAP_EXTRA_S`. */
@@ -27,31 +24,13 @@ const TAP_EXTRA_S = 0.1;
 /** A tap from rest starts at this multiple of the move's average speed, so that the track visibly
  *  moves in the first frame. */
 const TAP_KICK = 1.15;
-/** The braking when a held key is released, in columns per second squared. */
-const BRAKE = 24;
 /** The most columns that the wheel can put the target ahead of the track. It ignores the rest. */
 const WHEEL_LEAD = 16;
 /** A drag shorter than a column, but of at least this much of one, goes on to the next column in
  *  its direction instead of going back. */
 const INTENT = 0.12;
-/** The glide's first and steady speed in columns per second, the seconds in which the speed rises,
- *  and the time constant with which the track follows it (a first-order lag, so that the speed does
- *  not jump). */
-const CRUISE_V0 = 1.6,
-  CRUISE_VMAX = 3.2,
-  CRUISE_RAMP_S = 3,
-  CRUISE_LAG_S = 0.2;
-/** After that, the speed of a long hold rises further, to this value in this many seconds. */
-const CRUISE_VFAR = 9,
-  CRUISE_FAR_S = 6;
-/** Steps per second at which a glide is computed. Between two steps it is a straight line, which
- *  looks the same as the curve at any frame rate. */
-const CRUISE_HZ = 240;
-/** Seconds after which a glide's speed no longer changes: both rises are over and the lag has
- *  settled. From then on it is a straight line to an end of the book. */
-const CRUISE_SETTLED_S = CRUISE_RAMP_S + CRUISE_FAR_S + 1.5;
-/** Keyframes per second where a move is curved. The browser draws straight lines between them,
- *  which differ from the curve by well under a pixel. */
+/** Keyframes per second of a move. The browser draws straight lines between them, which differ from
+ *  the curve by well under a pixel. */
 const KEYS_HZ = 60;
 /** Times from 0 to `T` seconds, at `KEYS_HZ` per second. */
 function keyTimes(T: number): number[] {
@@ -94,95 +73,7 @@ class Quintic {
   }
 }
 
-/** The glide of a held key or press, computed in advance from the state in which it starts. The
- *  speed rises to a steady value (higher with more columns in view), and rises further if the key
- *  is held for long. The track follows the speed with a short lag. When the speed has settled, the
- *  course is a straight line. It ends at an end of the book. */
-class Cruise {
-  private ps: number[];
-  private vs: number[];
-  private as: number[];
-  /** The time at which the track reaches an end of the book, in seconds. */
-  end = Infinity;
-
-  constructor(
-    p0: number,
-    v0: number,
-    private dir: number,
-    private scale: number,
-    private hi: number,
-  ) {
-    this.ps = [p0];
-    this.vs = [v0];
-    this.as = [this.accel(0, v0)];
-  }
-
-  private accel(t: number, v: number) {
-    const ramp = Math.min(1, t / CRUISE_RAMP_S),
-      far = Math.min(1, Math.max(0, t - CRUISE_RAMP_S) / CRUISE_FAR_S);
-    const vt =
-      this.dir *
-      this.scale *
-      (CRUISE_V0 + (CRUISE_VMAX - CRUISE_V0) * ramp * ramp * (3 - 2 * ramp) + (CRUISE_VFAR - CRUISE_VMAX) * far * far);
-    return (vt - v) / CRUISE_LAG_S;
-  }
-
-  /** Computes the curved part once: up to an end of the book, or until the speed has settled. In
-   *  the second case the straight line from there gives the end. */
-  private work() {
-    const h = 1 / CRUISE_HZ,
-      n = Math.ceil(CRUISE_SETTLED_S * CRUISE_HZ);
-    for (let i = 0; i < n; i++) {
-      const v = this.vs[i] + this.as[i] * h,
-        p = this.ps[i] + v * h;
-      if (p <= 0 || p >= this.hi) {
-        this.ps.push(Math.max(0, Math.min(this.hi, p)));
-        this.vs.push(0);
-        this.as.push(0);
-        this.end = (i + 1) * h;
-        return;
-      }
-      this.ps.push(p);
-      this.vs.push(v);
-      this.as.push(this.accel((i + 1) * h, v));
-    }
-    const p = this.ps[n],
-      v = this.vs[n];
-    this.end = this.settled + Math.max(0, ((v > 0 ? this.hi : 0) - p) / v);
-  }
-
-  /** The time at which the curved part ends, in seconds. */
-  private get settled() {
-    return (this.ps.length - 1) / CRUISE_HZ;
-  }
-
-  /** Position, speed and acceleration after `t` seconds. */
-  at(t: number): [number, number, number] {
-    if (this.end === Infinity) this.work();
-    t = Math.min(Math.max(0, t), this.end);
-    const last = this.ps.length - 1,
-      v = this.vs[last];
-    if (t >= this.settled) {
-      // The straight line. If the curve already reached an end, the speed is 0.
-      if (!v) return [this.ps[last], 0, 0];
-      return t >= this.end ? [v > 0 ? this.hi : 0, 0, 0] : [this.ps[last] + v * (t - this.settled), v, 0];
-    }
-    const x = t * CRUISE_HZ,
-      i = Math.min(Math.floor(x), last - 1),
-      f = x - i;
-    const mix = (a: number[]) => a[i] + (a[i + 1] - a[i]) * f;
-    return [mix(this.ps), mix(this.vs), mix(this.as)];
-  }
-
-  /** The keyframe times of the whole glide: those of the curve, then the end. */
-  times(): number[] {
-    if (this.end === Infinity) this.work();
-    const curve = keyTimes(Math.min(this.settled, this.end));
-    return this.end > this.settled ? [...curve, this.end] : curve;
-  }
-}
-
-type Mode = 'rest' | 'traj' | 'cruise' | 'direct';
+type Mode = 'rest' | 'traj' | 'direct';
 
 export interface MotionHost {
   /** The last position. The first is 0. */
@@ -206,11 +97,9 @@ export class Motion {
   a = 0;
   mode: Mode = 'rest';
   private traj: Quintic | null = null;
-  private cruising: Cruise | null = null;
   /** When the move began, on the document's timeline. */
   private t0 = 0;
   private raf = 0;
-  private cruiseDir = 0;
   private samples: [number, number][] = []; // direct: (time, position)
 
   constructor(private host: MotionHost) {}
@@ -218,7 +107,7 @@ export class Motion {
   get moving() {
     return this.mode !== 'rest';
   }
-  /** Where the track will come to rest without further input. NaN during a glide or a drag. */
+  /** Where the track will come to rest without further input. NaN during a drag. */
   get target() {
     return this.mode === 'traj' && this.traj ? this.traj.p1 : this.mode === 'rest' ? this.p : NaN;
   }
@@ -228,7 +117,6 @@ export class Motion {
   private sync() {
     const t = Math.max(0, (frameNow() - this.t0) / 1000);
     if (this.mode === 'traj' && this.traj) [this.p, this.v, this.a] = this.traj.at(t);
-    else if (this.mode === 'cruise' && this.cruising) [this.p, this.v, this.a] = this.cruising.at(t);
   }
 
   private clamp(x: number) {
@@ -243,7 +131,6 @@ export class Motion {
     this.a = 0;
     this.mode = 'rest';
     this.traj = null;
-    this.cruising = null;
     this.host.frame(this.p, 0);
   }
 
@@ -281,7 +168,6 @@ export class Motion {
     const traj = (this.traj = new Quintic(this.p, v0, this.mode === 'rest' ? 0 : this.a, target, T));
     this.t0 = frameNow();
     this.mode = 'traj';
-    this.cruising = null;
     this.host.glide(t => traj.at(t)[0], keyTimes(T), this.t0);
     this.loop();
   }
@@ -307,35 +193,6 @@ export class Motion {
     this.toward(target, h <= 1.05 ? TAP_S : Math.min(1.1, 0.38 + 0.11 * h), true);
   }
 
-  /** Starts the glide of a held key or press, unless motion is reduced. */
-  cruise(d: number) {
-    if (this.host.reduced()) return;
-    this.sync();
-    this.cruiseDir = d;
-    this.cruising = new Cruise(this.p, this.v, d, Math.sqrt(this.host.spread()), this.host.max());
-    this.t0 = frameNow();
-    this.mode = 'cruise';
-    this.traj = null;
-    // The compositor gets the whole glide at once.
-    const c = this.cruising;
-    this.host.glide(t => c.at(t)[0], c.times(), this.t0);
-    this.loop();
-  }
-
-  /** Ends a glide: slows down onto the next column. */
-  release() {
-    if (this.mode !== 'cruise') return;
-    this.sync();
-    // Brake firmly, onto the first column where the track can stop.
-    const d = this.cruiseDir,
-      v = Math.abs(this.v);
-    const stop = (v * v) / (2 * BRAKE);
-    const ahead = this.p + d * Math.max(0.04, stop);
-    const target = this.clamp(d > 0 ? Math.ceil(ahead) : Math.floor(ahead));
-    const h = Math.abs(target - this.p);
-    this.toward(target, v > 0.05 ? Math.max(0.16, Math.min(0.45, (1.7 * h) / v)) : 0.3);
-  }
-
   /** Moves to `target` from the current speed, without overshoot. */
   private landOn(target: number) {
     target = this.clamp(target);
@@ -354,7 +211,6 @@ export class Motion {
     this.sync();
     this.stopLoop();
     this.traj = null;
-    this.cruising = null;
     this.directFrom = this.p;
     this.mode = 'direct';
     this.a = 0;
@@ -418,37 +274,20 @@ export class Motion {
     if (this.raf) return;
     const tick = (now: number) => {
       this.raf = 0;
-      if (this.mode === 'traj' && this.traj) {
-        const t = Math.max(0, (now - this.t0) / 1000);
-        [this.p, this.v, this.a] = this.traj.at(t);
-        this.host.frame(this.p, this.v, true);
-        if (t >= this.traj.T) {
-          const col = this.traj.p1;
-          this.mode = 'rest';
-          this.traj = null;
-          this.v = 0;
-          this.a = 0;
-          this.p = col;
-          this.host.rest(col);
-          return;
-        }
-      } else if (this.mode === 'cruise' && this.cruising) {
-        const c = this.cruising,
-          t = Math.max(0, (now - this.t0) / 1000);
-        [this.p, this.v, this.a] = c.at(t);
-        if (t >= c.end) {
-          // An end of the book: settle on its column.
-          this.mode = 'rest';
-          this.cruising = null;
-          this.v = 0;
-          this.a = 0;
-          this.host.frame(this.p, 0);
-          this.toward(Math.round(this.p), 0.3);
-          return;
-        }
-        this.host.frame(this.p, this.v, true);
-      } else return;
-      this.raf = requestAnimationFrame(tick);
+      if (this.mode !== 'traj' || !this.traj) return;
+      const t = Math.max(0, (now - this.t0) / 1000);
+      [this.p, this.v, this.a] = this.traj.at(t);
+      this.host.frame(this.p, this.v, true);
+      if (t < this.traj.T) {
+        this.raf = requestAnimationFrame(tick);
+        return;
+      }
+      this.p = this.traj.p1;
+      this.mode = 'rest';
+      this.traj = null;
+      this.v = 0;
+      this.a = 0;
+      this.host.rest(this.p);
     };
     this.raf = requestAnimationFrame(tick);
   }
