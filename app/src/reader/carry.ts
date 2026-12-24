@@ -1,6 +1,5 @@
 /** Carries what the user left in an earlier version of a book to the present one: the reading
- *  position, highlights and bookmarks. Highlights and bookmarks find their text as the book opens.
- *  */
+ *  position, highlights and bookmarks. The last two find their text again as the book opens. */
 import { keyIndexOf } from '../core/book';
 import { kv } from '../core/kv';
 import { usedElsewhere } from '../core/source';

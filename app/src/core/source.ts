@@ -9,8 +9,7 @@ interface Source {
   name: string;
   /** What error messages call it. */
   where: string;
-  /** Identifies this version of the file (from its ETag, or its date and size); empty if unknown.
-   *  */
+  /** Identifies this version of the file: its ETag, or its date and size. Empty if unknown. */
   tag: string;
   bytes: () => Promise<ArrayBuffer>;
   /** Cancels the download. */
