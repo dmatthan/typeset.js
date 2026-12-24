@@ -1,44 +1,43 @@
-/* Notes as W3C Web Annotations (https://www.w3.org/TR/annotation-model/), for other tools:
- * an AnnotationCollection whose items each target the book by a TextQuoteSelector (the
- * words, and the words either side), which any tool can place, and a selector of our own
- * with the block and offsets. A note over several paragraphs has a target for each (the
- * model's selectors on one target all select the same words, of which a tool takes one). */
-import type { NoteAnchor } from '../core/types';
-import type { FileNote, NotesFile } from './notesfile';
+/** Highlights as W3C Web Annotations (https://www.w3.org/TR/annotation-model/), for other tools: an
+ *  AnnotationCollection whose items each name their place in the book by its words, with those on
+ *  either side, and in an EPUB by its CFI too. A highlight over several paragraphs has a target
+ *  for each: selectors of one target all select the same words. */
+import type { BookData } from '../core/types';
+import type { NoteEntry } from './notebook';
 
-const BOOK = 'urn:typeset:book:';
-const OURS = 'urn:typeset:block';
+const CFI = 'http://www.idpf.org/epub/linking/cfi/epub-cfi.html';
 
-export function toWebAnno(f: NotesFile): object {
-  const iso = (t: number) => new Date(t || f.sent).toISOString();
+/** `cfis`: those of each entry's ranges, null where there is none. */
+export function toWebAnno(book: BookData, entries: NoteEntry[], cfis: (string | null)[][]): object {
+  const iso = (t: number) => new Date(t).toISOString();
   return {
     '@context': 'http://www.w3.org/ns/anno.jsonld',
     type: 'AnnotationCollection',
-    label: f.book.title,
-    creator: { type: 'Person', id: `urn:typeset:reader:${f.from.id}` },
-    generated: new Date(f.sent).toISOString(),
-    total: f.notes.length,
+    label: book.title,
+    generated: iso(Date.now()),
+    total: entries.length,
     first: {
       type: 'AnnotationPage',
-      items: f.notes.map(n => ({
-        type: 'Annotation',
-        id: `urn:typeset:note:${n.id}`,
-        created: iso(n.created),
-        modified: iso(n.updated),
-        motivation: n.note ? 'commenting' : 'highlighting',
-        body: n.note ? { type: 'TextualBody', value: n.note, format: 'text/plain', purpose: 'commenting' } : undefined,
-        target: n.anchors ? n.anchors.map(a => target(a, n)) : target(n, n),
-      })),
+      items: entries.map((e, i) => {
+        const targets = e.ranges.map(({ quote, prefix, suffix }, j) => ({
+          source: `urn:typeset:book:${book.id}`,
+          selector: [
+            { type: 'TextQuoteSelector', exact: quote, prefix: prefix || undefined, suffix: suffix || undefined },
+            ...(cfis[i][j] ? [{ type: 'FragmentSelector', conformsTo: CFI, value: cfis[i][j] }] : []),
+          ],
+        }));
+        return {
+          type: 'Annotation',
+          id: `urn:typeset:note:${e.id}`,
+          created: iso(e.created),
+          modified: iso(e.updated),
+          motivation: e.note ? 'commenting' : 'highlighting',
+          body: e.note
+            ? { type: 'TextualBody', value: e.note, format: 'text/plain', purpose: 'commenting' }
+            : undefined,
+          target: targets.length > 1 ? targets : targets[0],
+        };
+      }),
     },
   };
-
-  function target(a: NoteAnchor, n: FileNote) {
-    return {
-      source: BOOK + f.book.id,
-      selector: [
-        { type: 'TextQuoteSelector', exact: a.quote, prefix: a.prefix || undefined, suffix: a.suffix || undefined },
-        { type: OURS, block: a.key, start: a.s, end: a.e, kind: n.kind, colour: n.color, position: a.pos },
-      ],
-    };
-  }
 }
