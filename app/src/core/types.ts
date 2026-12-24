@@ -147,9 +147,8 @@ export interface LayoutParams {
 }
 
 /** Where a note was: its block, UTF-16 offsets (`s` start, `e` end), the words and a
- *  little either side, and how far through the book (0–1), if known. Kept as it is
- *  in the browser (highlights, `ann.<id>`) and in what a reader exports (notesfile.ts
- *  `FileNote`), so its fields keep their names, `s` and `e` too. */
+ *  little either side, and how far through the book (0–1), if known. Highlights are kept in the
+ *  browser with these fields (`ann.<id>`). */
 export interface NoteAnchor {
   key: string;
   s: number;
@@ -234,7 +233,7 @@ export interface Core {
   layout(id: string, sections: number[], p: LayoutParams, files: FontFile[]): Promise<ArrayBuffer>;
   /** A book, and all that is kept with it, removed. */
   remove(id: string): Promise<void>;
-  /** Find in book: `[total, phrase, (sec, block, s, e, near) × hits]`, UTF-16 offsets. */
+  /** Find in book: `[total, phrase, (sec, block, s, e) × hits]`, UTF-16 offsets. */
   find(id: string, query: string, limit: number): Promise<Uint32Array>;
   /** Places notes on a book as it is now (changed by its author, or read again): where
    *  each belongs and how it was found (see crates/engine/src/anchor.rs). */

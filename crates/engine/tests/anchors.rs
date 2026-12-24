@@ -3,8 +3,23 @@
 //! them (by place, so everything after an edit gets a new key), and notes made on the first draft
 //! are placed on the second. The revision knows where each note belongs; a note put on the wrong
 //! words is the failure that matters.
-use typeset_engine::anchor::{Anchor, Anchorer, How, pos_of};
+use typeset_engine::anchor::{Anchor, Anchorer, How};
 use typeset_model::{Block, Book};
+
+/// `Anchor::pos` of a block: its position in reading order, as a share of the book.
+fn pos_of(book: &Book, key: u64) -> Option<f32> {
+    let mut n = 0;
+    let mut at = None;
+    for sec in &book.sections {
+        for b in &sec.blocks {
+            if b.key == key {
+                at = Some(n);
+            }
+            n += 1;
+        }
+    }
+    at.map(|a| a as f32 / n.max(1) as f32)
+}
 
 fn book(name: &str) -> Book {
     let p = format!("{}/../../bench/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));

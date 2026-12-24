@@ -8,13 +8,11 @@
   let {
     label,
     onclose,
-    onkey,
     children,
     wide = false,
   }: {
     label: string;
     onclose: () => void;
-    onkey?: (e: KeyboardEvent) => boolean;
     children: Snippet;
     wide?: boolean;
   } = $props();
@@ -59,11 +57,7 @@
       onclose();
       return;
     }
-    if (e.key === 'Tab') {
-      wrapTab(e, dialog);
-      return;
-    }
-    if (!e.ctrlKey && !e.metaKey && !e.altKey && onkey?.(e)) e.preventDefault();
+    if (e.key === 'Tab') wrapTab(e, dialog);
   }
 </script>
 

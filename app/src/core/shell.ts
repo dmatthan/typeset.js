@@ -21,13 +21,6 @@ export const shell = {
       return null;
     }
   },
-  /** Opens an address a book links to in a new tab; false for one it may not (`outward`). */
-  openLink(url: string): boolean {
-    const u = shell.outward(url);
-    if (!u) return false;
-    window.open(u.href, '_blank', 'noopener,noreferrer');
-    return true;
-  },
   async toggleFullscreen() {
     if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
     else await document.documentElement.requestFullscreen?.().catch(() => {});

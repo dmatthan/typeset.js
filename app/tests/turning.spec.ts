@@ -85,7 +85,7 @@ test('past either end a drag meets a band: the track goes a little way and no fu
   const r = await p.evaluate(() => {
     const rd = (window as any).__typeset.reader,
       m = rd.motion,
-      ends = [m.host.min(), m.host.max()];
+      ends = [0, m.host.max()];
     const out: { most: number; back: number }[] = [];
     for (const [end, d] of [
       [ends[1], 1],

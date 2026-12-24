@@ -7,9 +7,7 @@
   import { shell } from '../core/shell';
   import { cs, type Contents, type NoteItem } from '../reader/contents.svelte';
   import { fold } from '../reader/notebook';
-  import { notesFile } from '../reader/notesfile';
   import type { Reader } from '../reader/reader.svelte';
-  import { toWebAnno } from '../reader/webanno';
   import { ui, toast } from '../state.svelte';
 
   let { contents, reader }: { contents: Contents; reader: Reader } = $props();
@@ -50,13 +48,9 @@
     shell.saveText(fileName('notes.md'), contents.markdown(shown));
     toast('Highlights exported.');
   }
-  /** The same notes as W3C Web Annotations, for other tools (reader/webanno.ts). */
-  function exportAnno() {
-    const f = notesFile(
-      reader.book!,
-      shown.map(i => i.file),
-    );
-    shell.saveText(fileName('annotations.json'), JSON.stringify(toWebAnno(f), null, 1), 'json');
+  /** The same highlights as W3C Web Annotations, for other tools (reader/webanno.ts). */
+  async function exportAnno() {
+    shell.saveText(fileName('annotations.json'), await contents.annotations(shown), 'json');
     toast('Highlights exported as Web Annotations.');
   }
   const go = (it: NoteItem) => contents.go(Math.floor(it.col));
@@ -275,7 +269,7 @@
     font-size: var(--t-m);
   }
   .row .p {
-    font-size: var(--t-xs);
+    font-size: var(--t-s);
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
   }
@@ -324,7 +318,7 @@
   }
   h3 {
     margin: 10px 10px 0;
-    font: 600 var(--t-xs) / 1.3 var(--f-ui);
+    font: 600 var(--t-s) / 1.3 var(--f-ui);
     color: var(--ink-3);
   }
   .item {
@@ -364,7 +358,7 @@
     border: 0;
     background: none;
     padding: 0;
-    font: 500 var(--t-xs) / 1.6 var(--f-ui);
+    font: 500 var(--t-s) / 1.6 var(--f-ui);
     color: var(--accent);
     cursor: pointer;
   }
@@ -412,7 +406,7 @@
   }
   .bmk .p,
   .bmk .d {
-    font-size: var(--t-xs);
+    font-size: var(--t-s);
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
   }

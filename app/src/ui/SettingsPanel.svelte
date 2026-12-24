@@ -165,7 +165,7 @@
   const BACK = new Set(['Backspace', 'ArrowLeft', 'h']);
 
   function key(e: KeyboardEvent) {
-    if (e.ctrlKey || e.metaKey || e.altKey || ui.dialog !== 'settings') return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key;
     // (a field's keys are its own, and a slider's arrows move it)
     const typing = (e.target as Element).closest?.(

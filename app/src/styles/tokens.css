@@ -20,10 +20,7 @@
 }
 /* The default theme. Every colour is a token. */
 :root {
-  --h: 80; /* paper hue: warm, and steady through a book */
-  --pl: 0.982;
-  --pc: 0.006;
-  --paper: oklch(var(--pl) var(--pc) var(--h));
+  --paper: oklch(0.982 0.006 80);
   --ground: oklch(0.955 0.005 80);
   --surface: oklch(0.99 0.003 80);
   --ink: oklch(0.23 0.008 70);
@@ -56,7 +53,6 @@
   --f-book: 'Literata', Georgia, serif;
 
   /* Interface type scale: quiet, nothing smaller than 13px. */
-  --t-xs: 13px;
   --t-s: 13px;
   --t-m: 15px;
   --t-xl: 20px;
@@ -84,8 +80,7 @@ svg :is(path, line, polyline, polygon, circle, rect, ellipse) {
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --pl: 0.205;
-    --pc: 0.006;
+    --paper: oklch(0.205 0.006 80);
     --ground: oklch(0.165 0.005 70);
     --surface: oklch(0.215 0.006 70);
     --ink: oklch(0.88 0.012 84);
@@ -117,8 +112,7 @@ svg :is(path, line, polyline, polygon, circle, rect, ellipse) {
   }
 }
 :root[data-theme='dark'] {
-  --pl: 0.205;
-  --pc: 0.006;
+  --paper: oklch(0.205 0.006 80);
   --ground: oklch(0.165 0.005 70);
   --surface: oklch(0.215 0.006 70);
   --ink: oklch(0.88 0.012 84);
