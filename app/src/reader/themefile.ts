@@ -55,8 +55,7 @@ export function parseTheme(text: string): { theme: Theme; notes: string[] } | { 
     return { error: 'This is not a theme: it is not valid JSON.' };
   }
   if (!j || typeof j !== 'object') return { error: 'This is not a theme.' };
-  if (j.format && j.format !== FORMAT)
-    return { error: `This theme is in a format this version does not read (${String(j.format)}).` };
+  if (j.format && j.format !== FORMAT) return { error: `This theme has an unknown format (${String(j.format)}).` };
   const notes: string[] = [];
   const f = j.font ?? {},
     l = j.layout ?? {};

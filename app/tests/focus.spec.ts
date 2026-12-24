@@ -91,7 +91,7 @@ test('a text field answers focus with its border, by the mouse or the keyboard, 
   await openSample(p);
   await p.keyboard.press('m');
   await p.getByRole('button', { name: 'Highlights' }).click();
-  const filter = p.getByLabel('Filter the highlights');
+  const filter = p.getByLabel('Filter highlights');
   await filter.click();
   await expect(filter).toBeFocused();
   expect(await ring(p)).toBeNull();

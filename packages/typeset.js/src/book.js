@@ -230,7 +230,8 @@ export class TypesetBook extends Base {
   }
   /** What was asked of a reader that is there no more. */
   unanswered() {
-    for (const { reject } of this.asked.values()) reject(new Error('The book was opened again, or taken away.'));
+    for (const { reject } of this.asked.values())
+      reject(new Error('The book was reopened or removed before the reader answered.'));
     this.asked.clear();
   }
 
@@ -238,7 +239,7 @@ export class TypesetBook extends Base {
   send(command) {
     // (what the page changed before it comes first)
     if (this.due) this.update();
-    if (!this.ready) throw new Error('The book is not open yet: wait for typeset-ready.');
+    if (!this.ready) throw new Error('The book is not open yet. Wait for the typeset-ready event.');
     this.post(command);
   }
   /** @param {{ type: string, [k: string]: unknown }} message */
@@ -279,7 +280,7 @@ export class TypesetBook extends Base {
    *  @param {string} [name] a File's own, without it */
   load(file, name) {
     if (!(file instanceof Blob || file instanceof ArrayBuffer))
-      throw new TypeError('load() takes a File, a Blob or an ArrayBuffer; an address is set as src.');
+      throw new TypeError('load() takes a File, a Blob or an ArrayBuffer. For a URL, set src.');
     const own = file instanceof File ? file.name : '';
     this.given = { file: file instanceof Blob ? file : new Blob([file]), name: name || own || 'book' };
     // (another book, whatever its name)
@@ -363,7 +364,7 @@ export class TypesetBook extends Base {
     if (reader.origin !== location.origin) return;
     if (this.frame.contentDocument?.documentElement.dataset.reader === '') return;
     const at = new URL('.', reader).pathname;
-    const message = `There is no reader at ${at} on this site, or not all of it. Put it there with “npx typeset.js”, or say where it is with serveFrom().`;
+    const message = `The reader was not found at ${at}, or some of its files are missing. Copy it there with “npx typeset.js”, or set its location with serveFrom().`;
     console.error('typeset.js: ' + message);
     tell(this, 'error', { message });
     this.collapse();

@@ -42,7 +42,7 @@ test('start: past the title page, or at a chapter; a place kept comes first', as
   p.on('console', m => m.type() === 'warning' && said.push(m.text()));
   await show(p, 'start="99"');
   await expect(frame(p).locator('.tl-title')).toBeInViewport();
-  expect(said.join()).toMatch(/start="99".*chapters/);
+  expect(said.join()).toMatch(/start="99"; expected a chapter from 1 to \d+/);
   // read on, and come back
   await show(p, 'start="text" remember');
   await expect.poll(() => place(p)).toBe(first);
@@ -261,7 +261,7 @@ test('a value an attribute does not take is left out, and the console says what 
   expect(said).toEqual([]);
   await show(
     p,
-    'start="text" size="huge" margins="40" line-spacing="0" columns="1.5" align="left" appearance="night" theme="sepia" ui="tiny" chapters="3,5" paper="parchment" off="arrow"',
+    'start="text" size="huge" margins="40" line-spacing="0" columns="1.5" align="left" appearance="night" theme="sepia" ui="tiny" chapters="3,5" paper="parchment" off="links arrow"',
   );
   expect(await set(p)).toEqual(plain);
   for (const k of [
@@ -278,7 +278,7 @@ test('a value an attribute does not take is left out, and the console says what 
     'off="arrow"',
   ])
     expect(
-      said.filter(s => s.includes(k) && s.includes('it takes')),
+      said.filter(s => s.includes(k) && s.includes('expected')),
       k,
     ).toHaveLength(1);
 });

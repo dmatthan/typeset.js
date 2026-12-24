@@ -201,8 +201,8 @@ test("Style's sliders show their values, each a change from the theme's design, 
   // what a reader reads at a glance; the spacings and margins at 0, the middle
   expect(sliders).toEqual([
     { label: 'Line spacing', shown: '1.30', mid: false },
-    { label: 'Letters', shown: '0%', mid: true },
-    { label: 'Words', shown: '0%', mid: true },
+    { label: 'Letter spacing', shown: '0%', mid: true },
+    { label: 'Word spacing', shown: '0%', mid: true },
     { label: 'Margins', shown: '0%', mid: true },
   ]);
 });

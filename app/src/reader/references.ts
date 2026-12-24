@@ -37,7 +37,7 @@ export class References {
   openLink(url: string) {
     if (!features.links) return;
     if (!shell.outward(url)) {
-      toast('This link can’t be opened.');
+      toast('This link can’t be opened');
       return;
     }
     ui.chip = null;

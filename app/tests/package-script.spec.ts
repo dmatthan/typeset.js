@@ -96,7 +96,7 @@ test('find: what is found, marked in the book and gone to; asked again, the last
     b.setAttribute('chapters', '2');
     return asked;
   });
-  expect(gone).toMatch(/opened again/);
+  expect(gone).toMatch(/reopened or removed/);
 });
 
 test('find gives the first 1000 matches and the number of all', async ({ page: p }) => {
@@ -120,7 +120,7 @@ test('before typeset-ready, methods that need an open book throw or reject', asy
     };
     return [await of(() => b.next()), await of(() => b.goTo({ chapter: 2 })), await of(() => b.find('virtue'))];
   });
-  const why = 'The book is not open yet: wait for typeset-ready.';
+  const why = 'The book is not open yet. Wait for the typeset-ready event.';
   expect(said).toEqual([`throws: ${why}`, `throws: ${why}`, `rejects: ${why}`]);
 });
 

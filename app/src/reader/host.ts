@@ -1,6 +1,6 @@
 /** The connection to the page around the reader: opens the book that the page names, runs the
  *  page's commands, and reports changes to the highlights. core/embed.ts documents the messages. */
-import { embedOptions, embedOpts, onCommand, tellPage, type Command } from '../core/embed';
+import { embedOptions, embedOpts, ignored, onCommand, tellPage, type Command } from '../core/embed';
 import { bookOfPage } from '../core/source';
 import type { BookData } from '../core/types';
 import { ui } from '../state.svelte';
@@ -58,7 +58,7 @@ export class Host {
     const chapters = contentsOf(book).filter(c => c.chapter);
     const section = start === 'text' ? (chapters[0]?.section ?? 1) : chapters[start - 1]?.section;
     if (section) return { leaf: 'sect', sec: section - 1, off: 0 };
-    console.warn(`typeset.js: start="${start}" is left out: the book has ${chapters.length} chapters.`);
+    ignored('start', String(start), `a chapter from 1 to ${chapters.length}`);
     return null;
   }
 
@@ -66,7 +66,9 @@ export class Host {
     const { core, book, strip } = this.r;
     const spots = await core.findCfi(book.id, cfi).catch(() => null);
     if (spots) return anchorOf(strip, spots[0]);
-    console.warn(`typeset.js: ${cfi} leads nowhere in the book: it is no EPUB CFI, or the book no EPUB.`);
+    console.warn(
+      `typeset.js: ${cfi} was not found. It is not a valid EPUB CFI for this book, or the book is not an EPUB.`,
+    );
     return null;
   }
 

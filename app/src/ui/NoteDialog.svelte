@@ -50,7 +50,7 @@
   <textarea bind:this={ta} bind:value={text} onkeydown={keys} rows="5" placeholder="Add a note" aria-label="Your note"
   ></textarea>
   <div class="acts two">
-    <button class="btn quiet" onclick={removeAll}>Remove</button>
+    <button class="btn quiet" onclick={removeAll}>Remove highlight</button>
     <button class="btn primary" onclick={done}>Done</button>
   </div>
 </Dialog>
