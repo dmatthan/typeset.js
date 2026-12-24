@@ -146,7 +146,7 @@ test('a drag moves the track with the pointer and ends at the nearest column', a
   expect(await cur(p)).toBe(k0 + 1); // 0.7 of a column goes on to the next
 });
 
-test('with less motion a key turns at once, and a released drag still glides briefly', async ({ page: p }) => {
+test('with less motion a key turns at once, and a released drag still moves to its column', async ({ page: p }) => {
   await openSample(p);
   await toChapterOne(p);
   await p.evaluate(() => {
@@ -208,18 +208,26 @@ test('during a turn one more gesture is kept, and key repeats are ignored', asyn
   expect([after, moving]).toEqual([before, false]);
 });
 
-test('holding a key glides and settles on a whole column', async ({ page: p }) => {
+test('a key or a press in the margin turns the page once, however long it is held', async ({ page: p }) => {
   await openSample(p);
   await toChapterOne(p);
   const k0 = await cur(p);
   await p.keyboard.down('ArrowRight');
-  await p.waitForTimeout(1800);
+  await expect.poll(() => cur(p)).toBe(k0 + 1);
+  await p.waitForTimeout(600); // longer than a press, with nothing to wait for
   await p.keyboard.up('ArrowRight');
   await settled(p);
-  const k1 = await cur(p);
-  expect(k1 - k0).toBeGreaterThanOrEqual(2);
-  const pos = await p.evaluate(() => (window as any).__typeset.reader.motion.p);
-  expect(pos).toBe(k1);
+  expect(await cur(p)).toBe(k0 + 1);
+  // A press in the margin turns all the columns in view, as a click does.
+  const N = await p.evaluate(() => (window as any).__typeset.reader.M.N);
+  await p.mouse.move(1260, 500);
+  await p.mouse.down();
+  await p.waitForTimeout(600);
+  expect(await cur(p)).toBe(k0 + 1);
+  await p.mouse.up();
+  await expect.poll(() => cur(p)).toBe(k0 + 1 + N);
+  await settled(p);
+  expect(await cur(p)).toBe(k0 + 1 + N);
 });
 
 test('Space turns the whole set in view; an arrow moves one column', async ({ page: p }) => {

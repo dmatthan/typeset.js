@@ -1,6 +1,5 @@
 /** The reader's input: keys, the wheel and trackpad, and the pointer (mouse, pen or finger).
- *  - Space turns all the columns in view, an arrow key one. Key repeat is ignored. A held key
- *    glides, unless motion is reduced, which is the default.
+ *  - Space turns all the columns in view, an arrow key one. Key repeat is ignored.
  *  - A mouse wheel turns one column for each notch, a trackpad one for each swipe (wheel.ts).
  *  - A drag moves the track 1:1 and lands on the nearest column. A push of less than a column goes
  *    on to the next.
@@ -53,15 +52,11 @@ const CURSOR: Partial<Record<string, (c: Cursor) => void>> = {
 const ENDS_CHOICE = new Set(['l', 'ArrowRight', 'ArrowLeft']);
 
 /** Times in ms. */
-const CRUISE_AFTER = 260; // a key held for longer glides
 const HOLD = 450; // a finger down for longer is not a tap: the system selects text
 const GESTURE = 200; // a gesture of the wheel ends when no event comes for this long
 const SETTLED = 300; // the menu appears when a finger's selection has not changed for this long
 
 export class ReaderInput {
-  private keyHeld: string | null = null;
-  private keyHoldT = 0;
-
   constructor(private r: Reader) {
     this.bind();
   }
@@ -133,23 +128,10 @@ export class ReaderInput {
     }
     const turn = k === ' ' ? ([e.shiftKey ? -1 : 1, true] as const) : TURNS[k];
     if (turn) {
-      this.turnBy(e, SIDES.has(k) ? this.way(turn[0]) : turn[0], turn[1]);
+      if (!e.repeat) this.r.step(SIDES.has(k) ? this.way(turn[0]) : turn[0], turn[1] ? undefined : 1);
       return true;
     }
     return this.other(k);
-  }
-
-  /** Turns all the columns in view (`whole`) or one. If the key is held, the page glides until it
-   *  is released. Key repeat does nothing. */
-  private turnBy(e: KeyboardEvent, d: 1 | -1, whole: boolean) {
-    if (e.repeat) return;
-    const k = e.key;
-    this.keyHeld = k;
-    this.r.step(d, whole ? undefined : 1);
-    clearTimeout(this.keyHoldT);
-    this.keyHoldT = window.setTimeout(() => {
-      if (this.keyHeld === k && !ui.dialog && !ui.contents) this.r.motion.cruise(d);
-    }, CRUISE_AFTER);
   }
 
   /** The keys of an open search while its field does not have the focus: N and Shift+N go through
@@ -160,20 +142,6 @@ export class ReaderInput {
     else if (f.open && k === 'Escape') f.hide();
     else return false;
     return true;
-  }
-
-  keyUp(e: KeyboardEvent) {
-    if (this.keyHeld && (e.key === this.keyHeld || e.key.toLowerCase() === this.keyHeld.toLowerCase())) {
-      this.keyHeld = null;
-      clearTimeout(this.keyHoldT);
-      this.r.motion.release();
-    }
-  }
-
-  blur() {
-    this.keyHeld = null;
-    clearTimeout(this.keyHoldT);
-    this.r.motion.release();
   }
 
   /** The elements in the text that react to a click, and what they do. */
@@ -276,9 +244,6 @@ export class ReaderInput {
 
     const PTR = new Map<number, { x: number; y: number }>();
     let GS: any = null;
-    const cancelPress = () => {
-      if (GS) clearTimeout(GS.holdT);
-    };
     stage.addEventListener('pointerdown', e => {
       if (ui.contents || !this.r.opened || e.button > 0) return;
       // A note over the page handles its own clicks. They must not turn the page or select text
@@ -298,7 +263,6 @@ export class ReaderInput {
       // press may not have been reported: iOS may not send it after it has taken over a held finger
       // to select text. Without this, every later tap would count as a second finger.
       if (e.isPrimary && PTR.size) {
-        cancelPress();
         if (GS?.dragging) this.r.motion.directEnd();
         GS = null;
         PTR.clear();
@@ -312,7 +276,6 @@ export class ReaderInput {
         }
       // A second finger ends what the first began. Gestures with two fingers belong to the system.
       if (PTR.size === 2) {
-        cancelPress();
         if (GS?.dragging) this.r.motion.directEnd();
         GS = null;
         return;
@@ -336,16 +299,6 @@ export class ReaderInput {
       };
       ui.chip = null;
       if (native || GS.clearing) return;
-      if (zone !== 'focus') {
-        const d = zone === 'next' ? 1 : -1;
-        GS.holdT = setTimeout(() => {
-          if (GS && !GS.moved) {
-            GS.holding = true;
-            this.r.motion.tap(d);
-            this.r.motion.cruise(d);
-          }
-        }, CRUISE_AFTER + 160);
-      }
     });
     stage.addEventListener('pointermove', e => {
       if (!PTR.has(e.pointerId) || !GS) return;
@@ -356,8 +309,6 @@ export class ReaderInput {
       // A finger moves more than a mouse during a tap, so its limit is higher.
       if (!GS.moved && Math.hypot(dx, dy) > (GS.touch ? 12 : 8)) {
         GS.moved = true;
-        cancelPress();
-        if (GS.holding) return;
         if (Math.abs(dx) >= Math.abs(dy)) {
           GS.dragging = true;
           this.r.motion.directStart();
@@ -380,7 +331,6 @@ export class ReaderInput {
       PTR.delete(e.pointerId);
       if (!GS) return;
       const g = GS;
-      cancelPress();
       GS = null;
       // Text was selected with the mouse: show the menu.
       if (g.native) {
@@ -394,10 +344,6 @@ export class ReaderInput {
       // touch does not: the browser took it over to scroll the host page.
       if (g.clearing) {
         if (!g.moved && e.type !== 'pointercancel') getSelection()?.removeAllRanges();
-        return;
-      }
-      if (g.holding) {
-        this.r.motion.release();
         return;
       }
       if (g.dragging) {
