@@ -1,17 +1,18 @@
-// An EPUB's cover, read from the file itself, for <typeset-open> and <typeset-library>.
+// Reads the cover image from an EPUB file, for <typeset-open> and <typeset-library>.
 
-/** An EPUB's cover, as an object URL, or null: read through the zip's directory, its
- *  container and package file, by ranges where the host allows them.
+/** The cover of an EPUB as an object URL, or null. It is found through the zip's central directory,
+ *  container.xml and the package file. Only the parts needed are fetched, if the server supports
+ *  range requests. Otherwise the whole file is, up to 4 MB.
  *  @param {string} src
  *  @returns {Promise<string | null>} */
 export async function epubCover(src) {
   const MAX = 4 << 20;
   const head = await fetch(src, { method: 'HEAD' }).catch(() => null);
   let total = Number(head?.ok && head.headers.get('content-length')) || 0;
-  /** the file, when the host sent it whole
+  /** The whole file, if the server does not support ranges.
    *  @type {Uint8Array<ArrayBuffer> | null} */
   let whole = null;
-  /** bytes start..end (inclusive) of the file
+  /** The bytes from `start` to `end`, both included.
    *  @param {number} start
    *  @param {number} end
    *  @returns {Promise<Uint8Array<ArrayBuffer>>} */
@@ -29,17 +30,17 @@ export async function epubCover(src) {
   };
   if (!total) {
     await bytes(0, 0);
-    // (`bytes` may have set it: the type as declared, not as narrowed before the call)
+    // `bytes` may have set `whole`, which TypeScript's narrowing does not see.
     total ||= /** @type {Uint8Array<ArrayBuffer> | null} */ (whole)?.length || 0;
   }
   if (!total) return null;
-  /** a little-endian number of `n` bytes at `o`
+  /** The little-endian number of `n` bytes at offset `o`.
    *  @param {Uint8Array} b
    *  @param {number} o
    *  @param {2 | 4} n */
   const le = (b, o, n) =>
     n === 2 ? b[o] | (b[o + 1] << 8) : (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16)) + b[o + 3] * 0x1000000;
-  // the end of the central directory, within the last 64 KB
+  // The end-of-central-directory record is within the last 64 KB, before an optional comment.
   const tailAt = Math.max(0, total - 65557),
     tail = await bytes(tailAt, total - 1);
   let e = tail.length - 22;
@@ -84,7 +85,7 @@ export async function epubCover(src) {
   const opfPath = (await xml('META-INF/container.xml'))?.querySelector('rootfile')?.getAttribute('full-path');
   const opf = opfPath && (await xml(opfPath));
   if (!opf) return null;
-  // (by their names alone: a package file may write them with a prefix, `opf:item`)
+  // By local name, because a package file may use a prefix (`opf:item`).
   const items = [...opf.getElementsByTagNameNS('*', 'item')];
   const named = [...opf.getElementsByTagNameNS('*', 'meta')]
     .find(m => m.getAttribute('name') === 'cover')

@@ -1,11 +1,11 @@
-// <typeset-library>: a shelf of books from a list, each opened in its place.
+// <typeset-library>: the covers of a list of books. A click opens the book in place of the covers.
 import { passOn, SET, SHELF } from './book.js';
 import { COVER, epubCover, isEpub, letGo, pictureOf } from './covers.js';
 import { Base, tell } from './page.js';
 
 /** @import { TypesetBook } from './book.js' */
 
-/** A book on a shelf, as the list names it.
+/** A book in the JSON list.
  *  @typedef {{ title?: string, author?: string, src: string, cover?: string }} Book */
 
 export class TypesetLibrary extends Base {
@@ -16,7 +16,8 @@ export class TypesetLibrary extends Base {
     this.root = this.attachShadow({ mode: 'open' });
     /** @type {Book[]} */
     this.books = [];
-    /** each EPUB's own cover, by its address: read once, when its tile comes into view
+    /** The covers read from EPUB files, by the URL of the file. Each is read once, when its tile is
+     *  first in view.
      *  @type {Map<string, Promise<string | null>>} */
     this.covers = new Map();
     /** @type {IntersectionObserver | undefined} */
@@ -32,7 +33,7 @@ export class TypesetLibrary extends Base {
     this.covers.clear();
   }
 
-  /** Reads the list at `src` and shows it. */
+  /** Loads the list at `src` and shows it. */
   async read() {
     const src = this.getAttribute('src');
     if (!src) return;
@@ -62,22 +63,22 @@ export class TypesetLibrary extends Base {
     else if (this.isConnected) void this.read();
   }
 
-  /** the <typeset-book> open in it
+  /** The open <typeset-book>, or null.
    *  @returns {TypesetBook | null} */
   get book() {
     return this.root.querySelector('typeset-book');
   }
 
+  /** Shows the covers. */
   shelf() {
     const r = this.root;
-    // an EPUB's own cover, read when its tile comes into view (once per book)
     this.seen?.disconnect();
     const seen = (this.seen = new IntersectionObserver(
       es => {
         for (const { isIntersecting, target } of es) {
           if (!isIntersecting) continue;
           seen.unobserve(target);
-          // (a tile is observed with its book: below)
+          // `book` is assigned below, where the tile is observed.
           const c = /** @type {HTMLElement & { book: Book }} */ (target);
           const src = new URL(c.book.src, document.baseURI).href;
           if (!this.covers.has(src)) this.covers.set(src, epubCover(src));
@@ -121,7 +122,8 @@ export class TypesetLibrary extends Base {
     }
   }
 
-  /** @param {Book} b */
+  /** Shows a book in place of the covers.
+   *  @param {Book} b */
   open(b) {
     const r = this.root;
     r.innerHTML = `<style>

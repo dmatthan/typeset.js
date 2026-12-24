@@ -1,8 +1,7 @@
-// The reading app that was at /read kept itself for reading offline, with a service worker at
-// this address. A browser that still has it asks here for a newer one and gets this, which
-// ends it: what it kept of the app is deleted, itself unregistered, and a page of the app
-// still open goes on to the site. The library a reader had there (IndexedDB, localStorage) is
-// left alone.
+// Removes the service worker of the site's former reading app, which was at /read. A browser that
+// has that worker checks this address for a newer version and installs this one. It deletes the
+// app's caches, unregisters itself, and sends open pages of the app to the home page. The app's
+// data in IndexedDB and localStorage stays.
 const sw = /** @type {ServiceWorkerGlobalScope} */ (/** @type {unknown} */ (self));
 
 sw.addEventListener('install', () => void sw.skipWaiting());
