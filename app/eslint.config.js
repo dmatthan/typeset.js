@@ -1,13 +1,6 @@
-// ESLint, for the defects the type checker lets through (scripts/lint.sh, by way of
-// `npm run lint`): a promise left unhandled, a promise where a plain value is wanted, an
-// import of types that loads its module, a function too tangled to follow. Only those:
-// Prettier owns the formatting, and the rules of taste are left out.
-//
-// It reads the reader's TypeScript and its components' scripts, and the JavaScript that
-// is outside app/ (scripts/shipped.mjs: the package's elements, the site's
-// scripts), each with the types of its own tsconfig. Its paths are the repository's,
-// as the shipped files are outside app/: it is run from the root with `--config` (as `npm
-// run lint` does), which makes the root its base.
+// ESLint, for defects that the type checker does not report. It covers the reader, its tests, and
+// the JavaScript outside app/ (scripts/shipped.mjs), each with its own tsconfig. Paths are relative
+// to the repository's root, where `npm run lint` starts it.
 import { defineConfig } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 import svelte from 'eslint-plugin-svelte';
@@ -16,27 +9,24 @@ import { SHIPPED } from '../scripts/shipped.mjs';
 const root = new URL('..', import.meta.url).pathname;
 
 const rules = {
-  // a promise nobody awaits loses its error, and its order with what follows: one that is
-  // meant to run on its own says so (`void`)
+  // The errors of a promise that is not awaited are lost, and in a test so is a failed `expect`.
+  // `void` marks one that is meant to run on its own.
   '@typescript-eslint/no-floating-promises': 'error',
-  // a promise where a condition or a void callback is wanted is always "true", or unawaited
+  // A promise used as a condition is always true.
   '@typescript-eslint/no-misused-promises': 'error',
-  // `import { type X }` stays as `import {} from` under verbatimModuleSyntax and loads its
-  // module at run time: `import type` is erased, as the layers (.dependency-cruiser.mjs) count it
+  // Under verbatimModuleSyntax `import { type X }` still loads its module; `import type` does not.
   '@typescript-eslint/no-import-type-side-effects': 'error',
-  // a function past 30 branches is doing more than one job: a table, or a function per kind
   complexity: ['error', 30],
 };
 
 export default defineConfig([
-  // the engine's generated bindings, and declarations (no code to run)
+  // the engine's generated bindings, and declarations
   { ignores: ['app/src/core/pkg/**', '**/*.d.ts'] },
-  { files: ['app/src/**/*.ts'], languageOptions: { parser: tseslint.parser } },
-  // components, and the modules with runes (*.svelte.ts): Svelte's parser, TypeScript's for
-  // their scripts
+  { files: ['app/**/*.ts'], languageOptions: { parser: tseslint.parser } },
+  // components and *.svelte.ts modules: Svelte's parser, with TypeScript's for the scripts
   svelte.configs.base,
   {
-    files: ['app/src/**/*.ts', 'app/src/**/*.svelte'],
+    files: ['app/{src,tests,unit}/**/*.ts', 'app/src/**/*.svelte'],
     languageOptions: {
       parserOptions: {
         parser: tseslint.parser,

@@ -1,12 +1,12 @@
-//! Notes carried to a revised draft. A real book (`bench/fixtures/`) is revised by rule —
-//! paragraphs added, deleted, moved, reworded — with block keys assigned as the importer assigns
-//! them (by place, so everything after an edit gets a new key), and notes made on the first draft
-//! are placed on the second. The revision knows where each note belongs; a note put on the wrong
-//! words is the failure that matters.
+//! Tests that highlights are found in a revised version of a book. A book from bench/fixtures is
+//! changed by fixed rules: paragraphs are added, deleted, moved and reworded. Block keys are
+//! assigned as the importer does, by position, so every block after a change has a new key.
+//! Highlights made on the first version are then placed in the second, for which the right places
+//! are known. The most important failure is a highlight on the wrong words.
 use typeset_engine::anchor::{Anchor, Anchorer, How};
 use typeset_model::{Block, Book};
 
-/// `Anchor::pos` of a block: its position in reading order, as a share of the book.
+/// The position of a block in the book, as in `Anchor::pos`.
 fn pos_of(book: &Book, key: u64) -> Option<f32> {
     let mut n = 0;
     let mut at = None;
@@ -26,7 +26,8 @@ fn book(name: &str) -> Book {
     typeset_ingest::any(&std::fs::read(&p).unwrap(), &p).unwrap()
 }
 
-/// Keys by place, as the importer gives them: a section's file and the block's ordinal.
+/// Assigns keys by position, as the importer does, from the section's file and the number of the
+/// block.
 fn rekey(b: &mut Book) {
     for (si, sec) in b.sections.iter_mut().enumerate() {
         let file = typeset_ingest::fnv64(format!("chapter{si}.xhtml").as_bytes());
@@ -54,12 +55,12 @@ enum Fate {
     Deleted,
 }
 
-/// The second draft, and for each block of the first (by section and index) its fate
-/// and new key.
+/// Makes the second version. Also returns what happened to each block of the first version, by
+/// section and index, with its new key, and the indices of the words changed in it.
 fn revise(v1: &Book, seed: u64) -> (Book, Vec<Vec<(Fate, u64)>>, Vec<Vec<std::collections::HashSet<usize>>>) {
     let mut r = Lcg(seed);
     let mut v2 = v1.clone();
-    // track blocks through the edits by an id of their own
+    // Each block has an id with which it is followed through the changes.
     let mut ids: Vec<Vec<Option<(usize, usize)>>> = Vec::new();
     let mut fate: Vec<Vec<Fate>> = v1.sections.iter().map(|s| vec![Fate::Kept; s.blocks.len()]).collect();
     let mut touched: Vec<Vec<std::collections::HashSet<usize>>> =
@@ -86,8 +87,8 @@ fn revise(v1: &Book, seed: u64) -> (Book, Vec<Vec<(Fate, u64)>>, Vec<Vec<std::co
             }
             let mut b = blk.clone();
             if r.chance(0.18) && !b.text.is_empty() {
-                // reword: drop, replace or swap a word here and there
-                // (each word with its index in the first draft, to know which were touched)
+                // Some words are deleted, replaced or swapped. Each word has its index in the first
+                // version, to record which were changed.
                 let mut ws: Vec<(usize, String)> = b.text.split(' ').map(str::to_string).enumerate().collect();
                 let mut i = 0;
                 while i < ws.len() {
@@ -144,8 +145,8 @@ fn revise(v1: &Book, seed: u64) -> (Book, Vec<Vec<(Fate, u64)>>, Vec<Vec<std::co
     (v2, keys, touched)
 }
 
-/// A note on bytes `at` of a block, as the reader makes one: its words, and the 32
-/// characters either side of them.
+/// An anchor on the bytes `at` of a block, as the reader makes one: the text, and 32 characters
+/// before and after it.
 fn note_on(b: &Book, blk: &Block, at: std::ops::Range<usize>) -> Anchor {
     let t = &blk.text;
     let u16 = |b: usize| t[..b].encode_utf16().count() as u32;
@@ -162,14 +163,14 @@ fn note_on(b: &Book, blk: &Block, at: std::ops::Range<usize>) -> Anchor {
     }
 }
 
-/// Notes on the first draft: in every fifth paragraph of ten words or more, a run of 1,
-/// 3, 6 or 12 words.
+/// Highlights on the first version: on every fifth paragraph with ten words or more, 1, 3, 6 or 12
+/// words.
 fn notes(v1: &Book) -> Vec<(usize, usize, Anchor, std::ops::Range<usize>)> {
     let mut out = Vec::new();
     let mut n = 0;
     for (si, sec) in v1.sections.iter().enumerate() {
         for (bi, blk) in sec.blocks.iter().enumerate() {
-            // (byte range, index among the text split at spaces)
+            // The byte range of each word, and its index in the text split at spaces.
             let words: Vec<(usize, usize, usize)> = {
                 let t = &blk.text;
                 let mut v = Vec::new();
@@ -206,8 +207,9 @@ fn run(name: &str, seed: u64) -> [usize; 10] {
     let anchors = notes(&v1);
     let t = std::time::Instant::now();
     let a = Anchorer::new(&v2);
-    // [kept: right, other; reworded: carried, lost, misplaced; deleted: lost, placed;
-    //  total ms*, count]
+    // The counts: kept and right, kept and wrong; reworded and found, lost, misplaced; deleted and
+    // lost, deleted and placed; the time in ms; the number of highlights; those whose words are
+    // mostly gone and which may be lost.
     let mut c = [0usize; 10];
     for (si, bi, an, span) in &anchors {
         let p = a.place(an);
@@ -228,7 +230,8 @@ fn run(name: &str, seed: u64) -> [usize; 10] {
             Fate::Reworded => {
                 let hit = span.clone().filter(|w| touched[*si][*bi].contains(w)).count();
                 let n = span.len();
-                // its words untouched (only around it), or most of three or more left
+                // The highlight should be found if none of its words changed, or if it has three
+                // words or more and at least 60% of them are left.
                 let should = hit == 0 || (n >= 3 && (n - hit) * 10 >= n * 6);
                 if !should {
                     if p.how == How::Lost || p.key == at {
@@ -299,19 +302,19 @@ fn run(name: &str, seed: u64) -> [usize; 10] {
 fn notes_carry_to_a_revised_draft() {
     for (name, seed) in [("thursday.epub", 1), ("thursday.epub", 2), ("beagle.epub", 3), ("middlemarch.epub", 4)] {
         let c = run(name, seed);
-        // every note whose words survived lands on them
+        // Every highlight whose paragraph did not change is on its own words.
         assert_eq!(c[1], 0, "{name}: kept text misplaced");
-        // nothing is put on the wrong words
+        // At most 1% are on wrong words.
         let wrong = c[4] + c[6];
         assert!(wrong * 100 <= c[8], "{name}: {wrong} misplaced of {}", c[8]);
-        // reworded passages whose words mostly survive are followed
+        // At least 90% of the reworded passages that still have most of their words are found.
         assert!(c[2] * 100 >= (c[2] + c[3]) * 90, "{name}: reworded carried {} lost {}", c[2], c[3]);
     }
 }
 
-/// Short paragraphs marked whole ("“Never!” he said."), with nothing around them to go by:
-/// on their own words in the second draft or not placed, and on them where the first draft
-/// has the paragraph once.
+/// Highlights of whole short paragraphs ("“Never!” he said."), which have no context. Each is on
+/// the same paragraph in the second version or lost. At most 2% are lost of those whose paragraph
+/// is unchanged and occurs once in the first version.
 #[test]
 fn a_short_paragraph_marked_whole_is_carried_or_lost_never_on_another() {
     for (name, seed) in [("thursday.epub", 1), ("thursday.epub", 2), ("middlemarch.epub", 4)] {
@@ -358,10 +361,10 @@ fn a_short_paragraph_marked_whole_is_carried_or_lost_never_on_another() {
     }
 }
 
-/// The second draft rebuilt rather than reworded: paragraphs split at a sentence, pairs of
-/// paragraphs joined into one, two chapters swapped. No note's words change: every note
-/// lands on its own words wherever they now are (one cut across a split, on the larger
-/// part of them), or, rarely, is not placed; never on others.
+/// In the second version, paragraphs are split at a sentence, pairs of paragraphs are joined, and
+/// two chapters are swapped. The words do not change, so every highlight is on its own words, or in
+/// a few cases lost, but not on other words. One that a split divides is on the larger part of its
+/// words.
 #[test]
 fn notes_follow_paragraphs_split_joined_and_chapters_reordered() {
     for name in ["thursday.epub", "middlemarch.epub"] {
@@ -380,7 +383,7 @@ fn notes_follow_paragraphs_split_joined_and_chapters_reordered() {
                     join_next = false;
                     continue;
                 }
-                // every seventh paragraph split after its first full stop
+                // Every seventh paragraph is split after its first full stop.
                 let cut = blk.text.find(". ").filter(|_| (bi + si) % 7 == 3);
                 if let Some(c) = cut {
                     let (a, b) = blk.text.split_at(c + 1);
@@ -395,7 +398,7 @@ fn notes_follow_paragraphs_split_joined_and_chapters_reordered() {
                     continue;
                 }
                 out.push(blk.clone());
-                // every eleventh joined with the next
+                // Every eleventh paragraph is joined with the next.
                 join_next = (bi + si) % 11 == 5;
             }
             sec.blocks = out;
@@ -415,8 +418,9 @@ fn notes_follow_paragraphs_split_joined_and_chapters_reordered() {
             }
             let blk = v2.sections.iter().flat_map(|s| &s.blocks).find(|b| format!("{:016x}", b.key) == p.key).unwrap();
             let u: Vec<u16> = blk.text.encode_utf16().collect();
-            // (a note across a split lands on the larger part of its words, give or take a
-            // word beside them: still its own; wrong is mostly other words)
+            // A highlight that a split divides may be on a part of its words, or include a word
+            // beside them. It counts as right if it is on three words or more and at least 60% of
+            // them are the quote's.
             let got = String::from_utf16_lossy(&u[p.s as usize..p.e as usize]);
             let gw: Vec<&str> = got.split_whitespace().collect();
             let own = gw.iter().filter(|w| an.quote.split_whitespace().any(|q| q == **w)).count();
@@ -433,20 +437,20 @@ fn notes_follow_paragraphs_split_joined_and_chapters_reordered() {
         }
         println!("{name}: {} notes; {right} on their words, {wrong} on others, {lost} lost", anchors.len());
         assert_eq!(wrong, 0, "{name}: notes put on other words");
-        // (lost: notes cut across a split or a join, or too short to know once their
-        // paragraph is joined to another)
+        // The lost ones are divided by a split or a join, or too short to be recognised in a joined
+        // paragraph.
         assert!(lost * 50 <= anchors.len(), "{name}: {lost} of {} lost", anchors.len());
     }
 }
 
-/// A short note on words that recur ("he said") lands on its own occurrence: its context
-/// and its place in the book choose among them.
+/// A highlight of a phrase that occurs many times ("said Syme") is found at its own occurrence,
+/// from its context and its position in the book.
 #[test]
 fn a_short_note_on_common_words_finds_its_own_occurrence() {
     let mut v1 = book("thursday.epub");
     rekey(&mut v1);
     let phrase = "said Syme";
-    // every occurrence, and a note on each
+    // Every occurrence, with a highlight on each.
     let mut found = Vec::new();
     for sec in &v1.sections {
         for blk in &sec.blocks {
@@ -461,7 +465,7 @@ fn a_short_note_on_common_words_finds_its_own_occurrence() {
         }
     }
     assert!(found.len() > 10, "{} occurrences", found.len());
-    // the next draft: a paragraph added at the start of every chapter, so every key moves
+    // In the next version, each chapter has a new paragraph at its start, so every key changes.
     let mut v2 = v1.clone();
     for sec in &mut v2.sections {
         let mut b = sec.blocks[0].clone();
@@ -475,7 +479,7 @@ fn a_short_note_on_common_words_finds_its_own_occurrence() {
     let mut wrong = 0;
     for (old, an) in &found {
         let p = a.place(an);
-        // the same paragraph, now one later in its chapter
+        // The same paragraph is now one later in its chapter.
         let (si, bi) = v1
             .sections
             .iter()

@@ -1,30 +1,25 @@
-# The toolchains at the versions the repository pins (.node-version, rust-toolchain.toml,
-# Cargo.lock), the Rust build cached. Needs the repository checked out. What publishes uses
-# this: actions that are not GitHub's own are pinned to a commit, as a tag can be moved
-# (Dependabot moves the pins).
+# Installs the toolchains and restores the cached Rust build. Needs the repository checked out.
+# Third-party actions are pinned to a commit, because a tag can be moved. Dependabot updates them.
 name: Toolchains
-description: Node, Rust and the wasm-bindgen CLI at the repository's pinned versions, and cargo-machete.
+description: Node, Rust and the wasm-bindgen CLI at the versions the repository pins, and cargo-machete.
 inputs:
-  registry:
-    description: The npm registry, for publishing.
-    default: ""
   wasm-opt:
-    description: On Linux, wasm-opt (binaryen), for the engine's release size.
+    description: Whether to install wasm-opt (binaryen), which build-wasm.sh uses for release builds.
     default: "false"
 runs:
   using: composite
   steps:
     - name: System packages
-      if: runner.os == 'Linux' && inputs.wasm-opt == 'true'
+      if: inputs.wasm-opt == 'true'
       shell: bash
       run: sudo apt-get update && sudo apt-get install -y binaryen
     - uses: actions/setup-node@v7
-      with: { node-version-file: .node-version, registry-url: "${{ inputs.registry }}" }
-    - name: Rust, as rust-toolchain.toml pins it
+      with: { node-version-file: .node-version }
+    - name: Rust toolchain
       shell: bash
       run: rustup toolchain install
     - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-    - name: The wasm-bindgen CLI's version, from Cargo.lock
+    - name: Version of the wasm-bindgen CLI
       shell: bash
       run: echo "WASM_BINDGEN=$(scripts/bindgen-version.sh)" >> "$GITHUB_ENV"
     - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7

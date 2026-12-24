@@ -14,13 +14,6 @@
   font-style: italic;
   font-display: swap;
 }
-@font-face {
-  font-family: 'Inter';
-  src: url('/fonts/Inter.ttf') format('truetype');
-  font-weight: 100 1000;
-  font-style: normal;
-  font-display: swap;
-}
 
 :root {
   color-scheme: light dark;
@@ -45,7 +38,7 @@
      face (Literata) for the few headings */
   --text: ui-serif, 'New York', Charter, 'Iowan Old Style', Georgia, 'Noto Serif', serif;
   --serif: 'Literata', Georgia, serif;
-  --sans: -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, 'Inter', sans-serif;
+  --sans: -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, sans-serif;
   --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
@@ -292,9 +285,6 @@ h1 {
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   gap: 39px 52px;
 }
-.three.four {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
-}
 .three > * {
   display: flex;
   flex-direction: column;
@@ -305,8 +295,7 @@ h3 {
   font: 500 19px/26px var(--serif);
   text-wrap: balance;
 }
-.three p,
-.install p {
+.three p {
   margin: 0;
   color: var(--ink2);
 }
@@ -518,10 +507,6 @@ h3 {
 p code,
 dl code {
   font: 0.86em var(--mono);
-}
-
-[hidden] {
-  display: none !important;
 }
 
 /* footer */

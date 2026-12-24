@@ -1,26 +1,34 @@
 <script lang="ts">
-  /** One book in another site's page (core/embed.ts): the reader and what the page allows
-   *  of it, told to the page as it goes and moved by it on request. */
-  import type { BookData, Core } from '../core/types';
-  import { embedOptions, embedOpts, embeddedBook, onCommand, tellPage, type Command } from '../core/embed';
+  /** The root component: the reader, its keys, and the messages shown over it. */
+  import { untrack } from 'svelte';
   import { kv } from '../core/kv';
-  import { Asked } from '../reader/asked';
-  import { carryOwn, carryPlace } from '../reader/carry';
-  import { setAs, useTheme } from '../reader/hosted';
-  import { anchorOf, contentsOf } from '../reader/told';
+  import type { Core } from '../core/types';
+  import { Contents } from '../reader/contents.svelte';
+  import { Host } from '../reader/host';
+  import { Reader } from '../reader/reader.svelte';
+  import { settings } from '../reader/settings.svelte';
+  import { resetOptions, setOption, themeById, themes } from '../reader/themes.svelte';
+  import { residual } from '../reader/verify';
   import { ui } from '../state.svelte';
-  import type { Anchor } from '../reader/strip';
-  import { reading } from './reading.svelte';
+  import type Chip from './Chip.svelte';
+  import type FindBar from './FindBar.svelte';
   import { readerKey, type Keyed } from './keys';
   import ReaderView from './ReaderView.svelte';
-  import Shell from './Shell.svelte';
+  import Toast from './Toast.svelte';
 
   let { core }: { core: Core } = $props();
-  setAs(embedOpts);
   // svelte-ignore state_referenced_locally
-  const { reader, contents } = reading(core);
-  let findBar: any = $state();
-  let chip: any = $state();
+  const reader = new Reader(core);
+  const contents = new Contents(reader);
+  const host = new Host(reader);
+  // The browser tests and the benches use these, in development builds only.
+  if (import.meta.env.DEV)
+    Object.assign(window, {
+      __typeset: { reader, contents, ui, kv, settings, themes, setOption, resetOptions, themeById, residual },
+    });
+
+  let findBar = $state<FindBar>(),
+    chip = $state<Chip>();
   const keyed: Keyed = {
     reader,
     contents,
@@ -32,163 +40,64 @@
     },
   };
 
-  /** The book has changed since its reader last had it, or was read again: what they left in
-   *  it goes to it as it is now, and the earlier one goes (unless another address on this site has
-   *  it). */
-  async function replace(old: BookData, id: string) {
-    const was = old.id;
-    if (was === id) return carryPlace(core, old);
-    await carryOwn(core, old, id);
-    const still = kv.keys('embed.').some(k => kv.get<{ id: string } | null>(k, null)?.id === was);
-    if (still) return;
-    await core.remove(was);
-    for (const k of kv.keys('')) if (k.endsWith('.' + was)) kv.del(k);
-  }
+  let error = $state<string>();
+  void host.open().then(e => (error = e));
 
-  /** The sections that are chapters, as the page counts them. */
-  const chaptersOf = (b: BookData) => b.sections.flatMap((s, i) => (s.k === 1 ? [i] : []));
-
-  /** Where the page has a book open that was not read before (`start`): the text's beginning is
-   *  its first chapter's, or in a book without chapters its first page's after the title. */
-  async function start(b: BookData): Promise<Anchor | null> {
-    if (!embedOpts.start) return null;
-    if (String(embedOpts.start).startsWith('epubcfi(')) return led(String(embedOpts.start));
-    const chapters = chaptersOf(b);
-    const sec = embedOpts.start === 'text' ? (chapters[0] ?? 0) : chapters[+embedOpts.start - 1];
-    if (sec !== undefined) return { leaf: 'sect', sec, off: 0 };
-    console.warn(`typeset.js: start="${embedOpts.start}" is left out: the book has ${chapters.length} chapters.`);
-    return null;
-  }
-
-  /** Where a CFI leads in the book; null, and the page's author told, if nowhere. */
-  async function led(cfi: string): Promise<Anchor | null> {
-    const { book, strip } = reader;
-    const spots = await core.findCfi(book!.id, cfi).catch(() => null);
-    if (spots) return anchorOf(strip!, spots[0]);
-    console.warn(`typeset.js: ${cfi} leads nowhere in the book: it is no EPUB CFI, or the book no EPUB.`);
-    return null;
-  }
-
-  let error = $state('');
-  // (what is said while waiting, from the book's fetch to its first page)
-  ui.busy = 'Opening the book…';
-  // svelte-ignore state_referenced_locally
-  embeddedBook(core)
-    .then(async r => {
-      if ('error' in r) {
-        error = r.error;
-        return;
-      }
-      if (r.old) await replace(r.old, r.id);
-      const failed = await reader.open(r.id, start);
-      if (failed) throw failed;
-      tellPage('ready', {
-        title: reader.book?.title ?? '',
-        chapters: reader.book ? chaptersOf(reader.book).length : 0,
-        contents: reader.book ? contentsOf(reader.book) : [],
-      });
-    })
-    .catch(e => {
-      error = `The book could not be opened (${(e as Error).message}).`;
-    })
-    .finally(() => {
-      if (error) {
-        ui.busy = '';
-        tellPage('error', { message: error });
-      }
-    });
-
-  // where the book is: its box or the page's window, as the page last said; the screen, past
-  // either, the frame's own (the browser's full screen), its leaving (Escape too) whatever
-  // the page last said again
-  let told = embedOpts.place;
-  function placed() {
-    ui.place = document.fullscreenElement ? 'screen' : told;
-    const boxed = ui.place === 'box' && parent !== window;
-    document.documentElement.classList.toggle('boxed', boxed);
-    if (boxed !== ui.boxed) {
-      ui.boxed = boxed;
-      reader.placeChanged();
-    }
-  }
-  placed();
-  document.addEventListener('fullscreenchange', placed);
-  // svelte-ignore state_referenced_locally
-  const asked = new Asked(reader);
-  let heard = '';
-  // (their count of changes, 0 until the first)
   $effect(() => {
-    if (!ui.annVersion) return;
-    void asked.highlights().then(highlights => {
-      // (told once: a page that gives them back as it hears of them would never be done)
-      const now = JSON.stringify(highlights);
-      if (now !== heard) tellPage('highlights', { highlights });
-      heard = now;
-    });
+    if (ui.annVersion) void host.tellHighlights();
   });
-  onCommand(c => void command(c));
-  async function command(c: Command) {
-    if (c.type === 'place') {
-      told = c.place;
-      placed();
-      return;
-    }
-    if (!reader.book || !reader.strip) return;
-    if (c.type === 'turn') {
-      reader.step(c.by);
-      return;
-    }
-    // (a theme is a face and its spacing as much as colours: the text is set again for it)
-    if (c.type === 'theme') {
-      if (useTheme(c.theme)) await reader.settingsChanged();
-      return;
-    }
-    if (c.type === 'set') {
-      if (setAs(embedOptions(c.as))) await reader.settingsChanged();
-      else reader.coloursChanged();
-      return;
-    }
-    // (a place named before the whole book is set would be travelled to by estimate)
-    await reader.whole;
-    if (!reader.strip) return;
-    if (c.type === 'ask') {
-      const answer = await asked.answer(c.what, c.detail).then(
-        value => ({ value }),
-        (e: Error) => ({ error: e.message }),
-      );
-      tellPage('answer', { id: c.id, ...answer });
-      return;
-    }
-    if (c.result !== undefined) {
-      if (c.result >= 1 && c.result <= reader.finder.hits.length) reader.finder.go(c.result - 1);
-      return;
-    }
-    if (c.highlight !== undefined) {
-      asked.goTo(c.highlight);
-      return;
-    }
-    if (c.cfi !== undefined) {
-      const at = await led(c.cfi);
-      if (at && reader.strip) asked.show(at);
-      return;
-    }
-    // a chapter or an entry of the contents (counted from 1, as the page counts them), or a
-    // fraction of the book
-    const sec = c.chapter !== undefined ? chaptersOf(reader.book)[c.chapter - 1] : c.section! - 1;
-    if (sec in reader.strip.secStart) void reader.travelTo(reader.strip.secStart[sec], false);
-    // (`at` as the page hears it is the last column's in view: it is that again)
-    else if (c.at !== undefined)
-      void reader.travelTo(Math.round(c.at * (reader.strip.N - 1)) - (reader.M.N - 1), false);
-  }
-
-  function onKey(e: KeyboardEvent) {
-    if (readerKey(e, keyed)) e.preventDefault();
-  }
+  // The colour around the page changes at once when a book opens, and fades for a large picture.
+  let wasOpen = false;
+  $effect(() => {
+    void ui.lightbox;
+    const ms = ui.open === wasOpen ? 250 : 0;
+    wasOpen = ui.open;
+    untrack(() => reader.appearance.paintEdges(ms));
+  });
+  // Only light and dark are applied here. A change of theme, font or spacing is applied by
+  // `settingsChanged`, once the text is laid out for it.
+  $effect(() => {
+    settings.appearance;
+    untrack(() => reader.coloursChanged());
+  });
 </script>
 
-<svelte:window onkeydown={onKey} onkeyup={e => reader.input.keyUp(e)} onblur={() => reader.input.blur()} />
+<svelte:window
+  onkeydown={e => {
+    if (readerKey(e, keyed)) e.preventDefault();
+  }}
+  onkeyup={e => reader.input.keyUp(e)}
+  onblur={() => reader.input.blur()}
+/>
 
-<Shell>
+<div class="app">
   {#if error}<p class="failed embed-wait" role="status">{error}</p>{/if}
-  <ReaderView {reader} {contents} hidden={!ui.open} bind:chip bind:findBar />
-</Shell>
+  <ReaderView {reader} {contents} bind:chip bind:findBar />
+  {#if ui.busy}<div class="busy" role="status">{ui.busy}</div>{/if}
+  <Toast />
+</div>
+
+<style>
+  /* `clip`, not `hidden`: an element with hidden overflow can still be scrolled, for instance when
+     focus moves to a control at its edge */
+  .app {
+    position: relative;
+    height: 100%;
+    overflow: clip;
+  }
+  /* shown after 0.4 s, so not at all when a book opens quickly */
+  .busy {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    font: 600 var(--t-m) / 1 var(--f-ui);
+    color: var(--ink-3);
+    animation: wait var(--calm) ease-out 0.4s both;
+  }
+  @keyframes wait {
+    from {
+      opacity: 0;
+    }
+  }
+</style>

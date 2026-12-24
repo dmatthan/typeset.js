@@ -1,5 +1,4 @@
-// The bundled fonts' lists held to one (fonts.mjs): the repository's agree, and a change to
-// any one of them alone is caught: node --test scripts/
+// Tests of fonts.mjs: node --test 'scripts/*.test.mjs'
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -86,5 +85,5 @@ test('a file declared for a character of another part is caught, and one that ca
   assert.equal(into.length, 1);
   assert.match(into[0], /Literata\.ext\.ttf is declared for U\+24F .* part "core"/);
   const untold = await breachesWith(change('app/src/core/fonts.ts', '0x2248', '0x2249'));
-  assert.ok(untold.some(b => /Literata\.sym\.ttf is not told by its characters/.test(b)));
+  assert.ok(untold.some(b => /does not recognise the part of Literata\.sym\.ttf/.test(b)));
 });

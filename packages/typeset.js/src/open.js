@@ -23,8 +23,9 @@ export function open({ name, ...attrs } = {}, onclose) {
         v === true ? '' : String(v),
       );
   book.setAttribute('open', '');
-  const focus = /** @type {HTMLElement | null} */ (document.activeElement);
   document.body.append(book);
+  /** @type {HTMLElement | null} */
+  let focus = null;
   book.closing = () => {
     book.closing = null;
     book.remove();
@@ -32,11 +33,13 @@ export function open({ name, ...attrs } = {}, onclose) {
     onclose?.();
   };
   book.expand();
+  // (a book that was open has closed by now, and given the focus back)
+  focus = /** @type {HTMLElement | null} */ (document.activeElement);
   return { book, close: () => book.collapse() };
 }
 
 export class TypesetOpen extends Base {
-  static observedAttributes = SET;
+  static observedAttributes = [...SET, 'src', 'title', 'cover'];
 
   constructor() {
     super();
@@ -46,6 +49,10 @@ export class TypesetOpen extends Base {
     /** its EPUB's own cover
      *  @type {Promise<string | null> | undefined} */
     this.cover = undefined;
+    /** the label it gave itself */
+    this.label = '';
+    /** an attribute has changed, and `show` is to follow */
+    this.due = false;
     this.root = this.attachShadow({ mode: 'open' });
     this.root.innerHTML = `<style>
       :host { display: inline-block; }
@@ -83,14 +90,23 @@ export class TypesetOpen extends Base {
   }
 
   connectedCallback() {
+    this.show();
+  }
+
+  /** The cover and the label, from the attributes. */
+  show() {
+    this.due = false;
     const title = this.getAttribute('title'),
-      src = this.getAttribute('src');
+      src = this.getAttribute('src'),
+      label = title ? `Read ${title}` : 'Read the book';
+    this.letGo();
     const cover = /** @type {HTMLButtonElement} */ (this.root.querySelector('.cover')),
       c = /** @type {HTMLElement} */ (this.root.querySelector('.c'));
-    cover.setAttribute('aria-label', title ? `Read ${title}` : 'Read the book');
+    cover.setAttribute('aria-label', label);
     c.textContent = title ?? '';
     const own = this.getAttribute('cover');
-    if (own) c.style.backgroundImage = pictureOf(own);
+    c.style.backgroundImage = own ? pictureOf(own) : '';
+    if (own) c.textContent = '';
     else if (src && isEpub(src)) {
       const read = (this.cover = epubCover(new URL(src, document.baseURI).href));
       void read.then(u => {
@@ -102,7 +118,7 @@ export class TypesetOpen extends Base {
     if (this.children.length && !this.querySelector('button, a[href], input, [tabindex]')) {
       this.tabIndex = 0;
       this.setAttribute('role', 'button');
-      if (!this.hasAttribute('aria-label')) this.setAttribute('aria-label', title ? `Read ${title}` : 'Read the book');
+      if ((this.getAttribute('aria-label') ?? '') === this.label) this.setAttribute('aria-label', (this.label = label));
     }
   }
 
@@ -110,10 +126,17 @@ export class TypesetOpen extends Base {
    *  @param {string | null} _was
    *  @param {string | null} value */
   attributeChangedCallback(name, _was, value) {
-    passOn(this.book, name, value);
+    if (SET.includes(name)) return passOn(this.book, name, value);
+    if (!this.isConnected || this.due) return;
+    this.due = true;
+    queueMicrotask(() => this.due && this.isConnected && this.show());
   }
 
   disconnectedCallback() {
+    this.letGo();
+  }
+  /** The EPUB's own cover is not needed any more. */
+  letGo() {
     letGo(this.cover);
     this.cover = undefined;
   }

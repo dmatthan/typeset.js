@@ -1,5 +1,5 @@
-//! Which faces a book says it is set in, section by section, and that the files with those
-//! characters set it as every file there is would.
+//! Tests that the faces listed for each section are right: a section has the same layout with only
+//! the font files chosen from them as with all files.
 use typeset_engine::faces::{Faces, beside, of_section};
 use typeset_engine::{Engine, PARTS, Request};
 use typeset_press::Family;
@@ -17,7 +17,7 @@ fn file(name: &str) -> Vec<u8> {
     std::fs::read(format!("{FONTS}/{name}")).unwrap()
 }
 
-/// The faces of each of a Markdown text's sections.
+/// The faces of each section of a Markdown text.
 fn faces(text: &str) -> Vec<Faces> {
     let mut e = Engine::new();
     let id = e.import(text.as_bytes(), "a.md").unwrap();
@@ -36,12 +36,14 @@ fn a_section_names_its_faces_and_their_letters_beyond_ascii() {
     assert_eq!(letters(one, BOLD), Some(""));
     assert_eq!(letters(two, 0), Some(""));
     assert_eq!((letters(two, ITALIC), letters(two, BOLD), letters(two, MONO)), (None, None, None));
-    assert!(letters(two, REGULAR).is_some(), "its head");
+    assert!(letters(two, REGULAR).is_some(), "the section's head has no face");
 }
 
 #[test]
 fn what_the_reader_adds_is_counted_and_what_no_one_sees_is_not() {
-    // (a list's mark; a break's; a letter past the first 65,536; no sign that only asks for a form)
+    // A list marker, the mark of a section break, and a letter beyond the first 65,536 characters
+    // are included. The variation selector U+FE0E and the word joiner U+2060 are not drawn, and are
+    // left out.
     let of = faces("- one\u{2060}\n- two \u{21a9}\u{fe0e} 𝔄𝔄\n\n---\n\n```\nlet é\n```\n");
     let f = of.last().unwrap();
     let mut text: Vec<char> = letters(f, 0).unwrap().chars().collect();
@@ -57,7 +59,7 @@ fn code_in_a_sentence_asks_for_the_monospaced_face_alone() {
     assert_eq!((letters(f, MONO), letters(f, ITALIC), letters(f, 0)), (Some("é"), Some(""), Some("")));
 }
 
-/// The bundled faces the tests' themes are set in, as the page knows their files.
+/// The files of the bundled families that these tests use, as the page knows them.
 const FILES: [(&str, &str, bool); 6] = [
     ("Newsreader", "Newsreader", false),
     ("Newsreader", "Newsreader-Italic", true),
@@ -67,13 +69,14 @@ const FILES: [(&str, &str, bool); 6] = [
     ("Inter", "Inter-Italic", true),
 ];
 
-/// Every file, its family as the engine is told it, and the file alone, to ask what it has.
+/// All files: the name of the family in the engine, whether it is italic, its bytes, and a family
+/// with only that file, to look up which characters it has.
 fn all_files() -> Vec<(String, bool, Vec<u8>, Family)> {
     let mut out = Vec::new();
     for (family, name, italic) in FILES {
         for part in PARTS {
             let path = format!("{name}{}.ttf", part.replace('~', "."));
-            // (a face has no file for a part it has no characters of)
+            // A face has no file for a part of which it has no characters.
             if !std::fs::exists(format!("{FONTS}/{path}")).unwrap() {
                 continue;
             }
@@ -84,7 +87,7 @@ fn all_files() -> Vec<(String, bool, Vec<u8>, Family)> {
     out
 }
 
-/// The files the page would choose (`filesFor`, app/src/core/fonts.ts).
+/// The files that the page chooses for these faces (`filesFor` in app/src/core/fonts.ts).
 fn chosen(faces: &[Faces], chain: &[&str], files: &[(String, bool, Vec<u8>, Family)]) -> Vec<usize> {
     let mut out = vec![];
     let upright: Faces = vec![(0, String::new())];
@@ -127,7 +130,7 @@ fn a_section_set_with_its_own_files_is_set_as_with_every_one() {
             let every: Vec<usize> = (0..files.len()).collect();
             let (mut whole, id) = engine(&every);
             let book = whole.book(&id).unwrap().clone();
-            // (sections of the same files are set by one engine)
+            // Sections with the same files are laid out by the same engine.
             let mut by: std::collections::BTreeMap<Vec<usize>, Vec<u32>> = Default::default();
             for (i, s) in book.sections.iter().enumerate() {
                 by.entry(chosen(&[of_section(s)], &chain, &files)).or_default().push(i as u32);
@@ -138,13 +141,13 @@ fn a_section_set_with_its_own_files_is_set_as_with_every_one() {
                 for s in sections {
                     assert!(
                         some.layout(&id, &[s], &r).unwrap() == whole.layout(&id, &[s], &r).unwrap(),
-                        "{path}, section {s} in {first}: set otherwise with {of:?} alone"
+                        "{path}, section {s} in {first}: the layout differs with only the files {of:?}"
                     );
                 }
             }
         }
     }
-    assert!(fewer > 3, "some sections need one file or two");
+    assert!(fewer > 3, "{fewer} sections need only one or two files");
 }
 
 #[test]

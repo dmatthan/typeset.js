@@ -7,7 +7,7 @@
 // while it is out of focus.
 import { BlockKind, type BookData } from '../core/types';
 import { FIELDS, F, Flag, type Strip } from './strip';
-import { esc, chapName } from './render';
+import { esc, chapTitle } from './render';
 
 const said = (t: string) => esc(t.replace(/\t/g, ', ').replace(/\u2028/g, ' '));
 
@@ -45,7 +45,7 @@ export function spokenPage(strip: Strip, cols: number[]): string {
     const sec = book.sections[it.sec];
     if (col === it.start && sec.k === 1) {
       close();
-      const head = sec.label && sec.title ? `${sec.label} · ${sec.title}` : sec.title || chapName(book, it.sec);
+      const head = chapTitle(book, it.sec);
       html += `<h2>${esc(sec.part ? `${sec.part}: ${head}` : head)}</h2>`;
     }
     const L = strip.linesAt(col);

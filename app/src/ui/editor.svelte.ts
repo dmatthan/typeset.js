@@ -1,5 +1,6 @@
 /** The theme being made or edited in the theme dialog. */
-import { optionsOf, STOCK, type Theme } from '../reader/themes.svelte';
+import { optionsOf, type Theme } from '../reader/themes.svelte';
+import { STOCK } from '../reader/palette';
 
 class Editor {
   draft = $state<Theme | null>(null);
@@ -16,7 +17,6 @@ class Editor {
           ...b,
           id: 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
           name: 'My theme',
-          builtin: false,
           options: { ...optionsOf(base) },
           light: b.light ?? { ...STOCK.light },
           dark: b.dark ?? { ...STOCK.dark },

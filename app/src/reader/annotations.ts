@@ -21,6 +21,9 @@ export interface Annotation {
   lost?: boolean;
 }
 
+/** The names of the colours 1–4 (`Annotation.color`). */
+export const COLOURS = ['yellow', 'green', 'blue', 'pink'];
+
 /** A highlight's part in one block, as the page draws it: its dot at the first part, its
  *  end (`nt`) at the last. */
 export interface Piece {
@@ -55,8 +58,23 @@ export interface Stretch {
   e: number;
 }
 
-/** Characters of context kept either side of a highlight, to find it again. */
-export const CTX = 32;
+/** Characters of context stored on either side of an anchor's text. */
+const CONTEXT = 32;
+/** An anchor for [s, e) of a block's text `t`: the text and its context, by which it is found again
+ *  in another version of the book. */
+export const anchorOver = (t: string, key: string, s: number, e: number): NoteAnchor => ({
+  key,
+  s,
+  e,
+  quote: t.slice(s, e),
+  prefix: t.slice(Math.max(0, s - CONTEXT), s),
+  suffix: t.slice(e, e + CONTEXT),
+});
+
+/** Whether an anchor's text, and the context stored with it, are where they were in a block whose
+ *  text is `t`. If not, `Core.place` looks for them. */
+export const unmoved = (t: string | undefined, a: NoteAnchor) =>
+  t !== undefined && t.slice(a.s, a.e) === a.quote && t.slice(0, a.s).endsWith(a.prefix) && t.startsWith(a.suffix, a.e);
 
 export class Annotations {
   list: Annotation[] = [];
@@ -76,35 +94,21 @@ export class Annotations {
     return hit ? this.book.sections[hit[0]].blocks[hit[1]] : null;
   }
 
-  /** A range over [s, e) of a block, with its words and their context. */
+  /** An anchor for [s, e) of a block, with how far through the book it is. */
   range(key: string, s: number, e: number): NoteAnchor {
-    const t = this.block(key)!.t;
-    return {
-      key,
-      s,
-      e,
-      quote: t.slice(s, e),
-      prefix: t.slice(Math.max(0, s - CTX), s),
-      suffix: t.slice(e, e + CTX),
-      pos: shareOf(this.book, this.keyIndex, key),
-    };
+    return { ...anchorOver(this.block(key)!.t, key, s, e), pos: shareOf(this.book, this.keyIndex, key) };
   }
   private at = (r: { key: string; s: number }) => {
     const h = this.keyIndex.get(r.key);
     return h ? readingOrder(h[0], h[1], r.s) : Infinity;
   };
 
-  /** Checks every range still covers its words; those that do not are placed by the
-   *  engine (moved, reworded, or not found: crates/engine/src/anchor.rs). Only those go to
-   *  the engine, so an unchanged book costs nothing. A range not found is let go; the
-   *  highlight is lost only when none of its ranges is found. */
+  /** Looks for the ranges whose text has changed or moved (crates/engine/src/anchor.rs). In an
+   *  unchanged book there are none, and the engine is not called. A range that is not found is
+   *  removed. If none of a highlight's ranges is found, the highlight is lost. */
   async place(core: Core) {
     const off: { a: Annotation; r: NoteAnchor }[] = [];
-    for (const a of this.list)
-      for (const r of a.ranges) {
-        const b = this.block(r.key);
-        if (!b || b.t.slice(r.s, r.e) !== r.quote) off.push({ a, r });
-      }
+    for (const a of this.list) for (const r of a.ranges) if (!unmoved(this.block(r.key)?.t, r)) off.push({ a, r });
     if (!off.length) return;
     const placed = await core.place(
       this.book.id,

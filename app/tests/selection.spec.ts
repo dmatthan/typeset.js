@@ -174,9 +174,9 @@ test('a drag selects; 2 highlights it, whole words; N adds a note; the notebook 
   // the highlights, beside the contents
   await p.keyboard.press('m');
   await expect(p.locator('.contents')).toBeVisible();
-  await p.getByRole('tab', { name: 'Highlights' }).click();
+  await p.getByRole('button', { name: 'Highlights' }).click();
   await expect(p.locator('.contents .item')).toHaveCount(1);
-  const filter = p.getByLabel('Filter the highlights');
+  const filter = p.getByLabel('Filter highlights');
   await filter.fill('no such words');
   await expect(p.locator('.contents .item')).toHaveCount(0);
   await filter.fill('paradox');
@@ -262,7 +262,7 @@ test('copying works where the page has no clipboard access (a phone over plain h
   });
   await p.keyboard.press('m');
   await expect(p.locator('.contents')).toBeVisible();
-  await p.getByRole('tab', { name: 'Highlights' }).click();
+  await p.getByRole('button', { name: 'Highlights' }).click();
   await p.getByRole('button', { name: 'Copy as Markdown' }).click();
   await expect(p.locator('.toast')).toHaveText('Copied');
   if (browserName === 'chromium') {

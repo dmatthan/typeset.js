@@ -8,19 +8,9 @@
   import type { Reader } from '../reader/reader.svelte';
   import { ui, toast } from '../state.svelte';
   import { settings, save, sizeOf } from '../reader/settings.svelte';
-  import {
-    FACES,
-    chainOf,
-    cssFamily,
-    saveUserTheme,
-    resetOptions,
-    parseTheme,
-    aiBrief,
-    onto,
-    nightOf,
-    typeFor,
-    STOCK,
-  } from '../reader/themes.svelte';
+  import { FACES, chainOf, cssFamily, saveUserTheme, resetOptions, typeFor } from '../reader/themes.svelte';
+  import { onto, nightOf, STOCK } from '../reader/palette';
+  import { parseTheme, aiBrief } from '../reader/themefile';
   import { editor } from './editor.svelte';
   import { loadPreviews, previewFamily } from './previews.svelte';
 
@@ -65,7 +55,7 @@
   });
 
   function pickFace(family: string) {
-    if (family) d.type = typeFor(family);
+    d.type = typeFor(family);
   }
   // the paper chosen, the rest fitted to it: the day's ink and accent kept where they read
   function pickPaper(paper: string) {
@@ -106,7 +96,7 @@
   }
   async function copyBrief() {
     const text = aiBrief();
-    if (await copyText(text)) toast('Brief copied.');
+    if (await copyText(text)) toast('Brief copied');
     else {
       pasted = text;
       toast('Copy the brief from the box');
@@ -122,12 +112,11 @@
 
   <div class="body">
     <div class="form">
-      <div class="faces" role="radiogroup" aria-label="Face">
+      <div class="faces" role="group" aria-label="Font">
         {#each faces as f (f)}
           {const t = $derived(typeFor(f))}
           <button
-            role="radio"
-            aria-checked={d.type.family === f}
+            aria-pressed={d.type.family === f}
             onclick={() => pickFace(f)}
             style="font-family: {previewFamily(t)}"
           >
@@ -135,8 +124,8 @@
           </button>
         {/each}
       </div>
-      {#if missing}<p class="hint warn">
-          {d.type.family} is not installed here; {d.type.fallback === 'sans' ? 'Inter' : 'Literata'} stands in.
+      {#if missing}<p class="hint">
+          The reader does not include {d.type.family}. {d.type.fallback === 'sans' ? 'Inter' : 'Literata'} is used instead.
         </p>{/if}
       <label class="paper">
         <span>Paper</span>
@@ -249,7 +238,7 @@
   .err {
     margin: 0;
     font: 600 var(--t-s) / 1.4 var(--f-ui);
-    color: oklch(0.55 0.17 30);
+    color: var(--danger);
   }
   .notes {
     border-radius: var(--r-m);
@@ -295,7 +284,7 @@
     font-size: 17px;
     color: var(--ink);
   }
-  .faces button[aria-checked='true'] {
+  .faces button[aria-pressed='true'] {
     background: var(--dialog);
     box-shadow: 0 0 0 1px var(--rule);
   }
@@ -303,9 +292,6 @@
     margin: 0;
     font: 500 var(--t-s) / 1.4 var(--f-ui);
     color: var(--ink-2);
-  }
-  .warn {
-    color: oklch(0.58 0.14 60);
   }
   /* the paper: its name and a round swatch to choose it */
   .paper {

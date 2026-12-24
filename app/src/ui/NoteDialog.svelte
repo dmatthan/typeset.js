@@ -5,22 +5,21 @@
   import { ui } from '../state.svelte';
   import { chapTitle } from '../reader/render';
   import { quoteOf } from '../reader/annotations';
-  import { touchUI } from './touch';
 
   let { reader }: { reader: Reader } = $props();
   // svelte-ignore state_referenced_locally
-  const a = reader.ownNotes?.list.find(x => x.id === ui.noteFor);
+  const a = reader.ownNotes.list.find(x => x.id === ui.noteFor);
   let text = $state(a?.note ?? '');
   let ta: HTMLTextAreaElement | undefined = $state();
   // the field ready to write in (on a touch screen a note already written is there to read
   // first: its keyboard comes when the field is tapped)
   $effect(() => {
-    if (!a?.note || !touchUI()) ta?.focus();
+    if (!a?.note || !ui.touch) ta?.focus();
   });
   // svelte-ignore state_referenced_locally
   const key = a?.ranges[0].key;
   // svelte-ignore state_referenced_locally
-  const where = key ? chapTitle(reader.book!, reader.strip!.keyIndex.get(key)?.[0] ?? 0) : '';
+  const where = key ? chapTitle(reader.book, reader.strip.keyIndex.get(key)?.[0] ?? 0) : '';
 
   function close() {
     ui.dialog = null;
@@ -51,7 +50,7 @@
   <textarea bind:this={ta} bind:value={text} onkeydown={keys} rows="5" placeholder="Add a note" aria-label="Your note"
   ></textarea>
   <div class="acts two">
-    <button class="btn quiet" onclick={removeAll}>Remove</button>
+    <button class="btn quiet" onclick={removeAll}>Remove highlight</button>
     <button class="btn primary" onclick={done}>Done</button>
   </div>
 </Dialog>

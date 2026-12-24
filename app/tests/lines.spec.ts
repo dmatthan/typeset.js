@@ -1,5 +1,5 @@
 /** The text as set: every line in its box, chapters' heads, margins, leading, right to left. */
-import { type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { arabic, epubOf, hebrew, korean } from './epub';
 import { cur, expect, fillWindow, laidOut, openFile, openSample, settled, test, toChapterOne } from './fixtures';
 
@@ -63,25 +63,6 @@ test('a paragraph written right to left is set from the right edge', async ({ pa
   expect(r.rtl).toBeGreaterThan(30);
   expect(r.ltr).toBeGreaterThan(0);
   expect(r.misplaced).toEqual([]);
-  expect(r.over).toBe(0);
-});
-
-test('every line fits its box (Thursday)', async ({ page: p }) => {
-  await openSample(p);
-  const r = await p.evaluate(() => {
-    const rd = (window as any).__typeset.reader;
-    let over = 0,
-      lines = 0;
-    for (let k = 0; k < rd.strip.N; k++) {
-      rd.jump(k);
-      for (const ln of document.querySelectorAll(`.col[data-col="${k}"] .ln:not(.brk)`)) {
-        lines++;
-        if ((window as any).__typeset.residual(ln) > 0.5) over++;
-      }
-    }
-    return { lines, over };
-  });
-  expect(r.lines).toBeGreaterThan(5000);
   expect(r.over).toBe(0);
 });
 
@@ -271,7 +252,7 @@ for (const id of ['book', 'slate', 'linen', 'clear', 'warm', 'open']) {
       (window as any).__typeset.settings.theme = t;
     }, id);
     const r = await fitAll(p);
-    expect(r.lines).toBeGreaterThan(4000);
+    expect(r.lines).toBeGreaterThan(id === 'book' ? 5000 : 4000);
     expect(r.over, JSON.stringify(r)).toBe(0);
     // the model itself is near perfect on its own fonts
     expect(r.corrected, JSON.stringify(r)).toBeLessThanOrEqual(r.lines / 1000);
@@ -291,7 +272,8 @@ for (const [family, weight] of [
     await openSample(p);
     await p.evaluate(
       async font => {
-        const { parseTheme, saveUserTheme } = await import('/src/reader/themes.svelte.ts' as string);
+        const { parseTheme } = await import('/src/reader/themefile.ts' as string);
+        const { saveUserTheme } = await import('/src/reader/themes.svelte.ts' as string);
         const { theme } = parseTheme(JSON.stringify({ format: 'typeset-theme/1', name: 'Pale', font }));
         saveUserTheme(theme);
         (window as any).__typeset.settings.theme = theme.id;
@@ -638,7 +620,7 @@ test('customised spacing, bold text and margins still fit, and reset', async ({ 
   await p.keyboard.press('c');
   await p.keyboard.press('0');
   await expect
-    .poll(() => p.evaluate(() => Object.keys((window as any).__typeset.themes.opts.focus || {}).length))
+    .poll(() => p.evaluate(() => Object.keys((window as any).__typeset.themes.opts.open || {}).length))
     .toBe(0);
 });
 

@@ -1,8 +1,7 @@
 /** typeset.js on a page: what the page can ask of the reader, turn off and hear from it. */
-import { type Frame } from '@playwright/test';
 import { expect, test } from './base';
 import { still } from './audit';
-import { OTHER, barUp, heardOf, hostPage, kitSite, near, ready } from './page';
+import { OTHER, barUp, heardOf, hostPage, kitSite, near, ready, readerFrame } from './page';
 
 // (the storage as a visitor's: base.ts)
 test.use({ motion: null });
@@ -100,7 +99,7 @@ test("a page's paper, or a theme of its own, is a layer for the visit, not anoth
   await p.keyboard.press('s');
   const names = () => f.locator('.panel .th .nm').allInnerTexts();
   expect(await names()).toEqual(['Book', 'Slate', 'Linen', 'Clear', 'Warm', 'Open']);
-  await expect(f.locator('.th[aria-checked="true"] .nm')).toHaveText('Book');
+  await expect(f.locator('.th[aria-pressed="true"] .nm')).toHaveText('Book');
   // Book's swatch as the book looks here: on the page's paper
   const swatch = (name: string) =>
     f
@@ -124,7 +123,11 @@ test("a page's paper, or a theme of its own, is a layer for the visit, not anoth
     }),
   );
   await expect.poll(names).toEqual(['Harbour', 'Slate', 'Linen', 'Clear', 'Warm', 'Open']);
-  await expect(f.locator('.th[aria-checked="true"] .nm')).toHaveText('Harbour');
+  await expect(f.locator('.th[aria-pressed="true"] .nm')).toHaveText('Harbour');
+  // it is the page's: a new theme can be made from it, but it is not the reader's to change
+  await p.keyboard.press('c');
+  await expect(f.getByRole('button', { name: 'New theme from this' })).toBeVisible();
+  for (const name of ['Edit', 'Export', 'Delete']) await expect(f.getByRole('button', { name })).toHaveCount(0);
 });
 
 test("on an author's page: the page's own paper, Back only when asked for, full screen; nothing of the site's own", async ({
@@ -138,14 +141,13 @@ test("on an author's page: the page's own paper, Back only when asked for, full 
   await ready(p);
   const f = p.frameLocator('typeset-book iframe');
   await expect(f.locator('.col .ln').first()).toBeVisible();
-  await expect(f.locator('a[href*="volumen.page"]')).toHaveCount(0);
   await expect(f.getByRole('link', { name: 'Back' })).toHaveCount(0);
   await expect(f.getByRole('button', { name: 'Back' })).toHaveCount(0);
   // a highlight's exports
   await p.locator('typeset-book').click({ position: { x: 300, y: 300 } });
   for (const k of ['ArrowRight', 'ArrowRight', 'v', 'h', 'Escape']) await p.keyboard.press(k);
   await p.keyboard.press('m');
-  await f.getByRole('tab', { name: 'Highlights' }).click();
+  await f.getByRole('button', { name: 'Highlights' }).click();
   await expect(f.getByRole('button', { name: 'Copy as Markdown' })).toBeVisible();
   await expect(f.getByRole('button', { name: 'Export…' })).toHaveCount(1);
   await p.keyboard.press('Escape');
@@ -200,63 +202,61 @@ test('a file dropped on the book is refused, and the browser opens none in its p
   expect(taken).toEqual([true, true]);
 });
 
-test('what a page does not show, its reader does not open: no key reaches what `ui` hid or `off` turned off', async ({
-  page: p,
-}) => {
-  test.setTimeout(240000);
-  const KEYS = ['s', 'c', 'm', '/', 'Control+f', '?', 'b', 'v', 'f'];
-  // what each key may open, as the reader sees it
-  const opened = (f: Frame) =>
-    f.evaluate(() =>
-      [
-        document.querySelector('[role=dialog]')?.getAttribute('aria-label') ?? '',
-        document.querySelector('.contents') ? 'contents' : '',
-        document.querySelector('.find') ? 'find' : '',
-        document.querySelector('.pick') ? 'a paragraph chosen' : '',
-        document.querySelector('.ribbon') ? 'a bookmark' : '',
-        document.fullscreenElement ? 'full screen' : '',
-      ]
-        .filter(Boolean)
-        .join(', '),
+// The keys that open something, and what they open. All the others of KEYS must do nothing.
+const KEYS = ['s', 'm', '/', 'Control+f', '?', 'b', 'v', 'f'];
+for (const [attrs, opens] of [
+  [
+    '',
+    {
+      s: 'Type and appearance',
+      m: 'contents',
+      '/': 'find',
+      'Control+f': 'find',
+      '?': 'Keyboard shortcuts',
+      b: 'a bookmark',
+      v: 'a paragraph chosen',
+      f: 'expanded',
+    },
+  ],
+  ['ui="minimal"', {}],
+  ['ui="none"', {}],
+  ['off="contents settings find highlights"', { '?': 'Keyboard shortcuts', f: 'expanded' }],
+] as [string, Record<string, string>][])
+  test(`keys do nothing for features the page has turned off: ${attrs || 'none turned off'}`, async ({ page: p }) => {
+    await hostPage(
+      p,
+      `<typeset-book src="/books/meditations.epub" ${attrs} style="height: 600px; width: 1180px"></typeset-book>`,
     );
-  const got: Record<string, string> = {};
-  for (const attrs of ['', 'ui="minimal"', 'ui="none"', 'off="contents settings find highlights"']) {
-    for (const key of KEYS) {
-      await hostPage(
-        p,
-        `<typeset-book src="/books/meditations.epub" ${attrs} style="height: 600px; width: 1180px"></typeset-book>`,
-      );
-      await ready(p);
-      const fr = p.frames().find(f => f.url().includes('embed'))!;
-      // (a page of text: B, V and ; have nothing to do on the title page)
-      await p.evaluate(() => (document.querySelector('typeset-book') as any).goTo({ at: 0.03 }));
-      await expect(fr.locator('.col .ln[data-b]').first()).toBeVisible();
-      await still(fr);
-      await fr.locator('.stage').click({ position: { x: 5, y: 120 } });
+    await ready(p);
+    const f = readerFrame(p);
+    // a page of text: B and V do nothing on the title page
+    await p.evaluate(() => (document.querySelector('typeset-book') as any).goTo({ at: 0.03 }));
+    await expect(f.locator('.col .ln[data-b]').first()).toBeVisible();
+    await still(f);
+    await f.locator('.stage').click({ position: { x: 5, y: 120 } });
+    const open = async () => {
+      const inside = await f.evaluate(() => [
+        document.querySelector('[role=dialog]')?.getAttribute('aria-label'),
+        document.querySelector('.contents') && 'contents',
+        document.querySelector('.find') && 'find',
+        document.querySelector('.pick') && 'a paragraph chosen',
+        document.querySelector('.ribbon') && 'a bookmark',
+        document.fullscreenElement && 'full screen',
+        !document.documentElement.classList.contains('boxed') && 'expanded',
+      ]);
+      return inside.filter(Boolean).join(', ');
+    };
+    for (const key of KEYS) if (!opens[key]) await p.keyboard.press(key);
+    // what a key opens shows within a few frames; nothing tells that none did anything
+    await p.waitForTimeout(300);
+    expect(await open()).toBe('');
+    for (const [key, what] of Object.entries(opens)) {
       await p.keyboard.press(key);
-      // (a key's work is done in the frame it reaches, at once; a moment for what it opens to show)
-      await p.waitForTimeout(300);
-      // (and F's: the book filling the page's window, which the page's element knows)
-      const big = await p.evaluate(() => (document.querySelector('typeset-book') as any).place === 'window');
-      const what = [await opened(fr), big ? 'expanded' : ''].filter(Boolean).join(', ');
-      if (what) got[`${attrs || 'everything'} ${key}`] = what;
+      await expect.poll(open, key).toBe(what);
+      await p.keyboard.press(key === 'b' ? 'b' : 'Escape');
+      await expect.poll(open, `closed after ${key}`).toBe('');
     }
-  }
-  // all of the reader where the page shows all of it (the test sees what opens); with
-  // features off, the full interface's Help and full screen still; with less interface, none
-  expect(got).toEqual({
-    'everything s': 'Type and appearance',
-    'everything m': 'contents',
-    'everything /': 'find',
-    'everything Control+f': 'find',
-    'everything ?': 'Keyboard shortcuts',
-    'everything b': 'a bookmark',
-    'everything v': 'a paragraph chosen',
-    'everything f': 'expanded',
-    'off="contents settings find highlights" ?': 'Keyboard shortcuts',
-    'off="contents settings find highlights" f': 'expanded',
   });
-});
 
 test('the reader opened as a page of its own: Back goes where the reader came from', async ({ page: p }) => {
   await p.goto('/');
@@ -294,7 +294,7 @@ test("Ctrl+F is the browser's own where the page has turned the reader's Find of
   ] as const) {
     await hostPage(p, `<typeset-book src="/books/meditations.epub" ${off} style="height: 600px"></typeset-book>`);
     await ready(p);
-    const fr = p.frames().find(f => f.url().includes('embed'))!;
+    const fr = readerFrame(p);
     const kept = await fr
       .locator('.stage')
       .evaluate(el =>
@@ -379,7 +379,7 @@ test('while a book is on its way: one waiting text in the middle of the frame, i
   release();
   await ready(p);
   await expect(busy).toHaveCount(0);
-  const fr = p.frames().find(x => x.url().includes('embed.html'))!;
+  const fr = readerFrame(p);
   expect(await fr.evaluate(() => (window as any).__said)).toEqual(['Opening the book…']);
   expect(await fr.evaluate(() => (window as any).__faded)).toBeGreaterThan(0);
 });

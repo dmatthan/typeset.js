@@ -7,11 +7,11 @@ import type { BookData, Core, LayoutParams, Place } from '../core/types';
 import type { FontFile } from '../core/fonts';
 import { flushKV, kv, readAgain } from '../core/kv';
 import { nearest } from '../core/book';
-import { embedMoved, embedOpts } from '../core/embed';
+import { embedOpts } from '../core/embed';
 import { metrics, insets, type Metrics } from './geometry';
 import { Strip, parseLayout, type Anchor, type SecLayout } from './strip';
 import { columnHTML, leafHTML, chapName } from './render';
-import { cfisOf, whereabouts } from './told';
+import { cfisOf, tellProgress, whereabouts } from './told';
 import { Surface } from './surface';
 import { Motion } from './motion';
 import { settings, reduceMotion } from './settings.svelte';
@@ -49,14 +49,12 @@ interface To {
 export class Reader {
   /* ---------- the open book ---------- */
   core: Core;
-  book: BookData | null = null;
-  strip: Strip | null = null;
+  /** The open book on its pages, and the user's highlights in it. Null until it has loaded. */
+  opened: { strip: Strip; ownNotes: Annotations } | null = null;
   M!: Metrics;
   /** First column of the focus window, at rest (state: what shows of the page in view,
    *  its ribbon, its bookmark button, is worked out from it again when it lands). */
   cur = $state(0);
-  /** This reader's highlights and notes on the open book. */
-  ownNotes: Annotations | null = null;
   /** The first section is on the page: the book can be read, and its keys work. */
   reading = false;
   /** Settles once the whole book is laid out with the current settings, or its layout has failed.
@@ -117,7 +115,7 @@ export class Reader {
   /** Highlights and find hits for a block, as the renderer draws them (hits first). */
   private highlightsOf = (key: string) => {
     const f = this.finder.of(key),
-      a = this.ownNotes?.of(key);
+      a = this.ownNotes.of(key);
     return f && a ? [...f, ...a] : f || a;
   };
 
@@ -126,23 +124,32 @@ export class Reader {
     this.images = new BookImages(core, () => this.book);
   }
 
+  /** For code that runs only while a book is open. */
+  get strip(): Strip {
+    return this.opened!.strip;
+  }
+  get book(): BookData {
+    return this.strip.book;
+  }
+  get ownNotes(): Annotations {
+    return this.opened!.ownNotes;
+  }
+
   /* ---------- mounting ---------- */
   mount(stage: HTMLElement, track: HTMLElement) {
     this.stage = stage;
     this.surface = new Surface(track, () => ({
-      strip: this.strip!,
+      strip: this.strip,
       M: this.M,
       column: col => this.columnHTML(col),
-      isLeaf: col => this.strip!.itemAt(col)?.type !== 'sect',
+      isLeaf: col => this.strip.itemAt(col)?.type !== 'sect',
     }));
     this.motion = new Motion({
-      max: () => Math.max(0, (this.strip?.N ?? 1) - (this.M?.N ?? 1)),
+      max: () => (this.M ? Math.max(0, this.strip.N - this.M.N) : 0),
       spread: () => this.M?.N ?? 1,
       reduced: reduceMotion,
       frame: (p, v, glided) => this.frame(p, v, glided),
-      glide: (at, times, t0) => {
-        if (this.strip) this.surface.glide(at, times, t0);
-      },
+      glide: (at, times, t0) => this.surface.glide(at, times, t0),
       rest: col => this.rest(col),
     });
     this.input = new ReaderInput(this);
@@ -166,7 +173,7 @@ export class Reader {
    *  and often both: the page as it is, kept in the middle of the window until it rests, then
    *  set again. */
   placeChanged() {
-    if (!this.book) return;
+    if (!this.opened) return;
     if (this.opening) {
       this.relayoutDue = true;
       return;
@@ -178,7 +185,7 @@ export class Reader {
 
   /** Redraws the columns in view (marks, hits) without moving anything. */
   repaint() {
-    if (this.strip) this.surface.reset(this.cur);
+    this.surface.reset(this.cur);
   }
 
   /** Brings column col into view: a short way on a calm curve; a long way with a quick
@@ -187,7 +194,6 @@ export class Reader {
    *  to where the reader was (`goBack`); a trip the page around the reader asked for
    *  (`trip` false) does not. */
   async travelTo(col: number, trip = true) {
-    if (!this.strip) return;
     col = Math.max(0, Math.min(Math.max(0, this.strip.N - this.M.N), col));
     const d = Math.abs(col - this.cur);
     if (!d) return;
@@ -212,8 +218,8 @@ export class Reader {
   }
 
   private columnHTML(col: number): string {
-    const strip = this.strip!;
-    const it = strip.itemAt(col);
+    const strip = this.strip,
+      it = strip.itemAt(col);
     if (!it) return '';
     if (it.type === 'sect') return columnHTML(strip, col, this.M, this.highlightsOf, this.images.src);
     return leafHTML(strip, it);
@@ -236,7 +242,7 @@ export class Reader {
    *  rests: `relayout`), moved, not rebuilt. */
   private recentre() {
     const M = this.M;
-    if (!M || !this.strip) return;
+    if (!M) return;
     const W = this.stage.clientWidth,
       cx = Math.round(W / 2),
       x0 = Math.round(cx - M.focusW / 2);
@@ -257,13 +263,12 @@ export class Reader {
       const book = await this.core.open(id);
       performance.mark('open:book');
       readAgain(id);
-      this.book = book;
+      const strip = new Strip(book);
+      this.opened = { strip, ownNotes: new Annotations(book, strip.keyIndex) };
       themes.leading = book.leading;
       await this.images.measure(book).catch(() => {});
       this.bookmarks.load(id);
       this.progress.load(id);
-      this.strip = new Strip(book);
-      this.ownNotes = new Annotations(book, this.strip.keyIndex);
       // notes made on another version of the text find their words again; if the engine cannot,
       // they keep the places they had, and the book opens
       await Promise.all([this.ownNotes.place(this.core), this.bookmarks.place(this.core)]).catch(() => {});
@@ -278,14 +283,13 @@ export class Reader {
       this.begin();
     } catch (e) {
       // (the view put away again, for what the page is told: a book half open is not one)
-      this.book = null;
-      this.strip = null;
+      this.opened = null;
       ui.open = false;
       return e as Error;
     } finally {
       ui.busy = '';
       this.opening = false;
-      if (this.relayoutDue && this.book) {
+      if (this.relayoutDue && this.opened) {
         this.relayoutDue = false;
         void this.relayout();
       }
@@ -313,8 +317,7 @@ export class Reader {
   /** Lays out the section with `anchor` (without one, the section in view) and puts it on the
    *  page, then starts on the rest of the book (`whole`). */
   private async layoutFrom(anchor: Anchor | null, to: To) {
-    const strip = this.strip!,
-      book = this.book!;
+    const { strip, book } = this;
     if (!this.wholeLaid) this.whole = new Promise(r => (this.wholeLaid = r));
     // (the numbers wait for the whole book's count: Progress.svelte)
     ui.settling = true;
@@ -349,7 +352,7 @@ export class Reader {
   /** Sets a section, apart from the page, and puts the look and the text on it in one frame.
    *  Gives what the rest is set by; nothing if a newer layout has taken this one's place. */
   private async show(sec: number, anchor: Anchor | null, files: FontFile[], { gen, look, M, fade }: To) {
-    const strip = this.strip!;
+    const { strip } = this;
     await this.appearance.calibrate(look, M);
     performance.mark('open:calibrated');
     if (gen !== this.gen) return null;
@@ -387,8 +390,7 @@ export class Reader {
 
   /** Sets the rest of the book as section `sec`, on the page, is. */
   private async setRest(sec: number, p: LayoutParams, pg: number, look: Resolved) {
-    const strip = this.strip!,
-      book = strip.book;
+    const { strip, book } = this;
     // the rest, a few chapters a call, nearest first: the engine answers one call at a time,
     // and a whole book in one is long (half a second on a desktop, seconds on a phone). A
     // change made meanwhile goes between two calls, and a superseded layout asks for no more.
@@ -397,12 +399,12 @@ export class Reader {
     const calls = nearest(book.sections.length, sec, REST);
     try {
       const files = await facesReady(look, [book.f, ...book.sections.map(s => s.f)]);
-      if (pg !== this.paramGen || this.strip !== strip) return;
+      if (pg !== this.paramGen) return;
       const ask = (i: number) => (i < calls.length ? this.core.layout(book.id, calls[i], p, files) : null);
       let next = ask(0);
       for (let i = 0; next; i++) {
         const buf = await next;
-        if (pg !== this.paramGen || this.strip !== strip) return;
+        if (pg !== this.paramGen) return;
         next = ask(i + 1);
         for (const [k, v] of parseLayout(buf)) all.set(k, v);
       }
@@ -413,7 +415,7 @@ export class Reader {
     performance.mark('open:all-layout');
     // (a turn under way ends first)
     if (this.motion.moving) await new Promise<void>(r => (this.rested = r));
-    if (pg !== this.paramGen || this.strip !== strip) return;
+    if (pg !== this.paramGen) return;
     this.join(all);
     this.laid();
   }
@@ -421,7 +423,7 @@ export class Reader {
   /** The rest of the book takes its place around the page in view, which stays as it is, with
    *  what is open or selected on it. Its number changes: the sections before it were estimated. */
   private join(all: Map<number, SecLayout>) {
-    const strip = this.strip!;
+    const { strip } = this;
     const laid = new Map([...this.surface.rendered()].flatMap(([col, el]) => (strip.isLaid(col) ? [[el, col]] : [])));
     const at = this.focusCols().find(col => strip.isLaid(col)) ?? this.cur;
     const now = strip.complete(all),
@@ -434,7 +436,7 @@ export class Reader {
   }
 
   private recompose(anchor: Anchor | null, quiet = false) {
-    const strip = this.strip!;
+    const { strip } = this;
     strip.compose();
     this.cur = Math.min(Math.max(0, strip.N - this.M.N), Math.max(0, strip.resolve(anchor)));
     this.motion.jump(this.cur);
@@ -448,16 +450,14 @@ export class Reader {
   }
   /** Where the line at `a` begins on the page in view. */
   private lineOf(a: Anchor | null | undefined) {
-    const h = a && 'key' in a ? this.strip!.keyIndex.get(a.key) : null;
+    const h = a && 'key' in a ? this.strip.keyIndex.get(a.key) : null;
     if (!a || !h || !('key' in a)) return null;
-    const cols = this.inView().filter(
-      (c, i): c is HTMLElement => !!c && this.strip!.itemAt(this.cur + i)?.sec === h[0],
-    );
+    const cols = this.inView().filter((c, i): c is HTMLElement => !!c && this.strip.itemAt(this.cur + i)?.sec === h[0]);
     return lineStart(this.stage, cols, h[1], a.off);
   }
 
   async relayout() {
-    if (!this.book || !this.strip) return;
+    if (!this.opened) return;
     // (not a line set yet: the opening goes on to its place, then this)
     if (this.opening && !this.strip.layouts.size) {
       this.relayoutDue = true;
@@ -489,13 +489,13 @@ export class Reader {
     try {
       await this.layoutFrom(null, { gen, look, M, fade: true });
     } catch (e) {
-      if (gen === this.gen) this.failed('Couldn’t set the page', e);
+      if (gen === this.gen) this.failed('Couldn’t apply the change', e);
     }
   }
   /** A setting that the text is set by has changed: the text is set for it at once, and those
    *  that change while it is being set go in together after (a slider drawn along, a held key). */
   async settingsChanged() {
-    if (!this.strip) return;
+    if (!this.opened) return;
     this.changes.made++;
     await this.showing;
     // (unless the layout begun meanwhile has this change in it)
@@ -512,7 +512,7 @@ export class Reader {
   /** What the reader left in the book, kept. */
   flush() {
     // (nothing of it set yet: the reader has not come to their place, and has changed nothing)
-    if (!this.book || !this.strip?.layouts.size) return;
+    if (!this.opened?.strip.layouts.size) return;
     clearTimeout(this.saveT);
     const id = this.book.id;
     kv.set('pos.' + id, this.strip.anchorAt(this.cur));
@@ -528,7 +528,7 @@ export class Reader {
 
   /* ---------- position and movement ---------- */
   headFor(col: number) {
-    const strip = this.strip!,
+    const { strip } = this,
       it = strip.itemAt(col),
       b = strip.book;
     if (!it) return '';
@@ -543,13 +543,12 @@ export class Reader {
   /** Columns in the focus window at rest. */
   focusCols(): number[] {
     const out: number[] = [];
-    for (let col = this.cur; col < Math.min(this.strip!.N, this.cur + this.M.N); col++) out.push(col);
+    for (let col = this.cur; col < Math.min(this.strip.N, this.cur + this.M.N); col++) out.push(col);
     return out;
   }
 
   /** Every frame the track moves. */
   private frame(p: number, v: number, glided = false) {
-    if (!this.strip) return;
     // what stands by a line goes with it: a book's note at its marker, a selection and its menu
     if (ui.bookNote) ui.bookNote = null;
     if (ui.chip) ui.chip = null;
@@ -565,7 +564,6 @@ export class Reader {
 
   /** The track came to rest on a boundary. */
   private rest(col: number) {
-    if (!this.strip) return;
     this.cur = col;
     this.surface.rebase(col);
     this.surface.place(col);
@@ -574,7 +572,7 @@ export class Reader {
 
   /** Back to where the reader was before the last trip. */
   goBack() {
-    if (!this.strip || !this.trip) return;
+    if (!this.trip) return;
     const col = this.strip.resolve(this.trip.from);
     this.trip = null;
     this.returnTo = null;
@@ -582,7 +580,7 @@ export class Reader {
   }
 
   private arrive(col: number, quiet = false) {
-    const strip = this.strip!;
+    const { strip } = this;
     this.rested?.();
     this.rested = null;
     this.shownCol = col;
@@ -598,7 +596,7 @@ export class Reader {
     this.saveT = window.setTimeout(() => kv.set('pos.' + strip.book.id, strip.anchorAt(this.cur)), 400);
     // (by the view's last column: a spread ends with the book's last on its right)
     const last = focus[focus.length - 1] ?? col;
-    embedMoved(whereabouts(strip, focus.length ? focus : [col]), last >= strip.N - 1, async () => {
+    tellProgress(whereabouts(strip, focus.length ? focus : [col]), last >= strip.N - 1, async () => {
       const at = strip.anchorAt(focus[0] ?? col);
       if (!at || !('key' in at)) return null;
       const here: Place = [at.key, at.off];
@@ -624,19 +622,19 @@ export class Reader {
 
   /** Moves to column col on a calm curve. */
   go(col: number) {
-    if (this.strip) this.motion.toward(col);
+    this.motion.toward(col);
   }
 
   /** A turn: the whole set in view (or `n` columns) on or back. */
   step(d: number, n?: number) {
-    if (!this.strip || ui.contents || ui.dialog) return;
+    if (ui.contents || ui.dialog) return;
     this.motion.tap(d, n);
   }
 
   /** Lands on a column at once, with no animation of its own (what calls it animates, or
    *  nothing should move: a book opening, a relayout). */
   jump(col: number) {
-    this.cur = Math.max(0, Math.min(Math.max(0, this.strip!.N - this.M.N), col));
+    this.cur = Math.max(0, Math.min(Math.max(0, this.strip.N - this.M.N), col));
     this.motion.jump(this.cur);
     this.surface.reset(this.cur);
     this.arrive(this.cur);

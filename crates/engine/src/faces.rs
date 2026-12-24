@@ -1,24 +1,26 @@
-//! Which faces a stretch of a book is set in, and in what characters: what the page asks its
-//! typefaces for (app/src/core/fonts.ts), section by section, and nothing besides.
+//! Lists the faces that each section of a book is set in, with the characters that each face needs,
+//! so that the page fetches only those font files (app/src/core/fonts.ts).
 use std::collections::HashSet;
 use typeset_model::{Block, Book, Kind, Section, SectionKind, spans, style};
 use typeset_press::ignorable;
 
-/// A face as text asks for one: `ITALIC` and `BOLD` as they are in `typeset_model::style`;
-/// the monospaced one; one at the regular weight whatever the theme's (a chapter's head).
+/// The bits of a face. `ITALIC` and `BOLD` are the same as in `typeset_model::style`. `MONO` is the
+/// monospaced face. `REGULAR` is the regular weight whatever the theme's weight is, for a chapter's
+/// head.
 const ITALIC: u8 = style::ITALIC;
 const BOLD: u8 = style::BOLD;
 const MONO: u8 = 4;
 const REGULAR: u8 = 8;
 const FACES: usize = 12;
 
-/// Each face used, with its characters beyond ASCII (which every face has), each once.
+/// The faces used, each with its characters beyond ASCII, without repeats. Every face has ASCII.
 pub type Faces = Vec<(u8, String)>;
 
-/// The characters met so far, by face.
+/// The characters found so far, by face.
 struct Met {
     used: [Option<String>; FACES],
-    /// A bit for each of the first 65,536 characters, which are nearly all there are, by face.
+    /// A bit for each of the first 65,536 characters, by face. Nearly all text is within them, and
+    /// `rest` has the others.
     seen: Vec<u64>,
     rest: HashSet<(u8, char)>,
 }
@@ -52,8 +54,8 @@ impl Met {
         }
     }
 
-    /// A stretch of text in a style. A face without small capitals has them made of its
-    /// capitals, which may be others (ß, SS).
+    /// Adds text in one style. In a face without small capitals they are made from capitals, which
+    /// can be other characters (ß becomes SS).
     fn run(&mut self, text: &str, st: u8, at: u8) {
         if st & style::CODE != 0 {
             return self.text(MONO, text);
@@ -65,7 +67,7 @@ impl Met {
         }
     }
 
-    /// A block's text, every run in its own face, with `add` over all of it.
+    /// Adds a block's text, each run in its own face. `add` is a style for the whole block.
     fn block(&mut self, b: &Block, add: u8, at: u8) {
         for (s, e, st) in b.spans() {
             self.run(&b.text[s..e], st | add, at);
@@ -77,8 +79,8 @@ impl Met {
     }
 }
 
-/// What a section's page is drawn in: its text, the marks the reader sets (a list's, a
-/// break's), its head.
+/// The faces of a section: of its text, of the marks that the reader adds (of list items and
+/// section breaks), and of its head.
 pub fn of_section(s: &Section) -> Faces {
     let mut m = Met::new();
     for b in &s.blocks {
@@ -105,7 +107,8 @@ pub fn of_section(s: &Section) -> Faces {
     m.take()
 }
 
-/// What of a book is in no section: its title, its notes (shown over the page).
+/// The faces of the text that is in no section: the book's title, and its notes, which are shown
+/// over the page.
 pub fn beside(b: &Book) -> Faces {
     let mut m = Met::new();
     m.text(0, &b.meta.title);

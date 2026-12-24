@@ -1,6 +1,6 @@
-//! A paragraph as the breaker takes it (brk.rs): its words as boxes, its spaces as glue, and the
-//! places a line may end, each at what it costs: between words, after a dash, at a hyphen, and
-//! where nothing else fits, anywhere.
+//! Turns a paragraph into the items that the breaker works on (brk.rs): words as boxes, spaces as
+//! glue, and penalties where a line may end. A line may end between words, after a dash, at a
+//! hyphen, and inside a word that is wider than the line.
 
 use crate::brk::Shape;
 use crate::hyph::Patterns;
@@ -10,22 +10,23 @@ use typeset_model::style;
 use unicode_linebreak::{BreakOpportunity, linebreaks};
 
 pub(crate) const INF: f32 = 10_000.0;
-/// High on purpose: Literata's word space is narrow (0.2 em), so with TeX's usual 50 the
-/// breaker hyphenated 16% of lines. At 1500 it is about 6% (Middlemarch, 30.5 em
-/// measure), with the median word space stretched by 29%.
+/// With a penalty of 50, as is usual in TeX, 16% of lines end in a hyphen, because Literata's word
+/// space is narrow (0.2 em). With 1500 it is about 6%, and the median word space is stretched by
+/// 29% (Middlemarch, at a measure of 30.5 em).
 const HYPHEN_PENALTY: f32 = 1500.0;
 const EXPLICIT_HYPHEN_PENALTY: f32 = 50.0;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum K {
     Box,
-    /// A word space: what it may stretch by. (None shrinks: a justified line's spaces shrunk by
-    /// TeX's third read as crowded.)
+    /// A word space. `y` is its stretch, the amount it widens by at an adjustment ratio of 1.
+    /// Spaces do not shrink: lines whose spaces shrink by a third, as TeX allows, look crowded.
     Glue {
         y: f32,
     },
-    /// A possible break. `post` is width the next line gains if the break is taken (the
-    /// start of a hyphenated word, drawn on its own).
+    /// A place where a line may end, at the penalty `p`. `flag` marks a break at a hyphen. `post`
+    /// is added to the width of the next line if the line ends here, because the second part of a
+    /// divided word has another width when it is drawn on its own.
     Pen {
         p: f32,
         flag: bool,
@@ -37,7 +38,7 @@ pub(crate) enum K {
 pub(crate) struct Item {
     pub(crate) k: K,
     pub(crate) w: f32,
-    /// Byte range of the text this item covers.
+    /// Byte range of the item in the text.
     pub(crate) s: u32,
     pub(crate) e: u32,
 }
@@ -48,13 +49,13 @@ impl Item {
     }
 }
 
-/// Style lookup over a paragraph's spans.
+/// The style spans of a paragraph, with functions to look them up.
 pub struct Spans<'a> {
     pub spans: &'a [(usize, usize, u8)],
 }
 
 impl Spans<'_> {
-    /// Width of text[a..b], shaping each style piece on its own.
+    /// The width of `text[a..b]`. Each span is shaped on its own.
     pub fn width(&self, m: &mut Measurer, text: &str, a: usize, b: usize) -> f32 {
         let mut w = 0.0;
         for &(s, e, st) in spans_of(self.spans, a, b) {
@@ -67,7 +68,7 @@ impl Spans<'_> {
         spans_of(self.spans, i, i + 1).first().map_or(0, |x| x.2)
     }
 
-    /// The one style all of `a..b` is in, if it is in one.
+    /// The style of `a..b`, if all of it is in one span.
     pub fn single_style(&self, a: usize, b: usize) -> Option<u8> {
         match spans_of(self.spans, a, b) {
             &[(s, e, st)] if s <= a && b <= e => Some(st),
@@ -76,10 +77,10 @@ impl Spans<'_> {
     }
 }
 
-/// The spans that have some of `a..b` in them. Spans are in the order of the text and none
-/// overlaps another, so they are searched for by halves: a block may have thousands.
+/// The spans that overlap `a..b`. Spans are sorted and do not overlap each other, so they are found
+/// by binary search. A block may have thousands.
 pub(crate) fn spans_of(spans: &[(usize, usize, u8)], a: usize, b: usize) -> &[(usize, usize, u8)] {
-    // (most paragraphs are one span)
+    // Most paragraphs have one span.
     if let &[(s, e, _)] = spans
         && s <= a
         && b <= e
@@ -91,13 +92,12 @@ pub(crate) fn spans_of(spans: &[(usize, usize, u8)], a: usize, b: usize) -> &[(u
     &spans[from..to]
 }
 
-/// `text` without the word spaces it ends in. (A thin or a non-breaking space is part of its
-/// word.)
+/// `text` without the word spaces at its end. Thin and non-breaking spaces are part of a word.
 pub(crate) fn unspaced(text: &str) -> &str {
     text.trim_end_matches([' ', '\t', '\n', '\r', '\u{2028}'])
 }
 
-/// A book's own word on where a word may be hyphenated.
+/// The soft hyphen, with which a book marks where a word may be hyphenated.
 pub(crate) const SOFT_HYPHEN: char = '\u{ad}';
 
 pub(crate) fn items(
@@ -113,16 +113,17 @@ pub(crate) fn items(
     let space = m.space;
     let y = space * 0.5;
     let rag = space * 4.0;
-    // the last word space's style and width (measured again only when the style changes)
+    // The style and width of the last word space. It is measured again only when the style changes.
     let mut last_space = (0u8, space);
     let mut prev = 0usize;
-    // Some faces kern across the word space, and browsers then shape the whole run. That
-    // kerning belongs to the space's glue: it vanishes with the glue at a line break, as
-    // the space does. (glue item, last character before the space, its style, the space's)
+    // Some faces kern across a word space, and browsers then shape the whole run. The kerning is
+    // added to the width of the glue, so that it is dropped together with the space at a line
+    // break. `pending` has the index of the glue, the character before the space, its style, and
+    // the style of the space.
     let mut pending: Option<(usize, char, u8, u8)> = None;
     for (i, &(idx, op)) in breaks.iter().enumerate() {
-        // a dash ends a line and never starts one: it stays with the word before it, but
-        // where the two are wider than a line together
+        // A line does not break before a dash. The dash stays with the word before it, unless the
+        // two together are wider than a line.
         if let Some(&(next, _)) = breaks.get(i + 1)
             && text[idx..].starts_with('—')
             && !text[..idx].ends_with(char::is_whitespace)
@@ -136,11 +137,11 @@ pub(crate) fn items(
         if ce > cs {
             if let (Some((gi, lc, sl, ss)), Some(rc)) = (pending.take(), text[cs..].chars().next()) {
                 out[gi].w += m.space_kern(lc, sl, ss, rc, spans.style_at(cs));
-                // and before it, the same (see below)
+                // The same allowance before text in a system font (see below).
                 if m.system_set(rc, spans.style_at(cs) & typeset_model::style::ITALIC != 0)
                     && !m.system_set(lc, sl & typeset_model::style::ITALIC != 0)
                 {
-                    out[gi].w += m.size * 0.05;
+                    out[gi].w += m.typo.size * 0.05;
                 }
             }
             push_word(&mut out, m, text, spans, (cs, ce), hyph, lang, sh.first.min(sh.rest));
@@ -151,7 +152,8 @@ pub(crate) fn items(
         if forced {
             out.push(Item { k: K::Pen { p: -INF, flag: false, post: 0.0 }, w: 0.0, s: ce as u32, e: idx as u32 });
         } else if has_space {
-            // the space in its text's own style: an italic's may be wider
+            // The space is measured in the style of its text, because an italic face may have a
+            // wider one.
             let st = spans.style_at(ce);
             if st != last_space.0 {
                 last_space = (st, m.width(" ", st));
@@ -160,23 +162,26 @@ pub(crate) fn items(
             if sh.justify {
                 out.push(Item { k: K::Glue { y }, w, s: ce as u32, e: idx as u32 });
             } else {
-                // ragged right: the line's stretch lives only at its end
+                // Ragged right: a line stretches only at its end. The second glue takes back the
+                // stretch of the first if the line does not end here.
                 out.push(Item { k: K::Glue { y: rag }, w: 0.0, s: ce as u32, e: ce as u32 });
                 out.push(Item { k: K::Pen { p: 0.0, flag: false, post: 0.0 }, w: 0.0, s: ce as u32, e: ce as u32 });
                 out.push(Item { k: K::Glue { y: -rag }, w, s: ce as u32, e: idx as u32 });
             }
             if let Some(lc) = text[cs..ce].chars().last() {
                 pending = Some((out.len() - 1, lc, spans.style_at(ce - lc.len_utf8()), st));
-                // after text set in a system fallback font (CJK), the browser may set the space
-                // and what follows it in that font, whose widths are unknowable here: allow for it
+                // After text in a system font (CJK), the browser may set the space and the text
+                // after it in that font too. Its widths are not known here, so the space gets an
+                // allowance of 0.05 em.
                 if m.system_set(lc, spans.style_at(ce - lc.len_utf8()) & typeset_model::style::ITALIC != 0) {
                     let i = out.len() - 1;
-                    out[i].w += m.size * 0.05;
+                    out[i].w += m.typo.size * 0.05;
                 }
             }
         } else if ce > cs {
-            // break after a hyphen or dash with no space; after a soft hyphen, which shows
-            // as one (where the text is not hyphenated, only if the word fits no line)
+            // A break without a space: after a hyphen or a dash, between Chinese characters, or at
+            // a soft hyphen, which is drawn as a hyphen there. In text that is not hyphenated, a
+            // break at a soft hyphen has the penalty of a break inside a word that is too wide.
             let explicit = text[cs..ce].ends_with(['-', '\u{2010}']);
             let (p, w) = match text[cs..ce].ends_with(SOFT_HYPHEN) {
                 true if hyph.is_some() => (HYPHEN_PENALTY, m.hyphen),
@@ -192,9 +197,9 @@ pub(crate) fn items(
     out
 }
 
-/// Where a line may break: Unicode's rules, and where they leave whole what print breaks:
-/// after a dash, a quotation's opening mark next; and inside a web address, after each slash
-/// and before each dot, but never between the two slashes after its scheme.
+/// The places where `text` may break: those of the Unicode line breaking algorithm (UAX #14), and
+/// two more. One is after a dash that is followed by an opening quotation mark. The other is inside
+/// a web address, after a slash and before a dot, but not between the two slashes after the scheme.
 pub(crate) fn opportunities(text: &str) -> Vec<(usize, BreakOpportunity)> {
     let mut out: Vec<(usize, BreakOpportunity)> = linebreaks(text).collect();
     let quoted = |s: &str| {
@@ -206,14 +211,14 @@ pub(crate) fn opportunities(text: &str) -> Vec<(usize, BreakOpportunity)> {
     if text.contains("://") || text.contains("www.") {
         out.extend(in_addresses(text).map(|i| (i, BreakOpportunity::Allowed)));
     }
-    // (Unicode's first where two are at one place: the sort keeps their order)
+    // The sort is stable, so where two are at the same place, Unicode's is kept.
     out.sort_by_key(|&(k, _)| k);
     out.dedup_by_key(|&mut (k, _)| k);
     out
 }
 
-/// Where the web addresses in `text` may break: after a slash not followed by another, and
-/// before a dot.
+/// The places where the web addresses in `text` may break: after a slash that is not followed by
+/// another slash, and before a dot.
 fn in_addresses(text: &str) -> impl Iterator<Item = usize> + '_ {
     let mut at = 0;
     let words = text.split_inclusive(char::is_whitespace).map(move |word| {
@@ -230,13 +235,14 @@ fn in_addresses(text: &str) -> impl Iterator<Item = usize> + '_ {
     })
 }
 
-/// Penalty of a break inside a word too wide for any line: allowed, never preferred.
+/// Penalty of a break inside a word that is wider than the line. It is higher than that of a
+/// hyphen.
 const EMERGENCY_PENALTY: f32 = 3000.0;
 
-/// Where the word at `s..e` may be hyphenated (byte offsets into `text`), if anywhere. What an
-/// apostrophe divides (l’électricité, children’s) is a word each to the patterns. Of each, its
-/// letters, without the punctuation at its ends and a note's mark: at least six, in one
-/// style, no capitals after the first.
+/// The byte offsets in `text` where the word at `s..e` may be hyphenated. The parts on either side
+/// of an apostrophe (l’électricité, children’s) are hyphenated separately. Punctuation at the ends
+/// of a part and the marker of a note are left out. A part needs at least six letters, all in one
+/// style, with no capital after the first. Code is not hyphenated.
 pub(crate) fn syllable_cuts(text: &str, spans: &Spans, (s, e): (usize, usize), lang: &Patterns) -> Vec<usize> {
     let mut cuts = Vec::new();
     if e - s < 6 {
@@ -269,12 +275,13 @@ pub(crate) fn syllable_cuts(text: &str, spans: &Spans, (s, e): (usize, usize), l
     cuts
 }
 
-/// Words cut already, by style: the boxes and breaks of each, from its start.
+/// The boxes and breaks of words that have been cut, by style and then by word. Their offsets are
+/// from the start of the word.
 pub(crate) type Cut = Vec<FxHashMap<Box<str>, Box<[Item]>>>;
 
-/// A word as boxes with the breaks it allows between them (`cut_word`). What becomes of the
-/// usual one, of one style, narrower than a line and hyphenated by its language, is the same
-/// wherever it stands, so it is worked out once.
+/// Adds a word as boxes and breaks (`cut_word`). The result is cached for a word that is in one
+/// style, fits on a line and is hyphenated by its language's patterns, because it is then the same
+/// wherever the word occurs.
 #[allow(clippy::too_many_arguments)]
 fn push_word(
     out: &mut Vec<Item>,
@@ -304,16 +311,17 @@ fn push_word(
     out.extend(m.cut[i][word].iter().map(|it| Item { s: it.s + at, e: it.e + at, ..*it }));
 }
 
-/// A word its book hyphenates is hyphenated there only.
+/// Whether the text at `cs..ce` is part of a word with soft hyphens. Such a word is hyphenated only
+/// at them.
 fn by_book(text: &str, (cs, ce): (usize, usize)) -> bool {
     text[..ce].ends_with(SOFT_HYPHEN) || text[..cs].ends_with(SOFT_HYPHEN)
 }
 
-/// A word as boxes with the breaks between them. Normally those are its hyphenation
-/// points (with `hyph`); a word wider than any line (a long compound, a rule of dashes, a
-/// URL) breaks at its hyphens (with `lang`, even where hyphenation is otherwise off) if
-/// they are enough, and otherwise also between any two of its characters without a
-/// hyphen, never preferred, so no line is ever wider than its measure.
+/// Adds a word as boxes with the breaks between them. A word that fits on a line breaks at its
+/// hyphenation points, if `hyph` is given. A word wider than the line (a long compound, a row of
+/// dashes, a URL) is hyphenated by the patterns `lang`, even if the text is not hyphenated. If a
+/// piece of it is still too wide, it may also break between any two characters, without a hyphen
+/// and at a higher penalty. No line is therefore wider than its measure.
 #[allow(clippy::too_many_arguments)]
 fn cut_word(
     out: &mut Vec<Item>,
@@ -333,8 +341,9 @@ fn cut_word(
         Some(l) if !by_book(text, (cs, ce)) => syllable_cuts(text, spans, (cs, ce), l),
         _ => Vec::new(),
     };
-    // a word too wide that its hyphens can set breaks only at them; one they cannot also
-    // breaks anywhere, never preferred. (offset, with a hyphen)
+    // A word that is too wide breaks only at its hyphenation points if all pieces then fit.
+    // Otherwise it may break between any two characters. `cuts` has the offset of each cut, and
+    // whether a hyphen is added there.
     let syllables_do = over && !syl.is_empty() && {
         let mut a = cs;
         let mut ok = true;
@@ -362,10 +371,10 @@ fn cut_word(
         push_pieces(out, m, text, spans, (cs, ce), full, &cuts);
         return;
     }
-    // Each cut below is measured with all of the word either side of it, so a word of
-    // thousands of characters (encoded data, a page with no spaces) is taken a stretch at a
-    // time. What the letters either side of a stretch's end are kerned by is in the box
-    // after it, and taken back if the line is broken there.
+    // For each cut, `push_pieces` measures the whole of the word on both sides. A word of thousands
+    // of characters (encoded data, a page without spaces) is therefore cut in stretches. The
+    // kerning between two stretches is the width of an extra box after the break, and `post` takes
+    // it back if the line ends there.
     let mut a = cs;
     for part in cuts.chunks(STRETCH) {
         let &(b, hyphen) = part.last().expect("a chunk is never empty");
@@ -386,10 +395,10 @@ fn cut_word(
     out.push(Item { k: K::Box, w, s: a as u32, e: ce as u32 });
 }
 
-/// The most cuts of a word measured together (`cut_word`).
+/// The greatest number of cuts in a stretch of a word that is measured as a whole (`cut_word`).
 const STRETCH: usize = 64;
 
-/// A word, or a stretch of a long one, `full` wide, as its pieces between `cuts`.
+/// Adds a word, or a stretch of a long one, as its pieces between `cuts`. `full` is its width.
 fn push_pieces(
     out: &mut Vec<Item>,
     m: &mut Measurer,
@@ -405,12 +414,13 @@ fn push_pieces(
         pieces.push((a, c, spans.width(m, text, a, c)));
         a = c;
     }
-    // scale pieces so they sum to the whole word (kerning and ligatures across cuts)
+    // The widths of the pieces are scaled to add up to that of the whole word, in which there is
+    // kerning and there may be ligatures across the cuts.
     let sum: f32 = pieces.iter().map(|p| p.2).sum();
     let k = if sum > 0.0 { full / sum } else { 1.0 };
-    // At a break the browser draws the word's two parts each on its own, so their widths
-    // differ from their shares of the whole word (kerning and ligatures across the cut, and
-    // rounding): the break carries both corrections, which count only if it is taken.
+    // At a break the browser draws the two parts of the word separately. Kerning and ligatures
+    // across the cut, and rounding, then make each part differ from its share of the whole word.
+    // The break has both differences, which count only if a line ends there.
     let hw = m.hyphen;
     let mut scaled_prefix = 0.0;
     for (i, &(a, b, w)) in pieces.iter().enumerate() {
@@ -426,7 +436,7 @@ fn push_pieces(
     }
 }
 
-/// Combining marks stay with the character before them.
+/// Whether `c` is a combining mark, which stays with the character before it.
 fn combining(c: char) -> bool {
     matches!(c as u32, 0x300..=0x36F | 0x1AB0..=0x1AFF | 0x1DC0..=0x1DFF | 0x20D0..=0x20FF | 0xFE20..=0xFE2F | 0xFE00..=0xFE0F | 0x200D)
 }
@@ -448,8 +458,8 @@ mod tests {
         assert_eq!(plain("it", "«dell'amministrazione»"), "«dell'am-mi-ni-stra-zio-ne»");
         assert_eq!(plain("en", "(children’s"), "(chil-dren’s");
         assert_eq!(plain("en", "couldn’t"), "couldn’t");
-        // a figure or a letter above the line is the note's; a word in two styles is left whole
-        // (code is never hyphenated)
+        // A superscript figure or letter is the marker of a note. A word in two styles is not
+        // hyphenated, and code is not either.
         assert_eq!(cut("en", "extensive", &[(0, 9, style::CODE)]), "extensive");
         assert_eq!(cut("en", "extensive.12", &[(0, 10, 0), (10, 12, style::SUP)]), "ex-ten-sive.12");
         assert_eq!(cut("en", "extensivea", &[(0, 9, 0), (9, 10, style::SUP)]), "ex-ten-sivea");

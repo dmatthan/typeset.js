@@ -24,9 +24,6 @@
  *                   file { file } (the book, a Blob, where the address says one is given)
  *  The page names its origin in the address (`host`); without it the frame says nothing
  *  and takes no commands. */
-import { stale, type BookData, type Core } from './types';
-import { kv } from './kv';
-import { visited } from './db';
 
 /** The messages' version: raised when their meaning changes, so the two sides can tell. */
 export const PROTOCOL = 1;
@@ -101,20 +98,26 @@ export interface EmbedOptions {
   place: 'box' | 'window';
 }
 
-/** What the page's author has been told: once each, however often the page says it. */
-const said = new Set<string>();
+/** The values that are accepted, for a message: "a, b or c". */
+export const either = (all: readonly string[]) => `${all.slice(0, -1).join(', ')} or ${all.at(-1)}`;
+
+const warned = new Set<string>();
+/** Warns in the console, once, that a value given by the page has no effect. */
+export function ignored(name: string, value: string, expected: string) {
+  const why = `typeset.js: ignoring ${name}="${value}"; expected ${expected}.`;
+  if (!warned.has(why)) console.warn(why);
+  warned.add(why);
+}
 
 export function embedOptions(hash: string): EmbedOptions {
   const q = new URLSearchParams(hash.replace(/^#/, ''));
-  // a value as the page wrote it, read; one that means nothing is left out, and its author told
-  // (`key`: the address's name for it, where that is shorter)
+  // Reads one value; an invalid one is ignored with a warning. `key` is its name in the URL, where
+  // that differs from the attribute's.
   const read = <T>(name: string, expected: string, as: (v: string) => T | undefined, key = name): T | undefined => {
     const v = q.get(key)?.trim();
     if (!v) return undefined;
     const got = as(v);
-    const why = `typeset.js: ${name}="${v}" is left out: it takes ${expected}.`;
-    if (got === undefined && !said.has(why)) console.warn(why);
-    if (got === undefined) said.add(why);
+    if (got === undefined) ignored(name, v, expected);
     return got;
   };
   const number = (name: string, min: number, max: number, whole = true) =>
@@ -122,7 +125,7 @@ export function embedOptions(hash: string): EmbedOptions {
       v !== '' && +v >= min && +v <= max && (!whole || Number.isInteger(+v)) ? +v : undefined,
     );
   const oneOf = <T extends string>(name: string, ...all: T[]) =>
-    read(name, all.map(x => `"${x}"`).join(' or '), v => all.find(x => x === v));
+    read(name, either(all.map(x => `\"${x}\"`)), v => all.find(x => x === v));
   const align = oneOf('align', 'justify', 'start');
   const options = {
     margins: number('margins', -10, 10),
@@ -144,14 +147,14 @@ export function embedOptions(hash: string): EmbedOptions {
   const ui = oneOf<Chrome>('ui', 'full', 'minimal', 'none') ?? 'full';
   const off = (q.get('off') ?? '').split(/[\s,]+/).filter(Boolean);
   const isOff = (f: string) => OFF.some(x => x === f);
-  if (!off.every(isOff)) read('off', `any of ${OFF.map(x => `"${x}"`).join(', ')}`, () => undefined);
+  for (const f of off) if (!isOff(f)) ignored('off', f, either(OFF.map(x => `\"${x}\"`)));
   const shown = (f: keyof Features) => (ui === 'full' || f === 'links') && !(isOff(f) && off.includes(f));
   const host = url(q.get('host'));
   return {
     src: url(q.get('src')),
     file: q.get('file') ?? undefined,
-    chapters: read('chapters', 'a chapter\'s number, from 1, or two, as "1-3"', chapters, 'ch'),
-    start: read('start', '"text", a chapter\'s number, from 1, or an EPUB CFI', v =>
+    chapters: read('chapters', 'a chapter number, or a range such as "1-3"', chapters, 'ch'),
+    start: read('start', '"text", a chapter number, or an EPUB CFI', v =>
       v === 'text' || v.startsWith('epubcfi(') ? v : /^[1-9]\d*$/.test(v) ? +v : undefined,
     ),
     size: number('size', -6, 6),
@@ -160,9 +163,7 @@ export function embedOptions(hash: string): EmbedOptions {
     // (only what the page named: the rest is the theme's)
     options: Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined)),
     theme: q.get('theme') ?? undefined,
-    paper: read('paper', 'a colour that nothing shows through, or "page"', v =>
-      /^#[0-9a-f]{6}$/i.test(v) ? v : undefined,
-    ),
+    paper: read('paper', 'an opaque colour, or "page"', v => (/^#[0-9a-f]{6}$/i.test(v) ? v : undefined)),
     back: q.get('back') === 'history' ? 'history' : (url(q.get('back')) ?? undefined),
     endHref: url(q.get('end')) ?? undefined,
     endLabel: q.get('endl')?.slice(0, 60) || undefined,
@@ -232,7 +233,7 @@ export type Command =
 
 /** Whether a message is the page's: from the frame's own parent and its named origin only, in
  *  this version of the messages. */
-const fromPage = (e: MessageEvent) =>
+export const fromPage = (e: MessageEvent) =>
   e.source === window.parent &&
   e.origin === embedOpts.host &&
   !!e.data &&
@@ -273,128 +274,4 @@ export function onCommand(run: (c: Command) => void) {
     else if (d.type === 'set' && typeof d.as === 'string') run({ type: 'set', as: d.as });
     else if (d.type === 'place' && (d.place === 'box' || d.place === 'window')) run({ type: 'place', place: d.place });
   });
-}
-
-/** Where the reader is (its CFI is the engine's to say), and the end, told to the page a moment
- *  after they change. */
-let told = '',
-  ended = false,
-  tellT = 0;
-export function embedMoved(where: { at: number }, end: boolean, cfi: () => Promise<string | null>) {
-  clearTimeout(tellT);
-  const tell = async () => {
-    const here = { ...where, cfi: await cfi() };
-    // (moved on while it was asked for: that is told in its turn)
-    if (mine !== tellT) return;
-    // (fine enough to tell one page of the longest book from the next)
-    here.at = Math.round(here.at * 1e5) / 1e5;
-    const now = JSON.stringify(here);
-    if (now !== told) tellPage('progress', here);
-    told = now;
-    if (end && !ended) {
-      ended = true;
-      tellPage('end');
-    }
-  };
-  const mine = (tellT = window.setTimeout(() => void tell(), 250));
-}
-
-/** A book on its way: what it is called and where, as its reader is told of it, the state it is
- *  in there, if that can be told without the whole of it, and its bytes. */
-interface Source {
-  name: string;
-  where: string;
-  tag: string;
-  bytes: () => Promise<ArrayBuffer>;
-  /** It will not be needed after all. */
-  leave?: () => void;
-}
-
-/** The book at an address, or why it cannot be had. */
-async function fetched(src: string): Promise<Source | { error: string }> {
-  const host = new URL(src).host;
-  let r: Response;
-  try {
-    r = await fetch(src, { mode: 'cors' });
-  } catch {
-    return {
-      error: `The book at ${host} cannot be read from here: its site has to allow other sites to read it (Access-Control-Allow-Origin).`,
-    };
-  }
-  if (!r.ok) return { error: `The book is not at the address given (${host} answered ${r.status}).` };
-  let name = new URL(src).pathname.split('/').pop() || 'book.epub';
-  try {
-    name = decodeURIComponent(name);
-  } catch {
-    // (a % that escapes nothing: "100%.epub", as an address may have it, is the name itself)
-  }
-  return {
-    name,
-    where: `The file at ${host}`,
-    tag:
-      r.headers.get('etag') ??
-      (r.headers.get('last-modified') ? `${r.headers.get('last-modified')}/${r.headers.get('content-length')}` : ''),
-    bytes: () => r.arrayBuffer(),
-    leave: () => void r.body?.cancel().catch(() => {}),
-  };
-}
-
-/** A file the page has, asked of it. */
-const given = (name: string): Promise<Source> =>
-  new Promise(res => {
-    addEventListener('message', function got(e) {
-      if (!fromPage(e) || e.data.type !== 'file' || !(e.data.file instanceof Blob)) return;
-      removeEventListener('message', got);
-      const { file } = e.data;
-      res({ name, where: `“${name}”`, tag: '', bytes: () => file.arrayBuffer() });
-    });
-    tellPage('file');
-  });
-
-/** Gets the book (or finds it, unchanged since last time and read by this importer) and
- *  gives its id, and the book as its reader last had it (`old`) if it is another now, or
- *  was read again; or why it cannot. */
-export async function embeddedBook(core: Core): Promise<{ id: string; old?: BookData } | { error: string }> {
-  const { src, file, chapters } = embedOpts;
-  if (!src && !file)
-    return {
-      error: 'No book is named: the address should end with #src= and the address of an EPUB, Word or Markdown file.',
-    };
-  const memo = 'embed.' + (file ? `file:${file}` : src) + (chapters ? `#${chapters.join('-')}` : '');
-  const known = kv.get<{ id: string; tag: string } | null>(memo, null);
-  // (what the browser has of it is brought out while its address is asked whether it is the same;
-  // if it is not, the old one is still wanted, for what its reader left in it)
-  if (known) core.expect(known.id);
-  const kept = core.kept();
-  const from = file ? await given(file) : await fetched(src!);
-  if ('error' in from) return from;
-  const before = await kept;
-  const had = before.find(e => e.id === known?.id);
-  // the same file as last time: no need to have it again
-  if (from.tag && known?.tag === from.tag && had && !stale(had)) {
-    from.leave?.();
-    return { id: had.id };
-  }
-  core.expectFile();
-  try {
-    const bytes = new Uint8Array(await from.bytes());
-    // (as it is kept now: read again, it takes its own place)
-    const old = had && (await core.open(had.id).catch(() => undefined));
-    const here = before.filter(e => !stale(e)).map(e => e.id);
-    const { id, stored } = await core.importFile(bytes, from.name, chapters, here);
-    kv.set(memo, { id, tag: from.tag });
-    // (read already: where the browser stores nothing it is only read again the next time, which
-    // matters to a page that asked for its reader to be remembered)
-    stored
-      .then(() => visited(id, embedOpts.remember, before))
-      .catch(
-        e =>
-          embedOpts.remember &&
-          console.warn(`typeset.js: this browser remembers nothing here (${(e as Error).message}).`),
-      );
-    // (an address has its book in every version; two files of one name may be two books)
-    return file && old?.id !== id ? { id } : { id, old };
-  } catch (e) {
-    return { error: `${from.where} could not be read as a book (${(e as Error).message}).` };
-  }
 }

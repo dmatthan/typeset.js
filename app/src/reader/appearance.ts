@@ -7,6 +7,7 @@ import type { LayoutParams } from '../core/types';
 import { metrics, type Look, type Metrics } from './geometry';
 import { calibrate } from './calibrate';
 import { facesReady } from './faces';
+import { whenIdle } from '../core/env';
 import { settings, SIZES } from './settings.svelte';
 import { themeById, resolve, type Resolved } from './themes.svelte';
 import { paletteVars, PALETTE, setVars, typeVars } from './paint';
@@ -137,20 +138,13 @@ export class Appearance {
    *  next step of the size control finds them known (a size not yet measured took 11–30
    *  ms of its change). */
   calibrateNeighbours() {
-    // (the book, not the layout's generation: a relayout that changes nothing counts one too)
-    const book = this.r.book;
     const i = SIZES.indexOf(this.r.M.fs);
     const next = [SIZES[i - 1], SIZES[i + 1]].filter((s): s is number => s !== undefined && i >= 0);
-    const idle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 400));
-    idle(() => void this.calibrateSizes(book, next));
+    whenIdle(() => void this.calibrateSizes(next), 400);
   }
 
-  /** Calibrates for each of `sizes` in turn, while `book` is still the one open. */
-  private async calibrateSizes(book: Reader['book'], sizes: number[]) {
-    for (const size of sizes) {
-      if (!book || this.r.book !== book) return;
-      await this.calibrateFor(this.look, this.r.measure(size)).catch(() => {});
-    }
+  private async calibrateSizes(sizes: number[]) {
+    for (const size of sizes) await this.calibrateFor(this.look, this.r.measure(size)).catch(() => {});
   }
 
   /** Measures this browser's glyph positioning once, before any book is opened. */
@@ -158,7 +152,7 @@ export class Appearance {
     const look = this.wanted();
     this.paint(look);
     await facesReady(look, []);
-    if (this.r.book) return;
+    if (this.r.opened) return;
     await this.calibrateFor(
       look,
       metrics(Math.max(640, window.innerWidth), Math.max(480, window.innerHeight), this.lookGeom(look)),

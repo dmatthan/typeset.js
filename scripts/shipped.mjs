@@ -1,8 +1,7 @@
-// The JavaScript outside app/ that a site's pages run: the package's elements, which the reader's
-// build joins into typeset.js (app/vite.config.ts), and volumen.page's own scripts, served as
-// they are. The size check, the module map and ESLint's config read the list from here;
-// app/tsconfig.published.json, .jscpd.json and the reader's `lint` script, which cannot import
-// it, name the same folders.
+// The JavaScript outside app/ that runs on pages: the package's elements, which the reader's build
+// bundles into typeset.js (app/vite.config.ts), and the website's scripts. Used by rules.mjs,
+// map.mjs and ESLint's config. app/tsconfig.published.json, .jscpd.json and the `lint` script in
+// app/package.json name the same folders.
 import { readdirSync } from 'node:fs';
 
 export const SHIPPED = ['packages/typeset.js/src/', 'site/public/'].flatMap(dir =>

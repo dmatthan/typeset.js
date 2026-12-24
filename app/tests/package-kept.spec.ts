@@ -1,5 +1,5 @@
 /** What a book with `remember` keeps between visits, and what one without it does not. */
-import { type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { expect, test } from './base';
 import { hostPage, ready } from './page';
 

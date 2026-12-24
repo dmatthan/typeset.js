@@ -1,7 +1,7 @@
 // <typeset-library>: a shelf of books from a list, each opened in its place.
 import { passOn, SET, SHELF } from './book.js';
 import { COVER, epubCover, isEpub, letGo, pictureOf } from './covers.js';
-import { Base } from './page.js';
+import { Base, tell } from './page.js';
 
 /** @import { TypesetBook } from './book.js' */
 
@@ -9,7 +9,7 @@ import { Base } from './page.js';
  *  @typedef {{ title?: string, author?: string, src: string, cover?: string }} Book */
 
 export class TypesetLibrary extends Base {
-  static observedAttributes = SET;
+  static observedAttributes = [...SET, 'src'];
 
   constructor() {
     super();
@@ -23,30 +23,43 @@ export class TypesetLibrary extends Base {
     this.seen = undefined;
   }
 
-  async connectedCallback() {
-    const src = this.getAttribute('src');
-    if (!src) return;
-    /** @type {Book[] | { books?: Book[] }} */
-    let books = [];
-    try {
-      books = await (await fetch(new URL(src, document.baseURI))).json();
-    } catch {
-      this.root.textContent = 'The list of books could not be read.';
-      return;
-    }
-    this.books = Array.isArray(books) ? books : (books.books ?? []);
-    this.shelf();
+  connectedCallback() {
+    void this.read();
   }
   disconnectedCallback() {
+    this.seen?.disconnect();
     this.covers.forEach(letGo);
     this.covers.clear();
+  }
+
+  /** Reads the list at `src` and shows it. */
+  async read() {
+    const src = this.getAttribute('src');
+    if (!src) return;
+    const shown = () => this.isConnected && this.getAttribute('src') === src;
+    try {
+      const answer = await fetch(new URL(src, document.baseURI));
+      if (!answer.ok) throw new Error(`HTTP ${answer.status}`);
+      /** @type {Book[] | { books?: Book[] }} */
+      const books = await answer.json();
+      if (!shown()) return;
+      this.books = Array.isArray(books) ? books : (books.books ?? []);
+      this.shelf();
+    } catch (e) {
+      if (!shown()) return;
+      const message = `The list of books at ${src} could not be read (${/** @type {Error} */ (e).message}).`;
+      this.root.textContent = 'The list of books could not be read.';
+      console.error('typeset.js: ' + message);
+      tell(this, 'error', { message });
+    }
   }
 
   /** @param {string} name
    *  @param {string | null} _was
    *  @param {string | null} value */
   attributeChangedCallback(name, _was, value) {
-    passOn(this.book, name, value);
+    if (name !== 'src') passOn(this.book, name, value);
+    else if (this.isConnected) void this.read();
   }
 
   /** the <typeset-book> open in it
