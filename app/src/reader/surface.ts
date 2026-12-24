@@ -41,7 +41,6 @@ export interface RenderSource {
 export class Surface {
   private cols = new Map<number, HTMLElement>();
   private base = 0;
-  private dpr = Math.min(3, window.devicePixelRatio || 1);
 
   /** A move the compositor is drawing (`glide`). */
   private anim: Animation | null = null;
@@ -62,7 +61,8 @@ export class Surface {
   /** The track's transform at `pos`; at a whole column the text lands on device pixels. */
   private at(pos: number) {
     let x = this.x(pos);
-    if (Math.abs(pos - Math.round(pos)) < 1e-4) x = Math.round(x * this.dpr) / this.dpr;
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    if (Math.abs(pos - Math.round(pos)) < 1e-4) x = Math.round(x * dpr) / dpr;
     return `translate3d(${x.toFixed(3)}px,0,0)`;
   }
 
@@ -225,6 +225,23 @@ export class Surface {
     // (all at once: one change to the page, not one per column)
     this.track.replaceChildren();
     this.cols.clear();
+  }
+
+  /** The columns are numbered anew, `by` further on. Those `stays` says are the same are kept as
+   *  they are; the others, and what is missing around `pos`, are made. */
+  renumber(by: number, pos: number, stays: (el: HTMLElement) => boolean) {
+    const was = [...this.cols];
+    this.cols.clear();
+    this.base += by;
+    for (const [col, el] of was) {
+      if (!stays(el)) {
+        el.remove();
+        continue;
+      }
+      el.dataset.col = String(col + by);
+      this.cols.set(col + by, el);
+    }
+    this.place(pos);
   }
 
   /** Every column in view made again (after a relayout). */

@@ -35,8 +35,6 @@ export interface BookmarkItem {
 /** What the contents show, for the components. */
 export const cs = $state({
   tab: 'contents' as 'contents' | 'bookmarks' | 'highlights',
-  chapters: [] as Chapter[],
-  notes: [] as NoteItem[],
 });
 
 export class Contents {
@@ -47,8 +45,7 @@ export class Contents {
     if (ui.contents || !r.strip || ui.dialog) return;
     r.cursor.end();
     ui.chip = null;
-    this.setTab(tab);
-    this.build();
+    cs.tab = tab;
     ui.contents = true;
   }
 
@@ -60,7 +57,7 @@ export class Contents {
 
   toggle(tab?: typeof cs.tab) {
     if (ui.contents && (!tab || tab === cs.tab)) this.close();
-    else if (ui.contents && tab) this.setTab(tab);
+    else if (ui.contents && tab) cs.tab = tab;
     else this.open(tab);
   }
 
@@ -77,11 +74,6 @@ export class Contents {
         return { id: b.id, col, page: col + 1, where: r.headFor(col), quote: openingOf(b), at: b.at };
       })
       .sort((a, z) => a.col - z.col);
-  }
-
-  setTab(t: typeof cs.tab) {
-    cs.tab = t;
-    if (t === 'highlights') this.buildNotebook();
   }
 
   /** The start of the next chapter, or of this one or the one before (`d` -1: as a book's
@@ -113,18 +105,17 @@ export class Contents {
   }
 
   /** The chapters: each by the page it starts on, the one the reader is in, those read. */
-  build() {
-    const r = this.r,
-      strip = r.strip!,
-      book = r.book!;
-    const here = strip.itemAt(r.cur)?.sec;
-    cs.chapters = book.sections.map((s, sec) => {
+  chapters(): Chapter[] {
+    const { strip, book, cur, progress } = this.r;
+    if (!strip || !book) return [];
+    const here = strip.itemAt(cur)?.sec;
+    return book.sections.map((s, sec) => {
       let n = 0,
         seen = 0;
       for (const b of s.blocks) {
         if (b.k === BlockKind.Break) continue;
         n++;
-        if (r.progress.seen.has(b.key)) seen++;
+        if (progress.seen.has(b.key)) seen++;
       }
       return {
         sec,
@@ -137,11 +128,9 @@ export class Contents {
   }
 
   /** Everything the reader has added to this book, in reading order. */
-  buildNotebook() {
-    const r = this.r,
-      strip = r.strip;
-    if (!strip) return;
-    cs.notes = r.marking.notebook().map(e => ({ ...e, col: strip.resolve(e.at) }));
+  notebook(): NoteItem[] {
+    const { strip, marking } = this.r;
+    return strip ? marking.notebook().map(e => ({ ...e, col: strip.resolve(e.at) })) : [];
   }
 
   /** The notebook as Markdown, grouped by chapter. */

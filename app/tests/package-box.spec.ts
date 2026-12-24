@@ -4,7 +4,7 @@ import { hebrew } from './epub';
 import { devices, type Page } from '@playwright/test';
 import { expect, test } from './base';
 import { layout, still } from './audit';
-import { barUp, fullButton, heardOf, hostPage, near, ready } from './page';
+import { counted, barUp, fullButton, heardOf, hostPage, near, ready } from './page';
 
 // (the pages as they come: an embed's storage is what the test of it checks; base.ts)
 test.use({ motion: null });
@@ -138,7 +138,7 @@ test("a book is a page's shape by itself, two pages' with two columns, smaller w
       p,
       `<style>body { margin: 0 } ${css}</style><typeset-book src="/books/meditations.epub" ${attrs}></typeset-book>`,
     );
-    await ready(p);
+    await counted(p);
     const r = (await p.locator('typeset-book').boundingBox())!;
     const pages = await p.frameLocator('typeset-book iframe').locator('.pn').count();
     return { x: r.x, width: r.width, height: r.height, pages };

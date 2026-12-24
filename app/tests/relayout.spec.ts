@@ -1,6 +1,6 @@
 /** The text set again (a size, a face, the window): the place kept, the change seen at once. */
 import { type Page } from '@playwright/test';
-import { expect, laidOut, openSample, settled, test, toChapterOne } from './fixtures';
+import { expect, laidOut, laidOutWhole, openSample, settled, test, toChapterOne } from './fixtures';
 
 const anchor = (p: Page) =>
   p.evaluate(() => {
@@ -402,4 +402,44 @@ test('a typeface still on its way holds up no change made after', async ({ page:
   await choose('book');
   await step(p);
   await expect.poll(() => size(p)).toBeGreaterThan(was);
+});
+
+test('a layout that fails part way leaves nothing waiting, and the next one completes it', async ({ page: p }) => {
+  await openSample(p);
+  await p.evaluate(() => {
+    const v = (window as any).__typeset,
+      core = v.reader.core,
+      layout = core.layout.bind(core);
+    let calls = 0;
+    core.layout = (...a: unknown[]) => (++calls === 2 ? Promise.reject(new Error('no typeface')) : layout(...a));
+    v.settings.step += 1;
+    void v.reader.settingsChanged();
+  });
+  await expect(p.locator('.toast')).toContainText('no typeface');
+  const settledWhole = await p.evaluate(() =>
+    Promise.race([
+      (window as any).__typeset.reader.whole.then(() => true),
+      new Promise(r => setTimeout(() => r(false), 2000)),
+    ]),
+  );
+  expect(settledWhole).toBe(true);
+  // (asked for by anything: here, the window laid out again at the size it has)
+  await p.evaluate(() => void (window as any).__typeset.reader.relayout());
+  await laidOutWhole(p);
+});
+
+test('with less motion, no copy of the page is made as the text is set again', async ({ page: p }) => {
+  await openSample(p);
+  const copies = await p.evaluate(async () => {
+    const v = (window as any).__typeset;
+    v.settings.motion = 'reduce';
+    let copies = 0;
+    new MutationObserver(ms => {
+      for (const m of ms) for (const n of m.addedNodes) if (n instanceof Element && n.matches('.hold')) copies++;
+    }).observe(document.querySelector('.stage')!, { childList: true });
+    v.settings.step += 1;
+    await v.reader.settingsChanged();
+    return copies;
+  });
+  expect(copies).toBe(0);
 });

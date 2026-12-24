@@ -15,29 +15,34 @@
   let { contents, reader }: { contents: Contents; reader: Reader } = $props();
   let panel: HTMLElement | undefined = $state();
 
-  // shown: the panel takes the keyboard; the chapters follow the layout as it settles
   $effect(() => {
     if (ui.contents) panel?.focus({ preventScroll: true });
   });
-  $effect(() => {
+
+  // the columns that the lists lead to change with the layout
+  const chapters = $derived.by(() => {
     ui.layoutVersion;
-    if (ui.contents) contents.build();
+    return contents.chapters();
   });
-  // a note edited from here refreshes the list when its dialog closes
-  $effect(() => {
+  const marked = $derived.by(() => {
+    ui.layoutVersion;
+    return contents.bookmarks();
+  });
+  const notes = $derived.by(() => {
+    ui.layoutVersion;
     ui.annVersion;
-    if (ui.contents && !ui.dialog && cs.tab === 'highlights') contents.buildNotebook();
+    return contents.notebook();
   });
 
   let filter = $state('');
   const shown = $derived.by(() => {
     const words = fold(filter).split(/\s+/).filter(Boolean);
     return words.length
-      ? cs.notes.filter(n => {
+      ? notes.filter(n => {
           const h = fold(n.quote + ' ' + n.note + ' ' + n.where);
           return words.every(w => h.includes(w));
         })
-      : cs.notes;
+      : notes;
   });
   const fileName = (what: string) =>
     (reader.book?.title || 'Notes').replace(/[\\/:*?"<>|]+/g, ' ').trim() + ` — ${what}`;
@@ -55,10 +60,6 @@
     toast('Highlights exported as Web Annotations.');
   }
   const go = (it: NoteItem) => contents.go(Math.floor(it.col));
-  const marked = $derived.by(() => {
-    ui.layoutVersion;
-    return contents.bookmarks();
-  });
   function editNote(id: string) {
     ui.noteFor = id;
     ui.dialog = 'note';
@@ -79,25 +80,21 @@
       </button>
     </header>
 
-    <div class="tabs" role="tablist" aria-label="Show">
-      <button role="tab" aria-selected={cs.tab === 'contents'} onclick={() => contents.setTab('contents')}>
-        Contents
-      </button>
-      {#if features.highlights}<button
-          role="tab"
-          aria-selected={cs.tab === 'bookmarks'}
-          onclick={() => contents.setTab('bookmarks')}
-        >
+    {#if features.highlights}
+      <div class="tabs" role="tablist" aria-label="Show">
+        <button role="tab" aria-selected={cs.tab === 'contents'} onclick={() => (cs.tab = 'contents')}>Contents</button>
+        <button role="tab" aria-selected={cs.tab === 'bookmarks'} onclick={() => (cs.tab = 'bookmarks')}>
           Bookmarks
-        </button>{/if}
-      <button role="tab" aria-selected={cs.tab === 'highlights'} onclick={() => contents.setTab('highlights')}>
-        Highlights
-      </button>
-    </div>
+        </button>
+        <button role="tab" aria-selected={cs.tab === 'highlights'} onclick={() => (cs.tab = 'highlights')}>
+          Highlights
+        </button>
+      </div>
+    {/if}
 
     {#if cs.tab === 'contents'}
       <nav class="list" aria-label="Chapters">
-        {#each cs.chapters as c (c.sec)}
+        {#each chapters as c (c.sec)}
           <button
             class={['row', { read: c.read }]}
             aria-current={c.current ? 'true' : undefined}
@@ -139,7 +136,7 @@
           bind:value={filter}
           aria-label="Filter the highlights"
         />
-        {#if !cs.notes.length}
+        {#if !notes.length}
           <p class="empty">No highlights yet.</p>
         {:else if !shown.length}
           <p class="empty">Nothing matches “{filter}”.</p>
@@ -152,18 +149,11 @@
             <div class="acts">
               <button onclick={() => editNote(it.id)}>{it.note ? 'Edit note' : 'Add note'}</button>
               <button onclick={() => contents.copy(contents.citeEntry(it))}>Copy</button>
-              <button
-                onclick={() => {
-                  reader.marking.unhighlight(it.id);
-                  contents.buildNotebook();
-                }}
-              >
-                Remove
-              </button>
+              <button onclick={() => reader.marking.unhighlight(it.id)}>Remove</button>
             </div>
           </article>
         {/each}
-        {#if cs.notes.length}
+        {#if notes.length}
           <footer>
             <button disabled={!shown.length} onclick={() => contents.copy(contents.markdown(shown))}>
               Copy as Markdown

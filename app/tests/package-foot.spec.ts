@@ -4,7 +4,7 @@ import { hebrew } from './epub';
 import { devices } from '@playwright/test';
 import { expect, test } from './base';
 import { still } from './audit';
-import { barUp, fullButton, hostPage, ready } from './page';
+import { counted, barUp, fullButton, hostPage, ready } from './page';
 
 // (as in package-box.spec.ts)
 test.use({ motion: null });
@@ -127,7 +127,7 @@ for (const [w, hasTouch] of [
       p,
       `<typeset-book src="/books/meditations.epub" style="height: 560px; width: ${w}px"></typeset-book>`,
     );
-    await ready(p);
+    await counted(p);
     const f = p.frameLocator('typeset-book iframe');
     const read = () =>
       f.locator('.reader').evaluate(el => {

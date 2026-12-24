@@ -1,6 +1,7 @@
 /** A book opening, and what the reader does meanwhile: leave it, change the page, open
  *  another. Where they were in it is never lost. */
 import { type Page } from '@playwright/test';
+import { epubOf } from './epub';
 import {
   comeBack,
   cur,
@@ -9,6 +10,7 @@ import {
   laidOutWhole,
   openFile,
   openSample,
+  reading,
   settled,
   test,
   toChapterOne,
@@ -180,4 +182,110 @@ test('Linen, whose face has a file for each weight, fetches those it sets and no
   await linen(true);
   await laidOut(p);
   await expect.poll(() => [...fetched].sort()).toEqual(of('Bold', 'Italic', 'Medium', 'MediumItalic', 'Regular'));
+});
+
+/** The engine is asked for the first section alone, and for the others once `__rest` is called. */
+const holdTheRest = (p: Page) =>
+  p.addInitScript(() => {
+    const { Worker } = window;
+    const rest = new Promise<void>(r => ((window as any).__rest = r));
+    window.Worker = class extends Worker {
+      laid = 0;
+      override postMessage(m: { op: string }, ...others: any[]) {
+        const send = () => super.postMessage(m, ...others);
+        if (m.op === 'layout' && this.laid++) void rest.then(send);
+        else send();
+      }
+    };
+  });
+
+/** A book of eight chapters, the later the longer, each with a note in its first paragraph,
+ *  opened at the sixth with the others still to come. */
+async function openAtTheSixth(p: Page) {
+  const text = '<p>The suburb lay on the sunset side of London, as red and ragged as a cloud of sunset.</p>';
+  const chapter = (n: number) =>
+    `<h1>Chapter ${n}</h1><p>Chapter ${n} has a note.<a epub:type="noteref" href="#n">1</a></p>${text.repeat(n * 30)}<aside epub:type="footnote" id="n"><p>What chapter ${n} notes.</p></aside>`;
+  const body = epubOf('Eight', '', [1, 2, 3, 4, 5, 6, 7, 8].map(chapter));
+  await p.route('**/eight.epub', r => r.fulfill({ body, contentType: 'application/epub+zip' }));
+  await holdTheRest(p);
+  await p.goto(`${reading('/eight.epub')}&start=6`);
+  await expect(p.locator('.stage .ln', { hasText: 'Chapter 6 has a note' })).toBeVisible();
+}
+
+test('the rest of the book arriving leaves the page as it is, with a note open and text selected', async ({
+  page: p,
+}) => {
+  await openAtTheSixth(p);
+  await p.locator('.stage a.nr').first().click();
+  const note = p.getByText('What chapter 6 notes.');
+  await expect(note).toBeVisible();
+  await p.evaluate(() => {
+    const line = document.querySelector('.stage .ln')!;
+    (window as any).__line = line;
+    getSelection()!.selectAllChildren(line);
+  });
+  const was = await cur(p);
+  await p.evaluate(() => (window as any).__rest());
+  await laidOutWhole(p);
+  // the chapters before it were longer or shorter than their estimate: the page has another number
+  expect(await cur(p)).not.toBe(was);
+  await expect(p.locator('.pn').first()).toHaveText(String((await cur(p)) + 1));
+  const [same, selected] = await p.evaluate(() => {
+    const { __line: line, __typeset: t } = window as any;
+    return [
+      line.isConnected && line.closest('.col') === t.reader.surface.columnEl(t.reader.cur),
+      getSelection()!.toString(),
+    ];
+  });
+  expect(same).toBe(true);
+  expect(selected).toContain('Chapter 6');
+  await expect(note).toBeVisible();
+  // and the pages either side of it follow on
+  await p.keyboard.press('Escape');
+  await turn(p, 'ArrowLeft');
+  await expect(p.locator(`.col[data-col="${(await cur(p)) + 1}"]`)).toContainText('Chapter 6 has a note');
+});
+
+test('a turn under way as the rest of the book arrives ends on the next page', async ({ page: p }) => {
+  await openAtTheSixth(p);
+  const next = await p.evaluate(() => {
+    const w = window as any,
+      { strip, cur } = w.__typeset.reader;
+    const at = strip.anchorAt(cur + 1);
+    document.querySelector('.stage')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    document.querySelector('.stage')!.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', bubbles: true }));
+    w.__rest();
+    return at;
+  });
+  await laidOutWhole(p);
+  await settled(p);
+  expect(
+    await p.evaluate(() => {
+      const { strip, cur } = (window as any).__typeset.reader;
+      return strip.anchorAt(cur);
+    }),
+  ).toEqual(next);
+});
+
+test('a book can be read as soon as its first section is laid out', async ({ page: p }) => {
+  await holdTheRest(p);
+  await p.goto(reading('/sample.epub'));
+  await expect(p.locator('.stage .track .leaf, .stage .track .ln').first()).toBeVisible();
+  await expect(p.locator('.busy')).toHaveCount(0);
+  await expect(p.locator('.stage')).toBeFocused();
+  // its arrows and keys work, and a new size of the window is taken up
+  await p.getByRole('button', { name: 'Next page' }).click();
+  await expect.poll(() => cur(p)).toBe(1);
+  await p.keyboard.press('ArrowRight');
+  await expect.poll(() => cur(p)).toBe(2);
+  await p.keyboard.press('s');
+  const dialog = p.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await p.setViewportSize({ width: 900, height: 700 });
+  await expect.poll(() => p.evaluate(() => (window as any).__typeset.reader.M.W)).toBe(900);
+  // the rest arriving takes the focus from nothing
+  await p.evaluate(() => (window as any).__rest());
+  await laidOutWhole(p);
+  await expect(dialog).toBeVisible();
+  expect(await dialog.evaluate(d => d.contains(document.activeElement))).toBe(true);
 });

@@ -1,6 +1,18 @@
 /** Finding the way: the controls and the foot, the contents, bookmarks, the way back, find,
  *  Help, the keyboard. */
-import { comeBack, cur, expect, fillWindow, openSample, place, runhead, settled, test, toChapterOne } from './fixtures';
+import {
+  comeBack,
+  cur,
+  expect,
+  fillWindow,
+  laidOutWhole,
+  openSample,
+  place,
+  runhead,
+  settled,
+  test,
+  toChapterOne,
+} from './fixtures';
 
 test('a book opened: reading begins at once, and again where it was left', async ({ page: p }) => {
   await openSample(p);
@@ -421,6 +433,26 @@ test("the book's last page: Finis, its title, its words counted, and nothing mor
     `${words.toLocaleString('en-GB')} words`,
   ]);
 });
+
+for (const [chapters, end] of [
+  ['', 'The end'],
+  ['&ch=1', 'The end of this extract'],
+])
+  test(`the last page with a link, of ${chapters ? 'some of its chapters' : 'a whole book'}: ${end}`, async ({
+    page: p,
+  }) => {
+    await p.goto(`/embed.html#src=/sample.epub&end=https://example.org/${chapters}`);
+    await laidOutWhole(p);
+    await p.evaluate(() => {
+      const r = (window as any).__typeset.reader;
+      r.jump(r.strip.N - 1);
+    });
+    expect(await p.locator('.leaf.colophon p').allInnerTexts()).toEqual([
+      end,
+      'The Man Who Was Thursday',
+      'Continue reading',
+    ]);
+  });
 
 test('find in book: count, marks, Enter travels, the list, Esc clears', async ({ page: p }) => {
   await openSample(p);
