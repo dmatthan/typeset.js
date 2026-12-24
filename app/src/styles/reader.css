@@ -137,7 +137,7 @@ html.boxed body {
   height: var(--lh);
   line-height: var(--lh);
   white-space: nowrap;
-  font-family: var(--f-text, var(--f-book));
+  font-family: var(--f-text);
   font-size: var(--fs);
   font-weight: var(--wb, 400);
   color: var(--ink);
@@ -232,7 +232,7 @@ html.boxed body {
 /* Code in a sentence or a note: the monospaced face, at a smaller size than the text, because its
    letters are larger (CODE_SCALE in shape.rs). */
 code {
-  font-family: 'JetBrains Mono', var(--f-text, var(--f-book));
+  font-family: 'JetBrains Mono', var(--f-text);
   font-size: 0.82em;
   line-height: 0;
   font-variant-ligatures: none;
@@ -433,7 +433,7 @@ html:not(.touchui) :is(.ln, .hline) a.xr:hover {
 }
 .chead .part,
 .chead .label {
-  font: 400 var(--fs) / 1.3 var(--f-text, var(--f-book));
+  font: 400 var(--fs) / 1.3 var(--f-text);
   font-variant-caps: all-small-caps;
   letter-spacing: 0.06em;
   color: var(--ink-2);
@@ -445,7 +445,7 @@ html:not(.touchui) :is(.ln, .hline) a.xr:hover {
 .chead .title {
   margin: 0;
   max-width: 92%;
-  font: 400 calc(var(--fs) * 1.5) / 1.18 var(--f-text, var(--f-book));
+  font: 400 calc(var(--fs) * 1.5) / 1.18 var(--f-text);
   font-variation-settings: var(--fvs, 'wght' 400) 'wght' 400;
   font-synthesis: none;
   text-wrap: balance;
@@ -463,7 +463,7 @@ html:not(.touchui) :is(.ln, .hline) a.xr:hover {
   --w-sc: 430;
   --ls: 0px;
   max-width: 100%;
-  font: 400 calc(var(--fs) * var(--z)) / 1.2 var(--f-text, var(--f-book));
+  font: 400 calc(var(--fs) * var(--z)) / 1.2 var(--f-text);
   font-synthesis: none;
   text-wrap: balance;
   white-space: pre-line;
@@ -491,7 +491,7 @@ html:not(.touchui) :is(.ln, .hline) a.xr:hover {
   gap: var(--lh);
   text-align: center;
   padding-inline: 4px;
-  font: var(--wb, 400) var(--fs) / var(--lh) var(--f-text, var(--f-book));
+  font: var(--wb, 400) var(--fs) / var(--lh) var(--f-text);
   font-variation-settings:
     var(--fvs, 'wght' 400) 'opsz' var(--opsz),
     'wght' var(--wb, 400);
@@ -521,14 +521,14 @@ html:not(.touchui) :is(.ln, .hline) a.xr:hover {
 }
 .leaf .tl-title {
   margin: 0;
-  font: var(--wB, 620) calc(var(--fs) * 2.3) / 1.06 var(--f-text, var(--f-book));
+  font: var(--wB, 620) calc(var(--fs) * 2.3) / 1.06 var(--f-text);
   font-variation-settings:
     var(--fvs, 'wght' 400) 'opsz' 72,
     'wght' var(--wB, 620);
   text-wrap: balance;
 }
 .leaf .tl-sub {
-  font: var(--wb, 400) calc(var(--fs) * 1.1) / 1.3 var(--f-text, var(--f-book));
+  font: var(--wb, 400) calc(var(--fs) * 1.1) / 1.3 var(--f-text);
   color: var(--ink-2);
 }
 .leaf .co-way {
@@ -538,7 +538,7 @@ html:not(.touchui) :is(.ln, .hline) a.xr:hover {
   text-decoration: none;
 }
 .leaf .co-finis {
-  font: var(--wB, 600) calc(var(--fs) * 2) / 1 var(--f-text, var(--f-book));
+  font: var(--wB, 600) calc(var(--fs) * 2) / 1 var(--f-text);
   font-variation-settings:
     var(--fvs, 'wght' 400) 'opsz' 60,
     'wght' var(--wB, 600);

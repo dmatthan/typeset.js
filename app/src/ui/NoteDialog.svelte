@@ -56,12 +56,11 @@
 </Dialog>
 
 <style>
-  /* The highlighted text, in the book's typeface. */
   .q {
     margin: 0;
     /* Text from several paragraphs has a blank line between them. */
     white-space: pre-line;
-    font: italic 400 var(--t-m) / 1.5 var(--f-book);
+    font: italic 400 var(--t-m) / 1.5 var(--f-text);
     color: var(--ink-2);
     max-height: 9em;
     overflow: auto;
@@ -75,7 +74,7 @@
     border-radius: var(--r-m);
     background: var(--read);
     color: var(--ink);
-    font: 400 var(--t-m) / 1.5 var(--f-ui);
+    font: 400 var(--t-m) / 1.5 var(--f-text);
     padding: 12px 14px;
     outline: none;
   }

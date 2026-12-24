@@ -196,6 +196,25 @@ test('a highlight of one word is found in its own paragraph after the keys chang
   expect(await p.evaluate(() => (window as any).__typeset.reader.ownNotes.list[0].ranges[0].key)).toBe(own);
 });
 
+test("passages of the book and the user's notes have the theme's typeface in the interface", async ({ page: p }) => {
+  await openSample(p);
+  await p.evaluate(() => {
+    const { reader: r, settings } = (window as any).__typeset;
+    const b = r.book.sections[6].blocks.filter((x: any) => x.t.length > 120)[5];
+    r.ownNotes.add([{ key: b.key, s: 0, e: 40 }], 1, 'A note.');
+    settings.theme = 'warm';
+    return r.settingsChanged();
+  });
+  const face = (css: string) => p.locator(css).evaluate(el => getComputedStyle(el).fontFamily.split(',')[0]);
+  const theme = await face('.col .ln >> nth=0');
+  expect(theme).not.toContain('Literata');
+  await p.keyboard.press('m');
+  await p.getByRole('button', { name: 'Highlights' }).click();
+  for (const css of ['.item .quote', '.item .note']) expect(await face(`.contents ${css}`), css).toBe(theme);
+  await p.locator('.contents .item').getByRole('button', { name: 'Edit' }).click();
+  for (const css of ['.q', 'textarea']) expect(await face(`.dialog ${css}`), css).toBe(theme);
+});
+
 test('the list of highlights leads to the right page after a change of text size', async ({ page: p }) => {
   await openSample(p);
   await p.evaluate(() => {
