@@ -150,8 +150,8 @@ html.boxed body {
   font-synthesis: none;
   font-feature-settings: normal;
 }
-.ln,
-.ln * {
+:is(.ln, .hline),
+:is(.ln, .hline) * {
   font-variation-settings:
     var(--fvs, 'wght' 400) 'opsz' var(--o),
     'wght' var(--w);
@@ -178,23 +178,23 @@ html.boxed body {
 .ln.hy::after {
   content: '-';
 }
-.ln b,
+:is(.ln, .hline) b,
 .ln.hd {
   --w: var(--wB, 650);
   --w-sc: var(--wB-sc);
   font-weight: var(--wB, 650);
 }
-.ln i {
+:is(.ln, .hline) i {
   font-style: italic;
 }
 .ln.sc2 {
   font-variant-caps: all-small-caps;
 }
-.ln .sc {
+:is(.ln, .hline) .sc {
   font-variant-caps: all-small-caps;
 }
 /* a face without small capitals: capitals at 0.78, tracked, a touch heavier (SC_* in shape.rs) */
-.synth-sc .ln .sc {
+.synth-sc :is(.ln, .hline) .sc {
   font-variant-caps: normal;
   text-transform: uppercase;
   font-size: 0.78em;
@@ -456,12 +456,16 @@ html:not(.touchui) :is(.ln, .hline) a.xr:hover {
   gap: 0;
 }
 .chead .hline {
+  --o: var(--opsz);
+  --w: 400;
+  --w-sc: 430;
+  --ls: 0px;
   max-width: 100%;
   font: 400 calc(var(--fs) * var(--z)) / 1.2 var(--f-text, var(--f-book));
-  font-variation-settings: var(--fvs, 'wght' 400) 'wght' 400;
   font-synthesis: none;
   text-wrap: balance;
   white-space: pre-line;
+  overflow-wrap: anywhere;
   color: var(--ink);
 }
 .chead .hline.a0 {
@@ -472,22 +476,6 @@ html:not(.touchui) :is(.ln, .hline) a.xr:hover {
   align-self: flex-end;
   text-align: end;
 }
-.chead .hline i {
-  font-style: italic;
-}
-.chead .hline b {
-  font-weight: var(--wB, 650);
-}
-.chead .hline .sc {
-  font-variant-caps: all-small-caps;
-}
-.synth-sc .chead .hline .sc {
-  font-variant-caps: normal;
-  text-transform: uppercase;
-  font-size: 0.78em;
-  letter-spacing: 0.05em;
-}
-
 /* leaves: whole columns that are not running text */
 .leaf {
   font-feature-settings: normal;

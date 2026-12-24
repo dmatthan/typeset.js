@@ -60,40 +60,16 @@ impl Press {
         fill::layout_section(m, &mut self.mono, sec, &book.images, p, lang, head_rows)
     }
 
-    /// The rows a book's own head takes: each line broken at its own size as the text is
-    /// (first fit over the measure, each word in its style; a '\n' a break), set at
-    /// `HEAD_LEADING`, with the space above and below it, rounded up to whole rows.
+    /// The rows a book's own head takes: its lines broken as the page breaks them, each at its
+    /// own size in the regular weight, set at `HEAD_LEADING`, with the space above and below.
     fn head_rows(&self, h: &Head, p: &Params, lang: &str) -> u32 {
         let mut px = (h.above + h.below) * p.typo.size;
         for l in &h.lines {
-            let mut m = shape::Measurer::new(&self.tf, Typo { size: p.typo.size * l.size, ..p.typo }, lang);
-            let spans: Vec<(usize, usize, u8)> = l.block.spans().collect();
-            let style_at = |i: usize| spans.iter().find(|(s, e, _)| (*s..*e).contains(&i)).map_or(0, |x| x.2);
-            let mut lines = 0;
-            let mut at = 0;
-            for part in l.block.text.split('\n') {
-                lines += 1;
-                let (mut width, mut off) = (None::<f32>, at);
-                for w in part.split(' ') {
-                    let i = off;
-                    let space = if i > at { m.width(" ", style_at(i - 1)) } else { 0.0 };
-                    off += w.len() + 1;
-                    if w.is_empty() {
-                        continue;
-                    }
-                    let ww = m.width(w, style_at(i));
-                    width = Some(match width {
-                        Some(x) if x + space + ww > p.measure => {
-                            lines += 1;
-                            ww
-                        }
-                        Some(x) => x + space + ww,
-                        None => ww,
-                    });
-                }
-                at += part.len() + 1;
-            }
-            px += lines as f32 * l.size * p.typo.size * HEAD_LEADING;
+            let size = p.typo.size * l.size;
+            let typo = Typo { size, wght: shape::BODY_WGHT, ls: 0.0, ws: 0.0, ..p.typo };
+            let mut m = shape::Measurer::new(&self.tf, typo, lang);
+            let spans: Vec<_> = l.block.spans().collect();
+            px += brk::count_lines(&mut m, &l.block.text, &spans, p.measure) as f32 * size * HEAD_LEADING;
         }
         (px / p.lh).ceil() as u32
     }
