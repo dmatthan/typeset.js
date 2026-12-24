@@ -5,7 +5,7 @@
  *  when. Kept per book (`bm.<id>`). */
 import { kv } from '../core/kv';
 import type { BookData, Core, NoteAnchor } from '../core/types';
-import { anchorOver } from './annotations';
+import { anchorOver, unmoved } from './annotations';
 import type { Strip } from './strip';
 import type { Reader } from './reader.svelte';
 
@@ -78,13 +78,13 @@ export class Bookmarks {
     this.list = loadBookmarks(bookId);
   }
 
-  /** Finds again, by their words, those whose words are no longer where they were (another
-   *  version of the book). One not found is kept, and not shown (`here`). */
+  /** Looks for the bookmarks whose text has changed or moved, as `Annotations.place` does. One that
+   *  is not found is kept, but not shown (`here`). */
   async place(core: Core) {
     const { book, strip } = this.r;
     const off = this.list.filter(b => {
       const h = strip.keyIndex.get(b.key);
-      return !h || !book.sections[h[0]].blocks[h[1]].t.startsWith(b.quote, b.off);
+      return !unmoved(h && book.sections[h[0]].blocks[h[1]].t, anchorOfBookmark(b));
     });
     if (!off.length) return;
     const placed = await core.place(book.id, off.map(anchorOfBookmark));
@@ -128,6 +128,6 @@ export class Bookmarks {
 
   remove(id: string) {
     this.list = this.list.filter(b => b.id !== id);
-    if (this.r.book) saveBookmarks(this.r.book.id, this.list);
+    saveBookmarks(this.r.book.id, this.list);
   }
 }

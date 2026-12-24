@@ -43,7 +43,7 @@ export class Contents {
 
   open(tab = cs.tab) {
     const r = this.r;
-    if (ui.contents || !r.strip || ui.dialog) return;
+    if (ui.contents || ui.dialog) return;
     r.cursor.end();
     ui.chip = null;
     cs.tab = tab;

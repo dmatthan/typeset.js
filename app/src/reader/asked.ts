@@ -2,7 +2,7 @@
  *  core/embed.ts), for an interface of its own: the reader's own finding and highlights, shown
  *  the page's way; and what the reader selects, told to it. */
 import { tellPage } from '../core/embed';
-import type { BookData, NoteAnchor } from '../core/types';
+import type { NoteAnchor } from '../core/types';
 import { quoteOf, type Annotation } from './annotations';
 import type { Reader } from './reader.svelte';
 import { spans, unselect, type Sel } from './selection';
@@ -52,11 +52,11 @@ export class Asked {
   private choose(sel: Sel | null) {
     if (!sel && !this.chosen) return;
     this.chosen = sel;
-    const book = this.r.book;
-    if (sel && book) void this.tell(sel, book);
+    if (sel) void this.tell(sel);
     else tellPage('select', { text: '', ...NOWHERE, cfi: null });
   }
-  private async tell(sel: Sel, book: BookData) {
+  private async tell(sel: Sel) {
+    const { book } = this.r;
     const parts = [...spans(book, sel)].map(({ s, b, from, to }) => ({
       key: book.sections[s].blocks[b].key,
       from,

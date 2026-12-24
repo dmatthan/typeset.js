@@ -152,7 +152,7 @@ export class Appearance {
     const look = this.wanted();
     this.paint(look);
     await facesReady(look, []);
-    if (this.r.book) return;
+    if (this.r.opened) return;
     await this.calibrateFor(
       look,
       metrics(Math.max(640, window.innerWidth), Math.max(480, window.innerHeight), this.lookGeom(look)),

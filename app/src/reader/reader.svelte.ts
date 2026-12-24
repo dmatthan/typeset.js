@@ -145,8 +145,8 @@ export class Reader {
       isLeaf: col => this.strip.itemAt(col)?.type !== 'sect',
     }));
     this.motion = new Motion({
-      max: () => Math.max(0, this.strip.N - this.M.N),
-      spread: () => this.M.N,
+      max: () => (this.M ? Math.max(0, this.strip.N - this.M.N) : 0),
+      spread: () => this.M?.N ?? 1,
       reduced: reduceMotion,
       frame: (p, v, glided) => this.frame(p, v, glided),
       glide: (at, times, t0) => this.surface.glide(at, times, t0),
@@ -263,12 +263,12 @@ export class Reader {
       const book = await this.core.open(id);
       performance.mark('open:book');
       readAgain(id);
+      const strip = new Strip(book);
+      this.opened = { strip, ownNotes: new Annotations(book, strip.keyIndex) };
       themes.leading = book.leading;
       await this.images.measure(book).catch(() => {});
       this.bookmarks.load(id);
       this.progress.load(id);
-      const strip = new Strip(book);
-      this.opened = { strip, ownNotes: new Annotations(book, strip.keyIndex) };
       // notes made on another version of the text find their words again; if the engine cannot,
       // they keep the places they had, and the book opens
       await Promise.all([this.ownNotes.place(this.core), this.bookmarks.place(this.core)]).catch(() => {});
