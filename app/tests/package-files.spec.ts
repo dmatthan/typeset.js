@@ -1,4 +1,5 @@
-/** What the package holds and what npx typeset.js puts in a folder of a site. */
+/** Tests what the package contains, what `npx typeset.js` writes to a site, and how the package's
+ *  entry finds the reader. */
 import { expect, test } from './base';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -7,17 +8,17 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { heardOf, hostPage, ready } from './page';
 
-// (the pages as they come: an embed's storage is what the test of it checks; base.ts)
+// No setting is stored before the page loads (base.ts).
 test.use({ motion: null });
 
-test('the package holds the reader and nothing else: no build inputs', () => {
+test('the package contains only files that the reader uses', () => {
   const root = join(process.cwd(), '../packages/typeset.js/reader');
   const files = (function walk(d: string): string[] {
     return readdirSync(join(root, d), { withFileTypes: true }).flatMap(e =>
       e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)],
     );
   })('');
-  // what the reader loads, and the faces' and patterns' licences
+  // The files that the reader loads, and the licences of the fonts and of the hyphenation patterns.
   const kinds = [
     /^embed\.html$/,
     /^(typeset|cover|steady)\.js$/,
@@ -29,11 +30,12 @@ test('the package holds the reader and nothing else: no build inputs', () => {
     /^ui\/shadow-(12|16)\.png$/,
   ];
   expect(files.filter(f => !kinds.some(k => k.test(f)))).toEqual([]);
-  // every script is one another file loads: one nothing names is code that never runs
+  // Another file names each script. A script that no file names would never run.
   const text = new Map(files.filter(f => /\.(html|js)$/.test(f)).map(f => [f, readFileSync(join(root, f), 'utf8')]));
   const named = (f: string) => [...text].some(([g, t]) => g !== f && t.includes(f.slice(f.lastIndexOf('/') + 1)));
   expect(files.filter(f => f.startsWith('assets/') && f.endsWith('.js') && !named(f))).toEqual([]);
-  // the reader's page names only what is there, and nothing to install, nor the site's name
+  // The reader's page names only files that are in the package. It has no manifest or icons for
+  // installing it as an app, and not the website's name.
   const page = readFileSync(join(root, 'embed.html'), 'utf8');
   expect([...page.matchAll(/(?:href|src)="\.\/([^"#?]+)"/g)].map(m => m[1]).filter(f => !files.includes(f))).toEqual(
     [],
@@ -41,37 +43,38 @@ test('the package holds the reader and nothing else: no build inputs', () => {
   expect(page).not.toMatch(/manifest|apple-|theme-color|Volumen/);
 });
 
-test("the reader's policy is the site's /embed's: one page, its own, the header there adding frame-ancestors alone", () => {
+test("the website's /embed has the reader's policy, with frame-ancestors in its header", () => {
   const policy = (html: string) => /<meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(html)?.[1];
   const built = policy(readFileSync(join(process.cwd(), '../packages/typeset.js/reader/embed.html'), 'utf8'));
   expect(built).toContain("default-src 'self'");
-  // the page's source, which the site's /embed is built from as well
+  // The website builds its /embed from the same source.
   expect(built).toBe(policy(readFileSync(join(process.cwd(), 'embed.html'), 'utf8')));
-  // and the site's header for /embed says what a page cannot, and nothing else
+  // The website's header for /embed adds only the directive that a page cannot set.
   const headers = readFileSync(join(process.cwd(), '../site/public/_headers'), 'utf8');
   const embed = /^\/embed\n((?:[ \t]+.*\n)*)/m.exec(headers)?.[1] ?? '';
   expect([...embed.matchAll(/^[ \t]+Content-Security-Policy: (.+)$/gm)].map(m => m[1])).toEqual(['frame-ancestors *']);
 });
 
-test("a site's own bundler is given no file to copy: the reader's page is served, not bundled", () => {
+test("typeset.js names the reader's page so that a bundler does not copy it", () => {
   const built = readFileSync(join(process.cwd(), '../packages/typeset.js/reader/typeset.js'), 'utf8');
-  // (a bundler takes `new URL('a literal', import.meta.url)` for a file of its own)
+  // A bundler takes `new URL('a literal', import.meta.url)` for a file that it has to copy.
   expect(built).toContain('import.meta.url');
   expect(built).not.toMatch(/new URL\(\s*['"`][^)]*import\.meta\.url/);
 });
 
-test('npx typeset.js puts the reader in a folder of the site, puts it there again over itself, and writes over nothing else', () => {
+test("npx typeset.js writes or updates the reader's folder and refuses any other", () => {
   const bin = join(process.cwd(), '../packages/typeset.js/bin/typeset.mjs'),
     site = mkdtempSync(join(tmpdir(), 'typeset-'));
   const run = (...args: string[]) => execFileSync('node', [bin, ...args], { cwd: site, stdio: 'pipe' }).toString();
-  // (no folder named: public/typeset, served as /typeset/, what the package's entry expects)
+  // Without an argument the folder is public/typeset. It is served as /typeset/, where the
+  // package's entry looks for the reader.
   const said = run();
   expect(
     existsSync(join(site, 'public/typeset/embed.html')) && existsSync(join(site, 'public/typeset/typeset.js')),
   ).toBe(true);
   expect(said).toContain('<script type="module" src="/typeset/typeset.js"></script>');
-  // again (a newer version): what is gone from it goes from the folder too (a script the last
-  // one's page named, and what that script named)
+  // Run again, as for a newer version, the command removes the files of the old version: a script
+  // that the old page named, and one that this script named.
   writeFileSync(join(site, 'public/typeset/assets/old-1234abcd.js'), 'import "./older-5678efgh.js"');
   writeFileSync(join(site, 'public/typeset/assets/older-5678efgh.js'), '');
   appendFileSync(join(site, 'public/typeset/embed.html'), '<script src="./assets/old-1234abcd.js"></script>');
@@ -79,7 +82,7 @@ test('npx typeset.js puts the reader in a folder of the site, puts it there agai
   expect(readdirSync(join(site, 'public/typeset/assets'))).toEqual(
     readdirSync(join(process.cwd(), '../packages/typeset.js/reader/assets')),
   );
-  // a folder with anything else in it is left as it is
+  // A folder with other files in it is left as it is.
   mkdirSync(join(site, 'public/books'));
   writeFileSync(join(site, 'public/books/index.html'), 'mine');
   expect(() => run('public/books')).toThrow(/not a reader/);
@@ -87,7 +90,7 @@ test('npx typeset.js puts the reader in a folder of the site, puts it there agai
   expect(readFileSync(join(site, 'public/books/index.html'), 'utf8')).toBe('mine');
 });
 
-test("npx typeset.js, run again, keeps what is the site's own in the reader's folder", () => {
+test("npx typeset.js, run again, keeps the site's own files in the reader's folder", () => {
   const bin = join(process.cwd(), '../packages/typeset.js/bin/typeset.mjs'),
     site = mkdtempSync(join(tmpdir(), 'typeset-'));
   const run = () => execFileSync('node', [bin, 'public'], { cwd: site, stdio: 'pipe' });
@@ -99,7 +102,7 @@ test("npx typeset.js, run again, keeps what is the site's own in the reader's fo
   expect(mine.filter(f => !existsSync(join(site, 'public', f)))).toEqual([]);
 });
 
-test('npx typeset.js, given an option it does not have, or two folders, writes nothing', () => {
+test('npx typeset.js with an unknown option or two folders writes nothing', () => {
   const bin = join(process.cwd(), '../packages/typeset.js/bin/typeset.mjs'),
     site = mkdtempSync(join(tmpdir(), 'typeset-'));
   for (const args of [['--version'], ['public', '--force'], ['public', 'typeset']]) {
@@ -109,7 +112,7 @@ test('npx typeset.js, given an option it does not have, or two folders, writes n
   }
 });
 
-test('npx typeset.js, given a file, says so and leaves it', () => {
+test('npx typeset.js with a file as its argument says so and leaves the file', () => {
   const bin = join(process.cwd(), '../packages/typeset.js/bin/typeset.mjs'),
     site = mkdtempSync(join(tmpdir(), 'typeset-'));
   writeFileSync(join(site, 'page.html'), 'mine');
@@ -121,16 +124,14 @@ test('npx typeset.js, given a file, says so and leaves it', () => {
   expect(readFileSync(join(site, 'page.html'), 'utf8')).toBe('mine');
 });
 
-test("the package's entry is imported on a server too, where there is no page (a framework renders there first)", () => {
+test("the package's entry can be imported on a server, as a framework does", () => {
   const entry = pathToFileURL(join(process.cwd(), '../packages/typeset.js/index.js')).href;
   const script = `import { open, serveFrom } from '${entry}'; serveFrom('/reader/'); console.log(typeof open);`;
   const r = spawnSync('node', ['--input-type=module', '-e', script], { encoding: 'utf8' });
   expect([r.stderr, r.stdout]).toEqual(['', 'function\n']);
 });
 
-test("the package's entry, bundled into a site's own script, finds the reader where npx typeset.js put it, or where serveFrom says", async ({
-  page: p,
-}) => {
+test("the package's entry finds the reader in /typeset/, or where serveFrom says", async ({ page: p }) => {
   for (const [script, at] of [
     [`import { open } from '/pkg/typeset.js/index.js'; window.vol = open;`, '/typeset/'],
     [
@@ -152,12 +153,10 @@ test("the package's entry, bundled into a site's own script, finds the reader wh
   }
 });
 
-test("a reader's folder that is not served is said so, on the page and in the console, and gives an open page back", async ({
-  page: p,
-}) => {
+test("a reader's folder that is not served is reported in the console and to the page", async ({ page: p }) => {
   const said: string[] = [];
   p.on('console', m => m.type() === 'error' && said.push(m.text()));
-  // (a site made of one page answers every address with it)
+  // A single-page site answers every address with its one page.
   await p.route('**/spa/embed.html', r =>
     r.fulfill({ contentType: 'text/html', body: '<div id="app">Our site</div>' }),
   );
@@ -179,22 +178,20 @@ test("a reader's folder that is not served is said so, on the page and in the co
     await expect.poll(heard).toEqual([['error', { message: expect.stringContaining(` ${folder} `) }]]);
     expect(said.filter(m => m.includes(folder) && m.includes('npx typeset.js'))).toHaveLength(1);
   }
-  // over the window: the page is not left locked under a book that will not come
+  // With open(), the book is removed again, and the page can scroll.
   await site('/nowhere/', '');
   await p.evaluate(() => (window as any).read({ src: '/books/meditations.epub' }));
   await expect.poll(heard).toHaveLength(1);
   await expect(p.locator('typeset-book')).toHaveCount(0);
   expect(await p.evaluate(() => document.documentElement.style.overflow)).toBe('');
-  // served, nothing is said
+  // With the reader in place, there is no error.
   await site('/typeset/', book);
   await expect.poll(heard).toEqual([['ready', expect.anything()]]);
 });
 
 test.describe(() => {
   test.use({ throws: true });
-  test("a reader's folder with a part missing (an upload cut short) is told to the page, whichever part it is", async ({
-    page: p,
-  }) => {
+  test("a file missing from the reader's folder is reported to the page", async ({ page: p }) => {
     for (const [part, why] of [
       [/assets\/embed-.*\.js/, 'There is no reader at /typeset/'],
       [/assets\/Embed-.*\.js/, 'The reader could not start'],
@@ -213,14 +210,12 @@ test.describe(() => {
   });
 });
 
-test('an attribute is an attribute to a framework too: set as a property, as React would where there is one, it is the same', async ({
-  page: p,
-}) => {
+test("setting an attribute's name as a property, as React does, sets the attribute", async ({ page: p }) => {
   await p.goto('/');
   await p.waitForFunction(() => customElements.get('typeset-book'));
   const both = await p.evaluate(() => {
     const names = (customElements.get('typeset-book') as any).observedAttributes as string[];
-    // (`title` is every element's own, and sets the attribute)
+    // `title` is a property of every element, and setting it sets the attribute.
     const of = (tag: string) =>
       names.filter(n => {
         const el = document.createElement(tag) as any;
