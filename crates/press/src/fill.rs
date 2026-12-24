@@ -162,7 +162,7 @@ fn place_lines(
 }
 
 /// A line that holds no text: an image's further rows, a break's, a rule.
-fn bare(block: u32, x: f32, avail: f32, flags: u16) -> PLine {
+pub(crate) fn bare(block: u32, x: f32, avail: f32, flags: u16) -> PLine {
     PLine { col: 0, row: 0, block, s: 0, e: 0, x, avail, natural: 0.0, spaces: 0, flags }
 }
 

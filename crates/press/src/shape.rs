@@ -289,8 +289,6 @@ pub struct Measurer {
     buf: Option<harfrust::Buffer>,
     /// The first family has no small capitals: they are synthesised.
     pub synth_sc: bool,
-    pub size: f32,
-    pub round: bool,
     pub space: f32,
     pub hyphen: f32,
 }
@@ -358,22 +356,28 @@ fn neutral(c: char) -> bool {
 
 impl Measurer {
     pub fn new(tf: &Typeface, typo: Typo, lang: &str) -> Measurer {
-        let language: Option<Language> = lang.parse().ok();
+        Measurer::build(tf.clone(), typo, lang.parse().ok())
+    }
+
+    /// The same faces and settings at another size.
+    pub fn at_size(&self, size: f32) -> Measurer {
+        Measurer::build(self.tf.clone(), Typo { size, ..self.typo }, self.lang.clone())
+    }
+
+    fn build(tf: Typeface, typo: Typo, lang: Option<Language>) -> Measurer {
         let synth_sc = !tf.families[0].smcp();
         let mut m = Measurer {
-            tf: tf.clone(),
+            tf,
             typo,
             insts: FxHashMap::default(),
             cover: FxHashMap::default(),
-            lang: language,
+            lang,
             cache: Vec::new(),
             kerns: FxHashMap::default(),
             cut: Vec::new(),
             code: None,
             buf: Some(harfrust::Buffer::new()),
             synth_sc,
-            size: typo.size,
-            round: typo.round,
             space: 0.0,
             hyphen: 0.0,
         };
@@ -386,30 +390,6 @@ impl Measurer {
     #[cfg(test)]
     pub(crate) fn measured(&self) -> usize {
         self.cache.iter().flat_map(|c| c.keys()).map(|k| k.len()).sum()
-    }
-
-    /// The same faces and settings at another size.
-    pub fn at_size(&self, size: f32) -> Measurer {
-        let mut m = Measurer {
-            tf: self.tf.clone(),
-            typo: Typo { size, ..self.typo },
-            insts: FxHashMap::default(),
-            cover: FxHashMap::default(),
-            lang: self.lang.clone(),
-            cache: Vec::new(),
-            kerns: FxHashMap::default(),
-            cut: Vec::new(),
-            code: None,
-            buf: Some(harfrust::Buffer::new()),
-            synth_sc: self.synth_sc,
-            size,
-            round: self.round,
-            space: 0.0,
-            hyphen: 0.0,
-        };
-        m.space = m.width(" ", 0);
-        m.hyphen = m.width("-", 0);
-        m
     }
 
     fn inst(&mut self, fam: u8, bits: u8) -> &Inst {
@@ -568,7 +548,7 @@ impl Measurer {
         };
         if fam == SYSTEM_WIDE {
             let (px, _) = self.typo.drawn(bits);
-            let em = if self.round {
+            let em = if self.typo.round {
                 px.round()
             } else if self.typo.app_units {
                 (px * 60.0).round() / 60.0
@@ -578,7 +558,7 @@ impl Measurer {
             let n = text.chars().count();
             return (em * n as f32, n);
         }
-        let round = self.round;
+        let round = self.typo.round;
         let app_units = self.typo.app_units;
         let lang = self.lang.clone();
         let mut buf = self.buf.take().unwrap_or_default();
