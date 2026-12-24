@@ -1,7 +1,7 @@
 /** Tests the appearance: the themes, the panel "Type and appearance" and its Style page, dark
  *  paper, high contrast, and the contrast of the colours on each paper. */
 import { access } from './audit';
-import { expect, laidOut, openSample, test, toChapterOne } from './fixtures';
+import { expect, laidOut, openSample, test, toChapterOne, savedName } from './fixtures';
 
 test("the default theme's colours and highlights in palette.ts match tokens.css", async ({ page: p }) => {
   await openSample(p);
@@ -312,7 +312,7 @@ test('a new theme asks for a name, a font and a paper colour, and derives the re
   expect(t.nightInk).toBeGreaterThanOrEqual(7);
 });
 
-test('a pasted theme is imported, saved and chosen', async ({ page: p }) => {
+test('a pasted theme is imported, saved, chosen and exported', async ({ page: p }) => {
   await openSample(p);
   await p.keyboard.press('s');
   await p.keyboard.press('n');
@@ -334,6 +334,13 @@ test('a pasted theme is imported, saved and chosen', async ({ page: p }) => {
   await expect
     .poll(() => p.evaluate(() => getComputedStyle(document.querySelector('.ln')!).fontFamily))
     .toContain('Charis');
+  // The exported file has the theme with the corrected ink.
+  await p.keyboard.press('c');
+  const [file] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Export…' }).click()]);
+  const text = Buffer.concat(await (await file.createReadStream()).toArray()).toString();
+  const { light, ...rest } = theme;
+  expect(savedName(file)).toBe('Harbour.theme.json');
+  expect(JSON.parse(text)).toMatchObject({ ...rest, light: { paper: light.paper, accent: light.accent } });
 });
 
 test("deleting a theme keeps the user's changes to the other themes", async ({ page: p }) => {

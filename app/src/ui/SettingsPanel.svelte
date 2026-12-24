@@ -4,7 +4,6 @@
    *  second (Style) has the typeface, the spacing and the layout. Its options are changes to the
    *  current theme, and Reset removes them all. */
   import Icon from './Icon.svelte';
-  import { copyText } from '../core/clipboard';
   import { closeOnPressOutside, wrapTab } from './focus';
   import { onMount, tick } from 'svelte';
   import { on } from 'svelte/events';
@@ -116,10 +115,9 @@
     editor.start(theme, false);
     ui.dialog = 'theme';
   }
-  async function exportIt() {
-    const text = exportTheme({ ...theme, type: typeOf(theme), options: o });
-    if (await copyText(text)) toast('Theme copied as text');
-    shell.saveText(`${theme.name}.theme.json`, text, 'json');
+  function exportIt() {
+    shell.saveText(`${theme.name}.theme.json`, exportTheme({ ...theme, type: typeOf(theme), options: o }), 'json');
+    toast('Theme exported');
   }
   function deleteIt() {
     // Read now, because `theme` changes with the setting.
@@ -396,7 +394,7 @@
           {#if themes.user.some(t => t.id === theme.id)}
             <span class="sp"></span>
             <button class="txt" onclick={editTheme}>Edit</button>
-            <button class="txt" onclick={exportIt}>Export</button>
+            <button class="txt" onclick={exportIt}>Export…</button>
             <button class="txt danger" onclick={deleteIt}>Delete</button>
           {/if}
         </div>
