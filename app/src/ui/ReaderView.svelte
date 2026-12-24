@@ -75,9 +75,9 @@
     ui.page;
     ui.cols;
     ui.layoutVersion;
-    const M = reader.M,
-      strip = reader.strip;
-    if (!M || !strip) return [];
+    const M = reader.M;
+    if (!M) return [];
+    const { strip } = reader;
     const at = new Set(reader.bookmarks.inView().map(b => strip.resolve({ key: b.key, off: b.off })));
     return Array.from({ length: M.N }, (_, i) => i)
       .filter(i => at.has(reader.cur + i))
@@ -237,7 +237,7 @@
       <div class="curtain l"></div>
       <div class="curtain r"></div>
       <Chip {reader} {contents} bind:this={chip} />
-      {#if ui.bookNote && reader.book}<BookNote {reader} />{/if}
+      {#if ui.bookNote}<BookNote {reader} />{/if}
     </div>
     {#if embedOpts.ui !== 'none'}<Progress {reader} shown={!away} bind:el={foot} />{/if}
     {#if embedOpts.ui === 'full'}<ReaderMenu {reader} {contents} {findBar} shown={!away} bind:el={more} />{/if}
@@ -252,7 +252,7 @@
          it) -->
     {#each marked as x (x)}<span class={['ribbon', { hid: !stepped }]} style:left="{x - 22}px" aria-hidden="true"
       ></span>{/each}
-    {#if ui.lightbox && reader.book}<Lightbox {reader} />{/if}
+    {#if ui.lightbox}<Lightbox {reader} />{/if}
     {#if ui.open && reader.finder.open}<FindBar {reader} bind:this={findBar} />{/if}
   </section>
 

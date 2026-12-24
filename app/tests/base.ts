@@ -9,10 +9,12 @@ const { defaultBrowserType: _, ...iphone } = devices['iPhone 13'];
 export const phone = iphone;
 
 /** The reader's default is reduced motion. The tests check the animations, so their pages follow
- *  the system's setting instead, which is full motion. `motion: null` leaves the storage alone. */
-export const test = pw.extend<{ motion: 'system' | null }>({
+ *  the system's setting instead, which is full motion. `motion: null` leaves the storage alone.
+ *  A test fails if its page throws an error that nothing catches, unless `throws` is set. */
+export const test = pw.extend<{ motion: 'system' | null; throws: boolean }>({
   motion: ['system', { option: true }],
-  page: async ({ page, browserName, motion }, use) => {
+  throws: [false, { option: true }],
+  page: async ({ page, browserName, motion, throws }, use) => {
     if (CPU > 1 && browserName === 'chromium')
       await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: CPU });
     if (motion)
@@ -25,7 +27,10 @@ export const test = pw.extend<{ motion: 'system' | null }>({
           /* storage unavailable */
         }
       });
+    const errors: string[] = [];
+    page.on('pageerror', e => errors.push(e.message));
     await use(page);
+    if (!throws) expect(errors, 'errors thrown in the page').toEqual([]);
   },
 });
 export { expect };

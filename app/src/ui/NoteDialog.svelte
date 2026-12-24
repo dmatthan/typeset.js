@@ -8,7 +8,7 @@
 
   let { reader }: { reader: Reader } = $props();
   // svelte-ignore state_referenced_locally
-  const a = reader.ownNotes?.list.find(x => x.id === ui.noteFor);
+  const a = reader.ownNotes.list.find(x => x.id === ui.noteFor);
   let text = $state(a?.note ?? '');
   let ta: HTMLTextAreaElement | undefined = $state();
   // the field ready to write in (on a touch screen a note already written is there to read
@@ -19,7 +19,7 @@
   // svelte-ignore state_referenced_locally
   const key = a?.ranges[0].key;
   // svelte-ignore state_referenced_locally
-  const where = key ? chapTitle(reader.book!, reader.strip!.keyIndex.get(key)?.[0] ?? 0) : '';
+  const where = key ? chapTitle(reader.book, reader.strip.keyIndex.get(key)?.[0] ?? 0) : '';
 
   function close() {
     ui.dialog = null;

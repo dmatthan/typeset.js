@@ -175,6 +175,33 @@ test('on another draft each paragraph of a highlight is found again: one gone le
   expect(all.note).toBe('Across two.');
 });
 
+test('a highlight of one word follows its paragraph, not the same word at the same place in another', async ({
+  page: p,
+}) => {
+  await openSample(p);
+  const { id, own, other } = await p.evaluate(() => {
+    const r = (window as any).__typeset.reader;
+    const said = r.book.sections[3].blocks.filter((b: any) => b.t.startsWith('“') && b.t.length > 80);
+    const word = (b: any) => b.t.slice(1).match(/^\w+/)?.[0];
+    const own = said.find((b: any) => word(b) && said.some((x: any) => x !== b && word(x) === word(b)));
+    const other = said.find((b: any) => b !== own && word(b) === word(own));
+    r.ownNotes.add([{ key: own.key, s: 1, e: 1 + word(own).length }], 1, '');
+    return { id: r.book.id, own: own.key, other: other.key };
+  });
+  // in a later version of a book, a paragraph's key may be another paragraph's
+  await p.evaluate(
+    ({ id, other }) => {
+      const { kv } = (window as any).__typeset;
+      const list = kv.get('ann.' + id, []);
+      list[0].ranges[0].key = other;
+      kv.set('ann.' + id, list);
+    },
+    { id, other },
+  );
+  await comeBack(p);
+  expect(await p.evaluate(() => (window as any).__typeset.reader.ownNotes.list[0].ranges[0].key)).toBe(own);
+});
+
 test('the list of highlights leads to them after the text is laid out again', async ({ page: p }) => {
   await openSample(p);
   await p.evaluate(() => {

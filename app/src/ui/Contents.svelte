@@ -43,7 +43,7 @@
       : notes;
   });
   const fileName = (what: string) =>
-    (reader.book?.title || 'Notes').replace(/[\\/:*?"<>|]+/g, ' ').trim() + ` — ${what}`;
+    (reader.book.title || 'Notes').replace(/[\\/:*?"<>|]+/g, ' ').trim() + ` — ${what}`;
   function exportMd() {
     shell.saveText(fileName('notes.md'), contents.markdown(shown));
     toast('Highlights exported.');
@@ -66,8 +66,8 @@
   <aside class="contents" bind:this={panel} tabindex="-1" aria-label="Contents">
     <header>
       <div class="book">
-        <h2>{reader.book?.title}</h2>
-        {#if reader.book?.author}<p>{reader.book.author}</p>{/if}
+        <h2>{reader.book.title}</h2>
+        {#if reader.book.author}<p>{reader.book.author}</p>{/if}
       </div>
       <button class="close" onclick={() => contents.close()} aria-label="Close" title="Close (Esc)">
         <Icon sign="close" size={16} />
@@ -88,7 +88,7 @@
           <button
             class={['row', { read: c.read }]}
             aria-current={c.current ? 'true' : undefined}
-            onclick={() => contents.go(reader.strip!.secStart[c.sec])}
+            onclick={() => contents.go(reader.strip.secStart[c.sec])}
           >
             <span class="t" lang={ui.lang}>{c.title}</span>
             <span class="p">{c.page}</span>

@@ -29,7 +29,7 @@
       dialog.querySelector<HTMLElement>('[data-autofocus]') ||
       dialog.querySelector<HTMLElement>('button, input, [tabindex="0"]');
     first?.focus({ preventScroll: true });
-    requestAnimationFrame(() => {
+    const frame = requestAnimationFrame(() => {
       shown = true;
       // a dialog opened from another is mounted before the
       // other gives focus back to what opened it: the focus is taken back here
@@ -45,6 +45,7 @@
     };
     addEventListener('keydown', lost);
     return () => {
+      cancelAnimationFrame(frame);
       removeEventListener('keydown', lost);
       prev?.focus?.({ preventScroll: true });
     };

@@ -47,7 +47,7 @@
     ui.chip = null;
     unselect(reader.stage);
   };
-  const ann = $derived(ui.chip?.ann ? (reader.ownNotes?.list.find(a => a.id === ui.chip!.ann) ?? null) : null);
+  const ann = $derived(ui.chip?.ann ? (reader.ownNotes.list.find(a => a.id === ui.chip!.ann) ?? null) : null);
 
   function color(c: number) {
     const chip = ui.chip;

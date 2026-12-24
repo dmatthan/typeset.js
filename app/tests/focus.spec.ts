@@ -129,3 +129,15 @@ test('the place in the book, reached by the keyboard, shows its handle, not a bo
   expect(await slider.evaluate(e => getComputedStyle(e).outlineStyle)).toBe('none');
   expect(await slider.evaluate(e => getComputedStyle(e).opacity)).toBe('1');
 });
+
+test('a dialog that closes before its first frame throws no error', async ({ page: p }) => {
+  await openSample(p);
+  await p.evaluate(async () => {
+    const { ui } = (window as any).__typeset;
+    ui.dialog = 'help';
+    while (!document.querySelector('.dialog')) await null;
+    ui.dialog = null;
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  });
+  await expect(p.locator('.dialog')).toHaveCount(0);
+});

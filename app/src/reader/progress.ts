@@ -36,8 +36,8 @@ export class ReadingProgress {
   /** The paragraphs on column col, read. */
   private see(col: number) {
     const { strip, book } = this.r;
-    const L = strip?.linesAt(col);
-    if (!L || !book) return;
+    const L = strip.linesAt(col);
+    if (!L) return;
     let changed = false;
     const sec = book.sections[L.sec];
     for (let j = L.from; j < L.to; j++) {
@@ -49,7 +49,7 @@ export class ReadingProgress {
     }
     if (changed) {
       clearTimeout(this.seenT);
-      this.seenT = window.setTimeout(() => this.r.book && kv.set('seen.' + this.r.book.id, [...this.seen]), 800);
+      this.seenT = window.setTimeout(() => kv.set('seen.' + book.id, [...this.seen]), 800);
     }
   }
 }

@@ -57,9 +57,7 @@ export class Finder {
 
   async run() {
     const r = this.reader,
-      book = r.book,
-      strip = r.strip;
-    if (!book || !strip) return;
+      { book } = r;
     const q = this.query.trim();
     const seq = ++this.seq;
     if (!q) {
@@ -107,7 +105,7 @@ export class Finder {
   }
 
   colOf(h: Hit) {
-    return this.reader.strip!.resolve({ key: h.key, off: h.s });
+    return this.reader.strip.resolve({ key: h.key, off: h.s });
   }
 
   /** Marks for one block: the hits in it, the current one stronger. */
@@ -143,7 +141,7 @@ export class Finder {
 
   /** A hit's words, and some of those either side. */
   around(h: Hit) {
-    const t = this.reader.book!.sections[h.sec].blocks[h.block].t;
+    const t = this.reader.book.sections[h.sec].blocks[h.block].t;
     const a = Math.max(0, h.s - 48),
       z = Math.min(t.length, h.e + 90);
     return {
@@ -156,7 +154,7 @@ export class Finder {
   /** The hits as the result list shows them: grouped by chapter, one row per block
    *  (a block's hits share its row). */
   rows(limit = 400) {
-    const book = this.reader.book!;
+    const { book } = this.reader;
     const out: {
       sec: number;
       chapter: string;

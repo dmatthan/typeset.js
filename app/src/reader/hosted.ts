@@ -4,7 +4,8 @@
  *  `startFrom`). */
 import type { EmbedOptions } from '../core/embed';
 import { settings, startFrom } from './settings.svelte';
-import { BUILTIN, onPaper, parseTheme, themeById, themes } from './themes.svelte';
+import { BUILTIN, onPaper, themeById, themes } from './themes.svelte';
+import { parseTheme } from './themefile';
 
 /** What the page has asked for, and the theme it last named, by its attribute or by
  *  `setTheme`: whichever came later. */
