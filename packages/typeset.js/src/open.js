@@ -1,18 +1,17 @@
-// A book opened over the page: open(), and <typeset-open>, whose press opens one.
+// open() and <typeset-open>, which open a book over the whole window.
 import { BOOK, passOn, SET, TypesetBook } from './book.js';
 import { COVER, epubCover, isEpub, letGo, pictureOf } from './covers.js';
 import { Base, define, tell } from './page.js';
 
-/** A book opened over the whole window, from `attrs` as <typeset-book> takes them (named as
- *  written or in camelCase: `endHref`; `src`, a file too, which `name` names): a book expanded at
- *  once, its box nowhere, so that closing it (the reader's × Close, Escape, the browser's Back)
- *  takes it away, the page as it was, the focus where it was. Returns the <typeset-book> and how to
- *  close it.
+/** Opens a book over the whole window. `attrs` are the attributes of <typeset-book>, as written or
+ *  in camelCase (`endHref`). `src` can also be a file, with `name` as its name. When the book is
+ *  closed, its element is removed and the focus returns to where it was. Returns the element and a
+ *  function that closes the book.
  *  @param {Record<string, unknown>} [attrs]
  *  @param {() => void} [onclose]
  *  @returns {{ book: TypesetBook, close: () => void }} */
 export function open({ name, ...attrs } = {}, onclose) {
-  // (in a script's first lines, before the elements are defined)
+  // The elements are defined in a microtask (typeset.js), so a script may call this before that.
   define('typeset-book', TypesetBook);
   const book = /** @type {TypesetBook} */ (document.createElement('typeset-book'));
   for (const [k, v] of Object.entries(attrs))
@@ -33,7 +32,7 @@ export function open({ name, ...attrs } = {}, onclose) {
     onclose?.();
   };
   book.expand();
-  // (a book that was open has closed by now, and given the focus back)
+  // expand() has closed any other book that filled the window, which returned the focus.
   focus = /** @type {HTMLElement | null} */ (document.activeElement);
   return { book, close: () => book.collapse() };
 }
@@ -43,15 +42,15 @@ export class TypesetOpen extends Base {
 
   constructor() {
     super();
-    /** the book while it is open, and how to close it
+    /** The result of `open` while the book is open.
      *  @type {{ book: TypesetBook, close: () => void } | null} */
     this.opened = null;
-    /** its EPUB's own cover
+    /** The cover read from the EPUB file.
      *  @type {Promise<string | null> | undefined} */
     this.cover = undefined;
-    /** the label it gave itself */
+    /** The aria-label set by `show`. One set by the page is not replaced. */
     this.label = '';
-    /** an attribute has changed, and `show` is to follow */
+    /** An attribute has changed, and `show` is queued as a microtask. */
     this.due = false;
     this.root = this.attachShadow({ mode: 'open' });
     this.root.innerHTML = `<style>
@@ -61,22 +60,22 @@ export class TypesetOpen extends Base {
       .cover[hidden] { display: none; }
       ${COVER}
     </style><slot></slot><button class="cover" part="cover"><span class="c"></span></button>`;
-    // (not the slot's own fallback: the white space of a tag closed on the next line fills it)
+    // The cover is not the slot's fallback content, because white space between the tags would
+    // replace it.
     const slot = /** @type {HTMLSlotElement} */ (this.root.querySelector('slot')),
       cover = /** @type {HTMLButtonElement} */ (this.root.querySelector('.cover'));
     slot.onslotchange = () => {
       cover.hidden = slot.assignedNodes().some(n => n instanceof Element || n.textContent?.trim());
     };
     this.addEventListener('click', e => {
-      // (a link opens the book in place of going where it leads, unless asked for a tab or a
-      // window of its own)
+      // A link inside the element opens the book, unless it is opened in a new tab or window.
       if (/** @type {Element} */ (e.target).closest('a[href]')) {
         if (e.ctrlKey || e.metaKey || e.shiftKey || !this.getAttribute('src')) return;
         e.preventDefault();
       }
       this.open();
     });
-    // (what it holds that cannot take the keyboard, a picture alone: the element takes it)
+    // If the content cannot be focused, as a picture, the element itself is (`show`).
     this.addEventListener('keydown', e => {
       if (e.target === this && (e.key === 'Enter' || e.key === ' ')) {
         e.preventDefault();
@@ -93,7 +92,7 @@ export class TypesetOpen extends Base {
     this.show();
   }
 
-  /** The cover and the label, from the attributes. */
+  /** Shows the cover, and sets the label, from the attributes. */
   show() {
     this.due = false;
     const title = this.getAttribute('title'),
@@ -135,7 +134,7 @@ export class TypesetOpen extends Base {
   disconnectedCallback() {
     this.letGo();
   }
-  /** The EPUB's own cover is not needed any more. */
+  /** Frees the cover read from the EPUB file. */
   letGo() {
     letGo(this.cover);
     this.cover = undefined;
@@ -146,7 +145,7 @@ export class TypesetOpen extends Base {
     /** @type {Record<string, string | true>} */
     const attrs = {};
     for (const k of [...BOOK, 'title']) if (this.hasAttribute(k)) attrs[k] = this.getAttribute(k) || true;
-    // (its src is not empty: above)
+    // `src` is not empty: it is checked above.
     attrs.src = new URL(/** @type {string} */ (attrs.src), document.baseURI).href;
     this.opened = open(attrs, () => {
       this.opened = null;

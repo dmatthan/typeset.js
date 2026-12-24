@@ -1,5 +1,5 @@
-/* volumen.page: its pages. Fonts are the reader's, from this site. Light
-   and dark follow the device. */
+/* The styles of the website's pages. The fonts are the reader's own files. Light and dark follow
+   the device. */
 @font-face {
   font-family: 'Literata';
   src: url('/fonts/Literata.ttf') format('truetype');
@@ -17,8 +17,7 @@
 
 :root {
   color-scheme: light dark;
-  /* a warm paper, as the reader's own: the book embedded on it takes it as its own
-     (paper="page") and reads as printed there */
+  /* The embedded book has the same background (paper="page"). */
   --bg: #f9f7f2;
   --surface: #f2efe7;
   --rule: #e2ddd2;
@@ -28,14 +27,13 @@
   --accent: #2f56a3;
   --btn: #1f1d1a;
   --btn-ink: #f9f7f2;
-  /* code's parts, quiet and each 4.5:1 or more on the code's ground, light and dark: tags
-     teal, attributes ochre, values sage, commands plum, punctuation the page's grey */
+  /* The colours of the parts of a code example (site.js): tags, attributes, values, commands and
+     punctuation. Each has a contrast of at least 4.5:1 with the background, light and dark. */
   --k-tag: #2e6a69;
   --k-attr: #8a5626;
   --k-str: #4c7140;
   --k-cmd: #7a4a7d;
-  /* the device's own serif for reading, its sans for the few controls, and the reader's
-     face (Literata) for the few headings */
+  /* The device's serif for text, its sans-serif for controls, and Literata for headings. */
   --text: ui-serif, 'New York', Charter, 'Iowan Old Style', Georgia, 'Noto Serif', serif;
   --serif: 'Literata', Georgia, serif;
   --sans: -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, sans-serif;
@@ -66,8 +64,7 @@ html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
-/* (17 on 26 everywhere: the line of the book embedded at the top, so the page and the
-   book share one rhythm) */
+/* The line height is 26px everywhere, and vertical spaces are multiples or halves of it. */
 body {
   margin: 0;
   background: var(--bg);
@@ -78,7 +75,7 @@ a {
   color: var(--accent);
   text-underline-offset: 0.18em;
 }
-/* (no word left alone on a paragraph's last line) */
+/* Avoids a last line with a single word. */
 p,
 dd {
   text-wrap: pretty;
@@ -99,7 +96,7 @@ a:hover {
   padding-right: 24px;
 }
 
-/* header */
+/* Header */
 .top {
   display: flex;
   flex-wrap: wrap;
@@ -126,8 +123,7 @@ a:hover {
   font-size: 15px;
   color: var(--ink3);
 }
-/* (the name in capitals, small and spaced: all one height, so it sits level with its
-   pronunciation beside it, whose brackets hang below the line) */
+/* The name is in small, spaced capitals, so that it lines up with its pronunciation beside it. */
 .mark b {
   font: 560 17px/1.2 var(--serif);
   text-transform: uppercase;
@@ -137,7 +133,7 @@ a:hover {
   font: italic 400 15px/1.2 var(--serif);
   color: var(--ink3);
 }
-/* (the stress mark's own spacing is wide in Literata's italic) */
+/* The stress mark has wide spacing in Literata Italic. */
 .mark .st {
   margin: 0 -0.12em 0 -0.04em;
 }
@@ -155,17 +151,9 @@ a:hover {
   color: var(--ink);
 }
 
-/* the opening: the words, and beside them the reader itself, 493 by 650, in Book
-   (Literata): under 640 wide the reader sets a phone's type, 17 on 26, in one column;
-   493 is the least at which a mouse also gets its arrows at the sides (68 each, for the
-   arrow and half a gutter, leaving the narrowest measure it sets, 21 em, 357), so 650 is
-   its head and foot (130) and exactly 20 lines, so no part of a line is left over. Full
-   screen shows the rest of it. The words keep the book's lines: its first line is 70
-   into its box; the headline (two lines on 39, three of the book's) begins on its fourth,
-   3 lines (78) down, which sets the words' 14 lines in the middle of its 20; a line below
-   it the description runs level with the book's lines, 26 to a line. The gap is 4 lines;
-   the book's caption a line below it. Narrower, the two stack, and the book keeps its
-   width */
+/* The introduction, and beside it the demo book in a box of 493 by 650px. The padding above the
+   introduction places it near the middle of the box's height. In a window of up to 900px the two
+   are stacked. */
 .hero {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 493px;
@@ -254,7 +242,7 @@ h1 {
   }
 }
 
-/* sections */
+/* Sections */
 .part {
   border-top: 1px solid var(--rule);
 }
@@ -300,16 +288,15 @@ h3 {
   color: var(--ink2);
 }
 
-/* putting a book on a site */
+/* The steps to add a book to a site */
 .steps .num {
   margin-right: 0.6em;
   font-weight: 400;
   color: var(--ink3);
 }
-/* each step three rows (its heading, a line, then its code or options with their note),
-   shared with the steps beside it, so that the code starts level across them however
-   their lines wrap, and each note follows its own code; the options lowered to the code's
-   first line (its border and padding, and half the difference between their lines) */
+/* Each step takes three rows of the grid: the heading, the text, and the code or the options with a
+   note. The rows are shared with the steps beside it (subgrid), so that the code starts at the same
+   height in each. The padding of `.opts` lines its first line up with that of the code. */
 .steps > li {
   grid-row: span 3;
   display: grid;
@@ -325,7 +312,7 @@ h3 {
 .steps .code {
   margin: 0;
 }
-/* (in the grid, the code keeps its own height; in a column, its full width) */
+/* The code has its own height and not that of its grid row. */
 .way .code {
   margin: 0;
   align-self: start;
@@ -355,8 +342,8 @@ h3 {
   padding-top: 39px;
   border-top: 1px solid var(--rule);
 }
-/* each way three rows (its heading, its words, its code), shared with the way beside it, so
-   that their code starts level; the cover beside all three */
+/* Each way takes three rows, for the heading, the text and the code, which it shares with the way
+   beside it. The cover is beside all three. */
 .way {
   grid-row: span 3;
   display: grid;
@@ -372,10 +359,8 @@ h3 {
 .way > * {
   grid-column: -2 / -1;
 }
-/* the cover, and under it the page's own button opening the same book, as wide as the
-   cover and filling what is left of the rows beside it, so that its foot is the code's
-   (the rows, not it, set the height); a letterpress label, not an app's button: capitals
-   in the book's face, spaced, in a double rule */
+/* The cover, and under it a button that opens the same book. The button fills the height that is
+   left, so that it ends level with the code. */
 .way .opener {
   grid-column: 1;
   grid-row: 1 / -1;
@@ -404,8 +389,8 @@ h3 {
 .opener .btn:hover {
   background: var(--surface);
 }
-/* (one way to a row, each its own: the cover and its button beside the heading and words,
-   at the cover's width, the code under all of it; the shelf's three in a column) */
+/* One way to a row. The cover and its button are beside the heading and the text, and the code is
+   below them. */
 @media (max-width: 940px) {
   .way {
     grid-row: auto;
@@ -479,7 +464,7 @@ h3 {
 .k-p {
   color: var(--ink3);
 }
-/* a code block's copy button (site.js), in its corner, seen on hover or focus */
+/* The copy button of a code example (site.js), shown on hover and on focus. */
 .copy {
   position: absolute;
   top: 6px;
@@ -509,7 +494,7 @@ dl code {
   font: 0.86em var(--mono);
 }
 
-/* footer */
+/* Footer */
 .foot {
   border-top: 1px solid var(--rule);
 }
@@ -530,7 +515,7 @@ dl code {
   color: var(--ink);
 }
 
-/* the guide and the privacy page */
+/* The guide and the privacy page */
 .prose {
   max-width: 680px;
   padding-top: 39px;
@@ -558,7 +543,7 @@ dl code {
   font-weight: 600;
   color: var(--ink);
 }
-/* (all of a line seen, clear of the button that copies it) */
+/* The padding keeps the text clear of the copy button. */
 .prose .code {
   margin: 0 0 26px;
   padding-right: 76px;
