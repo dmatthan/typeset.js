@@ -154,8 +154,10 @@ export interface NoteAnchor {
   s: number;
   e: number;
   quote: string;
-  prefix: string;
-  suffix: string;
+  /** The text before and after the quote. Empty at the edge of a paragraph, and absent if it is not
+   *  known, as for a highlight that the page gives only as text. */
+  prefix?: string;
+  suffix?: string;
   pos?: number;
 }
 /** Where it is now. `same`: unmoved; `moved`: the same words elsewhere; `changed`: the

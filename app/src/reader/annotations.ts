@@ -59,7 +59,7 @@ export interface Stretch {
 const CONTEXT = 32;
 /** An anchor for [s, e) of a block's text `t`: the text and its context, by which it is found again
  *  in another version of the book. */
-export const anchorOver = (t: string, key: string, s: number, e: number): NoteAnchor => ({
+export const anchorOver = (t: string, key: string, s: number, e: number) => ({
   key,
   s,
   e,
@@ -71,7 +71,10 @@ export const anchorOver = (t: string, key: string, s: number, e: number): NoteAn
 /** Whether an anchor's text, and the context stored with it, are where they were in a block whose
  *  text is `t`. If not, `Core.place` looks for them. */
 export const unmoved = (t: string | undefined, a: NoteAnchor) =>
-  t !== undefined && t.slice(a.s, a.e) === a.quote && t.slice(0, a.s).endsWith(a.prefix) && t.startsWith(a.suffix, a.e);
+  t !== undefined &&
+  t.slice(a.s, a.e) === a.quote &&
+  t.slice(0, a.s).endsWith(a.prefix ?? '') &&
+  t.startsWith(a.suffix ?? '', a.e);
 
 export class Annotations {
   list: Annotation[] = [];

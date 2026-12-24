@@ -247,6 +247,20 @@ test("highlights: what is selected is told, and highlighted, changed, listed, go
   await expect(f.locator('.col mark')).toHaveCount(0);
 });
 
+test('in a Markdown book, places and highlights have no CFI', async ({ page: p }) => {
+  await hostPage(p, '<typeset-book style="height: 560px"></typeset-book>');
+  await p.evaluate(() => {
+    const file = new Blob(['# One\n\nThe first words.\n\n# Two\n\nThe second words.']);
+    (document.querySelector('typeset-book') as any).load(file, 'notes.md');
+  });
+  await ready(p);
+  await call(p, 'goTo', { chapter: 2 });
+  await expect.poll(() => where(p)).toMatchObject({ title: 'Two', cfi: null });
+  // A short text without `before` and `after` is found if it occurs once in the book.
+  const [kept]: any = await call(p, 'setHighlights', [{ text: 'second words' }]);
+  expect(kept).toMatchObject({ text: 'second words', title: 'Two', before: 'The ', after: '.', cfi: null });
+});
+
 test('highlights the page kept are put back, by their CFIs or their words, and one pressed is told', async ({
   page: p,
 }) => {
@@ -293,9 +307,11 @@ test('highlights the page kept are put back, by their CFIs or their words, and o
   await expect(dot).toBeInViewport();
   await dot.click();
   await expect.poll(() => heardOf(p, 'press')).toEqual([made[0], made[1]]);
-  const { at } = (await heardOf(p, 'progress')).at(-1);
+  // The event for the page of the second highlight comes 250 ms after the turn to it.
+  await expect.poll(() => where(p)).toMatchObject({ section: made[1].section });
+  const { at } = await where(p);
   await p.locator('typeset-book').evaluate((b: any) => b.next());
-  await expect.poll(async () => (await heardOf(p, 'progress')).at(-1).at).toBeGreaterThan(at);
+  await expect.poll(() => where(p).then(w => w.at)).toBeGreaterThan(at);
   // none
   expect(await call(p, 'setHighlights', [])).toEqual([]);
   await expect(marks).toHaveCount(0);
