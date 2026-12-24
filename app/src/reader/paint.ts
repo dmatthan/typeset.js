@@ -12,6 +12,13 @@ export function setVars(el: HTMLElement, vars: Vars) {
   for (const [k, v] of Object.entries(vars)) el.style.setProperty(k, v);
 }
 
+/** The optical sizes of text set at `px`, of its raised and lowered figures and of small capitals
+ *  made from its capitals: those the press measures them at (shape.rs, `opsz`). */
+export function optical(px: number): Vars {
+  const at = (v: number) => String(Math.min(144, Math.max(6, v)));
+  return { '--opsz': at(px), '--opsz-s': at(px * 0.7), '--opsz-sc': at(px * 0.78) };
+}
+
 /** The type the lines are set in, at a size: on the root (so calibration probes anywhere
  *  are set as the lines are), or on a probe measuring a look not yet the page's. */
 export function typeVars(L: Resolved, fs: number): Vars {
@@ -24,7 +31,7 @@ export function typeVars(L: Resolved, fs: number): Vars {
     '--wB-sc': String(L.bold + 30),
     '--ls': ((o.charSpacing / 100) * fs).toFixed(3) + 'px',
     '--ws': ((o.wordSpacing / 100) * fs).toFixed(3) + 'px',
-    '--opsz-sc': String(Math.min(144, Math.max(6, fs * 0.78))),
+    ...optical(fs),
     '--fvs': L.axes.map(([k, v]) => `"${k}" ${v}, `).join('') + '"wght" 400,',
   };
 }
@@ -42,8 +49,6 @@ export function geomVars(M: Metrics): Vars {
     '--y0': M.y0 + 'px',
     '--foot': M.foot + 'px',
     '--pad': M.pad + 'px',
-    '--opsz': String(Math.min(144, Math.max(6, M.fs))),
-    '--opsz-s': String(Math.min(144, Math.max(6, M.fs * 0.7))),
     '--fl': M.x0 - M.G / 2 + 'px',
     '--fr': M.x0 + M.focusW + M.G / 2 + 'px',
   };

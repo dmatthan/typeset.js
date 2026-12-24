@@ -500,6 +500,54 @@ test("Book sets a book in its own leading, as Apple's Original does; the other t
   await at(1.3);
 });
 
+test("a book's own head stays in its column and in the rows counted for it, on a phone, its bold words bold", async ({
+  page: p,
+}) => {
+  await p.setViewportSize({ width: 390, height: 760 });
+  const heads = [
+    'A <b>bold</b> title',
+    'Uncharacteristically-Constantinopolitanisationally',
+    'Donaudampfschifffahrtsgesellschaftskapitänswitwe',
+    '第一章 她是一个聪明的女子，从小就跟着父亲读书写字，后来又学会了',
+    'The suburb of Saffron Park—red and ragged as a cloud of sunset—at evening',
+  ];
+  const css = '<style>h1 { font-size: 2.2em; font-weight: normal; margin: 0; text-align: center }</style>';
+  const text = '<p>The suburb of Saffron Park lay on the sunset side of London.</p>'.repeat(5);
+  const pages = heads.map(h => `${css}<h1>${h}</h1>${text}`);
+  await openFile(p, { name: 'heads.epub', buffer: epubOf('Heads', '', pages) });
+  await laidOut(p);
+  for (const theme of ['book', 'open', 'clear']) {
+    await p.evaluate(async t => {
+      const v = (window as any).__typeset;
+      v.settings.theme = t;
+      await v.reader.settingsChanged();
+    }, theme);
+    for (let sec = 0; sec < heads.length; sec++) {
+      const head = await p.evaluate(sec => {
+        const r = (window as any).__typeset.reader,
+          col = r.strip.secStart[sec];
+        r.jump(col);
+        const el = document.querySelector(`.col[data-col="${col}"] .chead`)!,
+          line = el.querySelector('.hline')!,
+          band = el.getBoundingClientRect(),
+          text = document.createRange();
+        text.selectNodeContents(line);
+        const t = text.getBoundingClientRect(),
+          bold = el.querySelector('b');
+        return {
+          past: Math.max(band.left - t.left, t.right - band.right),
+          over: band.top - line.getBoundingClientRect().top,
+          bold: bold && /"wght" (\d+)$/.exec(getComputedStyle(bold).fontVariationSettings)![1],
+          wB: getComputedStyle(document.documentElement).getPropertyValue('--wB'),
+        };
+      }, sec);
+      expect(head.past, `${theme}: ${heads[sec]}, past the column`).toBeLessThan(1);
+      expect(head.over, `${theme}: ${heads[sec]}, over its rows`).toBeLessThan(1);
+      if (head.bold) expect(head.bold).toBe(head.wB);
+    }
+  }
+});
+
 test("a book's own head is set where the book sets it: a small press's at the column's start, a Gutenberg book's centred", async ({
   page: p,
 }) => {

@@ -7,12 +7,16 @@
 //! nothing is the reader's ⁂.
 use typeset_model::{Block, Book, Head, HeadLine, Kind, Section, SectionKind};
 use typeset_press::fill::{Params, SectionLayout};
-use typeset_press::shape::{Typeface, Typo};
+use typeset_press::shape::{self, Typeface, Typo};
 use typeset_press::{HEAD_LEADING, Press};
 
-fn press() -> Press {
+fn typeface() -> Typeface {
     let d = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/fonts/");
-    Press::new(Typeface::single(vec![std::fs::read(format!("{d}Literata.ttf")).unwrap()]).unwrap())
+    Typeface::single(vec![std::fs::read(format!("{d}Literata.ttf")).unwrap()]).unwrap()
+}
+
+fn press() -> Press {
+    Press::new(typeface())
 }
 
 fn block(key: u64, kind: Kind, text: &str) -> Block {
@@ -117,6 +121,45 @@ fn a_head_that_wraps_takes_more_rows() {
     let (narrow, _) = lay(Some(thursday()), 180.0);
     assert!(narrow.head_rows > wide.head_rows, "{} {}", narrow.head_rows, wide.head_rows);
     assert_eq!(first_row(&narrow), narrow.head_rows);
+}
+
+/// The rows of a head of one line in the text's size, with no space around it, in `typo`.
+fn rows_of_head(text: &str, measure: f32, typo: Typo) -> u32 {
+    let lines = vec![HeadLine { block: block(1, Kind::H, text), size: 1.0, align: 1 }];
+    let sec = Section {
+        kind: SectionKind::Chapter,
+        head: Some(Head { lines, above: 0.0, below: 0.0 }),
+        ..front(vec![block(2, Kind::P, "The suburb of Saffron Park.")])
+    };
+    let p = Params { typo, lh: typo.size * HEAD_LEADING, ..params(measure, 7) };
+    press().section(&book_of(sec), 0, &p, None).head_rows
+}
+
+#[test]
+fn a_head_breaks_wherever_its_text_may() {
+    let plain = Typo::plain(16.0, false);
+    // 30 characters an em wide, 20 to a line
+    assert_eq!(rows_of_head(&"聪明的女子".repeat(6), 320.0, plain), 2);
+    // a word wider than the measure
+    assert_eq!(rows_of_head(&"m".repeat(40), 320.0, plain), 2);
+    // the same after a word that fits: it begins on a line of its own
+    assert_eq!(rows_of_head(&format!("The {}", "m".repeat(40)), 320.0, plain), 3);
+    // after a dash
+    let one = "The suburb of Saffron Park—";
+    let wide = shape::Measurer::new(&typeface(), plain, "en").width(one, 0);
+    assert_eq!(rows_of_head(&one.repeat(2), wide * 1.5, plain), 2);
+}
+
+#[test]
+fn a_head_is_measured_in_the_type_it_is_drawn_in() {
+    // the regular weight without the text's spacing, whatever those of the text (reader.css)
+    let plain = Typo::plain(16.0, false);
+    let head = "The Two Poets of Saffron Park";
+    let measure = shape::Measurer::new(&typeface(), plain, "en").width(head, 0) + 1.0;
+    assert_eq!(rows_of_head(head, measure, plain), 1);
+    for text in [Typo { wght: 600.0, ..plain }, Typo { ls: 1.0, ..plain }, Typo { ws: 4.0, ..plain }] {
+        assert_eq!(rows_of_head(head, measure, text), 1, "{text:?}");
+    }
 }
 
 #[test]

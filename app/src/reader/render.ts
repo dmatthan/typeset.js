@@ -4,6 +4,7 @@ import { embedOpts } from '../core/embed';
 import { BlockKind, Style, type BlockData, type BookData } from '../core/types';
 import type { Metrics } from './geometry';
 import type { Piece } from './annotations';
+import { optical } from './paint';
 import { F, FIELDS, Flag, type Item, type Strip } from './strip';
 import { RICH } from './rich';
 
@@ -170,8 +171,11 @@ function rtl(b: { t: string }): boolean {
   return v;
 }
 
-/** The optical size the press measures a size at (shape.rs `opsz`). */
-const opsz = (px: number) => Math.min(144, Math.max(6, px));
+/** The optical sizes of text at a size of its own, as an element's style. */
+const opticalStyle = (px: number) =>
+  Object.entries(optical(px))
+    .map(([k, v]) => `;${k}:${v}`)
+    .join('');
 
 /** What a column's lines are drawn with: the strip, the geometry, a block's highlights and hits,
  *  the pictures' addresses. */
@@ -295,8 +299,7 @@ function textHTML({ flags, spaces, top, bi, b, x, avail, s, e }: Line, { M, high
   let style = `top:${top}px;left:${left.toFixed(2)}px;width:${avail.toFixed(2)}px${edges}`;
   // a table set smaller: its size, and optical sizes to match (as the press measures)
   const sized = flags & Flag.Sized ? spaces / 16 : 0;
-  if (sized)
-    style += `;font-size:${sized}px;--opsz:${opsz(sized)};--opsz-s:${opsz(sized * 0.7)};--opsz-sc:${opsz(sized * 0.78)}`;
+  if (sized) style += `;font-size:${sized}px${opticalStyle(sized)}`;
   const mark = flags & Flag.Bullet && b.m ? `<span class="bul" aria-hidden="true">${esc(b.m)}</span>` : '';
   const anns = highlightsOf?.(b.key);
   return (
@@ -317,7 +320,10 @@ function headHTML(book: BookData, si: number, M: Metrics, rows: number): string 
   if (h) {
     // (each line where the book sets it: the start, the middle, the end)
     const lines = h.lines
-      .map(l => `<div class="hline a${l.a}" style="--z:${l.z}">${inline(l.b, 0, l.b.t.length)}</div>`)
+      .map(
+        l =>
+          `<div class="hline a${l.a}" style="--z:${l.z}${opticalStyle(M.fs * l.z)}">${inline(l.b, 0, l.b.t.length)}</div>`,
+      )
       .join('');
     return `<header class="chead own" style="height:${rows * M.lh}px;padding-bottom:calc(var(--fs) * ${h.below})">${part}${lines}</header>`;
   }
