@@ -140,7 +140,7 @@ pub(crate) fn items(
                 if m.system_set(rc, spans.style_at(cs) & typeset_model::style::ITALIC != 0)
                     && !m.system_set(lc, sl & typeset_model::style::ITALIC != 0)
                 {
-                    out[gi].w += m.size * 0.05;
+                    out[gi].w += m.typo.size * 0.05;
                 }
             }
             push_word(&mut out, m, text, spans, (cs, ce), hyph, lang, sh.first.min(sh.rest));
@@ -171,7 +171,7 @@ pub(crate) fn items(
                 // and what follows it in that font, whose widths are unknowable here: allow for it
                 if m.system_set(lc, spans.style_at(ce - lc.len_utf8()) & typeset_model::style::ITALIC != 0) {
                     let i = out.len() - 1;
-                    out[i].w += m.size * 0.05;
+                    out[i].w += m.typo.size * 0.05;
                 }
             }
         } else if ce > cs {

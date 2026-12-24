@@ -2,7 +2,7 @@
 //! browser sizes a table's, each cell broken by the same line breaker as the text.
 
 use crate::brk::{Line, break_lines};
-use crate::fill::{PLine, Para, Params, flag, spans_with, spans_within};
+use crate::fill::{PLine, Para, Params, bare, flag, spans_with, spans_within};
 use crate::hyph::Patterns;
 use crate::items::{SOFT_HYPHEN, opportunities, syllable_cuts, unspaced};
 use crate::shape::Measurer;
@@ -21,7 +21,7 @@ pub(crate) fn set_table(m: &mut Measurer, b: &Block, bi: u32, p: &Params, lang: 
     let n = shape.cols.max(cells.iter().map(|c| c.col + c.span).max().unwrap_or(1)) as usize;
     let t = Table { b, bi, spans: &spans, cells: &cells, n, lang };
     let (gutter, bounds, mut small) = t.fit(m, p);
-    let sized = small.as_ref().map(|sm| (sm.size * 16.0) as u16);
+    let sized = small.as_ref().map(|sm| (sm.typo.size * 16.0) as u16);
     let m: &mut Measurer = match small.as_mut() {
         Some(sm) => sm,
         None => m,
@@ -29,7 +29,7 @@ pub(crate) fn set_table(m: &mut Measurer, b: &Block, bi: u32, p: &Params, lang: 
     // (so many columns that the gaps alone would fill the measure: half of it is theirs)
     let gutter = gutter.min(p.measure * 0.5 / t.gaps().max(1.0));
     let avail = p.measure - gutter * t.gaps();
-    let widths = widths(bounds, avail, m.size, gutter, n);
+    let widths = widths(bounds, avail, m.typo.size, gutter, n);
     t.rows(m, p, &widths, gutter, sized, shape.header_rows)
 }
 
@@ -235,7 +235,7 @@ impl Table<'_> {
         x: &[f32],
         gutter: f32,
     ) -> Vec<(f32, f32, Vec<Line>, usize)> {
-        let (em, n) = (m.size, self.n);
+        let (em, n) = (m.typo.size, self.n);
         let mut set = Vec::new();
         for &Cell { col: c, span, s, e, .. } in self.cells.iter().filter(|c| c.row == r) {
             let (c, span) = (c as usize, span as usize);
@@ -277,24 +277,12 @@ impl Table<'_> {
         table_w: f32,
         sized: Option<u16>,
     ) -> Vec<PLine> {
-        let bare = |x: f32, avail: f32, flags: u16| PLine {
-            col: 0,
-            row: 0,
-            block: self.bi,
-            s: 0,
-            e: 0,
-            x,
-            avail,
-            natural: 0.0,
-            spaces: 0,
-            flags,
-        };
         let mut lines = Vec::new();
         let height = set.iter().map(|c| c.2.len()).max().unwrap_or(0).max(1);
         for line in 0..height {
             let mut grid_row: Vec<PLine> = Vec::new();
             if line == 0 && r > 0 {
-                grid_row.push(bare(0.0, table_w, flag::RULE));
+                grid_row.push(bare(self.bi, 0.0, table_w, flag::RULE));
             }
             for (cx, w, cell, base) in set {
                 if let Some(l) = cell.get(line) {
@@ -320,7 +308,7 @@ impl Table<'_> {
             }
             // a grid row with no cell text in it still takes its row
             if grid_row.is_empty() {
-                grid_row.push(bare(0.0, 0.0, flag::CELL));
+                grid_row.push(bare(self.bi, 0.0, 0.0, flag::CELL));
             }
             for (j, mut pl) in grid_row.into_iter().enumerate() {
                 if j > 0 {
