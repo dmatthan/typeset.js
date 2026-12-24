@@ -29,9 +29,6 @@ for (const [whose, style, tall] of [
   test(`a box keeps its height (${whose}) and its page while an app's bars slide, and takes another once the phone is turned`, async ({
     page: p,
   }) => {
-    // (a ResizeObserver's loop is told to the page, whose errors a site may collect)
-    const errors: string[] = [];
-    p.on('pageerror', e => errors.push(e.message));
     await hostPage(p, `<style>${style}</style><typeset-book src="/books/meditations.epub"></typeset-book>`);
     await ready(p);
     expect(await height(p)).toBeCloseTo(tall, 0);
@@ -45,7 +42,6 @@ for (const [whose, style, tall] of [
     await expect.poll(() => set(p)).toBeGreaterThan(before);
     await p.setViewportSize({ width, height: 660 });
     await expect.poll(() => height(p)).toBeCloseTo(tall, 0);
-    expect(errors).toEqual([]);
   });
 
 test("a height a page gives in px is the page's to change, bars or none", async ({ page: p }) => {

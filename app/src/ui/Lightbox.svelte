@@ -11,7 +11,7 @@
   let { reader }: { reader: Reader } = $props();
   const { i, rect } = ui.lightbox!;
   // svelte-ignore state_referenced_locally
-  const [iw, ih, alt, mime] = reader.book!.images[i] ?? [1, 1, '', ''];
+  const [iw, ih, alt, mime] = reader.book.images[i] ?? [1, 1, '', ''];
   // a rich block (reader/rich.ts) is ink on transparent, shown on a card of paper; its
   // description is all its text, not a caption
   const rich = mime === RICH;

@@ -22,13 +22,13 @@
     resetOptions,
     resolve,
     deleteUserTheme,
-    exportTheme,
     FACES,
-    STOCK,
     typeOf,
     type Options,
     type Theme,
   } from '../reader/themes.svelte';
+  import { STOCK } from '../reader/palette';
+  import { exportTheme } from '../reader/themefile';
   import { loadPreviews, previewFace, previewFamily, previewsHere } from './previews.svelte';
   import { editor } from './editor.svelte';
   import { shell } from '../core/shell';

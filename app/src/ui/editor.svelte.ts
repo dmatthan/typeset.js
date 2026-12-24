@@ -1,5 +1,6 @@
 /** The theme being made or edited in the theme dialog. */
-import { optionsOf, STOCK, type Theme } from '../reader/themes.svelte';
+import { optionsOf, type Theme } from '../reader/themes.svelte';
+import { STOCK } from '../reader/palette';
 
 class Editor {
   draft = $state<Theme | null>(null);

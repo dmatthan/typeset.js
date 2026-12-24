@@ -2,7 +2,7 @@
  *  core/embed.ts), for an interface of its own: the reader's own finding and highlights, shown
  *  the page's way; and what the reader selects, told to it. */
 import { tellPage } from '../core/embed';
-import type { BookData, NoteAnchor } from '../core/types';
+import type { NoteAnchor } from '../core/types';
 import { quoteOf, type Annotation } from './annotations';
 import type { Reader } from './reader.svelte';
 import { spans, unselect, type Sel } from './selection';
@@ -52,11 +52,11 @@ export class Asked {
   private choose(sel: Sel | null) {
     if (!sel && !this.chosen) return;
     this.chosen = sel;
-    const book = this.r.book;
-    if (sel && book) void this.tell(sel, book);
+    if (sel) void this.tell(sel);
     else tellPage('select', { text: '', ...NOWHERE, cfi: null });
   }
-  private async tell(sel: Sel, book: BookData) {
+  private async tell(sel: Sel) {
+    const { book } = this.r;
     const parts = [...spans(book, sel)].map(({ s, b, from, to }) => ({
       key: book.sections[s].blocks[b].key,
       from,
@@ -92,7 +92,7 @@ export class Asked {
    *  by its number (from 1), its words and where it is. Nothing asked for puts the marks away. */
   private async find(query: string) {
     const { finder } = this.r,
-      book = this.r.book!;
+      { book } = this.r;
     finder.query = query;
     await finder.run();
     return {
@@ -106,14 +106,14 @@ export class Asked {
   /** The reader's highlights in the book, in its order; then those whose words it no longer has,
    *  which are nowhere in it: a page that keeps the list must not lose them. */
   highlights() {
-    const all = this.r.ownNotes?.ordered() ?? [];
+    const all = this.r.ownNotes.ordered();
     return this.shown([...all.filter(a => !a.lost), ...all.filter(a => a.lost)]);
   }
   private async shown(all: Annotation[]): Promise<Shown[]> {
-    const { book, core } = this.r;
+    const { book, core, ownNotes } = this.r;
     const cfis = await cfisOf(
       core,
-      book!,
+      book,
       all.map(({ ranges }) => {
         const [from, to] = [ranges[0], ranges[ranges.length - 1]];
         return [
@@ -129,12 +129,12 @@ export class Asked {
       after: a.ranges[a.ranges.length - 1].suffix,
       note: a.note,
       color: COLOURS[a.color - 1] ?? COLOURS[0],
-      ...(a.lost ? NOWHERE : partOf(book!, this.r.ownNotes!.sections(a)[0])),
+      ...(a.lost ? NOWHERE : partOf(book, ownNotes.sections(a)[0])),
       cfi: a.lost ? null : cfis[i],
     }));
   }
   private async one(id: string) {
-    const a = this.r.ownNotes?.list.find(x => x.id === id);
+    const a = this.r.ownNotes.list.find(x => x.id === id);
     return a ? (await this.shown([a]))[0] : null;
   }
 
@@ -158,7 +158,7 @@ export class Asked {
   }
   /** These highlights and no others, as the page kept them, each found again if it can be. */
   private async set(given: Partial<Shown>[]) {
-    const own = this.r.ownNotes!;
+    const own = this.r.ownNotes;
     const now = Date.now();
     const all: Annotation[] = [];
     for (const [i, g] of given.entries()) {
@@ -180,16 +180,15 @@ export class Asked {
   /** What a highlight the page gives covers: where its CFI leads, if its words are there (or it
    *  says none); otherwise its words, to be looked for from there. */
   private async ranges(g: Partial<Shown>): Promise<NoteAnchor[]> {
-    const book = this.r.book!;
+    const { book, strip, ownNotes } = this.r;
     const [from, to] = (g.cfi && (await this.r.core.findCfi(book.id, g.cfi).catch(() => null))) || [];
     const text = g.text?.trim();
-    const { keyIndex } = this.r.strip!;
-    const start = from && keyIndex.get(from.key),
-      end = to && keyIndex.get(to.key);
+    const start = from && strip.keyIndex.get(from.key),
+      end = to && strip.keyIndex.get(to.key);
     if (start && end) {
       const there = [...spans(book, { a: [...start, from.off], z: [...end, to.off] })]
         .filter(x => x.to > x.from)
-        .map(({ s, b, from, to }) => this.r.ownNotes!.range(book.sections[s].blocks[b].key, from, to));
+        .map(({ s, b, from, to }) => ownNotes.range(book.sections[s].blocks[b].key, from, to));
       if (there.length && (!text || text === quoteOf({ ranges: there }))) return there;
     }
     const words = (text ?? '').split('\n\n').filter(Boolean);
@@ -205,12 +204,12 @@ export class Asked {
 
   /** To a highlight, if it is not in view. */
   goTo(id: string) {
-    const at = this.r.ownNotes?.list.find(a => a.id === id && !a.lost)?.ranges[0];
+    const at = this.r.ownNotes.list.find(a => a.id === id && !a.lost)?.ranges[0];
     if (at) this.show({ key: at.key, off: at.s });
   }
   /** To a place, if it is not in view. */
   show(at: Anchor) {
-    const col = this.r.strip!.resolve(at);
+    const col = this.r.strip.resolve(at);
     if (!this.r.focusCols().includes(col)) void this.r.travelTo(col, false);
   }
 }

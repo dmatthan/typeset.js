@@ -11,7 +11,7 @@ export class BookImages {
 
   constructor(
     private core: Core,
-    private book: () => BookData | null,
+    private book: () => BookData,
   ) {}
 
   private async richOf(book: BookData, i: number): Promise<string> {
@@ -41,11 +41,11 @@ export class BookImages {
   /** Image `i`'s URL if known; otherwise it is asked for, and set on the page's images
    *  when it arrives. */
   src = (i: number): string => {
-    const book = this.book();
-    if (i < 0 || !book) return '';
+    if (i < 0) return '';
     const hit = this.urls.get(i);
     if (hit !== undefined) return hit;
-    const im = book.images[i];
+    const book = this.book(),
+      im = book.images[i];
     const u =
       im?.[3] === RICH
         ? this.richOf(book, i).then(t => richURL(t, im[0] || 600, im[1] || 400))

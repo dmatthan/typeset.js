@@ -135,6 +135,8 @@ for (const { size, use, axe, books } of SIZES)
       // the highlight's own menu: its colours and its actions in one row, on any phone but the
       // narrowest (a 320 one wraps)
       const mark = p.locator('.col mark.hl[data-a]').first();
+      // (the bar came back as the note closed, and the foot's numbers fade as it goes)
+      await expect(p.locator('.bar')).toHaveClass(/away/);
       if (touch) await mark.tap();
       else await mark.click();
       await expect(p.getByRole('button', { name: 'Remove highlight' })).toBeVisible();
