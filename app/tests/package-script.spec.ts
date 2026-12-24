@@ -99,6 +99,44 @@ test('find: what is found, marked in the book and gone to; asked again, the last
   expect(gone).toMatch(/opened again/);
 });
 
+test('find gives the first 1000 matches and the number of all', async ({ page: p }) => {
+  await show(p);
+  const { total, results }: any = await call(p, 'find', 'the');
+  expect(total).toBeGreaterThan(1000);
+  expect(results).toHaveLength(1000);
+});
+
+test('before typeset-ready, methods that need an open book throw or reject', async ({ page: p }) => {
+  await hostPage(p, '<typeset-book style="height: 560px"></typeset-book>');
+  const said = await p.evaluate(async () => {
+    const b = document.querySelector('typeset-book') as any;
+    const of = async (run: () => unknown) => {
+      try {
+        const answer = run();
+        return answer instanceof Promise ? await answer.then(String, (e: Error) => `rejects: ${e.message}`) : 'nothing';
+      } catch (e) {
+        return `throws: ${(e as Error).message}`;
+      }
+    };
+    return [await of(() => b.next()), await of(() => b.goTo({ chapter: 2 })), await of(() => b.find('virtue'))];
+  });
+  const why = 'The book is not open yet: wait for typeset-ready.';
+  expect(said).toEqual([`throws: ${why}`, `throws: ${why}`, `rejects: ${why}`]);
+});
+
+test('with `chapters`, goTo and the events count from the first chapter shown', async ({ page: p }) => {
+  await show(p);
+  const [whole] = await heardOf(p, 'ready');
+  const title = (n: number) => whole.contents.find((c: any) => c.chapter === n).title;
+  await show(p, 'ui="none" chapters="3-4" start="2"');
+  const [part] = await heardOf(p, 'ready');
+  expect(part.chapters).toBe(2);
+  expect(part.contents.map((c: any) => c.title)).toEqual([title(3), title(4)]);
+  await expect.poll(() => where(p)).toMatchObject({ chapter: 2, title: title(4) });
+  await call(p, 'goTo', { chapter: 1 });
+  await expect.poll(() => where(p)).toMatchObject({ chapter: 1, title: title(3) });
+});
+
 test('a place kept as a CFI is come back to, whatever the type; a stretch by its beginning', async ({ page: p }) => {
   // the lines in view, less their spaces and hyphens, which go as the lines break
   const lines = () =>

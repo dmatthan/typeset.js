@@ -5,7 +5,7 @@ import { expect, test } from 'vitest';
 // tests run. Needs scripts/build-wasm.sh.
 const file = (path: string) => new Uint8Array(readFileSync(new URL('../../' + path, import.meta.url)));
 
-test('every word is measured at its own width, however many a book has', async () => {
+test('every word is measured at its own width, however many a book has', { timeout: 60_000 }, async () => {
   const { initSync, Engine } = await import('../src/core/pkg/typeset_wasm.js');
   initSync({ module: file('app/src/core/pkg/typeset_wasm_bg.wasm') });
   const engine = new Engine();

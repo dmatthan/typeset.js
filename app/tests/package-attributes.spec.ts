@@ -2,6 +2,7 @@
  *  reader starts from and may change. */
 import type { Page } from '@playwright/test';
 import { expect, test } from './base';
+import { epubOf } from './epub';
 import { heardOf, hostPage, place, ready } from './page';
 
 test.use({ motion: null });
@@ -196,6 +197,25 @@ test('what the reader changed stays theirs as the page changes it; a command aft
   await expect.poll(() => place(p)).toMatch(/IV/);
 });
 
+test('with off="links", a link out of the book does nothing', async ({ page: p }) => {
+  const text = '<p>See <a href="https://example.org/">the other site</a> for more.</p>';
+  const body = epubOf('Links', '', [`<h1>One</h1>${text}`]);
+  await p.route('**/books/links.epub', r => r.fulfill({ body }));
+  const press = async (off: string) => {
+    await hostPage(p, `<typeset-book src="/books/links.epub" start="1" off="${off}"></typeset-book>`);
+    await ready(p);
+    await frame(p).locator('.col').getByText('the other site').click();
+  };
+  await press('');
+  await expect(frame(p).getByRole('dialog', { name: 'Open this link' })).toBeVisible();
+  await press('links');
+  // (the dialog would be there within a frame or two)
+  await frame(p)
+    .locator('body')
+    .evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await expect(frame(p).getByRole('dialog')).toHaveCount(0);
+});
+
 test('a book opened from a shelf or over the page is set again with the element it came from', async ({ page: p }) => {
   await p.route('**/shelf.json', r => r.fulfill({ json: [{ title: 'Meditations', src: BOOK }] }));
   await hostPage(p, '<typeset-library src="/shelf.json" appearance="light"></typeset-library>');
@@ -214,11 +234,15 @@ test('a book opened from a shelf or over the page is set again with the element 
 });
 
 test('a shelf follows its src, and tells the page of a list it cannot read', async ({ page: p }) => {
-  await p.route('**/one.json', r => r.fulfill({ json: [{ title: 'Meditations', src: BOOK }] }));
+  const cover = '/books/cover.png';
+  await p.route('**/one.json', r => r.fulfill({ json: [{ title: 'Meditations', src: BOOK, cover }] }));
   await p.route('**/two.json', r => r.fulfill({ json: { books: [{ title: 'Tables', src: '/books/tables.epub' }] } }));
   await p.route('**/gone.json', r => r.fulfill({ status: 404, json: [] }));
   await hostPage(p, '<typeset-library src="/one.json"></typeset-library>');
   await expect(p.getByRole('button', { name: 'Meditations' })).toBeVisible();
+  const pictures = () =>
+    p.locator('typeset-library .c').evaluateAll(all => all.map(c => (c as HTMLElement).style.backgroundImage));
+  await expect.poll(async () => (await pictures()).join()).toContain(cover);
   const list = (src: string) =>
     p.evaluate(src => document.querySelector('typeset-library')!.setAttribute('src', src), src);
   await list('/two.json');

@@ -90,7 +90,7 @@ export const runhead = async (p: Page) => (await place(p)).replace(/^Page \d+ of
 export const turn = async (p: Page, key: string) => {
   const from = await cur(p);
   await p.keyboard.press(key);
-  await expect.poll(() => cur(p)).not.toBe(from);
+  await p.waitForFunction(from => (window as any).__typeset.reader.cur !== from, from);
   await settled(p);
 };
 
