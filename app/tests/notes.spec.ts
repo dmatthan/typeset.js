@@ -112,6 +112,36 @@ test('notes find their words again when the text has moved; notes whose words ar
   await expect(p.locator('mark.hl[data-a="gone"]')).toHaveCount(0);
 });
 
+test('a bookmark whose text is gone is not shown at other text, and a highlight whose text is back is shown again', async ({
+  page: p,
+}) => {
+  await openSample(p);
+  await toChapterOne(p);
+  await p.keyboard.press('b');
+  await p.keyboard.press('v');
+  await p.keyboard.press('h');
+  await p.keyboard.press('Escape');
+  // As another version of the book left them: the highlight was lost there, and a bookmark has the
+  // key of a paragraph that has other text now.
+  await p.evaluate(() => {
+    const { reader: r, kv } = (window as any).__typeset;
+    const [mark] = r.bookmarks.list;
+    const gone = { ...mark, id: 'gone', quote: 'Words that were never in this book at all', prefix: '', suffix: '' };
+    kv.set('bm.' + r.book.id, [mark, gone]);
+    kv.set(
+      'ann.' + r.book.id,
+      r.ownNotes.list.map((a: any) => ({ ...a, lost: true })),
+    );
+  });
+  await comeBack(p);
+  const now = await p.evaluate(() => {
+    const { bookmarks, ownNotes } = (window as any).__typeset.reader;
+    const ids = (list: any[]) => list.map(b => b.id);
+    return { all: ids(bookmarks.list), here: ids(bookmarks.here()), lost: ownNotes.list.map((a: any) => !!a.lost) };
+  });
+  expect(now).toEqual({ all: [expect.any(String), 'gone'], here: [now.all[0]], lost: [false] });
+});
+
 test("one's highlights are taken away as Markdown to read, and as Web Annotations for other tools", async ({
   page: p,
 }) => {

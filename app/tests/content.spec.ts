@@ -236,6 +236,35 @@ test('an image opens large and goes back; the keyboard can open it too', async (
   await p.keyboard.press('Escape');
 });
 
+test('an image opened before its file is read appears when it is, and is read again after an error', async ({
+  page: p,
+}) => {
+  await openFile(p, '../bench/fixtures/beagle.epub');
+  const k = await firstCol(p, 'figure.img');
+  await settled(p);
+  const figure = p.locator(`.col[data-col="${k}"] figure.img`).first();
+  // The first time that the image is read again, there is an error. The next time, it waits.
+  await figure.evaluate(async el => {
+    const { images } = (window as any).__typeset.reader;
+    const { imageURL } = images.core;
+    const error = Promise.reject(new Error('not read'));
+    images.urls.clear();
+    images.core.imageURL = () => error;
+    images.src(Number(el.dataset.i));
+    await error.catch(() => {});
+    images.core.imageURL = async (...of: unknown[]) => {
+      await new Promise(read => ((window as any).read = read));
+      return imageURL.apply(images.core, of);
+    };
+  });
+  await figure.click();
+  const image = p.locator('.lb img');
+  await expect(image).toBeVisible();
+  expect(await image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(0);
+  await p.evaluate(() => (window as any).read());
+  await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
+});
+
 test('rich blocks: a genealogy, a figure and a formula drawn as the publisher made them, measured once', async ({
   page: p,
 }) => {
