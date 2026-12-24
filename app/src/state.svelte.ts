@@ -1,69 +1,70 @@
-/** The reader's shared state: what is on the screen (the dialog, the contents, the
- *  selection's menu, a note or a picture over the page), and the toast. The reader and the
- *  interface's parts read and set it. */
+/** The shared state of the reader: the open book's title and page, what is shown over the page (a
+ *  dialog, the contents, a menu, a note, a picture), and the short messages (`toast`). Both
+ *  reader/ and ui/ read and set it. */
 import type { Sel } from './reader/selection';
 
-/** Which dialog is open, or null for none: one at a time. */
+/** The dialog that is open, or null. Only one can be open at a time. */
 export type DialogId = null | 'settings' | 'theme' | 'help' | 'note' | 'link';
 
-/** Reactive state the chrome reads. */
+/** Reactive state for the interface. */
 export const ui = $state({
-  /** The book is showing (not yet, while it is fetched and read). */
+  /** A book is displayed. False while it is fetched and imported. */
   open: false,
   title: '',
-  /** The open book's pages turn from right to left (`BookData.rtl`). */
+  /** The pages of the open book turn from right to left (`BookData.rtl`). */
   rtl: false,
-  /** The open book's language, said wherever its words are shown: for a screen reader's voice,
-   *  and a face's forms for it, with which the press measured them. */
+  /** The language of the open book. Every element that shows the book's words has it as its `lang`,
+   *  for the voice of a screen reader, and for the letterforms that the font has for the language,
+   *  which the engine also measures. */
   lang: 'en',
-  /** Where the reader is: the chapter (the book's title in one without chapters), and the
-   *  page (the first column in view) of how many. */
+  /** The current chapter (the book's title, if it has no chapters), the number of the first page in
+   *  view, and the number of pages. */
   runhead: '',
   page: 0,
   pages: 0,
   dialog: null as DialogId,
-  /** The contents and highlights are showing beside the text. */
+  /** The panel with the contents and highlights is open. */
   contents: false,
   toast: '',
   toastOn: false,
   busy: '',
-  /** Columns in focus right now. */
+  /** The number of columns in view. */
   cols: 1,
-  /** A phone-sized window: one column as a spread. */
+  /** The window is narrower than 640 px (`metrics`). The choice of columns is then not offered. */
   phone: false,
-  /** A touch screen (ui/touch.ts): gestures, not keys; controls sized for a finger. */
+  /** The device has a touch screen (ui/touch.ts). Gestures are described instead of keys, and
+   *  controls are larger. */
   touch: false,
-  /** The address a link out of the book goes to, asked about before it is opened. */
+  /** The URL of a link out of the book, while the link dialog asks whether to open it. */
   leaving: '',
-  /** The text being set again (a size, the window): the page's number is not shown until
-   *  the whole book's is known (a first pass counts the chapters before by estimate). */
+  /** The text is being laid out again. Until the whole book is laid out, the page number is an
+   *  estimate, so the interface keeps the last exact one. */
   settling: false,
-  /** Where a book on another site's page is (the page says; core/embed.ts): in its box on
-   *  the page, filling the page's window, or past it the screen (the browser's full screen,
-   *  the frame's own). */
+  /** Where the book is: in its box on the host page, filling the host page's window, or in the
+   *  browser's full screen. The host page reports the first two (core/embed.ts). */
   place: 'box' as 'box' | 'window' | 'screen',
-  /** In its box on a page around it (never a reader opened as a page of its own): what moves
-   *  up and down over it is the page's (`html.boxed` too, for the styles). */
+  /** The book is in its box on a host page. A vertical wheel or swipe then scrolls that page. The
+   *  styles use the class `boxed` on the root element. */
   boxed: false,
-  /** Bumps when a tap asks the reader's bar to show or hide (touch). */
+  /** Counts the taps that show or hide the bar (touch). */
   barToggle: 0,
-  /** Fewer columns than the reader chose, for want of room. */
+  /** The window is too narrow for the number of columns that the user chose. */
   colsReduced: false,
-  /** Bumps whenever the columns are composed again: a new measure, a setting, the whole
-   *  book's layout arriving (column counts become exact). */
+  /** Counts the times that the columns changed: after a new layout, and when the rest of the book
+   *  is laid out and the number of pages is exact. */
   layoutVersion: 0,
-  /** The menu offered on a selection or a highlight: what it is for, and the box it keeps
-   *  clear of (`x` its middle, `y` its top, `b` its bottom, in the stage's coordinates);
-   *  `finger`: a finger's (a selection, beside which the system shows a menu of its own, or
-   *  a highlight tapped), which goes in a band of the reader's own (Chip.svelte). */
+  /** The menu of a selection (`sel`) or of a highlight (`ann`, its id). The menu does not cover the
+   *  text that it is for: `x` is the middle of that text, `y` its top and `b` its bottom, in px in
+   *  the stage. `finger` is set if it was opened by touch, and the menu is then above or below the
+   *  text of the page (Chip.svelte). */
   chip: null as null | { x: number; y: number; b?: number; finger?: boolean; sel: Sel | null; ann: string | null },
-  /** The highlight whose note is open in the note dialog, by its id. */
+  /** The id of the highlight whose note is open in the note dialog. */
   noteFor: '',
-  /** A book note shown beside its marker: its index, and where (stage px). */
+  /** The book's note shown beside its marker: its index, and its place in the stage in px. */
   bookNote: null as null | { i: number; x: number; y: number; below: boolean },
-  /** An image shown large: its index and where it sits on the page (viewport px). */
+  /** The image shown large: its index, and its place on the page in px from the window's corner. */
   lightbox: null as null | { i: number; rect: DOMRect },
-  /** Bumps when annotations change (what lists them follows). */
+  /** Counts the changes to the highlights. */
   annVersion: 0,
 });
 

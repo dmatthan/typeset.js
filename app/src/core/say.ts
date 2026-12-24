@@ -1,5 +1,5 @@
-/** When, as a bookmark says it: "Today", "Yesterday", else the day ("12 Nov", and the
- *  year when it is not this one's), in the reader's own calendar. */
+/** The date of a bookmark: "Today", "Yesterday", or the day ("12 Nov"), with the year if it is not
+ *  the present one. The day is written in the language of the browser. */
 export function when(at: number, now = Date.now()): string {
   const day = (t: number) => {
     const d = new Date(t);

@@ -1,5 +1,5 @@
-/** The engine, in a Web Worker: WebAssembly, asked by message. It keeps nothing: a book it is
- *  asked about and does not have, it asks the page for (web.ts). */
+/** The engine (WebAssembly) in a Web Worker, which answers the calls of engine.ts. The worker
+ *  stores nothing: it requests a book that it does not have from the page. */
 /// <reference lib="webworker" />
 import init, { Engine, bookId, catchPanics, lastPanic, importerVersion } from './pkg/typeset_wasm.js';
 import wasmUrl from './pkg/typeset_wasm_bg.wasm?url';
@@ -17,8 +17,8 @@ const ready = (async () => {
   eng.setRuler(ruler);
 })();
 
-/** The typefaces a layout is measured with, each fetched the first time one asks for it; one that
- *  does not come fails that layout, and the next asks again. */
+/** The fonts that a layout is measured with. Each is fetched when it is first needed. If that
+ *  fails, the layout fails, and the next one fetches the font again. */
 const typefaces = (files: FontFile[]) => Promise.all(files.map(f => typeface(...f)));
 const loading = new Map<string, Promise<void>>();
 function typeface(name: string, file: string): Promise<void> {
@@ -37,8 +37,8 @@ function typeface(name: string, file: string): Promise<void> {
   }
   return p;
 }
-/** A book's hyphenation patterns, fetched the first time a layout of it asks; if they do
- *  not come, that layout goes without and the next asks again. */
+/** The hyphenation patterns for a book's language, fetched for its first layout. If that fails, the
+ *  text is laid out without them, and the next layout fetches them again. */
 const hyph = new Map<string, Promise<void>>();
 function patterns(id: string): Promise<void> {
   const code = eng.patternsWanted(id);
@@ -59,7 +59,7 @@ function patterns(id: string): Promise<void> {
   return p;
 }
 
-/** Thrown for a book the engine does not have: the page gives it, and asks again. */
+/** Thrown if the engine does not have a book. The page then sends the book and repeats the call. */
 class Lacking {
   constructor(readonly id: string) {}
 }
@@ -69,15 +69,15 @@ async function ensure(id: string) {
 }
 
 const ops = {
-  /** Reads a file (in a worker of its own, ended once it has given the book: see web.ts); one
-   *  whose book is among those it `has` is not read again, and its id is given. */
+  /** Imports a file. This runs in a worker of its own, which is ended afterwards (web.ts). If the
+   *  book is one of those in `has`, it is not imported, and only its id is returned. */
   async read(bytes: Uint8Array, name: string, chapters?: [number, number], has: string[] = []): Promise<Read | string> {
     await ready;
     if (has.length) {
       const known = bookId(bytes, ...(chapters ?? []));
       if (has.includes(known)) return known;
     }
-    // (an extract of some chapters, for a page: typeset.js)
+    // With `chapters`, the book is an extract of only those chapters.
     const id = chapters ? eng.import_chapters(bytes, name, chapters[0], chapters[1]) : eng.import(bytes, name);
     const images = Array.from({ length: eng.imageCount(id) }, (_, i) => {
       const bytes = eng.imageBytes(id, i),
@@ -92,13 +92,13 @@ const ops = {
   },
   async open(id: string) {
     await ensure(id);
-    // (ensure has put the book in the engine, or said it is gone)
+    // `ensure` has checked that the engine has the book.
     return eng.bookJson(id)!;
   },
   async layout(id: string, sections: number[], p: LayoutParams, files: FontFile[]) {
     await ensure(id);
     await Promise.all([typefaces(files), patterns(id)]);
-    // (a copy wasm-bindgen makes, on an ArrayBuffer of its own)
+    // wasm-bindgen returns a copy with an ArrayBuffer of its own, which can be transferred.
     return eng.layout(id, new Uint32Array(sections), JSON.stringify(p)).buffer as ArrayBuffer;
   },
   async find(id: string, query: string, limit: number) {
@@ -117,13 +117,13 @@ const ops = {
     await ensure(id);
     return JSON.parse(eng.findCfi(id, cfi) ?? 'null');
   },
-  /** Sizes the reader measured for rich blocks. */
+  /** Adds the measured sizes of rich blocks to the book, and returns the book to be saved. */
   async setImageSizes(id: string, flat: number[]) {
     await ensure(id);
     eng.setImageSizes(id, new Uint32Array(flat));
     return eng.save(id)!;
   },
-  /** A book removed: the engine's copy goes. */
+  /** Removes a book from the engine's memory. */
   async forget(id: string) {
     await ready;
     if (eng.has(id)) eng.forget(id);
@@ -133,13 +133,13 @@ const ops = {
     await typefaces(files);
     return [...eng.probe(JSON.stringify(p), texts)];
   },
-  /** What the engine holds (bench/memory.mjs). */
+  /** The size of the engine's memory, for bench/memory.mjs. */
   async memory() {
     await ready;
     return { wasm: wasm.memory.buffer.byteLength };
   },
-  /** (tests: the engine failing; an engine built for them has the fault, and only a
-   *  development build asks for it: nothing of it ships) */
+  /** Makes the engine fail, for the tests. Only an engine built with the test hooks has the
+   *  function, and only a development build calls it. */
   async faultForTest(overflow: boolean) {
     await ready;
     const fault = import.meta.env.DEV
@@ -154,13 +154,13 @@ const ops = {
 self.onmessage = async (e: MessageEvent) => {
   const { n, op, args } = e.data as { n: number; op: keyof WorkerOps; args: unknown[] };
   try {
-    // (the client sends what its `call`, typed by WorkerOps, lets it)
+    // The page sends only what `EngineWorker.call`, typed by `WorkerOps`, accepts.
     const value = await (ops[op] as (...a: unknown[]) => Promise<unknown>)(...args);
     (self as unknown as Worker).postMessage({ n, ok: true, value }, handed(op, value));
   } catch (err) {
     if (err instanceof Lacking) return (self as unknown as Worker).postMessage({ n, lacks: err.id });
     const f = fault(err);
-    // after a fault this instance is unusable: the page starts another (web.ts)
+    // After a fault this WebAssembly instance is unusable. The page starts another worker (web.ts).
     (self as unknown as Worker).postMessage({
       n,
       ok: false,
@@ -170,7 +170,7 @@ self.onmessage = async (e: MessageEvent) => {
   }
 };
 
-/** What of an answer is handed over rather than copied: its bytes. */
+/** The buffers of an answer that are transferred instead of copied. */
 function handed(op: keyof WorkerOps, value: unknown): Transferable[] {
   if (op === 'read' && typeof value !== 'string') {
     const { saved, images } = value as Read;
@@ -180,15 +180,15 @@ function handed(op: keyof WorkerOps, value: unknown): Transferable[] {
   return value instanceof Uint32Array || value instanceof Uint8Array ? [value.buffer as ArrayBuffer] : [];
 }
 
-/** A fault inside the engine (a Rust panic, or its stack or memory running out) stops the
- *  WebAssembly instance: says what it was, as plainly as it can be said. */
+/** The message for a fault that stops the WebAssembly instance: a Rust panic, or its stack or
+ *  memory running out. Null if the error is not such a fault. */
 function fault(err: unknown): string | null {
-  // (too many calls inside one another is an error of the browser's own, not of WebAssembly:
-  // Chrome and Safari call it a RangeError, Firefox an InternalError)
+  // Too deep a recursion is an error of the browser's own, not of WebAssembly. Chrome and Safari
+  // throw a RangeError, Firefox an InternalError.
   const e = err as Error;
   if (!(e instanceof WebAssembly.RuntimeError || e instanceof RangeError || e?.name === 'InternalError')) return null;
-  // Only a panic, which ends in an `unreachable`, left a message. A stack that ran out has
-  // written over the engine's memory: asked for one, it can take the page down.
+  // Only a panic, which ends in `unreachable`, leaves a message. When the stack runs out, it has
+  // overwritten the engine's memory, and asking the engine for a message can crash the page.
   const p = /unreachable/i.test(e.message) ? lastPanic() : '';
   const m = /panicked at (?:.*[\\/])?([^\\/:]+:\d+):\d+:\s*([\s\S]*)/.exec(p);
   if (m) return `The reader’s engine failed: ${m[2].trim()} (${m[1]}).`;

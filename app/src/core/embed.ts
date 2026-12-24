@@ -1,41 +1,55 @@
-/** The reader inside another site's page: `<folder>/embed.html#src=<address of a book>&…`
- *  (in the package's folder on that site), in a frame that typeset.js makes. One book,
- *  read in place: nothing added to the host page's history. The
- *  book comes from its own site, which must let other sites read it (CORS:
- *  `Access-Control-Allow-Origin`), and is imported again only when it changes. What the
- *  reader keeps (place, highlights) is in this frame's storage, which browsers keep apart
- *  for each site that embeds it, and only when the page asks (`remember`).
+/** The options and the messages that connect the reader to the page it is embedded in. typeset.js
+ *  opens the reader in an iframe, at `<folder>/embed.html#src=<URL of a book>&…`, where `<folder>`
+ *  is the package's folder on the site. The reader displays one book, and adds nothing to the host
+ *  page's history.
  *
- *  The page and the frame talk in messages `{ typeset: 1, type, … }` (PROTOCOL), each
- *  side to the other's origin only:
- *    frame → page   ready { title, chapters, contents }   progress { at: 0…1, page, pages,
- *                   section, chapter, title, cfi }   end   error { message }
- *                   select { text, section, chapter, title, cfi } (what the reader selects)
- *                   highlights { highlights } (as they change)   press { highlight, … } (one of them)
- *                   answer { id, value } or { id, error } (to an ask)
- *                   back (the reader's Back, where the page asked for one with no address)
- *                   expand (the page fills its window with the book)   close (its box again)
- *                   paper { paper } (the reader's, for the page's edges)
- *                   file (a book the page hands over: it is asked for)
- *    page → frame   goto { chapter } | goto { section } | goto { at } | goto { result }
- *                   goto { highlight } | goto { cfi }   turn { by: 1 or -1 }   ask { id, what, … } (reader/asked.ts)   theme { theme: id or typeset-theme/1 }
- *                   place { place } (where the book is now: box or window)
- *                   set { as } (how the book is set, changed: as in the address, `embedOptions`)
- *                   file { file } (the book, a Blob, where the address says one is given)
- *  The page names its origin in the address (`host`); without it the frame says nothing
- *  and takes no commands. */
+ *  A book on another site can be read only if that site allows it (CORS,
+ *  `Access-Control-Allow-Origin`). A book is imported again only when it has changed. The reading
+ *  position and the highlights are stored only if the page sets `remember`. They are in the
+ *  iframe's storage, which browsers keep separate for each site that embeds the reader.
+ *
+ *  The page and the frame exchange messages `{ typeset: 1, type, … }` (`PROTOCOL`), each addressed
+ *  to the other's origin only.
+ *
+ *  Frame to page:
+ *    ready { title, chapters, contents }
+ *    progress { at: 0…1, page, pages, section, chapter, title, cfi }
+ *    end                      the last page was reached for the first time
+ *    error { message }
+ *    select { text, section, chapter, title, cfi }     the user's selection
+ *    highlights { highlights }     sent when they change
+ *    press { highlight, … }   a highlight was clicked
+ *    answer { id, value } or { id, error }     the answer to an `ask`
+ *    back                     the Back button was clicked, and the page gave no URL for it
+ *    expand                   the book should fill the page's window
+ *    close                    the book should return to its box
+ *    paper { paper }          the paper's colour, for the edges of the page
+ *    file                     a request for the file that the page named
+ *
+ *  Page to frame:
+ *    goto { chapter }, { section }, { at }, { result }, { highlight } or { cfi }
+ *    turn { by: 1 or -1 }
+ *    ask { id, what, … }      a request that is answered (reader/asked.ts)
+ *    theme { theme }          the id of a theme, or a theme file (typeset-theme/1)
+ *    place { place }          where the book is now: `box` or `window`
+ *    set { as }               the changed options, written as in the URL (`embedOptions`)
+ *    file { file }            the file, as a Blob
+ *
+ *  The page gives its origin in the URL (`host`). Without it, the frame sends no messages and
+ *  accepts no commands. */
 
-/** The messages' version: raised when their meaning changes, so the two sides can tell. */
+/** The version of the messages. It is raised when their meaning changes. Each side ignores messages
+ *  of another version. */
 export const PROTOCOL = 1;
 
-/** How much of the reader's own interface shows around the text: all of it, the running
- *  head alone, or nothing (the page around it does the rest). */
+/** How much of the reader's interface is shown: all of it, the title and the page number, or
+ *  nothing. */
 export type Chrome = 'full' | 'minimal' | 'none';
-/** What the reader offers. An embedding page may turn any of the first six off (`off`);
- *  with less than the full interface (`ui`) all but links are off, Help and full screen
- *  too: what the page does not show, its reader does not open, by a key or any other way. */
+/** What the reader offers. The page can turn off each of the first six (`off`). If `ui` is not
+ *  `full`, everything except links is off. What is off has no button, and its keyboard shortcut
+ *  does nothing. */
 export interface Features {
-  /** the book's contents and the reader's highlights (M) */
+  /** the book's contents and the user's highlights (M) */
   contents: boolean;
   /** themes and type (S, Aa) */
   settings: boolean;
@@ -43,16 +57,16 @@ export interface Features {
   find: boolean;
   /** highlights and notes */
   highlights: boolean;
-  /** following the book's links out of it */
+  /** links that lead out of the book */
   links: boolean;
-  /** arrows at the foot, in its box on the page */
+  /** page arrows under the text, when the book is in its box */
   arrows: boolean;
-  /** the keys and gestures (?) */
+  /** the list of keys and gestures (?) */
   help: boolean;
   /** full screen (F) */
   fullscreen: boolean;
 }
-/** What `off` may name. */
+/** What `off` can turn off. */
 const OFF: readonly (keyof Features)[] = ['contents', 'settings', 'find', 'highlights', 'links', 'arrows'];
 const ALL: Features = {
   contents: true,
@@ -65,28 +79,27 @@ const ALL: Features = {
   fullscreen: true,
 };
 
-/** What the page asked for (typeset.js writes these into the address's fragment):
- *  the book (an absolute http(s) address), only some chapters, where it opens, how it is
- *  set, a theme, the paper (a colour,
- *  the page's own as typeset.js measured it), a way back (an address, or `history`: the page
- *  goes back its own way), a way on at the end, whether to remember the reader's place in
- *  this browser, how much interface, what is turned off, and the page's own origin. */
+/** The options that the page sets. typeset.js writes them into the fragment of the iframe's URL. */
 export interface EmbedOptions {
+  /** An http(s) URL. */
   src: string | null;
-  /** In its place, the name of a file the page has, and gives when asked (`file`). */
+  /** The name of a file that the page sends when asked (`file`), in place of `src`. */
   file?: string;
+  /** The first and the last chapter to import, if not the whole book. */
   chapters?: [number, number];
-  /** Where a book not read before opens: where its text begins, a chapter (from 1), or an
-   *  EPUB CFI; otherwise at its title page. */
+  /** Where a book opens that was not read before: a chapter's number from 1, an EPUB CFI, or `text`
+   *  for the first chapter. Without it, the book opens at its title page. */
   start?: string | number;
-  /** What the page sets the book in, in place of the reader's defaults and over any theme's
-   *  design: what a reader changes is a change from these, and theirs stays. */
+  /** `size` to `options` replace the reader's defaults, and `options` also those of the theme. What
+   *  the user changes takes precedence. */
   size?: number;
   columns?: 1 | 2 | 3;
   appearance?: 'light' | 'dark';
   options: { margins?: number; lineSpacing?: number; justify?: boolean };
   theme?: string;
+  /** #rrggbb. typeset.js converts other colours, and `page`, to this. */
   paper?: string;
+  /** The URL that the Back button opens, or `history` to send the message `back` to the page. */
   back?: string | 'history';
   endHref?: string;
   endLabel?: string;
@@ -94,11 +107,11 @@ export interface EmbedOptions {
   ui: Chrome;
   features: Features;
   host: string | null;
-  /** Where the book is as it opens (typeset.js says so again whenever that changes). */
+  /** Where the book is when it opens. The page sends `place` when that changes. */
   place: 'box' | 'window';
 }
 
-/** The values that are accepted, for a message: "a, b or c". */
+/** The accepted values, for a message: "a, b or c". */
 export const either = (all: readonly string[]) => `${all.slice(0, -1).join(', ')} or ${all.at(-1)}`;
 
 const warned = new Set<string>();
@@ -160,7 +173,7 @@ export function embedOptions(hash: string): EmbedOptions {
     size: number('size', -6, 6),
     columns: number('columns', 1, 3) as 1 | 2 | 3 | undefined,
     appearance: oneOf('appearance', 'light', 'dark'),
-    // (only what the page named: the rest is the theme's)
+    // Options that the page did not set are left to the theme.
     options: Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined)),
     theme: q.get('theme') ?? undefined,
     paper: read('paper', 'an opaque colour, or "page"', v => (/^#[0-9a-f]{6}$/i.test(v) ? v : undefined)),
@@ -175,12 +188,12 @@ export function embedOptions(hash: string): EmbedOptions {
   };
 }
 
-/** What the page asked for, from the address (none where there is no page: the unit tests). */
+/** The options in this page's URL. In the unit tests there is no `location`. */
 export const embedOpts = embedOptions(globalThis.location?.hash ?? '');
-/** What the reader offers here: what the page allows. */
+/** What the reader offers on this page. */
 export const features = embedOpts.features;
 
-/** Tells the page around the frame (only it: its origin, as it named it). */
+/** Sends a message to the host page, at the origin that it gave (`host`). */
 export function tellPage(
   type:
     | 'ready'
@@ -202,19 +215,18 @@ export function tellPage(
   window.parent.postMessage({ typeset: PROTOCOL, type, ...detail }, embedOpts.host);
 }
 
-/** The reader's way back. In a frame: what the page asked for (an address, opened in the
- *  page's own window; or its history, which the page goes back in its own way: `back`).
- *  Opened as a page of its own: where the reader came from. Otherwise none: inline, the
- *  page around the book is the way back. */
+/** What the Back button does, or null if there is none. In an iframe, it opens the URL that the
+ *  page gave as `back`, or with `history` sends a `back` message. If the reader is not in an
+ *  iframe, it goes back in the browser's history. */
 export function wayBack(): { href: string } | { go: () => void } | null {
   if (embedOpts.back && embedOpts.back !== 'history') return { href: embedOpts.back };
-  // (with no page around it to ask, its own history)
+  // Outside an iframe there is no page to send the message to.
   if (embedOpts.back === 'history') return { go: () => (window.parent === window ? history.back() : tellPage('back')) };
   if (window.parent === window && history.length > 1) return { go: () => history.back() };
   return null;
 }
 
-/** What the page may ask of the reader. */
+/** The commands that the page can send. */
 export type Command =
   | {
       type: 'goto';
@@ -231,8 +243,8 @@ export type Command =
   | { type: 'set'; as: string }
   | { type: 'place'; place: 'box' | 'window' };
 
-/** Whether a message is the page's: from the frame's own parent and its named origin only, in
- *  this version of the messages. */
+/** Whether a message comes from the host page: from the frame's parent, from the origin given as
+ *  `host`, and in this version of the messages. */
 export const fromPage = (e: MessageEvent) =>
   e.source === window.parent &&
   e.origin === embedOpts.host &&
@@ -240,7 +252,7 @@ export const fromPage = (e: MessageEvent) =>
   typeof e.data === 'object' &&
   e.data.typeset === PROTOCOL;
 
-/** Listens for the page's commands. */
+/** Calls `run` with each valid command from the page. */
 export function onCommand(run: (c: Command) => void) {
   if (!embedOpts.host) return;
   addEventListener('message', e => {
@@ -256,8 +268,8 @@ export function onCommand(run: (c: Command) => void) {
         typeof d.cfi === 'string' ||
         (typeof d.at === 'number' && d.at >= 0 && d.at <= 1))
     )
-      // (an entry of the contents, a match or a highlight, whole, is a place too: its chapter is
-      // null where it is in none)
+      // An object that the page got from the reader, such as an entry of the contents or a
+      // highlight, is a place too. Its chapter is null if it is in none.
       run({
         type: 'goto',
         chapter: d.chapter ?? undefined,
