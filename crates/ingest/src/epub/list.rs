@@ -1,14 +1,14 @@
-//! An EPUB's lists: the lists the walk is in, and what marks the item it is at, as a browser
-//! counts (HTML's `start`, `reversed`, `value` and `type`, the style sheets' `list-style`).
+//! Numbers the items of an EPUB's lists as a browser does, by HTML's `start`, `reversed`, `value`
+//! and `type` and by the `list-style` of the style sheets.
 
-use super::{ElementRef, css};
+use super::ElementRef;
 use crate::lists::{BULLET, DEEPEST, Marks, Numerals};
 use typeset_model::Item;
 
 #[derive(Default)]
 pub(super) struct Lists {
     open: Vec<List>,
-    /// What marks the item begun, until its first text takes it.
+    /// The marker of the newest item, until its first block uses it.
     marker: Option<String>,
 }
 
@@ -19,7 +19,8 @@ struct List {
 }
 
 impl Lists {
-    pub(super) fn begin(&mut self, e: &ElementRef) {
+    /// Begins a list, whose styles may give it markers (`styled`).
+    pub(super) fn begin(&mut self, e: &ElementRef, styled: Option<Marks>) {
         let number = |a: &str| e.attr(a).and_then(|v| v.trim().parse::<i32>().ok());
         let ordered = e.value().name() == "ol";
         let step = if ordered && e.attr("reversed").is_some() { -1 } else { 1 };
@@ -35,7 +36,7 @@ impl Lists {
         self.open.push(List {
             next: number("start").unwrap_or_else(|| if step < 0 { items() } else { 1 }),
             step,
-            marks: css::of(e).marks.unwrap_or(its_own),
+            marks: styled.unwrap_or(its_own),
         });
     }
 
@@ -43,21 +44,20 @@ impl Lists {
         self.open.pop();
     }
 
-    /// An item begun: how deep it is.
-    pub(super) fn item(&mut self, e: &ElementRef) -> u8 {
-        let said = css::of(e).marks;
+    /// Begins an item, whose own styles may give it a marker (`styled`). Returns its depth.
+    pub(super) fn item(&mut self, e: &ElementRef, styled: Option<Marks>) -> u8 {
         self.marker = Some(match self.open.last_mut() {
             Some(list) => {
                 let n = e.attr("value").and_then(|v| v.trim().parse().ok()).unwrap_or(list.next);
                 list.next = n.saturating_add(list.step);
-                said.unwrap_or(list.marks).of(n)
+                styled.unwrap_or(list.marks).of(n)
             }
             None => BULLET.into(),
         });
         (self.open.len().saturating_sub(1)).min(DEEPEST as usize) as u8
     }
 
-    /// The place of a block of the item: its first takes the marker.
+    /// The depth and marker of a block in the item. The first block has the marker.
     pub(super) fn place(&mut self, depth: u8) -> Item {
         Item { depth, marker: self.marker.take().unwrap_or_default() }
     }

@@ -1,4 +1,4 @@
-//! Links between the parts of an EPUB: notes found and made notes, references kept.
+//! Resolves the links inside an EPUB: which lead to notes, and which to other places in the text.
 use super::*;
 use crate::builder::add_style;
 use typeset_model::{Link, Note, Run, Target};
@@ -8,7 +8,7 @@ pub(super) fn notelike(e: &ElementRef) -> bool {
     let check = |e: &ElementRef| {
         let t = e.attr("epub:type").unwrap_or("");
         let r = e.attr("role").unwrap_or("");
-        // (a type may be several words; a reference is not a note)
+        // a type can be several words, of which `noteref` marks a reference, not a note
         t.split_whitespace().any(|t| t.contains("note") && t != "noteref")
             || r.contains("footnote")
             || r.contains("endnote")
@@ -31,18 +31,44 @@ pub(super) fn notelike(e: &ElementRef) -> bool {
     false
 }
 
-/// Where the link `a`, in the file at `path`, leads: "u|<address>" outside the book, else
-/// "<1 if marked a note reference>|<target path#id>|<its own path#id>".
-pub(super) fn link_of(a: &ElementRef, path: &str) -> Option<String> {
+/// Where a link leads, as its document says it.
+#[derive(Clone)]
+pub(super) enum LinkTo {
+    Web(String),
+    Place {
+        /// A document's path, or `path#id`.
+        to: String,
+        /// The `path#id` that a link back to this link has, if it has an id.
+        own: Option<String>,
+        /// Whether the link is marked as a reference to a note.
+        noteref: bool,
+    },
+}
+
+impl LinkTo {
+    /// The place in the book, if it leads to one.
+    pub(super) fn place(&self) -> Option<&str> {
+        match self {
+            LinkTo::Web(_) => None,
+            LinkTo::Place { to, .. } => Some(to),
+        }
+    }
+}
+
+/// The text of a block of an EPUB, with its links as they are in the document.
+pub(super) type Text = TextBuilder<LinkTo>;
+
+/// Where the link `a`, in the document at `path`, leads.
+pub(super) fn link_of(a: &ElementRef, path: &str) -> Option<LinkTo> {
     let href = a.attr("href")?;
     if href.contains("://") || href.starts_with("mailto:") {
-        return Some(format!("u|{href}"));
+        return Some(LinkTo::Web(href.into()));
     }
     let (file, frag) = split_href(href);
     let file = if file.is_empty() { path.to_string() } else { resolve(path, file) };
     let frag = frag.map(|f| format!("#{f}")).unwrap_or_default();
-    let own = own_id(a).map(|i| format!("{path}#{i}")).unwrap_or_default();
-    Some(format!("{}|{file}{frag}|{own}", u8::from(is_noteref(a))))
+    let own = own_id(a).map(|i| format!("{path}#{i}"));
+    Some(LinkTo::Place { to: file + &frag, own, noteref: is_noteref(a) })
 }
 
 /// The id a link back to the link `a` has: its own, that of an inline element holding only it,
@@ -64,17 +90,15 @@ fn is_noteref(e: &ElementRef) -> bool {
     e.attr("epub:type").is_some_and(|t| t.contains("noteref")) || e.attr("role") == Some("doc-noteref")
 }
 
-/// Turns the links found into notes and cross-references. A link is a note reference
-/// when it says so (EPUB 3 `noteref`), or when its text is a short marker ("12", "[3]",
-/// "*") and its target is a note: marked as one, or linking straight back to the
-/// reference (Gutenberg's "return"). A note's text runs from its target to the block that
-/// links back (at most a few blocks on). Everything else that lands in the book is a
-/// cross-reference; links to the web are kept as such.
-/// `read`: every block's key as read, those of headings and of pages left out among them: a
-/// link to one of these leads to the text after it.
+/// Gives the sections their links and returns the notes. A link refers to a note if it is marked so
+/// (EPUB 3 `noteref`), or if its text is a short marker ("12", "[3]", "*") and its target is marked
+/// as a note or links back to it. A note's text goes from the target to the block that links back,
+/// at most a few blocks on. Other links in the book are cross-references.
+///
+/// `read` has the keys of all blocks in the order they were read. Some are not in the sections any
+/// more, such as headings and title pages; a link to one leads to the text after it.
 pub(super) fn resolve_links(sections: &mut [Section], refs: &Refs, read: &[u64]) -> Vec<Note> {
-    // where every block is, in reading order (a chapter's head first, its lines by place;
-    // its text's blocks after them)
+    // where every block is, in reading order: the lines of a chapter's head, then its text
     let mut order: Vec<(usize, usize)> = Vec::new();
     let mut pos: HashMap<u64, usize> = HashMap::new();
     for (si, sec) in sections.iter().enumerate() {
@@ -89,13 +113,11 @@ pub(super) fn resolve_links(sections: &mut [Section], refs: &Refs, read: &[u64])
         next = pos.get(k).filter(|&&i| order[i].1 >= heads(&sections[order[i].0])).map(|_| *k).or(next);
         text_at.extend(next.map(|n| (*k, n)));
     }
-    // which blocks link to which ids (to find links back)
+    // which blocks link to a place, to find the links back
     let mut back: HashMap<&str, Vec<u64>> = HashMap::new();
     for (key, links) in &refs.links {
-        for (_, _, p) in links {
-            if let Some(t) = p.split('|').nth(1) {
-                back.entry(t).or_default().push(*key);
-            }
+        for place in links.iter().filter_map(|(_, _, to)| to.place()) {
+            back.entry(place).or_default().push(*key);
         }
     }
     let short = |label: &str| {
@@ -103,7 +125,7 @@ pub(super) fn resolve_links(sections: &mut [Section], refs: &Refs, read: &[u64])
         !l.is_empty() && l.chars().count() <= 4 && l.chars().all(|c| c.is_alphanumeric() || "*†‡§¶‖#".contains(c))
     };
     let mut notes: Vec<Note> = Vec::new();
-    // by target: the note, and where in `order` it is printed (nowhere: an empty range)
+    // the note at each target, and where in `order` it is printed, which can be an empty range
     let mut note_of: HashMap<&str, (u32, std::ops::Range<usize>)> = HashMap::new();
     // the blocks of each printed note, with the blocks its references are in
     let mut referred: HashSet<(u64, u64)> = HashSet::new();
@@ -113,22 +135,20 @@ pub(super) fn resolve_links(sections: &mut [Section], refs: &Refs, read: &[u64])
         let Some(raw) = refs.links.get(&b.key) else { continue };
         let mut links = Vec::new();
         let mut sup = Vec::new();
-        for (s, e, p) in raw {
-            let parts: Vec<&str> = p.splitn(3, '|').collect();
-            if parts[0] == "u" {
-                if typeset_model::outward(parts[1]) {
-                    links.push(Link { start: *s, end: *e, to: Target::Url(parts[1].to_string()) });
+        for (s, e, to) in raw {
+            let (target, own, explicit) = match to {
+                LinkTo::Place { to, own, noteref } => (to.as_str(), own.as_deref(), *noteref),
+                LinkTo::Web(url) => {
+                    if typeset_model::outward(url) {
+                        links.push(Link { start: *s, end: *e, to: Target::Url(url.clone()) });
+                    }
+                    continue;
                 }
-                continue;
-            }
-            let (explicit, target, own) = (parts[0] == "1", parts[1], parts.get(2).copied().unwrap_or(""));
+            };
             let label = b.text.get(*s as usize..*e as usize).unwrap_or("");
             // whether a link leads back here: to this reference, or to the block it is in
-            let leads_back = |p: &str| {
-                let to = p.split('|').nth(1).unwrap_or("");
-                !to.is_empty() && (to == own || refs.key_of(to) == Some(b.key))
-            };
-            // a note: printed nowhere (an aside), or printed in the book
+            let leads_back = |l: &LinkTo| l.place().is_some_and(|to| Some(to) == own || refs.key_of(to) == Some(b.key));
+            // the note, if it is one: either kept out of the text, or printed in the book
             let found = if let Some(n) = note_of.get(target) {
                 Some(n.clone())
             } else if let Some((text, runs, found)) = refs.asides.get(target).filter(|_| explicit || short(label)) {
@@ -140,12 +160,12 @@ pub(super) fn resolve_links(sections: &mut [Section], refs: &Refs, read: &[u64])
                 let start = pos.get(&tk).copied();
                 // the block within a few after the target that links back to this reference
                 let back_at = start.and_then(|st| {
-                    let from = back.get(own).filter(|_| !own.is_empty())?;
+                    let from = back.get(own?)?;
                     (st..(st + 8).min(order.len()))
                         .find(|&i| from.contains(&block(&sections[order[i].0], order[i].1).key))
                 });
                 let marked = refs.notelike(target);
-                // (a short link in a note to where it is referred to is the link back)
+                // a short link from a note to where it is referred to is its link back
                 let is_note =
                     explicit || (short(label) && !referred.contains(&(b.key, tk)) && (back_at.is_some() || marked));
                 if let Some(st) = start.filter(|_| is_note) {
@@ -193,12 +213,12 @@ fn set_links(b: &mut Block, links: Vec<Link>, raised: Vec<(u32, u32)>) {
     b.links = links;
 }
 
-/// The lines of a section's head.
+/// How many lines a section's head has.
 fn heads(sec: &Section) -> usize {
     sec.head.as_ref().map_or(0, |h| h.lines.len())
 }
 
-/// A section's block by its place, its head's lines counted before its text.
+/// The `i`th block of a section, counting the lines of its head before its text.
 fn block(sec: &Section, i: usize) -> &Block {
     match &sec.head {
         Some(h) if i < h.lines.len() => &h.lines[i].block,
@@ -217,14 +237,14 @@ fn block_mut(sec: &mut Section, i: usize) -> &mut Block {
 /// A note's text as it is collected from the blocks it is printed in.
 #[derive(Default)]
 struct Printed {
-    text: TextBuilder,
+    text: Text,
     /// The words of the links that led back to the reference, which are left out.
     back: Vec<String>,
 }
 
 impl Printed {
     /// Adds a block on a line of its own, without the links in it that lead back.
-    fn add(&mut self, text: &str, runs: &[Run], links: &[RawLink], leads_back: impl Fn(&str) -> bool) {
+    fn add(&mut self, text: &str, runs: &[Run], links: &[RawLink], leads_back: impl Fn(&LinkTo) -> bool) {
         if !self.text.is_empty() {
             self.text.newline();
         }
@@ -233,7 +253,7 @@ impl Printed {
             let (s, e) = (*s as usize, *e as usize);
             let Some(words) = text.get(s..e) else { continue };
             self.back.push(words.to_string());
-            // (with the brackets it is in)
+            // together with brackets around it
             let bracketed = text[..s].ends_with(['(', '[']) && text[e..].starts_with([')', ']']);
             skip.push(if bracketed { (s - 1, e + 1) } else { (s, e) });
         }
@@ -261,12 +281,12 @@ impl Printed {
     fn finish(self, label: &str) -> Note {
         let bare = |s: &str| s.trim().trim_matches(['[', ']', '(', ')']).to_string();
         let (mut text, mut runs) = self.text.finish();
-        // (a label that was itself the link back is gone already)
+        // a label that was itself the link back has been left out already
         let printed = Some(bare(label)).filter(|l| !self.back.iter().any(|b| bare(b) == *l)).unwrap_or_default();
         let mut rest = text.as_str();
         for strip in [&printed, "↩︎", "↩", ".", ")", "]", ":"] {
             rest = rest.trim_start();
-            // (a label is a word of its own: "3" is not the start of "3rd")
+            // a label has to be a whole word: "3" is not the start of "3rd"
             let whole = |r: &str| strip != printed || r.is_empty() || r.starts_with([' ', '.', ')', ']', '\n', '(']);
             rest = rest.strip_prefix(strip).filter(|r| whole(r)).unwrap_or(rest);
         }

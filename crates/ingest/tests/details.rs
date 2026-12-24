@@ -101,6 +101,18 @@ fn a_document_in_another_encoding_is_read_in_it() {
 }
 
 #[test]
+fn a_title_is_parted_from_its_subtitle_but_not_from_a_number() {
+    let told = |title: &str| {
+        let b = read(&book_of(title, "Ann Author", &[("One", "<p>Words of a chapter.</p>".into())], &[]));
+        (b.meta.title, b.meta.subtitle)
+    };
+    let pair = |title: &str, subtitle: &str| (title.to_string(), subtitle.to_string());
+    assert_eq!(told("Walden; Or, Life in the Woods"), pair("Walden", "Or, Life in the Woods"));
+    assert_eq!(told("Emma: A Novel"), pair("Emma", "A Novel"));
+    assert_eq!(told("2001: A Space Odyssey"), pair("2001: A Space Odyssey", ""));
+}
+
+#[test]
 fn an_empty_author_is_none() {
     let z = edited(&one(""), "content.opf", |s| {
         s.replace("<dc:creator>Ann Author</dc:creator>", "<dc:creator/><dc:date>2020-01-01</dc:date>")

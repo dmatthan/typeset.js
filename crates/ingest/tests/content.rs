@@ -52,6 +52,21 @@ fn images_and_figures() {
 }
 
 #[test]
+fn an_extract_has_the_chapters_asked_for_with_their_notes() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../site/public/sample.epub");
+    let whole = typeset_ingest::any(&std::fs::read(path).unwrap(), path).unwrap();
+    let mut part = whole.clone();
+    part.keep_chapters(2, 3).unwrap();
+    let labels: Vec<&str> = part.sections.iter().map(|s| &*s.label).collect();
+    assert_eq!(labels, ["Book II", "Book III"]);
+    let first = whole.sections.iter().position(|s| s.label == "Book II").unwrap();
+    assert_eq!(part.sections, whole.sections[first..first + 2]);
+    assert_eq!(part.notes, whole.notes, "the links to notes are places in this list");
+    assert!(refs(&part) > 10, "{}", refs(&part));
+    assert_eq!(part.keep_chapters(3, 4), Err("the book has no chapter 3".into()));
+}
+
+#[test]
 fn saved_books_round_trip_with_their_notes_and_links() {
     // (earlier releases' saved forms: typeset_model's own tests, `earlier`)
     let b = book("artofwar.epub");

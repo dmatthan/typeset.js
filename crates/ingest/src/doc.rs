@@ -1,12 +1,11 @@
-//! Manuscripts as writers keep them (Word, Markdown): a run of paragraphs, some of them
-//! headings, with footnotes. The importers (`docx/`, `markdown.rs`) produce a `Doc`;
-//! this turns it into a book: chapters from the headings, the rest as the EPUB importer
-//! would set it.
+//! Makes a book of a manuscript. The importers for Word (`docx/`) and Markdown (`markdown.rs`) read
+//! a file into a `Doc`, whose headings divide it into chapters here. Plain text (`text.rs`) finds
+//! its own chapters, and shares the rules for scene breaks, titles and long texts.
 
 use crate::builder::{TextBuilder, apply_lead_in};
-use crate::{Error, finish_book, fnv64, heads};
+use crate::{Error, block_key, finish_book, fnv64, heads};
 use std::collections::HashMap;
-use typeset_model::{Block, Image, Item, Kind, Link, Meta, Note, Section, SectionKind, TableShape, Target};
+use typeset_model::{Block, Book, Image, Item, Kind, Link, Meta, Note, Section, SectionKind, TableShape, Target};
 
 pub(crate) enum Para {
     /// A heading of this level (1 the highest; a document title is 0).
@@ -22,14 +21,14 @@ pub(crate) enum Para {
     Caption(TextBuilder),
     /// A picture, by its place in `Doc::images`.
     Image(u32),
-    /// The name links have for what comes next.
+    /// The name that links have for the next paragraph.
     Place(String),
     /// A scene break.
     Break,
 }
 
 impl Para {
-    /// A paragraph as a line of text, where there is room for no more (a table's cell, a note).
+    /// The paragraph as a line of text, for a table's cell or a note, which hold only text.
     pub fn into_line(self) -> Option<TextBuilder> {
         match self {
             Para::Heading(_, b) | Para::P(b) | Para::Quote(b) | Para::Caption(b) => Some(b),
@@ -46,8 +45,6 @@ impl Para {
 }
 
 /// A manuscript: what the file says about itself, its paragraphs, its footnotes, its pictures.
-/// A link's payload says where it leads: `n:<index>` a footnote (over its marker), `u:<address>`
-/// the web, `b:<name>` a place in the text (`Para::Place`).
 pub(crate) struct Doc {
     pub meta: Meta,
     pub paras: Vec<Para>,
@@ -55,65 +52,35 @@ pub(crate) struct Doc {
     pub images: Vec<Image>,
 }
 
-/// A paragraph that is a scene break as writers type one: asterisks, a hash, a tilde, a
-/// dinkus character, alone.
+/// Whether a paragraph is a scene break as writers type one: only asterisks, or up to 12 of the
+/// signs in use for it. A longer row of the others can be a line to write on.
 pub(crate) fn is_break(t: &str) -> bool {
-    let t = t.trim();
-    !t.is_empty()
-        && t.chars().count() <= 12
-        && t.chars().all(|c| {
-            c.is_whitespace()
-                || matches!(c, '*' | '#' | '~' | '⁂' | '•' | '·' | '◆' | '❦' | '§' | '+' | '-' | '_' | '=')
-        })
+    let signs = || t.chars().filter(|c| !c.is_whitespace());
+    let known = |c| matches!(c, '*' | '#' | '~' | '⁂' | '•' | '·' | '◆' | '❦' | '§' | '+' | '-' | '_' | '=');
+    signs().next().is_some() && (signs().all(|c| c == '*') || (signs().count() <= 12 && signs().all(known)))
+}
+
+/// Where a link to the place called `name` leads (`Para::Place`). It has a hash of the name until
+/// every block has its key, which `lead` then puts there.
+pub(crate) fn to_place(name: &str) -> Target {
+    Target::Block(fnv64(name.as_bytes()))
 }
 
 fn block(b: TextBuilder, kind: Kind, key: u64) -> Block {
     let (text, runs, links) = b.finish_with_links();
-    let mut blk = Block::new(key, kind, text, runs);
-    blk.links = links
-        .into_iter()
-        .filter_map(|(s, e, p)| {
-            let to = match p.split_once(':')? {
-                ("n", n) => Target::Note(n.parse().ok()?),
-                ("u", u) => Target::Url(u.to_string()),
-                // (by its name, till every block has its key: `lead`)
-                ("b", place) => Target::Block(fnv64(place.as_bytes())),
-                _ => return None,
-            };
-            Some(Link { start: s, end: e, to })
-        })
-        .collect();
-    blk
+    let links = links.into_iter().map(|(start, end, to)| Link { start, end, to }).collect();
+    Block { links, ..Block::new(key, kind, text, runs) }
 }
 
-pub(crate) fn assemble(source: &[u8], name: &str, mut doc: Doc) -> Result<crate::Book, Error> {
+pub(crate) fn assemble(source: &[u8], name: &str, mut doc: Doc) -> Result<Book, Error> {
     take_title(&mut doc, name);
     headings_as_text(&mut doc.paras);
     // chapters are the highest headings left; deeper ones are headings within them
     let chap = doc.paras.iter().filter_map(|p| if let Para::Heading(l, _) = p { Some(*l) } else { None }).min();
     let (mut sections, places) = chapters(doc.paras, chap, fnv64(name.as_bytes()), &doc.images);
     lead(&mut sections, &places);
-    for s in &mut sections {
-        trim_breaks(&mut s.blocks);
-    }
-    let mut sections = crate::parted(sections);
-    // a manuscript with no headings: parts of about 2,600 words, as plain text
-    if sections.len() == 1 && chap.is_none() {
-        let all: Vec<Block> = sections.drain(..).flat_map(|s| s.blocks).collect();
-        let long = all.iter().map(|b| typeset_model::words(&b.text)).sum::<usize>() > 5000;
-        sections = crate::parts(all, long);
-    }
-    if sections.is_empty() {
-        return Err(Error::Empty);
-    }
-    for s in &mut sections {
-        if s.kind == SectionKind::Chapter
-            && let Some(b) = s.blocks.iter_mut().find(|b| b.kind == Kind::P)
-        {
-            apply_lead_in(b);
-        }
-    }
-    let notes = doc
+    let mut book = finished(source, doc.meta, sections, chap.is_none())?;
+    book.notes = doc
         .notes
         .into_iter()
         .map(|(label, b)| {
@@ -121,15 +88,13 @@ pub(crate) fn assemble(source: &[u8], name: &str, mut doc: Doc) -> Result<crate:
             Note { label, text, runs, at: None }
         })
         .collect();
-    let mut book = finish_book(source, doc.meta, sections);
-    book.notes = notes;
     book.images = doc.images;
     Ok(book)
 }
 
-/// The document's title, taken out of its text: a heading of level 0, or a single highest
-/// heading before any text (where the file names none, it is the title; else the file's
-/// name). And English, where it names no language.
+/// Takes the document's title out of its text: a heading of level 0, or the only heading of the
+/// highest level if it is before any text. If the file's properties have no title, that is the
+/// book's, or else the file's name is. The language is English if the file names none.
 fn take_title(doc: &mut Doc, name: &str) {
     let levels: Vec<u8> =
         doc.paras.iter().filter_map(|p| if let Para::Heading(l, _) = p { Some(*l) } else { None }).collect();
@@ -154,17 +119,15 @@ fn take_title(doc: &mut Doc, name: &str) {
         }
     }
     if doc.meta.title.trim().is_empty() {
-        let stem = name.rsplit(['/', '\\']).next().unwrap_or(name);
-        let stem = stem.rsplit_once('.').map(|x| x.0).unwrap_or(stem);
-        doc.meta.title = stem.replace(['_'], " ");
+        doc.meta.title = title_of(name);
     }
     if doc.meta.lang.is_empty() {
         doc.meta.lang = "en".into();
     }
 }
 
-/// A document of headings only (every line styled "Title" or "Heading 1") is its
-/// headings, read as text: as chapters they would all be empty.
+/// Makes paragraphs of the headings of a document that has nothing else, as when every line is
+/// styled "Heading 1". As chapters they would all be empty.
 fn headings_as_text(paras: &mut [Para]) {
     if !paras.iter().any(|p| match p {
         Para::P(b) | Para::Quote(b) | Para::Item(b, _) | Para::Caption(b) => !b.is_empty(),
@@ -180,26 +143,18 @@ fn headings_as_text(paras: &mut [Para]) {
     }
 }
 
-/// The paragraphs as chapters: each heading of level `chap` starts one, text before the
-/// first an opening of its own; empty paragraphs go. Block keys from the file's (`file`)
-/// and each block's place. With them, the block at each place that has a name (by its hash).
+/// The paragraphs as chapters, and the key of the block at each `Para::Place`, by the hash of its
+/// name. Each heading of level `chap` starts a chapter, and the text before the first is a section
+/// of its own. Empty paragraphs are left out. Block keys are made from `file` and each block's
+/// place.
 fn chapters(paras: Vec<Para>, chap: Option<u8>, file: u64, images: &[Image]) -> (Vec<Section>, HashMap<u64, u64>) {
     let mut ord = 0u64;
     let mut key = || {
         ord += 1;
-        file ^ ord.wrapping_mul(0x9e3779b97f4a7c15)
+        block_key(file, ord)
     };
-    let section = |kind: SectionKind, label: String, num: String, title: String| Section {
-        kind,
-        part: String::new(),
-        label,
-        num,
-        title,
-        blocks: Vec::new(),
-        head: None,
-    };
-    // headings all in capitals are the manuscript's style, and are set in title case; one among
-    // others that are not ("FAQ") is as the writer meant it
+    // headings that are all in capitals are set in title case; one in capitals among others that
+    // are not, such as "FAQ", is kept as written
     let titles = paras.iter().filter_map(|p| match p {
         Para::Heading(l, b) if Some(*l) == chap => Some(b.text()),
         _ => None,
@@ -245,7 +200,6 @@ fn chapters(paras: Vec<Para>, chap: Option<u8>, file: u64, images: &[Image]) -> 
                 t
             }
             Para::Caption(b) => block(b, Kind::Center, key()),
-            // (its text: what it is described as)
             Para::Image(i) => {
                 let alt = images[i as usize].alt.clone();
                 Block { image: Some(i), ..Block::new(key(), Kind::Image, alt, vec![]) }
@@ -264,8 +218,8 @@ fn chapters(paras: Vec<Para>, chap: Option<u8>, file: u64, images: &[Image]) -> 
     (sections, places)
 }
 
-/// The links within the text, each to the block its place turned out to be; one to a place there
-/// is not is only its words.
+/// Points each link in the text at its block. A link whose target does not exist is removed and its
+/// text stays.
 fn lead(sections: &mut [Section], places: &HashMap<u64, u64>) {
     for b in sections.iter_mut().flat_map(|s| &mut s.blocks) {
         b.links.retain_mut(|l| match &mut l.to {
@@ -275,8 +229,94 @@ fn lead(sections: &mut [Section], places: &HashMap<u64, u64>) {
     }
 }
 
+/// A section without text: a chapter, or what comes before the first.
+pub(crate) fn section(kind: SectionKind, label: String, num: String, title: String) -> Section {
+    Section { kind, part: String::new(), label, num, title, blocks: Vec::new(), head: None }
+}
+
+/// The title of a book that has none in its text: its file's name without the extension. An
+/// underscore stands for a space, and so does a hyphen if the name has neither of the two.
+pub(crate) fn title_of(file_name: &str) -> String {
+    let name = file_name.rsplit(['/', '\\']).next().unwrap_or(file_name);
+    let name = name.rsplit_once('.').filter(|(_, extension)| !extension.contains(' ')).map_or(name, |(n, _)| n);
+    if name.contains([' ', '_']) { name.replace('_', " ") } else { name.replace('-', " ") }
+}
+
+/// A manuscript or a plain text as a book, from its sections in order. `whole` says that no
+/// headings divide it, in which case a long one is cut into parts.
+pub(crate) fn finished(source: &[u8], meta: Meta, mut sections: Vec<Section>, whole: bool) -> Result<Book, Error> {
+    for s in &mut sections {
+        trim_breaks(&mut s.blocks);
+    }
+    let mut sections = parted(sections);
+    if whole && let Some(only) = sections.pop() {
+        sections = in_parts(only);
+    }
+    if sections.is_empty() {
+        return Err(Error::Empty);
+    }
+    for s in sections.iter_mut().filter(|s| s.kind == SectionKind::Chapter) {
+        if let Some(b) = s.blocks.iter_mut().find(|b| b.kind == Kind::P) {
+            apply_lead_in(b);
+        }
+    }
+    Ok(finish_book(source, meta, sections))
+}
+
 /// Removes the scene breaks at the start and the end of a chapter, where they part nothing.
 pub(crate) fn trim_breaks(blocks: &mut Vec<Block>) {
     blocks.drain(..blocks.iter().take_while(|b| b.kind == Kind::Break).count());
     blocks.truncate(blocks.iter().rposition(|b| b.kind != Kind::Break).map_or(0, |last| last + 1));
+}
+
+/// Joins headings that have no text under them to the next chapter, as its part ("Part One", then
+/// "Chapter 1"). Trailing ones become the last lines of the text.
+fn parted(sections: Vec<Section>) -> Vec<Section> {
+    let mut out: Vec<Section> = Vec::new();
+    let mut part: Vec<String> = Vec::new();
+    let mut key = 0;
+    for mut s in sections {
+        if !s.blocks.is_empty() {
+            s.part = joined(&std::mem::take(&mut part));
+            key = s.blocks.last().map_or(key, |b| b.key);
+            out.push(s);
+        } else {
+            part.extend(Some(joined(&[s.label, s.title])).filter(|heading| !heading.is_empty()));
+        }
+    }
+    if let Some(last) = out.last_mut() {
+        for t in part {
+            key = fnv64(&key.to_le_bytes());
+            last.blocks.push(Block::new(key, Kind::H, t, vec![]));
+        }
+    }
+    out
+}
+
+/// Several names in one line, without the empty ones.
+fn joined(names: &[String]) -> String {
+    let names: Vec<&str> = names.iter().map(String::as_str).filter(|n| !n.is_empty()).collect();
+    names.join(" · ")
+}
+
+/// Cuts a text of more than 5,000 words into parts of about 2,600, called "Part 1", "Part 2"… Its
+/// heading, if it has one, is put over the first. No part starts with a scene break.
+fn in_parts(whole: Section) -> Vec<Section> {
+    let words = |b: &Block| typeset_model::words(&b.text);
+    if whole.blocks.iter().map(words).sum::<usize>() <= 5000 {
+        return vec![whole];
+    }
+    let mut out: Vec<Section> = Vec::new();
+    let mut n = 0;
+    for b in whole.blocks {
+        if out.is_empty() || (n > 2600 && b.kind != Kind::Break) {
+            let part = (out.len() + 1).to_string();
+            out.push(section(SectionKind::Chapter, format!("Part {part}"), part, String::new()));
+            n = 0;
+        }
+        n += words(&b);
+        out.last_mut().unwrap().blocks.push(b);
+    }
+    out[0].part = joined(&[whole.part, whole.label, whole.title]);
+    out
 }

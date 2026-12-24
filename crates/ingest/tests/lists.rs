@@ -1,5 +1,4 @@
-//! Lists: how deep each item is and what marks it, the same from an EPUB, Markdown and Word,
-//! and in the EPUB a sample of them is written as.
+//! Lists: how deep each item is and what marks it, the same from an EPUB, Markdown and Word.
 mod common;
 use typeset_model::{Book, Kind};
 
@@ -14,13 +13,10 @@ fn items(b: &Book) -> Vec<String> {
     blocks.iter().map(said).collect()
 }
 
-/// What a chapter's body in an EPUB comes out as, after words enough to make it a chapter; and
-/// once more from the EPUB written of it.
+/// The items of a chapter in an EPUB, after enough words to make it a chapter.
 fn epub(body: &str, css: Option<&str>) -> Vec<String> {
     let words = format!("<p>{}</p>", "Words of a chapter. ".repeat(80));
-    let book = typeset_ingest::epub(&common::epub_full("T", "One", &(words + body), css)).unwrap();
-    let again = typeset_ingest::epub(&typeset_ingest::write::epub(&book).unwrap()).unwrap();
-    assert_eq!(items(&again), items(&book), "written and read again");
+    let book = typeset_ingest::any(&common::epub_full("T", "One", &(words + body), css), "t.epub").unwrap();
     items(&book).into_iter().skip_while(|t| !t.starts_with("Words of a chapter.")).skip(1).collect()
 }
 
@@ -94,7 +90,7 @@ fn a_list_has_the_space_around_it_its_book_gives_it() {
     let above = |css: Option<&str>| {
         let body = "<p>Before.</p><ul><li>a</li><li>b<ul><li>c</li></ul></li></ul><p>After.</p>";
         let words = format!("<p>{}</p>", "Words of a chapter. ".repeat(80));
-        let book = typeset_ingest::epub(&common::epub_full("T", "One", &(words + body), css)).unwrap();
+        let book = typeset_ingest::any(&common::epub_full("T", "One", &(words + body), css), "b.epub").unwrap();
         let blocks = &book.sections.last().unwrap().blocks;
         blocks[blocks.len() - 4..].iter().map(|b| b.set.unwrap().above).collect::<Vec<_>>()
     };

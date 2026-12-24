@@ -100,7 +100,7 @@ fn notes(z: &mut Zip, walk: &mut Walk) -> Vec<(String, TextBuilder)> {
                     end: r.end.saturating_sub(lead),
                     style: r.style,
                 };
-                note.append(text.trim_start(), &runs.iter().map(less).collect::<Vec<_>>(), &[]);
+                note.append(text.trim_start(), &runs.iter().map(less).collect::<Vec<_>>(), vec![]);
             }
         }
     }

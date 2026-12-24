@@ -402,6 +402,7 @@ fn declarations(decls: &str) -> Vec<String> {
     decls.split(';').filter_map(|d| d.split_once(':').and_then(|(k, v)| declaration(k, v))).collect()
 }
 
+/// Text as it is written in XML, without the characters that XML does not allow, such as a bell.
 fn esc(s: &str, attr: bool) -> String {
     let mut o = String::with_capacity(s.len());
     for c in s.chars() {
@@ -411,7 +412,7 @@ fn esc(s: &str, attr: bool) -> String {
             '>' => o.push_str("&gt;"),
             '"' if attr => o.push_str("&quot;"),
             '\u{a0}' => o.push_str("&#160;"),
-            _ if crate::in_xml(c) => o.push(c),
+            '\t' | '\n' | '\r' | ' '..='\u{fffd}' | '\u{10000}'.. => o.push(c),
             _ => {}
         }
     }
@@ -492,7 +493,7 @@ fn write(n: NodeRef<Node>, out: &mut String, ns: &str) {
 /// The publisher's rules that apply inside `e`, made safe to draw on any paper: no
 /// faces, colours, backgrounds, positions fixed to the page or links out; a border's
 /// colour follows the ink.
-pub(crate) fn styles_for(e: &ElementRef, rules: &[(String, String)]) -> String {
+fn styles_for<'a>(e: &ElementRef, rules: impl IntoIterator<Item = &'a (String, String)>) -> String {
     let inside: Vec<ElementRef> = std::iter::once(*e).chain(e.descendent_elements()).collect();
     let mut out = String::new();
     for (sel, decls) in rules {
@@ -532,7 +533,7 @@ fn is_colour_name(w: &str) -> bool {
 }
 
 /// A rich block as stored: the element and its styles, in one XHTML fragment.
-pub(crate) fn fragment(e: &ElementRef, rules: &[(String, String)]) -> String {
+pub(crate) fn fragment<'a>(e: &ElementRef, rules: impl IntoIterator<Item = &'a (String, String)>) -> String {
     let css = styles_for(e, rules);
     format!("<div class=\"typeset-rich\"><style>{}</style>{}</div>", esc(&css, false).replace("&gt;", ">"), xhtml(e))
 }
@@ -578,6 +579,11 @@ mod tests {
             ],
         );
         assert_eq!(css, ".br { border-right: 1px solid currentColor }\n");
+    }
+
+    #[test]
+    fn characters_that_xml_does_not_allow_are_left_out() {
+        assert_eq!(esc("a\u{7}b\u{c} & \u{fffe}\u{1f600}\n", false), "ab &amp; \u{1f600}\n");
     }
 
     #[test]
