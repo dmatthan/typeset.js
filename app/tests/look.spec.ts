@@ -1,17 +1,15 @@
-/** The look: the themes, Aa and its Style, dark paper, high contrast, the colours read on
- *  whatever paper they are on. */
+/** Tests the appearance: the themes, the panel "Type and appearance" and its Style page, dark
+ *  paper, high contrast, and the contrast of the colours on each paper. */
 import { access } from './audit';
 import { expect, laidOut, openSample, test, toChapterOne } from './fixtures';
 
-test("the stock palette (what a theme file, a new theme or a page's paper takes from the default) and the highlights are the reader's own", async ({
-  page: p,
-}) => {
+test("the default theme's colours and highlights in palette.ts match tokens.css", async ({ page: p }) => {
   await openSample(p);
   const diff = await p.evaluate(async () => {
-    // (the module as the dev server serves it to the page)
+    // The dev server's module, the one that the reader has loaded.
     const at = '/src/reader/palette.ts';
     const { STOCK, HIGHLIGHTS } = await import(/* @vite-ignore */ at);
-    // (as painted: a browser may keep oklch() as it was written)
+    // Colours are compared as painted, because a browser may give back oklch() as it was written.
     const cx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
     const rgb = (c: string) => {
       cx.clearRect(0, 0, 1, 1);
@@ -37,7 +35,8 @@ test("the stock palette (what a theme file, a new theme or a page's paper takes 
         );
         if (x.some((v, i) => Math.abs(v - y[i]) > 1.5)) out.push(`${mode} ${k}: ${a} (tokens) against ${b} (STOCK)`);
       }
-      // the highlights, colour and how much of it (a theme's own are worked out from these)
+      // The colour and the opacity of each highlight. A theme's own highlights are computed from
+      // these.
       const rgba = (c: string) => {
         cx.clearRect(0, 0, 1, 1);
         cx.fillStyle = c;
@@ -55,9 +54,7 @@ test("the stock palette (what a theme file, a new theme or a page's paper takes 
   expect(diff).toEqual([]);
 });
 
-test("the reader's menus and dialogs take each theme's paper, softened, and its quieter inks read on them", async ({
-  page: p,
-}) => {
+test('in every theme the inks are readable on the paper, the menus and the dialogs', async ({ page: p }) => {
   await openSample(p);
   const out = await p.evaluate(async () => {
     const at = '/src/reader/themes.svelte.ts';
@@ -93,7 +90,8 @@ test("the reader's menus and dialogs take each theme's paper, softened, and its 
         v.settings.appearance = mode;
         v.reader.appearance.themeChanged();
         const paper = rgb('backgroundColor', 'var(--paper)');
-        // the text over each highlight, laid on the paper as the page lays it, reads
+        // The contrast of the text on each highlight, which lies over the paper as it does on the
+        // page.
         for (const h of ['--hl1', '--hl2', '--hl3', '--hl4']) {
           probe.style.backgroundColor = `var(${h})`;
           cx.fillStyle = `rgb(${paper.join(',')})`;
@@ -106,7 +104,8 @@ test("the reader's menus and dialogs take each theme's paper, softened, and its 
         }
         for (const bg of ['--paper', '--surface', '--dialog', '--ground']) {
           const ground = rgb('backgroundColor', `var(${bg})`);
-          // (its own: near the paper, not the default's)
+          // How far the background is from the theme's paper. A background of the default theme is
+          // far.
           seen.push(
             `${t.id} ${mode} ${bg} ${ground.map((x, i) => Math.abs(x - paper[i])).reduce((m, x) => Math.max(m, x), 0)}`,
           );
@@ -120,11 +119,11 @@ test("the reader's menus and dialogs take each theme's paper, softened, and its 
     return { found, far: seen.filter(s => +s.split(' ').pop()! > 24) };
   });
   expect(out.found).toEqual([]);
-  // every surface within a step of its paper: the theme's, softened
+  // Every background is close to its theme's paper.
   expect(out.far).toEqual([]);
 });
 
-test('dark paper, help, reset', async ({ page: p }) => {
+test('P changes the paper to dark and back, and ? lists the keys', async ({ page: p }) => {
   await openSample(p);
   await p.keyboard.press('s');
   await p.keyboard.press('p');
@@ -135,7 +134,7 @@ test('dark paper, help, reset', async ({ page: p }) => {
   await p.keyboard.press('Escape');
   await p.keyboard.press('?');
   await expect(p.getByRole('heading', { name: 'Keyboard shortcuts' })).toBeVisible();
-  // each row its keys, drawn as keys, and a few words: nothing to read through
+  // Each row has its keys, drawn as keys, and at most five words.
   const rows = await p.locator('.dialog .row').evaluateAll(rs =>
     rs.map(r => ({
       keys: [...r.querySelectorAll('.keys > *')].every(k => k.matches('kbd, .or, .to')),
@@ -145,12 +144,12 @@ test('dark paper, help, reset', async ({ page: p }) => {
   );
   expect(rows.length).toBeGreaterThan(20);
   expect(rows.filter(r => !r.keys || !r.caps || r.words > 5)).toEqual([]);
-  // the way from the keyboard to a note, a link or a picture in the text
+  // The list has the key that opens a note, a link or a picture in the text.
   await expect(p.locator('.dialog .row', { hasText: 'Open note, link or picture' })).toHaveCount(1);
   await expect(p.locator('.dialog p')).toHaveCount(0);
 });
 
-test('high contrast: what is chosen is ringed, the filled background gone', async ({ page: p, browserName }) => {
+test('in high contrast the chosen theme has an outline', async ({ page: p, browserName }) => {
   test.skip(browserName !== 'chromium', 'forced colours are emulated in Chromium');
   await p.emulateMedia({ forcedColors: 'active' });
   await openSample(p);
@@ -162,11 +161,9 @@ test('high contrast: what is chosen is ringed, the filled background gone', asyn
   expect(ring).toBe('solid');
 });
 
-test('a contents row under the pointer, or read, keeps its quieter words readable (4.5:1 on its tint)', async ({
-  page: p,
-}) => {
+test('a contents row keeps its contrast under the pointer and once its chapter is read', async ({ page: p }) => {
   await openSample(p);
-  // (a chapter read: its title in the quieter ink)
+  // The title of a chapter that has been read is in a paler ink.
   await toChapterOne(p);
   await p.evaluate(() => (window as any).__typeset.reader.go(20));
   await p.keyboard.press('m');
@@ -181,9 +178,7 @@ test('a contents row under the pointer, or read, keeps its quieter words readabl
   }
 });
 
-test("Style's sliders show their values, each a change from the theme's design, the design in the middle", async ({
-  page: p,
-}) => {
+test("Style's sliders show their values as changes from the theme's design", async ({ page: p }) => {
   await openSample(p);
   await p.keyboard.press('s');
   await p.getByRole('button', { name: /^Style/ }).click();
@@ -198,7 +193,8 @@ test("Style's sliders show their values, each a change from the theme's design, 
       };
     }),
   );
-  // what a reader reads at a glance; the spacings and margins at 0, the middle
+  // Line spacing shows its value. The spacings and the margins show 0%, at the middle of the
+  // slider.
   expect(sliders).toEqual([
     { label: 'Line spacing', shown: '1.30', mid: false },
     { label: 'Letter spacing', shown: '0%', mid: true },
@@ -207,9 +203,7 @@ test("Style's sliders show their values, each a change from the theme's design, 
   ]);
 });
 
-test("Aa's theme cards show their faces together, once their previews have come; the faces themselves wait for a theme to be chosen", async ({
-  page: p,
-}) => {
+test('theme cards show font previews; the fonts load only when a theme is chosen', async ({ page: p }) => {
   const fetched = new Set<string>();
   p.on('request', r => {
     const font = /\/fonts\/([^?]+)/.exec(r.url());
@@ -226,7 +220,7 @@ test("Aa's theme cards show their faces together, once their previews have come;
   await p.keyboard.press('s');
   const cards = p.locator('.themes .th .aa');
   await expect(cards).toHaveCount(6);
-  // (each card's "Aa" as drawn: its colour's opacity)
+  // The opacity of each card's "Aa".
   const shown = () =>
     cards.evaluateAll(els =>
       els.map(e => {
@@ -235,12 +229,12 @@ test("Aa's theme cards show their faces together, once their previews have come;
         return c.startsWith('rgba') || c.includes('/') ? parseFloat(a![0]) : 1;
       }),
     );
-  // still on their way: none of them yet
+  // The previews are still loading, and no card shows its letters.
   expect((await shown()).every(a => a === 0)).toBe(true);
   release();
   await expect.poll(async () => (await shown()).every(a => a === 1)).toBe(true);
-  // each in a preview of its own face, as wide as the face itself (Chromium on Linux rounds
-  // each of the two letters to whole px)
+  // Each card is drawn in a preview of its own font, which is as wide as the font itself. The
+  // difference may be 1 px, because Chromium on Linux rounds both letters to whole pixels.
   const drawn = () =>
     cards.evaluateAll(els =>
       els.map(e => {
@@ -250,7 +244,8 @@ test("Aa's theme cards show their faces together, once their previews have come;
       }),
     );
   const previews = await drawn();
-  // the faces' names, one step in, are previews too; nothing more has been fetched
+  // On the Style page the fonts' names are drawn in previews as well. No other font has been
+  // fetched.
   await p.keyboard.press('c');
   await expect(p.getByRole('group', { name: 'Font' })).toBeVisible();
   await p.evaluate(() => document.fonts.ready);
@@ -269,15 +264,13 @@ test("Aa's theme cards show their faces together, once their previews have come;
   previews.forEach((w, i) => expect(Math.abs(w - real[i]), `card ${i}: ${w}, ${real[i]}`).toBeLessThanOrEqual(1));
 });
 
-test("making a theme asks a name, a face and a paper; the rest is ours: the face's weights, ink and accent read on the paper, a night of its own", async ({
-  page: p,
-}) => {
+test('a new theme asks for a name, a font and a paper colour, and derives the rest', async ({ page: p }) => {
   await openSample(p);
   await p.keyboard.press('s');
   await p.keyboard.press('n');
   const dialog = p.getByRole('dialog', { name: 'New theme' });
   await expect(dialog).toBeVisible();
-  // nothing a reader need decide: no weights, no spacing (those are Style's, for every theme)
+  // The dialog has no weights and no spacing. Those are in Style, for every theme.
   for (const gone of ['Weight', 'Bold weight', 'Line spacing', 'Margins', 'Serif', 'Ink', 'Accent'])
     await expect(dialog.getByText(gone, { exact: true })).toHaveCount(0);
   await dialog.getByRole('textbox', { name: 'Theme name' }).fill('Harvest');
@@ -319,7 +312,7 @@ test("making a theme asks a name, a face and a paper; the rest is ours: the face
   expect(t.nightInk).toBeGreaterThanOrEqual(7);
 });
 
-test('a pasted theme imports, saves and is chosen', async ({ page: p }) => {
+test('a pasted theme is imported, saved and chosen', async ({ page: p }) => {
   await openSample(p);
   await p.keyboard.press('s');
   await p.keyboard.press('n');
@@ -334,7 +327,7 @@ test('a pasted theme imports, saves and is chosen', async ({ page: p }) => {
   };
   await p.getByLabel('Theme to import').fill('```json\n' + JSON.stringify(theme) + '\n```');
   await p.getByRole('button', { name: 'Use this theme' }).click();
-  // the light ink was too faint: it is repaired and the repair is said
+  // The light ink was too faint. The import corrects it and says so.
   await expect(p.locator('.notes')).toContainText('too faint');
   await p.getByRole('button', { name: 'Save theme' }).click();
   await expect(p.locator('.th[aria-pressed="true"] .nm')).toHaveText('Harbour');
@@ -343,14 +336,14 @@ test('a pasted theme imports, saves and is chosen', async ({ page: p }) => {
     .toContain('Charis');
 });
 
-test("a theme deleted is gone, and the reader's changes to the others stay", async ({ page: p }) => {
+test("deleting a theme keeps the user's changes to the other themes", async ({ page: p }) => {
   await openSample(p);
   const kept = () =>
     p.evaluate(() => {
       const { themes, settings } = (window as any).__typeset;
       return { theirs: themes.user.map((t: any) => t.name), book: { ...themes.opts.book }, now: settings.theme };
     });
-  // Book with its text not justified, then a theme made from it
+  // Turns justification off in Book, then makes a theme from it.
   await p.keyboard.press('s');
   await p.keyboard.press('j');
   await p.keyboard.press('n');
@@ -362,10 +355,11 @@ test("a theme deleted is gone, and the reader's changes to the others stay", asy
   await expect.poll(kept).toEqual({ theirs: [], book: { justify: false }, now: 'book' });
 });
 
-test('a theme whose face only the machine has is set, and drawn, in the next one', async ({ page: p }) => {
+test('a theme with a font that only the device has is drawn in its fallback font', async ({ page: p }) => {
   await openSample(p);
-  // (a face the page finds by its name and the press has not got, as an installed one is:
-  // here a monospaced one, far wider than any the text is measured in)
+  // The page can find this font by its name, but the engine does not have it, as with a font
+  // installed on the device. It is monospaced, so its widths are far from those of any font that
+  // the text is measured in.
   await p.evaluate(async () => {
     const face = new FontFace('Only Here', 'url(/fonts/JetBrainsMono.ttf)');
     document.fonts.add(await face.load());
@@ -381,14 +375,14 @@ test('a theme whose face only the machine has is set, and drawn, in the next one
   };
   await p.getByLabel('Theme to import').fill(JSON.stringify(theme));
   await p.getByRole('button', { name: 'Use this theme' }).click();
-  // (said where the theme is made, whose preview is drawn as the book will be)
+  // The theme's editor says so. Its preview is drawn in the same font as the book will be.
   await expect(p.locator('.hint')).toBeVisible();
   await p.getByRole('button', { name: 'Save theme' }).click();
   await expect(p.locator('.th[aria-pressed="true"] .nm')).toHaveText('Elsewhere');
   await p.keyboard.press('Escape');
   await laidOut(p);
   await toChapterOne(p);
-  // the page names the faces the lines were measured in, no other; and they fit
+  // The page uses only the font that the lines were measured in, and the lines fit.
   const { family, over } = await p.evaluate(() => {
     const lines = [...document.querySelectorAll<HTMLElement>('.col .ln')];
     return {
@@ -400,22 +394,22 @@ test('a theme whose face only the machine has is set, and drawn, in the next one
   expect(over).toBe(0);
 });
 
-test('type and appearance: the themes, Match device, and Style one step in, all by key too', async ({ page: p }) => {
+test('the appearance panel changes the theme, Match device and the Style, also by key', async ({ page: p }) => {
   await openSample(p);
   await p.keyboard.press('s');
   const panel = p.getByRole('dialog', { name: 'Type and appearance' });
   await expect(panel).toBeVisible();
-  // fits in the window without scrolling
+  // The panel fits in the window without scrolling.
   expect(await panel.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight)).toBe(true);
   await expect(panel.locator('.th')).toHaveCount(6);
   await p.keyboard.press('t');
   await expect(panel.locator('.th[aria-pressed="true"] .nm')).toHaveText('Slate');
-  // the device's appearance, or one chosen
+  // Match device follows the device's appearance. Without it, the user chooses one.
   await expect(panel.getByRole('switch', { name: 'Match device' })).toHaveAttribute('aria-checked', 'true');
   await panel.getByRole('switch', { name: 'Match device' }).click();
   await expect(panel.getByRole('group', { name: 'Appearance' })).toBeVisible();
   await panel.getByRole('switch', { name: 'Match device' }).click();
-  // Style: another face for this theme; Reset gives back its own
+  // Style sets another font for the theme, and Reset restores the theme's own.
   await p.keyboard.press('c');
   await expect(panel.getByRole('heading', { name: 'Style' })).toBeVisible();
   await panel.getByRole('button', { name: /^Charis/ }).click();
@@ -433,13 +427,13 @@ test('type and appearance: the themes, Match device, and Style one step in, all 
   await expect(panel.locator('.th')).toHaveCount(6);
   await p.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
-  // a click on the page closes it too
+  // A click on the page closes the panel too.
   await p.keyboard.press('s');
   await p.mouse.click(400, 500);
   await expect(panel).toHaveCount(0);
 });
 
-test('a change to dark changes the paper and the text in the same frame', async ({ page: p }) => {
+test('switching to dark changes the paper and the text in the same frame', async ({ page: p }) => {
   await openSample(p);
   const r = await p.evaluate(async () => {
     const colours = () => [

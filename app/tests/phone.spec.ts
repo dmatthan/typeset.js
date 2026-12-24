@@ -2,9 +2,9 @@ import type { Page } from '@playwright/test';
 import { phone } from './base';
 import { cur, expect, fillWindow, firstCol, openFile, openSample, settled, test } from './fixtures';
 
-// A phone: one column as a spread, and the touch conventions (the outer fifth of the page
-// turns it, the middle shows the bar); key hints hidden.
-// (the project's engine: Chromium, or WebKit as on an iPhone; Firefox cannot be a phone)
+// A phone shows one column at a time. A tap in the outer fifth of the page turns it, a tap in the
+// middle shows the bar, and key hints are hidden. The browser is the project's: Chromium, or WebKit
+// as on an iPhone. Firefox cannot emulate a phone.
 test.use(phone);
 
 /** A finger's pointer events at points of the page, sent to the element under the first of them, or
@@ -54,8 +54,8 @@ async function open(p: Page) {
   await settled(p);
 }
 
-/** A selection as the phone's own makes it (the system's handles and menu are its own;
- *  a test can only set what they would): words `from`–`to` of a line in the column in view. */
+/** Selects the words `from` to `to` of a line in the column in view, as the phone's selection
+ *  handles would. A test cannot use the system's handles or its menu. */
 async function select(p: Page, line: number | 'last', from = 1, to = 4) {
   return p.evaluate(
     ({ line, from, to }) => {
@@ -77,12 +77,10 @@ const box = (p: Page) =>
     return { top: r.top, bottom: r.bottom };
   });
 
-test('a phone: justified as the theme or the reader says, at any size, however few words a line holds; ragged only when asked', async ({
-  page: p,
-}) => {
+test('text stays justified at a large size, and is ragged only with the setting off', async ({ page: p }) => {
   await open(p);
-  // a size up, and the column under 24 em: still justified, as Apple's are on a phone
-  // (a change as the panel makes it, and the text set again for it, all of it)
+  // `set` changes a setting as the panel does, and starts a new layout. Four steps larger, the
+  // column is narrower than 24 em, and the text is still justified, as in Apple Books on a phone.
   const set = async (fn: string) => {
     const fs = await p.evaluate(fn => {
       const v = (window as any).__typeset;
@@ -100,28 +98,26 @@ test('a phone: justified as the theme or the reader says, at any size, however f
   }, was);
   await p.evaluate(() => (window as any).__typeset.reader.whole);
   await settled(p);
-  // (the reading columns' lines, not a probe's: the classes the page draws from the press's)
+  // Only the lines in the reading columns count, not those of a probe. `j` marks a justified line.
   const justified = () => p.evaluate(() => document.querySelectorAll('.col[data-col] .ln.j').length);
   expect(await justified()).toBeGreaterThan(5);
-  // the switch: none
+  // With the setting off, no line is justified.
   await set("v.setOption(b, 'justify', false)");
   await expect.poll(justified).toBe(0);
 });
 
-test("a phone: the selection is the system's, and stays; our menu is in the reader's own band farther from it", async ({
-  page: p,
-}) => {
+test("the system's selection stays, and the reader's menu is in a band away from it", async ({ page: p }) => {
   await open(p);
   const k = await cur(p);
   const menu = p.locator('.chip-pop');
-  // the bands the text never uses: the bar's at the top, the page number's at the foot
+  // The two bands that have no text: the bar's at the top and the page number's at the foot.
   const bands = await p.evaluate(() => {
     const r = (window as any).__typeset.reader,
       st = r.stage.getBoundingClientRect();
     return { top: st.top + r.M.y0, foot: st.top + r.M.y0 + r.M.colH };
   });
-  // (wherever the system puts its own, above or below the selection, it hugs it: ours is in
-  // whichever band is farther, over no text, never beside the selection)
+  // The system shows its own menu close to the selection, above or below it. The reader's menu is
+  // therefore in the band that is farther from the selection.
   for (const [line, band] of [
     [8, 'foot'],
     [0, 'foot'],
@@ -137,11 +133,12 @@ test("a phone: the selection is the system's, and stays; our menu is in the read
       .toBe(true);
     const m = await box(p);
     expect(Math.min(Math.abs(m.top - sel.bottom), Math.abs(sel.top - m.bottom))).toBeGreaterThan(60);
-    // no Copy (the system has its own); and it stays selected while the menu shows
+    // The menu has no Copy, because the system's menu has one. The text stays selected with the
+    // menu open.
     expect(await menu.getByRole('button', { name: 'Copy' }).count()).toBe(0);
     expect(await p.evaluate(() => getSelection()!.toString())).toBe(sel.text);
   }
-  // a tap elsewhere only puts the selection away: no turn, no bar
+  // A tap elsewhere only removes the selection. It does not turn the page or show the bar.
   await expect(p.locator('.bar')).toHaveClass(/away/, { timeout: 10_000 });
   const away = await p.locator('.bar').getAttribute('class');
   const st = (await p.locator('.stage').boundingBox())!;
@@ -150,7 +147,7 @@ test("a phone: the selection is the system's, and stays; our menu is in the read
   expect(await p.evaluate(() => getSelection()!.isCollapsed)).toBe(true);
   expect(await cur(p)).toBe(k);
   expect(await p.locator('.bar').getAttribute('class')).toBe(away);
-  // a colour highlights it; Note writes a note in a dialog with the passage quoted
+  // A colour highlights the text. Note opens a dialog that quotes it.
   const sel = await select(p, 8);
   await menu.getByRole('button', { name: 'Green highlight' }).tap();
   await expect(menu).toHaveCount(0);
@@ -171,15 +168,15 @@ test("a phone: the selection is the system's, and stays; our menu is in the read
   ).toEqual(['From a phone.']);
 });
 
-test('a phone: a highlight tapped has its menu in one row, in a band, over none of its text', async ({ page: p }) => {
+test('a tap on a highlight opens its menu in one row, clear of the text', async ({ page: p }) => {
   await open(p);
-  // a highlight over three lines in the middle of the page
+  // Adds a highlight over three lines in the middle of the page.
   const id = await p.evaluate(() => {
     const r = (window as any).__typeset.reader;
     const lns = [...document.querySelectorAll<HTMLElement>(`.col[data-col="${r.cur}"] .ln[data-b]`)];
     const sec = r.strip.itemAt(r.cur).sec,
       blocks = r.book.sections[sec].blocks;
-    // (from the middle on, the first line with 120 characters of its paragraph still to come)
+    // From the middle on, the first line that has 120 characters of its paragraph still to come.
     const ln = lns.slice(Math.floor(lns.length / 2)).find(l => blocks[+l.dataset.b!].t.length - +l.dataset.s! >= 120)!;
     const b = blocks[+ln.dataset.b!],
       s0 = +ln.dataset.s!;
@@ -197,7 +194,7 @@ test('a phone: a highlight tapped has its menu in one row, in a band, over none 
     .locator(':scope > button')
     .evaluateAll(els => new Set(els.map(e => Math.round(e.getBoundingClientRect().top))).size);
   expect(rows, 'the menu in one row').toBe(1);
-  // over no line of the page (a band of the reader's own: no text there)
+  // The menu covers no line of the page, because it is in a band without text.
   const m = (await pop.boundingBox())!;
   const over = await p.locator('.col .ln').evaluateAll(
     (els, m) =>
@@ -210,37 +207,36 @@ test('a phone: a highlight tapped has its menu in one row, in a band, over none 
   expect(over).toBe(0);
 });
 
-test('a phone: a press whose end the page never hears (the system took it, to select) leaves the page turning', async ({
-  page: p,
-}) => {
+test('a pointerdown without a pointerup does not block later taps', async ({ page: p }) => {
   await open(p);
   const box = (await p.locator('.stage').boundingBox())!;
   const y = box.y + box.height / 2;
-  // a finger down on the text, as iOS sends it before its selection takes the press over;
-  // its lift goes to the system, or lands outside the page (never here)
+  // iOS sends the pointerdown and then takes the press over for its selection. The pointerup goes
+  // to the system, or lands outside the page.
   const x = box.x + box.width / 2;
   await finger(p, [['pointerdown', x, y]]);
   await finger(p, [['pointerup', x, y]], { on: 'body' });
-  // the next taps at the edge still turn, each one finger (not a second beside one gone)
+  // The next tap at the edge turns the page. It counts as one finger, not as a second beside the
+  // first.
   const k = await cur(p);
   await p.touchscreen.tap(box.x + box.width * 0.92, y);
   await settled(p);
   expect(await cur(p)).toBe(k + 1);
-  // and one whose lift is never sent at all: the next finger down is a first one again
+  // When no pointerup is sent at all, the next pointerdown is still taken as a first finger.
   await finger(p, [['pointerdown', x, y]]);
   await p.touchscreen.tap(box.x + box.width * 0.92, y);
   await settled(p);
   expect(await cur(p)).toBe(k + 2);
 });
 
-test('a phone: a finger held on the text and lifted is not a tap (the system selects there)', async ({ page: p }) => {
+test('a long press on the text is not a tap', async ({ page: p }) => {
   await open(p);
   const k = await cur(p);
-  // (reading: the bar gone since the book opened)
+  // Waits until the bar that shows when a book opens has hidden.
   await expect(p.locator('.bar')).toHaveClass(/away/, { timeout: 10_000 });
   const away = await p.locator('.bar').getAttribute('class');
   const st = (await p.locator('.stage').boundingBox())!;
-  // held in the middle (a tap there shows the bar) and at the edge (a tap there turns)
+  // A tap in the middle would show the bar, and a tap at the edge would turn the page.
   for (const at of [0.5, 0.9]) {
     const x = st.x + st.width * at,
       y = st.y + st.height * 0.5;
@@ -257,7 +253,7 @@ test('a phone: a finger held on the text and lifted is not a tap (the system sel
     expect(await p.locator('.bar').getAttribute('class')).toBe(away);
   }
 });
-test('a phone: a tap outside the menu, the settings or a note only closes it', async ({ page: p }) => {
+test('a tap outside the menu only closes it', async ({ page: p }) => {
   await open(p);
   const k = await cur(p),
     st = (await p.locator('.stage').boundingBox())!;
@@ -271,17 +267,17 @@ test('a phone: a tap outside the menu, the settings or a note only closes it', a
   await expect(p.getByRole('menu')).toHaveCount(0);
   await settled(p);
   expect(await cur(p)).toBe(k);
-  // the next tap there turns the page
+  // The next tap there turns the page.
   await p.touchscreen.tap(...edge);
   await expect.poll(() => cur(p)).toBe(k + 1);
 });
 
-test("a phone: a picture tapped opens large and stays (the tap's own click does not close it)", async ({ page: p }) => {
+test("a tap on a picture opens it large, and the tap's own click does not close it", async ({ page: p }) => {
   test.setTimeout(120000);
   await openFile(p, '../bench/fixtures/beagle.epub');
   const k = await firstCol(p, 'figure.img');
   await settled(p);
-  // the click a touch screen sends after the tap, waited for
+  // Waits for the click that a touch screen sends after the tap.
   const clicked = p.evaluate(
     () => new Promise<void>(r => addEventListener('click', () => r(), { capture: true, once: true })),
   );
@@ -290,14 +286,12 @@ test("a phone: a picture tapped opens large and stays (the tap's own click does 
   await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
   await expect(p.locator('.lb.shown')).toBeVisible();
   expect(await p.evaluate(() => !!(window as any).__typeset.ui.lightbox)).toBe(true);
-  // a tap on it puts it away
+  // A tap on the large picture closes it.
   await p.locator('.lb').tap();
   await expect(p.locator('.lb')).toHaveCount(0);
 });
 
-test("a phone: a link tapped asks first and the question stays (the tap's own click does not close it)", async ({
-  page: p,
-}) => {
+test("a tap on a link opens its dialog, and the tap's own click does not close it", async ({ page: p }) => {
   const md =
     '---\ntitle: Linked\n---\n\n# One\n\nThe rest of the story is in [the archive](https://example.org/archive), which goes on for some time.\n';
   await openFile(p, { name: 'linked.md', buffer: Buffer.from(md) });
@@ -315,12 +309,12 @@ test("a phone: a link tapped asks first and the question stays (the tap's own cl
   const ask = p.getByRole('dialog', { name: 'Open this link' });
   await expect(ask).toBeVisible();
   await expect(ask).toContainText('https://example.org/archive');
-  // answered by a tap, as on a desktop
+  // A tap on Cancel closes the dialog.
   await ask.getByRole('button', { name: 'Cancel' }).tap();
   await expect(ask).toHaveCount(0);
 });
 
-test('a phone: taps at the edges turn, the middle shows the bar, a swipe turns; no key hints', async ({ page: p }) => {
+test('a tap at an edge or a swipe turns the page, a tap in the middle shows the bar', async ({ page: p }) => {
   await open(p);
   const M = await p.evaluate(() => {
     const m = (window as any).__typeset.reader.M;
@@ -337,8 +331,8 @@ test('a phone: taps at the edges turn, the middle shows the bar, a swipe turns; 
   await p.touchscreen.tap(box.x + box.width * 0.08, y);
   await settled(p);
   expect(await cur(p)).toBe(k);
-  // the middle: the bar's controls come, and go again; while reading only the page's number
-  // shows under the text, with the bar the line and "N of Total"
+  // A tap in the middle shows the bar, and another hides it. Without the bar there is only the
+  // page's number under the text. With it there are the progress line and "N of Total".
   await expect(p.locator('.bar')).toHaveClass(/away/, { timeout: 10_000 });
   await expect(p.locator('.pn')).toHaveText([String(k + 1)]);
   await expect(p.locator('.where')).not.toBeVisible();
@@ -346,7 +340,7 @@ test('a phone: taps at the edges turn, the middle shows the bar, a swipe turns; 
   await expect(p.locator('.bar')).not.toHaveClass(/away/);
   const N = await p.evaluate(() => (window as any).__typeset.reader.strip.N);
   await expect(p.locator('.where')).toHaveText(`${k + 1} of ${N}`);
-  // finding in the book from the menu at the foot (a phone has no / to press)
+  // Find is opened from the menu at the foot, because a phone has no / key.
   await p.getByRole('button', { name: 'More' }).tap();
   await p.getByRole('menuitem', { name: 'Find in the book' }).tap();
   await expect(p.getByRole('textbox', { name: 'Find in book' })).toBeFocused();
@@ -357,44 +351,40 @@ test('a phone: taps at the edges turn, the middle shows the bar, a swipe turns; 
   expect(await cur(p)).toBe(k);
   await p.touchscreen.tap(box.x + box.width * 0.5, y);
   await expect(p.locator('.bar')).toHaveClass(/away/);
-  // a swipe to the left: the next page
+  // A swipe to the left turns to the next page.
   await drag(p, box.x + 300, box.x + 80, y);
   await settled(p);
   expect(await cur(p)).toBe(k + 1);
-  // no key hints on a touch screen
+  // A touch screen shows no key hints.
   await p.evaluate(() => {
     (window as any).__typeset.ui.dialog = 'settings';
   });
   await expect(p.locator('kbd').first()).toBeHidden();
 });
 
-test('a phone: the bar comes back from its band, the contents take the whole width, nothing pans', async ({
-  page: p,
-}) => {
+test("a tap in the bar's band shows the bar, and the contents take the whole width", async ({ page: p }) => {
   await openSample(p);
   await fillWindow(p);
-  // the page cannot be moved sideways
+  // The page cannot be scrolled sideways.
   expect(
     await p.evaluate(() => {
       window.scrollTo(300, 0);
       return [window.scrollX, document.documentElement.scrollWidth <= innerWidth];
     }),
   ).toEqual([0, true]);
-  // the bar, away: a tap in its band brings it
+  // While the bar is hidden, a tap in its band shows it.
   await expect(p.locator('.bar')).toHaveClass(/away/, { timeout: 10_000 });
   const bar = (await p.locator('.bar').boundingBox())!;
   await p.touchscreen.tap(bar.x + bar.width / 2, bar.y + bar.height / 2);
   await expect(p.locator('.bar')).not.toHaveClass(/away/);
-  // the contents, from the menu at the foot
+  // The contents open from the menu at the foot.
   await p.getByRole('button', { name: 'More' }).tap();
   await p.getByRole('menuitem', { name: 'Contents' }).tap();
   await expect(p.locator('.contents')).toBeVisible();
   expect((await p.locator('.contents').boundingBox())!.width).toBeCloseTo(p.viewportSize()!.width, 0);
 });
 
-test('a phone: settings are a dialog from the bottom edge; help shows gestures; a tap beside the dialog only closes it', async ({
-  page: p,
-}) => {
+test('the settings are a dialog at the bottom edge, and the help lists the gestures', async ({ page: p }) => {
   await open(p);
   const vw = p.viewportSize()!;
   await p.evaluate(() => {
@@ -402,21 +392,21 @@ test('a phone: settings are a dialog from the bottom edge; help shows gestures; 
   });
   const panel = p.locator('.panel');
   await expect(panel).toBeVisible();
-  // (where it rests, once it has slid in)
+  // The panel is measured after it has slid in.
   await panel.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(a => a.finished.catch(() => {}))));
   const r = (await panel.boundingBox())!;
   expect(r.x).toBe(0);
   expect(Math.round(r.width)).toBe(vw.width);
   expect(Math.round(r.y + r.height)).toBe(vw.height);
-  // nothing a phone cannot use: the view and the columns
+  // The panel does not offer columns, which a phone has no room for.
   await expect(panel.getByRole('group', { name: 'Columns' })).toHaveCount(0);
-  // a tap on the page beside it closes it, and does not turn the page
+  // A tap on the page beside the panel closes the panel and does not turn the page.
   const k = await cur(p);
   await p.touchscreen.tap(vw.width * 0.92, 60);
   await expect(panel).toHaveCount(0);
-  // (a turn would have begun within the tap)
+  // A turn would have started within the tap.
   expect([await cur(p), await p.evaluate(() => (window as any).__typeset.reader.motion.moving)]).toEqual([k, false]);
-  // help, on a touch screen: the gestures
+  // On a touch screen, the help lists the gestures.
   await p.evaluate(() => {
     (window as any).__typeset.ui.dialog = 'settings';
   });
@@ -425,12 +415,10 @@ test('a phone: settings are a dialog from the bottom edge; help shows gestures; 
   await expect(p.locator('.dialog')).toContainText('Tap an edge');
 });
 
-test('a phone: the colour around the page follows it; nothing scrolls the frame; the menu keeps clear of the screen edges', async ({
-  page: p,
-}) => {
+test("the browser's bars have the colour of the paper, and nothing scrolls or zooms", async ({ page: p }) => {
   const edge = () => p.evaluate(() => document.querySelector('meta[name="theme-color"]')?.getAttribute('content'));
   await openSample(p);
-  // the book's paper, as the reader paints it
+  // The paper of the book as it is painted.
   const paper = await p.evaluate(() => {
     const c = document.createElement('canvas').getContext('2d')!;
     c.fillStyle = getComputedStyle(document.querySelector('.reader')!).backgroundColor;
@@ -438,8 +426,9 @@ test('a phone: the colour around the page follows it; nothing scrolls the frame;
     return '#' + [...c.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('');
   });
   await expect.poll(edge).toBe(paper);
-  // Safari's (WebKit's) own: a box it can find at the top, else the top is
-  // blurred, the bar with it (its height is the status bar's band, none here)
+  // Safari colours its top bar from a fixed box at the top of the window. Without such a box it
+  // blurs the top, and the reader's bar with it. The box is as high as the status bar, which has no
+  // height here.
   if (p.context().browser()?.browserType().name() === 'webkit') {
     const top = () =>
       p.evaluate(() => {
@@ -461,9 +450,9 @@ test('a phone: the colour around the page follows it; nothing scrolls the frame;
     await expect.poll(top).toMatchObject({ seen: 'visible', position: 'fixed', wide: true, colour: paper });
     expect((await top()).z).toBeGreaterThan(bar);
   }
-  // the page itself never zooms
+  // The page itself never zooms.
   expect(await p.evaluate(() => getComputedStyle(document.documentElement).touchAction)).toBe('pan-x pan-y');
-  // controls at the screen's foot take focus without scrolling anything
+  // Controls at the bottom of the screen take the focus, and nothing scrolls.
   await p.evaluate(() => {
     (window as any).__typeset.ui.dialog = 'settings';
   });
@@ -480,8 +469,8 @@ test('a phone: the colour around the page follows it; nothing scrolls the frame;
   await p.evaluate(() => {
     (window as any).__typeset.ui.dialog = null;
   });
-  // the selection's menu, for a selection in a corner: on the screen, clear of its sides,
-  // over no text (in a band of the reader's own)
+  // The selection's menu, for a selection in a corner. It is on the screen, clear of the screen's
+  // sides, and in a band without text.
   const vw = p.viewportSize()!;
   const text = await p.evaluate(() => {
     const r = (window as any).__typeset.reader;
@@ -515,13 +504,11 @@ test('a phone: the colour around the page follows it; nothing scrolls the frame;
   }
 });
 
-test('a phone: the bookmark button marks the page in view and turns nothing; tapped again, no mark is left anywhere', async ({
-  page: p,
-}) => {
+test('the bookmark button adds a bookmark without turning the page, and removes it', async ({ page: p }) => {
   await open(p);
   await p.evaluate(() => (window as any).__typeset.reader.go(6));
   await expect.poll(() => cur(p)).toBe(6);
-  // the bar, as a finger brings it: a tap in the page's middle, once the opening's bar has gone
+  // A tap in the middle of the page shows the bar, once the bar from the opening has hidden.
   await expect(p.locator('header.bar.away')).toHaveCount(1);
   const st = (await p.locator('.stage').boundingBox())!;
   await p.touchscreen.tap(st.x + st.width / 2, st.y + st.height / 2);
@@ -540,30 +527,28 @@ test('a phone: the bookmark button marks the page in view and turns nothing; tap
   await expect.poll(marked).toEqual({ cur: 6, on: [] });
 });
 
-test('a phone: a press on the progress line goes nowhere, shown or not; only a drag along it travels', async ({
-  page: p,
-}) => {
+test('a tap on the progress line moves nothing, and a drag along it moves the place', async ({ page: p }) => {
   await open(p);
   await p.evaluate(() => (window as any).__typeset.reader.go(6));
   await expect.poll(() => cur(p)).toBe(6);
   await expect(p.locator('header.bar.away')).toHaveCount(1);
   const line = p.getByRole('slider', { name: 'Place in the book' });
   const box = (await line.boundingBox())!;
-  // hidden: a tap where the line would be shows the controls, and moves nothing
+  // While the line is hidden, a tap where it would be shows the bar and does not move the book.
   await p.touchscreen.tap(box.x + box.width * 0.85, box.y + box.height / 2);
   await expect(p.locator('header.bar.away')).toHaveCount(0);
   expect(await cur(p)).toBe(6);
-  // shown: a tap on the line, far from the reader's place, moves nothing either
+  // While the line shows, a tap on it far from the user's place does not move the book either.
   await p.touchscreen.tap(box.x + box.width * 0.85, box.y + box.height / 2);
   await p.waitForTimeout(600);
   expect(await cur(p)).toBe(6);
-  // a drag along it, from anywhere on it, moves the place by as far as the finger went
+  // A drag from anywhere on the line moves the place by the distance of the drag.
   await expect(p.locator('header.bar.away')).toHaveCount(0);
   const y = box.y + box.height / 2,
     x0 = box.x + box.width * 0.3;
   await drag(p, x0, x0 + box.width * 0.2, y);
   await expect.poll(() => cur(p)).toBeGreaterThan(30);
-  // and the way back is offered, in the title's place, until one reads on
+  // The bar then has a button that returns to the previous place, where the title was.
   const back = p.locator('.bar').getByRole('button', { name: 'Back to page 7' });
   await expect(back).toBeVisible();
   await back.tap();
@@ -571,9 +556,7 @@ test('a phone: a press on the progress line goes nowhere, shown or not; only a d
   await expect(back).toHaveCount(0);
 });
 
-test("a phone: two notes on one line, both dots in the column's half of the gutter, clear of the paper beside it", async ({
-  page: p,
-}) => {
+test('two notes on one line have two dots in the gutter, clear of each other', async ({ page: p }) => {
   await open(p);
   const menu = p.locator('.chip-pop'),
     dialog = p.locator('.dialog');
@@ -597,12 +580,12 @@ test("a phone: two notes on one line, both dots in the column's half of the gutt
     }),
   }));
   for (const b of boxes) expect(b.right, JSON.stringify({ fade, boxes })).toBeLessThanOrEqual(fade);
-  // (apart: each is its own to press)
+  // The dots do not overlap, so that each can be tapped.
   const [a, b] = boxes;
   expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top, JSON.stringify(boxes)).toBe(
     true,
   );
-  // and each opens its own note
+  // Each dot opens its own note.
   for (const [i, text] of [
     [0, 'One.'],
     [1, 'Two.'],
@@ -610,19 +593,19 @@ test("a phone: two notes on one line, both dots in the column's half of the gutt
     await dots.nth(i).tap();
     const field = dialog.getByRole('textbox', { name: 'Your note' });
     await expect(field).toHaveValue(text);
-    // (to read: the keyboard comes when the field is tapped)
+    // The field has no focus, so the keyboard shows only when the user taps the field.
     await expect(field).not.toBeFocused();
     await dialog.getByRole('button', { name: 'Done' }).tap();
     await expect(dialog).toHaveCount(0);
   }
 });
 
-test('a phone: each press of smaller or larger type changes the type, from the very first', async ({ page: p }) => {
+test('each tap on smaller or larger type changes the text size, from the first on', async ({ page: p }) => {
   await open(p);
   const fs = () => p.evaluate(() => (window as any).__typeset.reader.M.fs as number);
   const f0 = await fs();
-  // (a phone's default: Apple Books' own, measured, in the Book face; its margins a tenth of
-  // the width)
+  // The defaults on a phone, as measured in Apple Books: 13 px in the Book theme, and margins of a
+  // tenth of the width.
   expect(f0).toBe(13);
   expect(await p.evaluate(() => (window as any).__typeset.reader.M.x0)).toBe(39);
   await expect(p.locator('header.bar.away')).toHaveCount(1);

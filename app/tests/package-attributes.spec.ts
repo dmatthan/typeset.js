@@ -1,5 +1,5 @@
-/** What a page says of a book in its HTML: where it opens and how it is set, each what the
- *  reader starts from and may change. */
+/** Tests the attributes for where a book opens and how it is set. They are defaults, which the user
+ *  may change. */
 import type { Page } from '@playwright/test';
 import { expect, test } from './base';
 import { epubOf } from './epub';
@@ -9,7 +9,7 @@ test.use({ motion: null });
 
 const BOOK = '/books/meditations.epub';
 const frame = (p: Page) => p.frameLocator('typeset-book iframe');
-/** How the page in view is set, once it rests. */
+/** How the page in view is set, once two readings in a row are the same. */
 async function set(p: Page) {
   const read = () =>
     frame(p)
@@ -29,7 +29,7 @@ const show = async (p: Page, attrs: string, width = 640) => {
   await expect(frame(p).locator('.pn').first()).toBeAttached();
 };
 
-test('start: past the title page, or at a chapter; a place kept comes first', async ({ page: p }) => {
+test('start opens a book at its text or at a chapter, unless a place is remembered', async ({ page: p }) => {
   await show(p, '');
   await expect(frame(p).locator('.tl-title')).toBeInViewport();
   await show(p, 'start="text"');
@@ -37,13 +37,13 @@ test('start: past the title page, or at a chapter; a place kept comes first', as
   const first = await place(p);
   await show(p, 'start="3"');
   await expect.poll(() => place(p)).toMatch(/III/);
-  // more than the book has: its title page, and the page's author told
+  // The book has fewer chapters. It opens at its title page, and the console says so.
   const said: string[] = [];
   p.on('console', m => m.type() === 'warning' && said.push(m.text()));
   await show(p, 'start="99"');
   await expect(frame(p).locator('.tl-title')).toBeInViewport();
   expect(said.join()).toMatch(/start="99"; expected a chapter from 1 to \d+/);
-  // read on, and come back
+  // After the user has read on, the book opens again at the place where it was left.
   await show(p, 'start="text" remember');
   await expect.poll(() => place(p)).toBe(first);
   await p.evaluate(() => (document.querySelector('typeset-book') as any).goTo({ at: 0.5 }));
@@ -53,7 +53,7 @@ test('start: past the title page, or at a chapter; a place kept comes first', as
   await expect.poll(() => place(p)).toBe(there);
 });
 
-test('size, margins, line-spacing, columns, align, appearance: each sets the book, alone', async ({ page: p }) => {
+test('attributes set the size, margins, line spacing, appearance, columns and alignment', async ({ page: p }) => {
   await show(p, 'start="text"');
   const plain = await set(p);
   await show(p, 'start="text" size="2"');
@@ -70,7 +70,7 @@ test('size, margins, line-spacing, columns, align, appearance: each sets the boo
   expect((await set(p)).cols).toBe(2);
   await show(p, 'start="text" columns="1"', 1000);
   expect((await set(p)).cols).toBe(1);
-  // ragged: the lines end where their words do
+  // With align="start" the lines end at many different positions.
   const ends = () =>
     frame(p)
       .locator('.col .ln')
@@ -92,14 +92,14 @@ test('size, margins, line-spacing, columns, align, appearance: each sets the boo
   expect(await ends()).toBeGreaterThan(even * 1.5);
 });
 
-test("the reader's own change stays over the page's, and a theme's change keeps the page's", async ({ page: p }) => {
+test("the user's text size is kept over the page's, together with the page's margins", async ({ page: p }) => {
   await show(p, 'start="text" size="1" margins="5" remember');
   const asked = await set(p);
   await p.evaluate(() => (document.querySelector('typeset-book') as any).setTheme('linen'));
   await expect.poll(async () => (await set(p)).paper).not.toBe(asked.paper);
   await p.evaluate(() => (document.querySelector('typeset-book') as any).setTheme('book'));
   await expect.poll(() => set(p)).toEqual(asked);
-  // in Aa, as a reader does
+  // The user changes the size in the panel "Type and appearance".
   await frame(p).locator('.stage').focus();
   await p.keyboard.press('s');
   await frame(p).getByRole('button', { name: 'Larger type' }).click();
@@ -108,19 +108,18 @@ test("the reader's own change stays over the page's, and a theme's change keeps 
   await show(p, 'start="text" size="1" margins="5" remember');
   const back = await set(p);
   expect(back.fs).toBe(fs);
-  // (the page's margins too: a line of as many letters, to within one)
+  // The page's margins still apply: a line has as many letters as before, to within one.
   expect(back.colW / back.fs).toBeLessThanOrEqual(asked.colW / asked.fs + 1);
 });
 
-test('how the book is set, changed by the page: applied where the book is, all at once, in the same frame', async ({
-  page: p,
-}) => {
+test('attributes changed later are applied together in one frame, at the same place', async ({ page: p }) => {
   await show(p, 'start="text"');
   await p.evaluate(() => (document.querySelector('typeset-book') as any).goTo({ at: 0.5 }));
   await expect.poll(() => place(p)).toMatch(/Page \d{2,}/);
   const plain = await set(p);
   const chapter = (await place(p)).split(', ')[1];
-  // (every way the page looks, from one to the next; and that the frame is the one there was)
+  // Records each different look of the page, frame by frame. The record would be lost if the frame
+  // were loaded again.
   await frame(p)
     .locator('.reader')
     .evaluate(el => {
@@ -146,9 +145,10 @@ test('how the book is set, changed by the page: applied where the book is, all a
   const dark = await set(p);
   expect(dark.lh).toBe(Math.round(dark.fs * 1.8));
   expect(dark.paper).not.toBe(plain.paper);
-  expect(await looks(), 'one look, then the other').toHaveLength(2);
+  expect(await looks(), 'the looks before and after, with none in between').toHaveLength(2);
   expect((await place(p)).split(', ')[1]).toBe(chapter);
-  // the colours alone: nothing set again; a paper, and the attributes taken away
+  // First only the colours change, and the text size stays. Then a paper is set. Then the
+  // attributes are removed.
   await p.evaluate(() => document.querySelector('typeset-book')!.setAttribute('appearance', 'light'));
   await expect.poll(async () => (await set(p)).paper).not.toBe(dark.paper);
   expect((await set(p)).fs).toBe(dark.fs);
@@ -161,14 +161,12 @@ test('how the book is set, changed by the page: applied where the book is, all a
   await expect.poll(() => set(p)).toEqual(plain);
   expect((await place(p)).split(', ')[1]).toBe(chapter);
   expect(await heardOf(p, 'ready')).toHaveLength(1);
-  // another part of the book is the book opened again
+  // Another choice of chapters opens the book again.
   await p.evaluate(() => document.querySelector('typeset-book')!.setAttribute('chapters', '2'));
   await expect.poll(() => heardOf(p, 'ready')).toHaveLength(2);
 });
 
-test('what the reader changed stays theirs as the page changes it; a command after a change follows it', async ({
-  page: p,
-}) => {
+test('a change made by the user is kept when the page changes its attributes', async ({ page: p }) => {
   await show(p, 'start="text" size="1"');
   await frame(p).locator('.stage').focus();
   await p.keyboard.press('s');
@@ -183,7 +181,7 @@ test('what the reader changed stays theirs as the page changes it; a command aft
   });
   await expect.poll(async () => (await set(p)).colW).toBeLessThan(asked.colW);
   expect((await set(p)).fs).toBe(asked.fs);
-  // (a theme set by the method is shown over theirs, and another attribute leaves it)
+  // A theme set with setTheme() replaces the user's, and a change of another attribute keeps it.
   await p.evaluate(() => (document.querySelector('typeset-book') as any).setTheme('slate'));
   await expect.poll(async () => (await set(p)).paper).not.toBe(asked.paper);
   const slate = await set(p);
@@ -209,14 +207,14 @@ test('with off="links", a link out of the book does nothing', async ({ page: p }
   await press('');
   await expect(frame(p).getByRole('dialog', { name: 'Open this link' })).toBeVisible();
   await press('links');
-  // (the dialog would be there within a frame or two)
+  // The dialog would show within a frame or two.
   await frame(p)
     .locator('body')
     .evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
   await expect(frame(p).getByRole('dialog')).toHaveCount(0);
 });
 
-test('a book opened from a shelf or over the page is set again with the element it came from', async ({ page: p }) => {
+test('a change to <typeset-library> or <typeset-open> applies to its open book', async ({ page: p }) => {
   await p.route('**/shelf.json', r => r.fulfill({ json: [{ title: 'Meditations', src: BOOK }] }));
   await hostPage(p, '<typeset-library src="/shelf.json" appearance="light"></typeset-library>');
   await p.getByRole('button', { name: 'Meditations' }).click();
@@ -233,7 +231,7 @@ test('a book opened from a shelf or over the page is set again with the element 
   expect(await heardOf(p, 'ready')).toHaveLength(1);
 });
 
-test('a shelf follows its src, and tells the page of a list it cannot read', async ({ page: p }) => {
+test('<typeset-library> loads the list again when src changes, and reports a failure', async ({ page: p }) => {
   const cover = '/books/cover.png';
   await p.route('**/one.json', r => r.fulfill({ json: [{ title: 'Meditations', src: BOOK, cover }] }));
   await p.route('**/two.json', r => r.fulfill({ json: { books: [{ title: 'Tables', src: '/books/tables.epub' }] } }));
@@ -253,7 +251,7 @@ test('a shelf follows its src, and tells the page of a list it cannot read', asy
   await expect(p.locator('typeset-library')).toContainText('could not be read');
 });
 
-test('a value an attribute does not take is left out, and the console says what it takes', async ({ page: p }) => {
+test('an invalid attribute value is ignored, and the console says what is valid', async ({ page: p }) => {
   const said: string[] = [];
   p.on('console', m => m.type() === 'warning' && said.push(m.text()));
   await show(p, 'start="text"');
@@ -283,7 +281,21 @@ test('a value an attribute does not take is left out, and the console says what 
     ).toHaveLength(1);
 });
 
-test('<typeset-open>, open() and <typeset-library> set their books the same', async ({ page: p }) => {
+test('the last page has the link of end-href, with a default text or up to 60 characters', async ({ page: p }) => {
+  const link = p.frameLocator('typeset-book iframe').locator('.co-way a');
+  const atEnd = async (attrs: string) => {
+    await show(p, `chapters="1" end-href="/shop?a=1&amp;b=2" ${attrs}`);
+    await p.evaluate(() => (document.querySelector('typeset-book') as any).goTo({ at: 1 }));
+    await expect(link).toBeVisible();
+    expect(new URL((await link.getAttribute('href'))!).href).toBe(new URL('/shop?a=1&b=2', p.url()).href);
+    return link.textContent();
+  };
+  expect(await atEnd('')).toBe('Continue reading');
+  const long = 'Buy the whole book, in paper or as an EPUB, from the shop in our village';
+  expect(await atEnd(`end-label="${long}"`)).toBe(long.slice(0, 60));
+});
+
+test('<typeset-open>, open() and <typeset-library> take the same settings', async ({ page: p }) => {
   await hostPage(p, `<typeset-open src="${BOOK}" start="3" size="2"><button id="go">Read</button></typeset-open>`);
   await p.locator('#go').click();
   await ready(p);
@@ -302,11 +314,12 @@ test('<typeset-open>, open() and <typeset-library> set their books the same', as
   await hostPage(p, '<typeset-library src="/shelf.json" start="3" size="2"></typeset-library>');
   await p.getByRole('button', { name: 'Meditations' }).click();
   await expect.poll(() => place(p), { timeout: 20_000 }).toMatch(/III/);
-  // (in its place on the page, where the type is a box's)
+  // This book is in a box on the page, where text is smaller, so it is compared with a
+  // <typeset-book>.
   const shelved = (await set(p)).fs;
   await show(p, 'start="3" size="2"');
   expect(shelved).toBe((await set(p)).fs);
-  // (its paper too)
+  // The paper is also the same.
   const paper = () => p.locator('typeset-book').evaluate(b => b.style.getPropertyValue('--paper'));
   await show(p, 'paper="#f3ece0"');
   const own = await paper();

@@ -1,13 +1,12 @@
-/** A book opened over the page: open(), <typeset-open>, its cover or content, and closing it. */
+/** Tests a book opened over the page: open(), <typeset-open> with its cover or content, and how the
+ *  book is closed. */
 import { expect, test } from './base';
 import { barUp, heardOf, hostPage, ready } from './page';
 
-// (the storage as a visitor's: base.ts)
+// No setting is stored before the page loads (base.ts).
 test.use({ motion: null });
 
-test("a book opened from the page's own button: the reader over the whole window, Close (or the browser's Back) gives the page back as it was", async ({
-  page: p,
-}) => {
+test('<typeset-open> fills the window with the book, and Close or Back closes it', async ({ page: p }) => {
   await hostPage(
     p,
     '<p style="height: 300px; margin: 0">Before.</p><typeset-open src="/books/meditations.epub" chapters="3"><button id="go">Read chapter three</button></typeset-open><p style="height: 1400px">After.</p>',
@@ -18,7 +17,7 @@ test("a book opened from the page's own button: the reader over the whole window
     f = p.frameLocator('typeset-book iframe');
   await expect(book).toHaveCount(0);
   await p.locator('#go').click();
-  // over the whole window, the page held still behind it
+  // The book covers the whole window, and the page behind it does not scroll.
   await ready(p);
   await expect
     .poll(async () => {
@@ -27,7 +26,7 @@ test("a book opened from the page's own button: the reader over the whole window
     })
     .toEqual([0, 0, vp.width, vp.height]);
   expect(await p.evaluate(() => getComputedStyle(document.documentElement).overflow)).toBe('hidden');
-  // the reader's Close: the page as it was, the button that opened the book focused
+  // Close restores the page and focuses the button that opened the book.
   await barUp(p);
   await f.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(book).toHaveCount(0);
@@ -35,7 +34,7 @@ test("a book opened from the page's own button: the reader over the whole window
     await p.evaluate(() => [scrollY, getComputedStyle(document.documentElement).overflow, document.activeElement?.id]),
   ).toEqual([120, 'visible', 'go']);
   expect(p.url()).toMatch(/\/t\/page\.html$/);
-  // the browser's back (a phone's back gesture) closes it too, and goes no further
+  // The browser's Back, or a phone's back gesture, also closes the book, and goes no further.
   await p.locator('#go').click();
   await expect.poll(() => heardOf(p, 'ready')).toHaveLength(2);
   await expect(book).toHaveCount(1);
@@ -56,13 +55,11 @@ test('with ui="none" there is no Close button, and Escape closes the book', asyn
   await expect(p.locator('typeset-book')).toHaveCount(0);
 });
 
-test("a book's cover that opens it (the element with nothing in it), and open() for a page's own code", async ({
-  page: p,
-}) => {
+test("an empty <typeset-open> shows the book's cover, and open() returns a handle", async ({ page: p }) => {
   await hostPage(p, '<typeset-open src="/books/meditations.epub" title="Meditations"></typeset-open>');
   const cover = p.getByRole('button', { name: 'Read Meditations' });
   await expect(cover).toBeVisible();
-  // the EPUB's own cover, read from the file
+  // The cover is read from the EPUB file.
   await expect
     .poll(() => cover.evaluate(b => getComputedStyle(b.querySelector('.c')!).backgroundImage))
     .toMatch(/^url\(/);
@@ -71,7 +68,7 @@ test("a book's cover that opens it (the element with nothing in it), and open() 
   await expect(p.locator('typeset-book')).toHaveCount(1);
   await p.goBack();
   await expect(p.locator('typeset-book')).toHaveCount(0);
-  // the same from a page's script: a handle to close it by
+  // open() does the same from a page's script. It returns an object that can close the book.
   await p.evaluate(async () => {
     const { open } = await import('/typeset/typeset.js' as string);
     (window as any).h = open({ src: '/books/meditations.epub', chapters: '3' });
@@ -82,7 +79,7 @@ test("a book's cover that opens it (the element with nothing in it), and open() 
   await expect(p.locator('typeset-book')).toHaveCount(0);
 });
 
-test('open() as the first thing a script does, beside its import', async ({ page: p }) => {
+test('open() works as the first call of a script, right after its import', async ({ page: p }) => {
   await p.route('**/t/own.html', r =>
     r.fulfill({
       contentType: 'text/html',
@@ -97,9 +94,7 @@ test('open() as the first thing a script does, beside its import', async ({ page
   await expect(p).toHaveTitle('window', { timeout: 20_000 });
 });
 
-test("a page's own buttons expand a book and bring it back, and close one opened over the page", async ({
-  page: p,
-}) => {
+test('expand() and collapse() resize a book, and close() closes one over the page', async ({ page: p }) => {
   await hostPage(p, '<typeset-book src="/books/meditations.epub" ui="none" style="height: 460px"></typeset-book>');
   await ready(p);
   const height = () => p.locator('typeset-book iframe').evaluate(f => f.getBoundingClientRect().height);
@@ -109,7 +104,7 @@ test("a page's own buttons expand a book and bring it back, and close one opened
   await p.evaluate(() => (document.querySelector('typeset-book') as any).collapse());
   await expect.poll(height).toBe(box);
   expect((await heardOf(p, 'place')).map((d: { place: string }) => d.place)).toEqual(['window', 'box']);
-  // its title told to screen readers in place: the book is not opened again
+  // A new title is set on the frame, for screen readers. The book is not opened again.
   await p.evaluate(() => document.querySelector('typeset-book')!.setAttribute('title', 'Meditations'));
   await expect(p.locator('typeset-book iframe')).toHaveAttribute('title', 'Meditations');
   expect(await heardOf(p, 'ready')).toHaveLength(1);
@@ -123,13 +118,12 @@ test("a page's own buttons expand a book and bring it back, and close one opened
   await expect(p.locator('typeset-book')).toHaveCount(0);
 });
 
-test("a book opened as another closes stays open, and the browser's Back closes it, no further", async ({
-  page: p,
-}) => {
+test('a book opened while another closes stays open, and Back closes only that book', async ({ page: p }) => {
   await p.goto('/');
   await hostPage(p, '<p>The page.</p>');
   const book = p.locator('typeset-book');
-  // (the step back a closing book asks of the browser lands after the next has opened)
+  // A book that closes takes the browser one step back. That step ends after the next book has
+  // opened.
   await p.evaluate(() => addEventListener('popstate', () => (window as any).landed++));
   const open = (how: string) =>
     p.evaluate(async how => {
@@ -151,18 +145,17 @@ test("a book opened as another closes stays open, and the browser's Back closes 
     await expect(book).toHaveCount(0);
     expect(p.url(), how).toMatch(/\/t\/page\.html$/);
   }
-  // closed again before that step has landed: the page stays, one step taken back, not two
+  // The second book is closed before that step has ended. The browser goes back one step and not
+  // two, so the page stays.
   await open('closed at once');
   await expect.poll(() => p.evaluate(() => (window as any).landed)).toBe(1);
   await expect(book).toHaveCount(0);
-  // (a second step back leaves nothing to wait for but the page gone)
+  // A second step would leave the page. No event says that it did not happen, so the test waits.
   await p.waitForTimeout(500);
   expect(p.url()).toMatch(/\/t\/page\.html$/);
 });
 
-test('an open book taken out of the page is closed: its element opens again, and Back leaves the page', async ({
-  page: p,
-}) => {
+test('an open book that is removed from the page is closed', async ({ page: p }) => {
   await p.goto('/');
   await hostPage(p, '<typeset-open src="/books/tables.epub"><button id="go">Read</button></typeset-open>');
   const book = p.locator('typeset-book');
@@ -178,16 +171,14 @@ test('an open book taken out of the page is closed: its element opens again, and
   await expect.poll(state).toEqual([null, 'visible']);
   await p.locator('#go').click();
   await expect(book).toHaveCount(1);
-  // by a router, which goes to an address of its own as it takes the book away: that stays
+  // A router removes the book as it goes to another address. That address stays.
   await remove('/t/elsewhere.html');
   await expect(book).toHaveCount(0);
   await p.waitForTimeout(300);
   expect([p.url(), await state()]).toEqual([expect.stringMatching(/elsewhere\.html$/), [{ own: true }, 'visible']]);
 });
 
-test('a book opened over the window while another is there takes its place, and one Back closes it', async ({
-  page: p,
-}) => {
+test('a second book opened over the window replaces the first, and one Back closes it', async ({ page: p }) => {
   await p.goto('/');
   await hostPage(p, '<button id="go">Read</button>');
   const book = p.locator('typeset-book');
@@ -202,7 +193,7 @@ test('a book opened over the window while another is there takes its place, and 
   await expect(book).toHaveCount(1);
   await expect(book).toHaveAttribute('src', '/books/tables.epub');
   expect(await p.evaluate(() => (window as any).shut)).toEqual(['first']);
-  // (its step in the history comes once the first book's has been taken back)
+  // The second book's step in the history is added after the first book's has been removed.
   await expect.poll(() => p.evaluate(() => history.state)).toEqual({ typeset: 'place' });
   await p.goBack();
   await expect(book).toHaveCount(0);
@@ -217,7 +208,7 @@ test('a book opened over the window while another is there takes its place, and 
   ).toEqual([['first', 'second'], 'visible', 'go', null]);
 });
 
-test('a cover follows its element: another book, title or picture', async ({ page: p }) => {
+test('the cover in <typeset-open> changes with its src, title and cover attributes', async ({ page: p }) => {
   await hostPage(p, '<typeset-open src="/books/meditations.epub" title="Meditations"></typeset-open>');
   const board = p.locator('typeset-open .c');
   const shown = () => board.evaluate((c: HTMLElement) => [c.style.backgroundImage.slice(0, 9), c.textContent]);
@@ -226,7 +217,7 @@ test('a cover follows its element: another book, title or picture', async ({ pag
     p.evaluate(attrs => {
       for (const [k, v] of Object.entries(attrs)) document.querySelector('typeset-open')!.setAttribute(k, v);
     }, attrs);
-  // (this one has no cover of its own)
+  // This book has no cover of its own.
   await set({ src: '/books/tables.epub', title: 'Tables' });
   await expect.poll(shown).toEqual(['', 'Tables']);
   await expect(p.getByRole('button', { name: 'Read Tables' })).toBeVisible();
@@ -234,9 +225,7 @@ test('a cover follows its element: another book, title or picture', async ({ pag
   await expect.poll(() => board.evaluate((c: HTMLElement) => c.style.backgroundImage)).toContain('/books/cover.png');
 });
 
-test('an element with only white space in it shows the cover, one with something in it that alone', async ({
-  page: p,
-}) => {
+test('<typeset-open> shows the cover only when it is empty or has only white space', async ({ page: p }) => {
   await hostPage(
     p,
     '<typeset-open src="/books/meditations.epub" title="Meditations">\n  </typeset-open><typeset-open src="/books/tables.epub" title="Tables"> Read it </typeset-open>',
@@ -247,9 +236,7 @@ test('an element with only white space in it shows the cover, one with something
   await expect(p.locator('typeset-book')).toHaveCount(1);
 });
 
-test('a link that opens a book is not followed too, but in a tab of its own when the reader asks', async ({
-  page: p,
-}) => {
+test('a link in <typeset-open> opens the book, and with Ctrl or ⌘ a new tab', async ({ page: p }) => {
   await hostPage(
     p,
     '<typeset-open src="/books/meditations.epub"><a href="/books/meditations.epub?file">Read</a></typeset-open>',

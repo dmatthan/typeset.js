@@ -1,13 +1,14 @@
-/** The engine in its worker: started when needed, ended when not, started again after a fault. */
+/** Tests the engine in its worker: how it starts again after a fault, and how it recognises a
+ *  file. */
 import { cur, expect, openSample, settled, test } from './fixtures';
 
-test('a fault in the engine: a plain message, and the engine starts again', async ({ page: p }) => {
+test('after a fault the engine gives a plain message and starts again', async ({ page: p }) => {
   await openSample(p);
   const out = await p.evaluate(async () => {
     const R = (window as any).__typeset.reader,
       core = R.core,
       id = R.book.id;
-    // a layout already asked for when the fault comes is answered by the new engine
+    // The new engine answers a layout that was already asked for when the fault happened.
     const late = core.layout(id, [0], R.appearance.params(R.M), [['Literata', 'Literata.ttf']]).then(
       () => 'ok',
       (e: Error) => e.message,
@@ -24,15 +25,15 @@ test('a fault in the engine: a plain message, and the engine starts again', asyn
   });
   expect(out.fault).toMatch(/^The reader’s engine failed: a fault made on purpose \(lib\.rs:\d+\)\.$/);
   expect(out).toMatchObject({ late: 'ok', after: 'ok', title: 'The Man Who Was Thursday' });
-  // and the reader still turns
+  // The page can still be turned.
   const k = await cur(p);
   await p.keyboard.press('ArrowRight');
   await settled(p);
   expect(await cur(p)).toBe(k + 1);
 });
 
-test('an engine out of stack still answers, and starts again', async ({ page: p, browserName }) => {
-  // (Playwright's headless Chromium dies of any WebAssembly read out of bounds; Chrome does not)
+test('an engine that runs out of stack still answers, and starts again', async ({ page: p, browserName }) => {
+  // Playwright's headless Chromium crashes when WebAssembly reads out of bounds. Chrome does not.
   test.skip(browserName === 'chromium', 'the headless shell has no trap handler');
   await openSample(p);
   const out = await p.evaluate(async () => {
@@ -54,7 +55,7 @@ test('an engine out of stack still answers, and starts again', async ({ page: p,
   expect(out[1]).toBe('ok');
 });
 
-test('a file already read is known by what is in it, and not read again', async ({ page: p }) => {
+test('a file that was read before is recognised by its content and not read again', async ({ page: p }) => {
   await openSample(p);
   const out = await p.evaluate(async () => {
     const { core } = (window as any).__typeset.reader;
@@ -62,7 +63,8 @@ test('a file already read is known by what is in it, and not read again', async 
     const { id } = await core.importFile(file(), 'a.txt');
     const part = await core.importFile(file(), 'a.txt', [1, 1]);
     await core.remove(id);
-    // (it is gone: named as one there is, it is not read, so there is none to open)
+    // The book has been removed from the storage. The file is not read again when its id is given
+    // as one that is stored, so there is no book to open.
     const again = await core.importFile(file(), 'b.txt', undefined, [id]);
     const opened = await core.open(again.id).then(
       () => 'opened',

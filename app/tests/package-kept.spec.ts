@@ -1,12 +1,13 @@
-/** What a book with `remember` keeps between visits, and what one without it does not. */
+/** Tests what the reader keeps between visits for a book with `remember`, and that a book without
+ *  it is not kept. */
 import type { Page } from '@playwright/test';
 import { expect, test } from './base';
 import { hostPage, ready } from './page';
 
-// (the storage as a visitor's: base.ts)
+// No setting is stored before the page loads (base.ts).
 test.use({ motion: null });
 
-/** The books kept in this site's storage: their ids. */
+/** The ids of the books in this site's storage. */
 const kept = (p: Page) =>
   p.evaluate(async () => {
     const req = indexedDB.open('typeset');
@@ -17,9 +18,7 @@ const kept = (p: Page) =>
     return (got.result ?? []).map((e: any) => e.id as string);
   });
 
-test('a book its author changed: a reader who is remembered keeps their place, highlights and bookmarks', async ({
-  page: p,
-}) => {
+test("when its author has changed a book, the user's place and bookmark are kept", async ({ page: p }) => {
   const para = (i: number) =>
     `Paragraph ${i} of the story, which has words of its own to be known by, ${i * 7919}. `.repeat(4);
   const book = (more: string) => `# One\n\n${more}${Array.from({ length: 60 }, (_, i) => para(i)).join('\n\n')}\n`;
@@ -62,16 +61,14 @@ test('a book its author changed: a reader who is remembered keeps their place, h
   await p.goto('about:blank');
   await hostPage(p, body);
   await ready(p);
-  // (the page begins with the same words, or has them further down)
+  // The page in view has the same paragraph as before, or the one next to it.
   await expect.poll(async () => (await seen()).some(n => Math.abs(n - was) <= 1), { timeout: 10000 }).toBe(true);
-  // (one book, one bookmark: what was kept of the earlier text is not kept twice)
+  // There is one book and one bookmark. Nothing is kept twice for the earlier text.
   expect(await kept(p)).toHaveLength(1);
   expect((await own('bm.')).flat()).toHaveLength(1);
 });
 
-test('a remembered book read by an earlier version of the reader is read again, its place and marks kept', async ({
-  page: p,
-}) => {
+test('a book stored by an earlier version is imported again, and its place is kept', async ({ page: p }) => {
   const body = '<typeset-book src="/books/meditations.epub" remember style="height: 500px"></typeset-book>';
   await hostPage(p, body);
   await ready(p);
@@ -85,7 +82,8 @@ test('a remembered book read by an earlier version of the reader is read again, 
     p.evaluate(() => Object.entries(localStorage).find(([k]) => k.startsWith('typeset.pos.'))?.[1] ?? '');
   await expect.poll(place).toContain('key');
   const was = await place();
-  // (as a version before this one left it)
+  // Returns the version of the importer that the stored book was read with. With `to`, that version
+  // is stored instead, as an earlier reader would have left it.
   const importer = (to?: number) =>
     p.evaluate(
       to =>
@@ -114,14 +112,14 @@ test('a remembered book read by an earlier version of the reader is read again, 
   expect(await kept(p)).toHaveLength(1);
 });
 
-test('a book on a page that does not remember its reader is not kept for good', async ({ page: p }) => {
+test('a book opened without remember does not stay in the storage', async ({ page: p }) => {
   const open = async (src: string, more = '') => {
     await hostPage(p, `<typeset-book src="/books/${src}.epub" ${more} style="height: 460px"></typeset-book>`);
     await ready(p);
   };
   await open('tables');
   const [tables] = await kept(p);
-  // two days later
+  // Two days later.
   await p.addInitScript(() => {
     const now = Date.now;
     Date.now = () => now() + 2 * 86_400_000;
@@ -134,7 +132,7 @@ test('a book on a page that does not remember its reader is not kept for good', 
     const now = Date.now;
     Date.now = () => now() + 2 * 86_400_000;
   });
-  // (a remembered one is, though it is read again on a page that does not)
+  // A remembered book stays, even when a page without `remember` opens it.
   await open('meditations');
   await open('tables');
   await expect.poll(() => kept(p)).toEqual([meditations, tables]);
