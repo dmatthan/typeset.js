@@ -52,7 +52,9 @@ test("the website's /embed has the reader's policy, with frame-ancestors in its 
   // The website's header for /embed adds only the directive that a page cannot set.
   const headers = readFileSync(join(process.cwd(), '../site/public/_headers'), 'utf8');
   const embed = /^\/embed\n((?:[ \t]+.*\n)*)/m.exec(headers)?.[1] ?? '';
-  expect([...embed.matchAll(/^[ \t]+Content-Security-Policy: (.+)$/gm)].map(m => m[1])).toEqual(['frame-ancestors *']);
+  expect([...embed.matchAll(/^[ \t]+Content-Security-Policy: (.+)$/gm)].map(m => m[1])).toEqual([
+    "frame-ancestors 'self'",
+  ]);
 });
 
 test("typeset.js names the reader's page so that a bundler does not copy it", () => {
