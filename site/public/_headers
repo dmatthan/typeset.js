@@ -8,12 +8,12 @@
   Strict-Transport-Security: max-age=31536000
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
   Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; connect-src 'self' https:; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
-# The reader's page, which any site may frame. The rest of its policy is in the page itself
+# The reader's page, which the site's own pages frame. The rest of its policy is in the page itself
 # (app/embed.html), as in the package. frame-ancestors works only in a header.
 /embed
   ! X-Frame-Options
   ! Content-Security-Policy
-  Content-Security-Policy: frame-ancestors *
+  Content-Security-Policy: frame-ancestors 'self'
 # The scripts of the elements.
 /typeset.js
   Cache-Control: public, max-age=3600
