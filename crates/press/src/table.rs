@@ -1,5 +1,5 @@
-//! A table set on the press's rows: one paragraph per table row, its columns sized as a
-//! browser sizes a table's, each cell broken by the same line breaker as the text.
+//! Sets a table on the rows of the grid, as one paragraph for each row of the table. Its columns
+//! get their widths in the way browsers do it, and the breaker of the text breaks the cells.
 
 use crate::brk::{Line, break_lines};
 use crate::fill::{PLine, Para, Params, bare, flag, spans_with, spans_within};
@@ -9,11 +9,11 @@ use crate::shape::Measurer;
 use typeset_model::Block;
 use typeset_model::utf16::U16Cursor;
 
-/// A table, as one paragraph per table row. Columns are sized as browsers size tables:
-/// each column wants room for its widest word (min) and for its cells unbroken (max); if
-/// the maxima fit the measure they are used, else the room between minima and maxima is
-/// shared out, else the minima are scaled down and words break. Every cell is set by the
-/// breaker in its column's width, ragged, so a table obeys the same rules as text.
+/// Sets a table, as one paragraph for each of its rows. A column has a least width, that of its
+/// widest word, and a greatest width, that of its widest cell without added breaks. If the greatest
+/// widths fit the measure, the columns have them. Otherwise the room that the least widths leave is
+/// shared out. If the least widths do not fit either, they are scaled down and words are broken.
+/// The cells are set ragged right.
 pub(crate) fn set_table(m: &mut Measurer, b: &Block, bi: u32, p: &Params, lang: Option<&Patterns>) -> Vec<Para> {
     let shape = b.table.clone().unwrap_or_default();
     let spans = spans_with(b, 0, p.link_runs);
@@ -26,14 +26,15 @@ pub(crate) fn set_table(m: &mut Measurer, b: &Block, bi: u32, p: &Params, lang: 
         Some(sm) => sm,
         None => m,
     };
-    // (so many columns that the gaps alone would fill the measure: half of it is theirs)
+    // With so many columns that the gaps would fill the measure, the gaps get half of it.
     let gutter = gutter.min(p.measure * 0.5 / t.gaps().max(1.0));
     let avail = p.measure - gutter * t.gaps();
     let widths = widths(bounds, avail, m.typo.size, gutter, n);
     t.rows(m, p, &widths, gutter, sized, shape.header_rows)
 }
 
-/// A cell: its row, its first column and how many it spans, its bytes in the block's text.
+/// A cell: its table row, its first column, the number of columns it spans, and its byte range in
+/// the block's text.
 #[derive(Clone, Copy)]
 struct Cell {
     row: u32,
@@ -43,8 +44,8 @@ struct Cell {
     e: usize,
 }
 
-/// The cells of a table's text: rows a line each, cells parted by tabs, each spanning the
-/// columns its shape says (one by default).
+/// The cells of a table. In the block's text, each line is a table row, and tabs separate the
+/// cells. `spans` has the number of columns of each cell, and a cell that is not in it has one.
 fn cells(b: &Block, spans: &[u8]) -> Vec<Cell> {
     let mut cells = Vec::new();
     let (mut k, mut at) = (0usize, 0usize);
@@ -62,26 +63,28 @@ fn cells(b: &Block, spans: &[u8]) -> Vec<Cell> {
     cells
 }
 
-/// What the columns need: each column's least width and most, from the cells one column
-/// wide; and what each spanning cell needs of its columns (first, end, least, most).
+/// The least and the greatest width of each column (`lo`, `hi`), from the cells that span one
+/// column. `spanning` has the other cells: the first column, the column after the last, and the
+/// least and greatest width of the cell.
 struct Bounds {
     lo: Vec<f32>,
     hi: Vec<f32>,
     spanning: Vec<(usize, usize, f32, f32)>,
 }
 
-/// Where the text of a cell may be divided to make its column narrower.
+/// Where the text of a cell may be divided when its least width is measured.
 #[derive(Clone, Copy, PartialEq)]
 enum Divide {
-    /// At its spaces.
+    /// At spaces.
     Words,
-    /// Wherever a line of text may end: at a hyphen in a compound, between Chinese characters.
+    /// At every place where a line may end: also after the hyphen of a compound, and between
+    /// Chinese characters.
     Lines,
-    /// And at the hyphens its words take.
+    /// Also at the hyphenation points of words.
     Syllables,
 }
 
-/// What setting a table reads throughout.
+/// What all steps of setting a table use.
 struct Table<'a> {
     b: &'a Block,
     bi: u32,
@@ -92,14 +95,14 @@ struct Table<'a> {
 }
 
 impl Table<'_> {
-    /// The gaps between columns: one fewer than the columns.
+    /// The number of gaps between columns.
     fn gaps(&self) -> f32 {
         (self.n as f32 - 1.0).max(0.0)
     }
 
-    /// Each column's least width (its widest piece divided so) and most (its widest line as
-    /// written, forced breaks kept), from the cells one column wide; spanning cells widen
-    /// theirs afterwards.
+    /// The least and greatest widths of the columns. A least width is that of the widest piece when
+    /// cells are divided at `at`. A greatest width is that of the widest line, with only the breaks
+    /// that are in the text.
     fn bounds(&self, m: &mut Measurer, at: Divide) -> Bounds {
         let (text, n) = (&self.b.text, self.n);
         let mut out = Bounds { lo: vec![0f32; n], hi: vec![0f32; n], spanning: Vec::new() };
@@ -119,7 +122,7 @@ impl Table<'_> {
         out
     }
 
-    /// The width of the widest piece of `s..e`, divided so.
+    /// The width of the widest piece of `s..e`, divided at `divide`.
     fn least(&self, m: &mut Measurer, (s, e): (usize, usize), divide: Divide) -> f32 {
         let text = &self.b.text;
         let sp = crate::items::Spans { spans: self.spans };
@@ -132,7 +135,7 @@ impl Table<'_> {
             let soft = text[..end].ends_with(SOFT_HYPHEN);
             let whole = match divide {
                 Divide::Words => !spaced,
-                // (a dash stays with the word before it, as in `items`)
+                // A dash stays with the word before it, as in `items`.
                 _ => !spaced && (text[end..].starts_with('—') || (soft && lang.is_none())),
             };
             if whole {
@@ -150,8 +153,9 @@ impl Table<'_> {
         widest
     }
 
-    /// The gap between columns at `size` for columns `least` wide in all: an em, down to
-    /// half of one if that lets whole words fit; none if even that does not.
+    /// The gap between columns at the type size `size`, if the columns are `least` px wide
+    /// together: one em, or as little as half an em if the table fits only then. None if it does
+    /// not fit.
     fn gutter(&self, least: f32, size: f32, measure: f32) -> Option<f32> {
         let gaps = self.gaps();
         if least + size * gaps <= measure {
@@ -163,11 +167,13 @@ impl Table<'_> {
         }
     }
 
-    /// The text's own size if the table fits with its words whole, or divided where lines may
-    /// end; else the largest it fits at, a whole px at a time down to 0.75 em; hyphenated, once
-    /// already set a little smaller (0.85 em) and the hyphens then let it stay larger; past all
-    /// that, words break where they must. Its gutter, its columns' bounds, and its measurer if
-    /// not the text's own size.
+    /// The gap between columns, the bounds of the columns, and a measurer if the table is not set
+    /// at the size of the text. The first of these at which the table fits is taken:
+    ///
+    /// - the size of the text, with cells divided at spaces, and then wherever a line may end;
+    /// - a smaller size in whole px, down to 0.75 of the text's, with words also hyphenated from
+    ///   0.85 of it down;
+    /// - the smallest size, with words broken where necessary and gaps of half an em.
     fn fit(&self, m: &mut Measurer, p: &Params) -> (f32, Bounds, Option<Measurer>) {
         let em = p.typo.size;
         for divide in [Divide::Words, Divide::Lines] {
@@ -185,7 +191,8 @@ impl Table<'_> {
             let mut got = self.gutter(whole.lo.iter().sum(), size, p.measure).map(|g| (g, whole));
             if got.is_none() && (size <= hyph_from || size <= floor) {
                 let hyphenated = self.bounds(&mut sm, Divide::Syllables);
-                // at the last size, words break where they must, between half-em gutters
+                // At the smallest size, words are broken where necessary, and the gaps are half an
+                // em.
                 let g =
                     self.gutter(hyphenated.lo.iter().sum(), size, p.measure).or((size <= floor).then_some(size * 0.5));
                 got = g.map(|g| (g, hyphenated));
@@ -197,7 +204,7 @@ impl Table<'_> {
         }
     }
 
-    /// Each table row as a paragraph, kept whole (and with the next while a header row).
+    /// Each table row as a paragraph that is not split. A header row is kept with the next row.
     fn rows(
         &self,
         m: &mut Measurer,
@@ -224,8 +231,8 @@ impl Table<'_> {
             .collect()
     }
 
-    /// Each cell of row `r` broken in its columns' width: its place, width, lines and the
-    /// byte its text starts at.
+    /// The cells of table row `r`, broken to the width of their columns. Each has its left edge,
+    /// its width, its lines, and the byte where its text starts.
     fn cell_lines(
         &self,
         m: &mut Measurer,
@@ -239,8 +246,8 @@ impl Table<'_> {
         let mut set = Vec::new();
         for &Cell { col: c, span, s, e, .. } in self.cells.iter().filter(|c| c.row == r) {
             let (c, span) = (c as usize, span as usize);
-            // summed, not subtracted from positions: a word exactly as wide as its column
-            // must not come out a hair wider than it
+            // The widths are added up and not computed from positions, because a rounding error
+            // could make the cell narrower than a word that is exactly as wide as its column.
             let end = (c + span).min(n);
             let w = (widths[c..end].iter().sum::<f32>() + gutter * (end - c - 1) as f32).max(em).min(p.measure - x[c]);
             let sh = crate::brk::Shape {
@@ -267,8 +274,9 @@ impl Table<'_> {
         set
     }
 
-    /// A table row's lines laid out row by row of the grid: a rule above it (not the first),
-    /// then each grid row's cells side by side, the first starting the row.
+    /// The lines of table row `r`, one grid row after another. The first grid row starts with a
+    /// rule, except in the first row of the table. In each, the cells follow one another, and all
+    /// but the first item have `SAME_ROW`.
     fn grid(
         &self,
         r: u32,
@@ -306,7 +314,7 @@ impl Table<'_> {
                     });
                 }
             }
-            // a grid row with no cell text in it still takes its row
+            // A table row without text still takes a row of the grid.
             if grid_row.is_empty() {
                 grid_row.push(bare(self.bi, 0.0, 0.0, flag::CELL));
             }
@@ -321,10 +329,11 @@ impl Table<'_> {
     }
 }
 
-/// The columns' widths in `avail`: their most if that fits, else shared between least and
-/// most, else their least scaled down; each at least an em, or its even share; then a spanning cell
-/// wider than its columns takes what room the table has left, spread over them, narrowest spans
-/// first.
+/// The widths of the columns in `avail` px. They are the greatest widths if those fit, otherwise
+/// widths between the least and the greatest, otherwise the least scaled down. A column has at
+/// least one em, or an equal share of `avail` if that is less. A spanning cell that is wider than
+/// its columns then widens them equally by the room that is left. The cells with the shortest spans
+/// come first.
 fn widths(bounds: Bounds, avail: f32, em: f32, gutter: f32, n: usize) -> Vec<f32> {
     let Bounds { lo, hi, mut spanning } = bounds;
     let (sl, sh): (f32, f32) = (lo.iter().sum(), hi.iter().sum());
@@ -338,7 +347,7 @@ fn widths(bounds: Bounds, avail: f32, em: f32, gutter: f32, n: usize) -> Vec<f32
     } else {
         vec![avail / n as f32; n]
     };
-    // a column with nothing in it still takes a sliver, from what the wider ones have over it
+    // An empty column has the width `least`, which the wider columns give up in proportion.
     let least = em.min(avail / n as f32);
     for w in widths.iter_mut() {
         *w = w.max(least);
@@ -354,7 +363,7 @@ fn widths(bounds: Bounds, avail: f32, em: f32, gutter: f32, n: usize) -> Vec<f32
         let e = e.min(n);
         let have: f32 = widths[c..e].iter().sum::<f32>() + gutter * (e - c - 1) as f32;
         let slack = avail - widths.iter().sum::<f32>();
-        // (a hundredth over, so the sum of floats is not a hair short of the text)
+        // A hundredth of a px more, so that rounding does not make the cell narrower than its text.
         let add = (longest - have + 0.01).min(slack);
         if add > 0.0 {
             for w in &mut widths[c..e] {
