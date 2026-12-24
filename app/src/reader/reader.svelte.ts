@@ -193,7 +193,7 @@ export class Reader {
   /** Moves to column `col`: with an animation for up to 6 columns, otherwise with a quick fade,
    *  because the surface does not build all the columns between. After a jump past the columns in
    *  view (from the contents, the progress line, a link or a search), `goBack` returns to where the
-   *  user was. `trip` is false for a move that the host page asked for, which cannot be undone. */
+   *  user was. `trip` is false for a move by the host page, after which `goBack` does nothing. */
   async travelTo(col: number, trip = true) {
     col = Math.max(0, Math.min(Math.max(0, this.strip.N - this.M.N), col));
     const d = Math.abs(col - this.cur);
@@ -304,7 +304,7 @@ export class Reader {
     return this.appearance.wanted();
   }
 
-  /** The geometry for the stage's present size. */
+  /** The geometry for the stage's current size. */
   measure(size?: number, look = this.appearance.look) {
     return metrics(
       this.stage.clientWidth,

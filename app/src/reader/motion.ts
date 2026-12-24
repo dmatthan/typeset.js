@@ -45,7 +45,7 @@ const CRUISE_V0 = 1.6,
 const CRUISE_VFAR = 9,
   CRUISE_FAR_S = 6;
 /** Steps per second at which a glide is computed. Between two steps it is a straight line, which
- *  cannot be told from the curve at any frame rate. */
+ *  looks the same as the curve at any frame rate. */
 const CRUISE_HZ = 240;
 /** Seconds after which a glide's speed no longer changes: both rises are over and the lag has
  *  settled. From then on it is a straight line to an end of the book. */

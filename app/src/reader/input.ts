@@ -184,8 +184,8 @@ export class ReaderInput {
     ['figure.img', el => this.r.references.openImage(+el.dataset.i!, el)],
     ['.nd', el => this.openNote(el.dataset.a!)],
   ];
-  /** Opens a highlight's note in its dialog. The host page is told of the click in any case,
-   *  because it may show the note itself when the reader's highlights are turned off. */
+  /** Opens a highlight's note in its dialog. The click is always reported to the host page, which
+   *  may show the note itself when the reader's highlights are turned off. */
   private openNote(id: string) {
     this.r.onPress?.(id);
     if (!features.highlights) return;
@@ -361,7 +361,7 @@ export class ReaderInput {
         if (Math.abs(dx) >= Math.abs(dy)) {
           GS.dragging = true;
           this.r.motion.directStart();
-          GS.xl = GS.x0; // catch up with the hand
+          GS.xl = GS.x0; // includes the movement up to now
           try {
             stage.setPointerCapture(e.pointerId);
           } catch {

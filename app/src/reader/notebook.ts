@@ -1,14 +1,13 @@
-/** A book's notebook: its highlights and their notes in reading order, as the contents list
- *  them and as they are exported. */
+/** The notebook of a book: the highlights and their notes in reading order, for the contents and
+ *  for export. */
 import type { BookData, NoteAnchor } from '../core/types';
 import { quoteOf, type Annotation } from './annotations';
 import type { Anchor } from './strip';
 import { chapTitle } from './render';
 import { readingOrder, type KeyIndex } from '../core/book';
 
-/** One entry in a notebook: a highlight, with or without a note.
- *  `at` is where it is in the book, independent of layout; `order` sorts a book's entries
- *  into reading order. */
+/** A highlight in the notebook, with or without a note. `at` is its place in the text, and `order`
+ *  a number that sorts the entries into reading order. */
 export interface NoteEntry {
   id: string;
   sec: number;
@@ -23,15 +22,15 @@ export interface NoteEntry {
   updated: number;
 }
 
-/** A highlight's words as the book has them, each of its paragraphs a blank line apart. */
+/** The text of a highlight as it is in the book, with a blank line between paragraphs. */
 export const passageOf = (e: NoteEntry) => e.ranges.map(r => r.quote).join('\n\n');
 
-/** Everything the reader has added to a book, in reading order. */
+/** The highlights of a book in reading order, without those whose text was not found. */
 export function notebookOf(book: BookData, keyIndex: KeyIndex, ownNotes: Annotation[]): NoteEntry[] {
   const out: NoteEntry[] = [];
   for (const a of ownNotes) {
     if (a.lost) continue;
-    // (a highlight over several blocks is listed where it begins)
+    // A highlight over several blocks is listed at its first.
     const first = a.ranges[0],
       hit = keyIndex.get(first.key);
     if (!hit) continue;
@@ -52,7 +51,8 @@ export function notebookOf(book: BookData, keyIndex: KeyIndex, ownNotes: Annotat
   return out.sort((a, z) => a.order - z.order);
 }
 
-/** Text as find matches it: case, accents, curly quotes and dashes folded away. */
+/** Text for the filter of the contents: without differences in case, accents, quotation marks and
+ *  dashes. The search in the book does the same in the engine (find.rs). */
 export function fold(s: string): string {
   return s
     .normalize('NFKD')
