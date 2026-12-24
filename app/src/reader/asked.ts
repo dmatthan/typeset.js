@@ -1,6 +1,6 @@
-/** What the page around the book asks of its reader and is answered (`ask` and `answer`,
- *  core/embed.ts), for an interface of its own: the reader's own finding and highlights, shown
- *  the page's way; and what the reader selects, told to it. */
+/** Answers the host page's requests about searches and highlights (`ask` in core/embed.ts), so that
+ *  a page can show its own interface for them. It also reports the user's selection, and clicks on
+ *  highlights, to the page. */
 import { either, tellPage } from '../core/embed';
 import type { NoteAnchor } from '../core/types';
 import { COLOURS, quoteOf, type Annotation } from './annotations';
@@ -9,15 +9,15 @@ import { spans, unselect, type Sel } from './selection';
 import type { Anchor } from './strip';
 import { cfisOf, NOWHERE, partOf, type Where } from './told';
 
-/** The highlights' colours by name, in the theme's order (themes.svelte.ts `HIGHLIGHTS`). */
-/** How long a selection rests before the page hears of it (ms): a hand still dragging is
- *  spared, and a press on the page's own button, which may end the selection, comes first. */
+/** How long a selection must rest before it is reported, in ms, so that nothing is sent while the
+ *  user is dragging. Also, a click on a button of the host page can clear the selection, and the
+ *  button's command has to arrive before the empty selection is reported. */
 const RESTS = 300;
 
-/** How many matches the page is given: a common word has thousands, and no list shows them. */
+/** The most search results that are sent. A common word has thousands, too many for a list. */
 const MOST = 1000;
 
-/** A highlight, as the page is told of it and may give it back. */
+/** A highlight in the form in which it is sent to the page, and accepted from it. */
 interface Shown extends Where {
   highlight: string;
   text: string;
@@ -30,7 +30,7 @@ interface Shown extends Where {
 
 export class Asked {
   private last: Promise<unknown> = Promise.resolve();
-  /** What is selected, as the page last heard of it. */
+  /** The selection last reported to the page. */
   private chosen: Sel | null = null;
 
   constructor(private r: Reader) {
@@ -42,7 +42,7 @@ export class Asked {
     });
   }
 
-  /** A highlight pressed. */
+  /** Reports a click on a highlight. */
   private async pressed(id: string) {
     const it = await this.one(id);
     if (it) tellPage('press', { ...it });
@@ -68,11 +68,12 @@ export class Asked {
         [to.key, to.to],
       ],
     ]);
-    // (another selected, or none, while it was asked for)
+    // The selection may have changed while the engine computed the CFI.
     if (this.chosen === sel) tellPage('select', { text: this.r.marking.selText(sel), ...partOf(book, sel.a[0]), cfi });
   }
 
-  /** One after another, each answered with its own (the finder keeps only the last search). */
+  /** Runs a request after the ones before it have finished. Without this, two searches at once
+   *  would both get the result of the last, because `Finder` keeps only one. */
   answer(what: string, q: Record<string, unknown>): Promise<unknown> {
     const next = this.last.then((): unknown => {
       if (what === 'find') return this.find(String(q.query ?? ''));
@@ -87,8 +88,8 @@ export class Asked {
     return next;
   }
 
-  /** What is found, marked in the book: how many matches there are, and the first of them, each
-   *  by its number (from 1), its words and where it is. Nothing asked for puts the marks away. */
+  /** Searches, and marks the results in the book. Returns their total number and the first `MOST`,
+   *  each with its number (from 1), its text and its place. An empty query removes the marks. */
   private async find(query: string) {
     const { finder } = this.r,
       { book } = this.r;
@@ -102,8 +103,8 @@ export class Asked {
     };
   }
 
-  /** The reader's highlights in the book, in its order; then those whose words it no longer has,
-   *  which are nowhere in it: a page that keeps the list must not lose them. */
+  /** All highlights in reading order, followed by those whose text was not found, so that a page
+   *  that stores the list does not lose them. */
   highlights() {
     const all = this.r.ownNotes.ordered();
     return this.shown([...all.filter(a => !a.lost), ...all.filter(a => a.lost)]);
@@ -137,7 +138,7 @@ export class Asked {
     return a ? (await this.shown([a]))[0] : null;
   }
 
-  /** What is selected, highlighted, and the selection put away; null if nothing is. */
+  /** Highlights the selection and clears it. Returns null if nothing is selected. */
   private highlight(color: unknown, note: unknown) {
     const sel = this.chosen ?? this.r.input.selection();
     const hue = numbered(color) ?? 1;
@@ -147,7 +148,7 @@ export class Asked {
     this.choose(null);
     return id && this.one(id);
   }
-  /** A highlight's colour or note, changed; null if there is none such. */
+  /** Changes the colour or note of a highlight. Returns null if there is none with this id. */
   private async change(id: string, color: unknown, note: unknown) {
     const hue = numbered(color);
     if (!(await this.one(id))) return null;
@@ -155,7 +156,7 @@ export class Asked {
     if (typeof note === 'string') this.r.marking.setNote(id, note);
     return this.one(id);
   }
-  /** These highlights and no others, as the page kept them, each found again if it can be. */
+  /** Replaces all highlights with those that the page has stored. */
   private async set(given: Partial<Shown>[]) {
     const own = this.r.ownNotes;
     const now = Date.now();
@@ -176,8 +177,9 @@ export class Asked {
     this.r.marking.refreshAll();
     return this.highlights();
   }
-  /** What a highlight the page gives covers: where its CFI leads, if its words are there (or it
-   *  says none); otherwise its words, to be looked for from there. */
+  /** The ranges of a highlight that the page gives. If the text at its CFI is the given text, or no
+   *  text was given, they are the CFI's range. Otherwise they are anchors with the given text,
+   *  which is then searched for near the place of the CFI. */
   private async ranges(g: Partial<Shown>): Promise<NoteAnchor[]> {
     const { book, strip, ownNotes } = this.r;
     const [from, to] = (g.cfi && (await this.r.core.findCfi(book.id, g.cfi).catch(() => null))) || [];
@@ -201,19 +203,19 @@ export class Asked {
     }));
   }
 
-  /** To a highlight, if it is not in view. */
+  /** Moves to a highlight if it is not in view. */
   goTo(id: string) {
     const at = this.r.ownNotes.list.find(a => a.id === id && !a.lost)?.ranges[0];
     if (at) this.show({ key: at.key, off: at.s });
   }
-  /** To a place, if it is not in view. */
+  /** Moves to a place if it is not in view. */
   show(at: Anchor) {
     const col = this.r.strip.resolve(at);
     if (!this.r.focusCols().includes(col)) void this.r.travelTo(col, false);
   }
 }
 
-/** A colour's number, from 1, by its name; none if none was named. */
+/** The number of a colour, from 1, by its name. Undefined if no colour was given. */
 function numbered(color: unknown): number | undefined {
   if (color === undefined) return undefined;
   const i = COLOURS.indexOf(color as string);

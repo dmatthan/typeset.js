@@ -1,19 +1,17 @@
-/** How the page around the book has it set: what the reader starts from, in place of our
- *  defaults, as the book opens and whenever the page changes it. What they have changed
- *  themselves stays theirs. All of it is for the visit, never kept (`themes`, settings'
- *  `startFrom`). */
+/** Applies the settings that the host page gives. They act as the defaults: a setting that the user
+ *  has changed keeps the user's value. They last for the visit and are never stored. */
 import { either, ignored, type EmbedOptions } from '../core/embed';
 import { settings, startFrom } from './settings.svelte';
 import { BUILTIN, onPaper, themeById, themes } from './themes.svelte';
 import { parseTheme } from './themefile';
 
-/** What the page has asked for, and the theme it last named, by its attribute or by
- *  `setTheme`: whichever came later. */
+/** The options last given by the page, and the theme it named last, by its attribute or by
+ *  `setTheme`. */
 let asked: EmbedOptions | null = null,
   theme = BUILTIN[0].id;
 
-/** The book as the page's attributes have it. True if its text has to be set again for it;
- *  otherwise only its colours changed. */
+/** Applies the page's attributes. Returns true if the text has to be laid out again, false if at
+ *  most the colours changed. */
 export function setAs(o: EmbedOptions): boolean {
   const named = asked?.theme;
   asked = o;
@@ -21,8 +19,9 @@ export function setAs(o: EmbedOptions): boolean {
   return apply(o);
 }
 
-/** The page's theme, by its name or one it made (`typeset-theme/1`, checked as any theme file
- *  is): shown whatever the reader chose before. False if it is neither. */
+/** Shows the theme that the page passed to `setTheme`: the name of a built-in one, or a theme
+ *  object (`typeset-theme/1`), which is checked as a theme file is. It replaces the theme that the
+ *  user chose. Returns false if the theme is not valid. */
 export function useTheme(t: unknown): boolean {
   const id = typeof t === 'string' ? known(t) : made(t);
   if (!id) return false;
@@ -34,8 +33,8 @@ export function useTheme(t: unknown): boolean {
 
 function apply(o: EmbedOptions): boolean {
   const before = JSON.stringify([settings.step, settings.layout, settings.theme, themes.asked]);
-  // (its own paper: the theme it named, on that paper, read light or dark as the paper is; a
-  // theme the page made has the paper it says)
+  // The page's paper replaces the paper of a built-in theme, which is then shown light or dark to
+  // match. A theme object has its own paper.
   const on = o.paper && theme !== themes.mine?.id ? onPaper(themeById(theme), o.paper) : null;
   themes.paper = on && { of: theme, ...on };
   themes.asked = o.options;

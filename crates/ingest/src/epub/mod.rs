@@ -130,13 +130,17 @@ fn expand_self_closing(src: &str) -> std::borrow::Cow<'_, str> {
     out.into()
 }
 
-/// The most levels a page is read as having: what goes deeper is put side by side at this
-/// depth, in its order, as browsers do (Blink at 512). Everything that reads a page goes
-/// down it by calling itself, and a stack that runs out ends the engine.
+/// The most levels of elements kept of a page or a drawing. The functions that read one call
+/// themselves for each level, and running out of stack ends the engine.
 const DEEPEST: usize = 256;
 
 fn document(src: &str) -> Html {
-    let mut doc = Html::parse_document(src);
+    flattened(Html::parse_document(src))
+}
+
+/// Moves what is nested deeper than `DEEPEST` up to that level, in the same order, as browsers do
+/// (Blink at 512).
+fn flattened(mut doc: Html) -> Html {
     let mut below = vec![(doc.tree.root().id(), 0)];
     while let Some((id, depth)) = below.pop() {
         let mut next = doc.tree.get(id).and_then(|n| n.first_child()).map(|c| c.id());

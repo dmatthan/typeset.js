@@ -1,5 +1,6 @@
 //! Sections as found, made into the book's chapters and front matter.
 use super::*;
+use crate::doc::trim_breaks;
 
 /// Turns found sections into chapters: headings become labels and titles; covers, title
 /// pages, lists of the chapters and headings with nothing under them are left out, a part's
@@ -70,13 +71,8 @@ pub(super) fn shape_sections(raw: Vec<RawSection>, meta: &Meta, refs: &Refs, fix
             }
         }
         let mut blocks: Vec<Block> = blocks.into_iter().map(|b| b.block).collect();
-        // no scene break at a section's edges (a rule under a title, before a footer)
-        while blocks.first().is_some_and(|b| b.kind == Kind::Break) {
-            blocks.remove(0);
-        }
-        while blocks.last().is_some_and(|b| b.kind == Kind::Break) {
-            blocks.pop();
-        }
+        // here a scene break is a rule under a title or before a footer
+        trim_breaks(&mut blocks);
         // a section named after the book is its title page; what survives of it (a
         // dedication, an epigraph) is front matter, not a chapter. Once chapters have begun it
         // is one of them: the title poem, or story
@@ -149,8 +145,8 @@ fn take_heads(blocks: &mut Vec<RawBlock>, matter: bool, refs: &Refs) -> (Vec<Str
     if matter {
         heads_text.extend(blocks.iter().take_while(|b| b.block.kind == Kind::H).map(|b| named(&b.block, refs)));
     } else {
-        while blocks.first().is_some_and(|b| b.block.kind == Kind::H) {
-            let rb = blocks.remove(0);
+        let first = blocks.iter().take_while(|b| b.block.kind == Kind::H).count();
+        for rb in blocks.drain(..first) {
             heads_text.push(named(&rb.block, refs));
             let m = rb.head.unwrap_or(HeadMetrics { size: 1.5, above: 0.0, below: 0.0, align: 1 });
             // (the space above the first line, below the last)
@@ -243,9 +239,7 @@ fn title_page_rest(blocks: &mut Vec<Block>, meta: &Meta) -> Option<heads::Head> 
         let t = norm(&b.text);
         names_title(&b.text, meta) || (!na.is_empty() && (t == na || t.strip_prefix("by") == Some(&na)))
     };
-    while blocks.first().is_some_and(title) {
-        blocks.remove(0);
-    }
+    blocks.drain(..blocks.iter().take_while(|b| title(b)).count());
     (blocks.iter().map(|b| typeset_model::words(&b.text)).sum::<usize>() >= 15).then(|| front_name(blocks))
 }
 

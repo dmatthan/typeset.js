@@ -1,17 +1,17 @@
-/** The surface: the columns in view on the page, a few built ahead of the motion, and the
- *  track that moves them. */
+/** The surface: keeps the columns in view, and a few ahead of the motion, in the DOM, and moves the
+ *  track that contains them. */
 import { whenIdle } from '../core/env';
 import { across, slot, type Metrics } from './geometry';
 import type { Strip } from './strip';
 import { fitColumn } from './verify';
 
-/** How far ahead of the motion columns must exist, seconds: the compositor draws the move
- *  between the page's frames, which a throttled page gets 33 ms apart, so the page builds
- *  what the next of its frames will show, and some. */
+/** Seconds ahead of the motion for which columns must exist. The compositor draws a move also
+ *  between the page's frames, which can be 33 ms apart. So the page builds what will be visible
+ *  until its next frame, and some more. */
 const LEAD_S = 0.1;
 
-/** How long the track rests before the next turn's columns are built: past the end of
- *  whatever else was moving (a turn's last frames, the bar fading). */
+/** How long the track rests before the columns of the next turn are built, so that this does not
+ *  fall in the last frames of a turn or in the bar's fade. */
 const SETTLE_MS = 250;
 
 export interface RenderSource {
@@ -21,15 +21,14 @@ export interface RenderSource {
   isLeaf(col: number): boolean;
 }
 
-/** The track and the few columns that exist at any moment. Motion lives in motion.ts;
- *  this only places the track and keeps the right columns in the DOM. */
+/** The track and the columns that exist at the moment. The positions come from motion.ts. */
 export class Surface {
   private cols = new Map<number, HTMLElement>();
   private base = 0;
 
-  /** A move the compositor is drawing (`glide`). */
+  /** The move that the compositor is drawing (`glide`). */
   private anim: Animation | null = null;
-  /** Columns being built at rest (`prebuild`): the wait, then each in idle time. */
+  /** The timer and the idle callback of `prebuild`. */
   private settle = 0;
   private unidle = () => {};
 
@@ -43,7 +42,7 @@ export class Surface {
     return slot(M, 0) - across(M, pos - this.base);
   }
 
-  /** The track's transform at `pos`; at a whole column the text lands on device pixels. */
+  /** The track's transform at `pos`. At a whole column it is rounded to device pixels. */
   private at(pos: number) {
     let x = this.x(pos);
     const dpr = Math.min(3, window.devicePixelRatio || 1);
@@ -51,9 +50,10 @@ export class Surface {
     return `translate3d(${x.toFixed(3)}px,0,0)`;
   }
 
-  /** Puts the track at `pos`. `v` is the speed in columns per second: columns ahead of the
-   *  motion are built early, one per frame, so none is built in the frame it comes into
-   *  view. `glided`: the compositor has the track there already (`glide`). */
+  /** Places the track at `pos`. `v` is the speed in columns per second. The columns ahead of the
+   *  motion are built early, one per frame, so that none has to be built in the frame in which it
+   *  becomes visible. If `glided` is true, the compositor has already moved the track (`glide`).
+   *  `to` is where the move ends, or NaN if that is not known. */
   place(pos: number, v = 0, glided = false, to = NaN) {
     if (!glided || !this.anim) {
       this.stop();
@@ -62,10 +62,10 @@ export class Surface {
     this.ensureVisible(pos, v, to);
   }
 
-  /** Hands a move to the compositor: `at(t)`, the position `t` seconds after `t0` (a frame's
-   *  time on the document's timeline), as keyframes at `times` (from 0 to the move's end),
-   *  straight lines between. It runs at the screen's rate, not the page's (which Safari
-   *  halves in Low Power Mode); the track rests where it ends. */
+  /** Hands a move to the compositor. `at(t)` is the position `t` seconds after `t0` (a frame's time
+   *  on the document's timeline). `times` are the times of the keyframes, from 0 to the move's end;
+   *  between them the movement is linear. The animation runs at the screen's frame rate, not at the
+   *  page's, which Safari halves in Low Power Mode. The track stays where it ends. */
   glide(at: (t: number) => number, times: number[], t0: number) {
     this.stop();
     const T = times[times.length - 1];
@@ -84,7 +84,7 @@ export class Surface {
     this.anim = null;
   }
 
-  /** The columns that can be seen with the track between `a` and `b`. */
+  /** The first and the last column that are visible while the track moves from `a` to `b`. */
   private seen(a: number, b = a): [number, number] {
     const { M, strip } = this.src();
     return [
@@ -93,17 +93,18 @@ export class Surface {
     ];
   }
 
-  /** Columns that can be seen at `pos` must exist now, and those the motion reaches before
-   *  the next frame. A move whose end is known (`to`) builds, one a frame, only what it
-   *  will show (at rest they were built already: `prebuild`); one whose end is not (a held
-   *  key, a hand) builds ahead of itself by its speed. */
+  /** Builds the columns that are visible at `pos` or will be before the next frame. If the end of
+   *  the move is known (`to`), the columns up to there are built too, one per frame; after a rest
+   *  they usually exist already (`prebuild`). In a glide or a drag, columns are built ahead
+   *  depending on the speed. */
   private ensureVisible(pos: number, v = 0, to = NaN) {
     const { strip } = this.src();
     const [lo, hi] = this.seen(pos, pos + v * LEAD_S);
     this.quiet();
     const ahead = Math.round(Math.min(10, Math.max(2, Math.abs(v) * 0.6)));
-    // what is kept: around what is seen, further the way it moves, and all the move's end
-    // will show (a wheel spin's, up to 16 columns on, is built toward, never thrown away)
+    // Columns outside this range are removed. It contains the visible columns, more of them in the
+    // direction of the motion, and all that are visible at the move's end, which can be 16 columns
+    // away after a spin of the wheel.
     const [tLo, tHi] = Number.isFinite(to) ? this.seen(to) : [lo, hi];
     const aLo = Math.min(tLo, v < -0.05 ? Math.max(0, lo - ahead) : Math.max(0, lo - 2));
     const aHi = Math.max(tHi, v > 0.05 ? Math.min(strip.N - 1, hi + ahead) : Math.min(strip.N - 1, hi + 2));
@@ -126,7 +127,7 @@ export class Surface {
         }
       return;
     }
-    // one column ahead per frame, nearest first
+    // One column ahead per frame, nearest first.
     for (let d = 0; d < ahead + 2; d++) {
       const col = v >= 0 ? hi + 1 + d : lo - 1 - d;
       if (col >= aLo && col <= aHi && !this.cols.has(col)) {
@@ -141,9 +142,10 @@ export class Surface {
       }
   }
 
-  /** At rest, once settled, the columns the next turn either way will show are built in
-   *  idle time, one at a time, nearest first, so a turn builds nothing while it moves
-   *  (those within what is kept: four either side of what can be seen). */
+  /** Builds the columns that the next turn in either direction will show, so that nothing has to be
+   *  built during the turn. This starts when the track has rested for `SETTLE_MS`, and builds one
+   *  column at a time while the browser is idle, nearest first. `ensureVisible` keeps up to four on
+   *  either side. */
   private prebuild(lo: number, hi: number) {
     const { M, strip } = this.src();
     const want: number[] = [];
@@ -157,7 +159,7 @@ export class Surface {
     this.settle = window.setTimeout(() => (this.unidle = whenIdle(next)), SETTLE_MS);
   }
 
-  /** Building at rest called off: the track moves. */
+  /** Cancels `prebuild`, because the track moves. */
   private quiet() {
     clearTimeout(this.settle);
     this.unidle();
@@ -167,12 +169,13 @@ export class Surface {
     const src = this.src();
     const el = document.createElement('div');
     el.className = src.isLeaf(col) ? 'col leafcol' : 'col';
-    // (a screen reader hears the page from spoken.ts; a leaf is heard while in focus)
+    // Screen readers read the text from spoken.ts. A leaf in view is exposed (`Reader.arrive`).
     el.setAttribute('aria-hidden', 'true');
     el.dataset.col = String(col);
     el.style.left = `${across(src.M, col - this.base)}px`;
     el.innerHTML = src.column(col);
-    // in reading order among the others, so a selection across columns runs as the text does
+    // The columns are in reading order in the DOM, so that a selection across columns follows the
+    // text.
     let next: HTMLElement | null = null,
       nextCol = Infinity;
     for (const [j, c] of this.cols)
@@ -185,7 +188,7 @@ export class Surface {
     fitColumn(el, src.M.fs);
   }
 
-  /** Keeps coordinates small: far from the base, float precision would blur text. */
+  /** Moves the origin of the coordinates to `col`. Far from it, rounding would blur the text. */
   rebase(col: number) {
     if (Math.abs(col - this.base) < 16) return;
     this.stop();
@@ -194,17 +197,16 @@ export class Surface {
     for (const [c, el] of this.cols) el.style.left = `${across(M, c - this.base)}px`;
   }
 
-  /** No columns: the page's and the record of them go together, and nothing is built at
-   *  rest after (a book closing). */
+  /** Removes all columns, and cancels `prebuild`. */
   clear() {
     this.quiet();
-    // (all at once: one change to the page, not one per column)
+    // One change to the DOM instead of one per column.
     this.track.replaceChildren();
     this.cols.clear();
   }
 
-  /** The columns are numbered anew, `by` further on. Those `stays` says are the same are kept as
-   *  they are; the others, and what is missing around `pos`, are made. */
+  /** Adds `by` to the numbers of the columns. Those for which `stays` returns true are kept as they
+   *  are. The others are removed, and the missing ones around `pos` are built. */
   renumber(by: number, pos: number, stays: (el: HTMLElement) => boolean) {
     const was = [...this.cols];
     this.cols.clear();
@@ -220,7 +222,7 @@ export class Surface {
     this.place(pos);
   }
 
-  /** Every column in view made again (after a relayout). */
+  /** Builds all the columns in view again. */
   reset(pos: number) {
     this.clear();
     this.base = Math.round(pos);

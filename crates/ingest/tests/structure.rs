@@ -76,7 +76,7 @@ fn a_head_keeps_its_case_where_the_title_made_from_it_could_not() {
     let b = book("beagle.epub");
     let s = b.sections.iter().find(|s| s.label == "Chapter I").unwrap();
     let text = &s.head.as_ref().unwrap().lines[0].block.text;
-    assert!(text.contains("CAPE DE VERD") || text.contains("Cape de Verd"), "{text:?}");
+    assert_eq!(text, "CHAPTER I — ST. JAGO—CAPE DE VERD ISLANDS");
 }
 
 #[test]

@@ -1,5 +1,5 @@
-/** A column as HTML: its lines as the press set them, with their marks, links, pictures and
- *  notes' dots. */
+/** Builds the HTML of a column: its lines, with highlights, links, pictures, chapter heads and the
+ *  dots of notes. */
 import { embedOpts } from '../core/embed';
 import { BlockKind, Style, type BlockData, type BookData } from '../core/types';
 import type { Metrics } from './geometry';
@@ -11,10 +11,10 @@ import { RICH } from './rich';
 export const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-/** Inline HTML for text[s, e) of a block: its styled runs, links and marks
- *  (highlights, find hits). Nesting is mark ⟩ link ⟩ style; each mark is one element over
- *  its whole run on the line, so it draws as one shape. Nothing here changes the text's
- *  width: links are colour and underline only. */
+/** The HTML of text[s, e) of a block, with its styles, links and marks (highlights and search
+ *  results). A mark contains links, and a link contains styles. A mark is one element for its whole
+ *  run on the line, so that it is drawn as one shape. Links must not change the width of the text,
+ *  because the line is already broken. */
 function inline(b: BlockData, s: number, e: number, hls?: Piece[]): string {
   const t = b.t,
     ls = b.l;
@@ -40,7 +40,7 @@ function inline(b: BlockData, s: number, e: number, hls?: Piece[]): string {
   return out;
 }
 
-/** Where anything starts or ends within [s, e), in order: the runs between are each one thing. */
+/** The offsets in [s, e) where a style, link or mark starts or ends, in order. */
 function cutsIn(b: BlockData, s: number, e: number, hs?: Piece[]): number[] {
   const cuts = new Set([s, e]);
   const cut = (x: number, y: number) => {
@@ -52,12 +52,11 @@ function cutsIn(b: BlockData, s: number, e: number, hs?: Piece[]): number[] {
   return [...cuts].sort((x, y) => x - y);
 }
 
-/** What is open around a run, outermost first: a mark ⟩ a link. */
+/** The mark and the link that are open, the mark outside the link. */
 type Open = { h?: Piece; L?: [number, number, string] };
 
-/** The tags between one run and the next, for a run under mark `h` and link `L`: what
- *  changes is closed, and everything inside it with it, then opened again, so the nesting
- *  holds. `open` is brought up to date. */
+/** The tags between two runs, where the second has the mark `h` and the link `L`. Closes the
+ *  elements that end or change, and any inside them, and opens the new ones. Updates `open`. */
 function reopen(
   open: Open,
   h: Piece | undefined,
@@ -82,15 +81,16 @@ function reopen(
   return out;
 }
 
-/** A highlight's mark, opened on a line that holds [s, e) of its block: whether its note
- *  ends here (`nt`, the dot), and whether it starts (`hs`) or ends (`he`) on this line. */
+/** The opening tag of a highlight's mark, on a line with the text [s, e) of the block. The class
+ *  `hs` means that the highlight starts on this line, `he` that it ends here, and `nt` that it ends
+ *  here and has a note. */
 const markOpen = (h: Piece, s: number, e: number) =>
   `<mark class="hl h${hue(h.color)}${h.last && h.note && h.e <= e ? ' nt' : ''}${h.s >= s ? ' hs' : ''}${h.e <= e ? ' he' : ''}" data-a="${esc(h.id)}">`;
-/** A mark's colour as its class has it: the four, and find's two (5, 6); anything else (what
- *  is stored is not to be trusted into the page's HTML) the first. */
+/** The number in a mark's class: 1 to 4 for highlights, 5 and 6 for search results. Any other value
+ *  becomes 1, because stored data must not get into the HTML unchecked. */
 const hue = (c: unknown) => (Number.isInteger(c) && (c as number) >= 1 && (c as number) <= 6 ? c : 1);
 
-/** The styles a run can have, outermost first, and their elements. */
+/** The styles of a run, outermost first, and their elements. */
 const STYLES: [number, string, string][] = [
   [Style.Struck, '<s>', '</s>'],
   [Style.Italic, '<i>', '</i>'],
@@ -101,7 +101,7 @@ const STYLES: [number, string, string][] = [
   [Style.Code, '<code>', '</code>'],
 ];
 function styled(st: number, html: string) {
-  // (code is upright and has no small capitals, as the press measures it: shape.rs)
+  // Code is upright and without small capitals. The engine measures it so (shape.rs).
   if (st & Style.Code) st &= ~(Style.Italic | Style.SmallCaps);
   let o = '',
     c = '';
@@ -126,7 +126,7 @@ function styleAt(b: BlockData, i: number) {
   return 0;
 }
 
-/** HTML for a note's text (its own runs; lines become paragraphs). */
+/** The HTML of a note's text. Each line becomes a paragraph. */
 export function noteHTML(t: string, r: number[]): string {
   const b: BlockData = { k: BlockKind.P, key: '', t, r };
   let out = '',
@@ -138,13 +138,13 @@ export function noteHTML(t: string, r: number[]): string {
   return out;
 }
 
-/** Dots in the gutter beside the line where each noted highlight starts: a press on
- *  one opens it (NoteDialog). */
+/** The dots of notes, in the gutter beside the line where the highlight starts. A click on a dot
+ *  opens the note. */
 function noteDots(anns: Piece[] | undefined, s: number, e: number, top: number, M: Metrics): string {
   const dots = (anns ?? []).filter(a => a.first && a.note && a.s >= s && a.s < e);
-  // in the column's half of the gutter, whole (a dot is 7 across, and 1 to spare before the
-  // middle, where the paper beside the spread begins), so a press on it is the reader's;
-  // several on a line one above another, about its middle, 10 apart
+  // The dot's centre. The dot is 7 px wide and stays 1 px clear of the gutter's middle, where the
+  // paper that covers the other columns begins. Several dots on a line are 10 px apart, one above
+  // another, centred on the line.
   const x = M.colW + Math.min(M.G / 2 - 4.5, 14);
   return dots
     .map((d, i) => {
@@ -154,13 +154,13 @@ function noteDots(anns: Piece[] | undefined, s: number, e: number, top: number, 
     .join('');
 }
 
-/** Scripts written right to left. */
+/** Scripts written from right to left. */
 const RTL =
   /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Adlam}\p{Script=Samaritan}\p{Script=Mandaic}]/u;
 const rtlOf = new WeakMap<object, boolean>();
-/** A paragraph written right to left (Hebrew, Arabic): told by its first letter, as
- *  HTML's dir="auto" tells it. Its lines are set from the column's right edge, the
- *  indent there too; the press's lines are the same either way. */
+/** Whether a paragraph is written from right to left, which its first letter decides, as with
+ *  HTML's dir="auto". Its lines and its indent are placed from the column's right edge. The
+ *  engine's line table is the same in both directions. */
 function rtl(b: { t: string }): boolean {
   let v = rtlOf.get(b);
   if (v === undefined) {
@@ -171,22 +171,20 @@ function rtl(b: { t: string }): boolean {
   return v;
 }
 
-/** The optical sizes of text at a size of its own, as an element's style. */
+/** The variables for the optical sizes of text of `px`, as CSS declarations. */
 const opticalStyle = (px: number) =>
   Object.entries(optical(px))
     .map(([k, v]) => `;${k}:${v}`)
     .join('');
 
-/** What a column's lines are drawn with: the strip, the geometry, a block's highlights and hits,
- *  the pictures' addresses. */
+/** What the lines of a column are drawn with. */
 interface Draw {
   strip: Strip;
   M: Metrics;
   highlightsOf?: (key: string) => Piece[] | undefined;
   imgSrc?: (i: number) => string;
 }
-/** A line as the press set it (its encoded fields read out): its block, where it sits, and
- *  the stretch [s, e) of the block's text it holds. */
+/** A line of the engine's table, with its fields decoded. It shows [s, e) of the block's text. */
 interface Line {
   flags: number;
   spaces: number;
@@ -200,7 +198,7 @@ interface Line {
   e: number;
 }
 
-/** The text lines of one column. */
+/** The HTML of one column of text, with the chapter's head if it is the chapter's first. */
 export function columnHTML(
   strip: Strip,
   col: number,
@@ -239,9 +237,8 @@ export function columnHTML(
   return html;
 }
 
-/** One line, by its kind: a break between sections (its mark on the first line only), a
- *  picture's rows (drawn once, by its first: `Image`), a table's rule, an empty cell, a
- *  picture, preformatted text, or a line of text. */
+/** The HTML of a line. A break between sections is drawn on its first row only. A picture is drawn
+ *  by its first line, and its other rows are empty. */
 function lineHTML(ln: Line, d: Draw): string {
   const { flags, top, x, avail } = ln;
   if (flags & Flag.Break) return flags & Flag.First ? `<div class="ln brk" style="top:${top}px">⁂</div>` : '';
@@ -254,7 +251,7 @@ function lineHTML(ln: Line, d: Draw): string {
   return textHTML(ln, d);
 }
 
-/** A picture, centred in the rows it spans, on whole pixels so its edges stay crisp. */
+/** A picture, centred in its rows. Whole pixels for its position and size keep its edges sharp. */
 function imageHTML({ spaces, top, bi, b, x, avail, nat }: Line, { strip, M, imgSrc }: Draw): string {
   const h = spaces * M.lh,
     i = b.img ?? -1,
@@ -266,7 +263,7 @@ function imageHTML({ spaces, top, bi, b, x, avail, nat }: Line, { strip, M, imgS
   );
 }
 
-/** Preformatted text: its spaces are its own (white-space: pre), sized by the press. */
+/** Preformatted text, at the size that the engine chose. CSS keeps its spaces (`white-space`). */
 function preHTML({ spaces, top, bi, b, x, avail, s, e }: Line, { M, highlightsOf }: Draw): string {
   const anns = highlightsOf?.(b.key);
   return (
@@ -275,7 +272,7 @@ function preHTML({ spaces, top, bi, b, x, avail, s, e }: Line, { M, highlightsOf
   );
 }
 
-/** The classes a text line's flags give it. */
+/** The class for each flag of a line of text. */
 const LINE_CLASSES: [number, string][] = [
   [Flag.Justify, ' j'],
   [Flag.Hyph, ' hy'],
@@ -284,20 +281,20 @@ const LINE_CLASSES: [number, string][] = [
   [Flag.Head, ' hd'],
 ];
 
-/** A line of text: its classes (its flags'; a signature in small caps, fill.rs), where it
- *  sits, the size a smaller table is set at, and beside it the dots of its notes. */
+/** A line of text and the dots of its notes. A signature is set in small capitals. */
 function textHTML({ flags, spaces, top, bi, b, x, avail, s, e }: Line, { M, highlightsOf }: Draw): string {
   let cls = 'ln';
   for (const [bit, c] of LINE_CLASSES) if (flags & bit) cls += c;
   if (b.k === BlockKind.Sign) cls += ' sc2';
   const left = rtl(b) ? ((cls += ' rtl'), M.colW - x - avail) : x;
-  // a line knows how far it is from the column's edges (its indent; less than nothing where it
-  // hangs), so that the wash of a paragraph picked is one block; a table's cell, from the left.
-  // A first line its book sets further out than any mark hangs is washed from where it starts
+  // `--x` and `--xr` are the line's distances from the column's edges, negative where punctuation
+  // hangs. With them the background of a paragraph chosen with the keyboard fills the column's
+  // width. A table cell has only `--x`. A first line with a negative indent of more than 1 em has
+  // none.
   const edge = (name: string, px: number) => (Math.abs(px) < 0.01 || px < -M.fs ? '' : `;${name}:${px.toFixed(2)}px`);
   const edges = edge('--x', left) + (flags & Flag.Cell ? '' : edge('--xr', M.colW - left - avail));
   let style = `top:${top}px;left:${left.toFixed(2)}px;width:${avail.toFixed(2)}px${edges}`;
-  // a table set smaller: its size, and optical sizes to match (as the press measures)
+  // A table set smaller has its own size, and the optical sizes that the engine measured it with.
   const sized = flags & Flag.Sized ? spaces / 16 : 0;
   if (sized) style += `;font-size:${sized}px${opticalStyle(sized)}`;
   const mark = flags & Flag.Bullet && b.m ? `<span class="bul" aria-hidden="true">${esc(b.m)}</span>` : '';
@@ -308,17 +305,16 @@ function textHTML({ flags, spaces, top, bi, b, x, avail, s, e }: Line, { M, high
   );
 }
 
-/** A chapter's head, in the `rows` the press gave it above the text: the book's own (its
- *  lines as written, at their sizes, the space the book leaves under it), or for a book
- *  without one (Word, Markdown) the house's, its label and title; either in the text's
- *  face, at the band's foot (a line more than the press counted grows up, never into the
- *  text). */
+/** The head of a chapter, in the `rows` that the engine left above the text. An EPUB's own head has
+ *  its lines as the book sets them, with its space below. Otherwise (Word, Markdown) the head is
+ *  the chapter's label and title. The head is aligned to the bottom of its rows, so that a line
+ *  more than the engine counted extends upwards, not into the text. */
 function headHTML(book: BookData, si: number, M: Metrics, rows: number): string {
   const s = book.sections[si],
     h = s.h;
   const part = s.part ? `<div class="part">${esc(s.part)}</div>` : '';
   if (h) {
-    // (each line where the book sets it: the start, the middle, the end)
+    // `a` is the line's alignment: 0 start, 1 centre, 2 end.
     const lines = h.lines
       .map(
         l =>
@@ -341,13 +337,13 @@ export function chapName(book: BookData, si: number) {
   return s.label || s.title || `Chapter ${s.num}`;
 }
 
-/** A chapter's name in full. */
+/** A chapter's label and title. */
 export function chapTitle(book: BookData, si: number) {
   const s = book.sections[si];
   return s?.label && s.title ? `${s.label} · ${s.title}` : chapName(book, si);
 }
 
-/** Whole columns that are not running text. */
+/** The HTML of a column that is not running text: the title page or the end. */
 export function leafHTML(strip: Strip, it: Item): string {
   const b = strip.book;
   switch (it.type) {
@@ -360,14 +356,13 @@ export function leafHTML(strip: Strip, it: Item): string {
         </div>
       </section>`;
     case 'colophon':
-      // with a link that the page gave (end-href)
+      // The page's author set a link for the end of the book (`end-href`).
       if (embedOpts.endHref)
         return `<section class="leaf colophon">
         <p class="eyebrow" lang="en">${embedOpts.chapters ? 'The end of this extract' : 'The end'}</p>
         <p class="co-title">${esc(b.title)}</p>
         <p class="co-way"${embedOpts.endLabel ? '' : ' lang="en"'}><a class="btn primary" href="${esc(embedOpts.endHref)}" target="_top" rel="noopener">${esc(embedOpts.endLabel ?? 'Continue reading')}</a></p>
       </section>`;
-      // the end of the book, as a scribe ended one: Finis, the work, its length
       return `<section class="leaf colophon">
         <p class="co-finis" lang="la">Finis</p>
         <p class="co-title">${esc(b.title)}</p>

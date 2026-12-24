@@ -1,35 +1,32 @@
-/** The reader's settings (size, columns, theme, appearance, motion), kept as what differs
- *  from the defaults. */
+/** The user's settings: size, columns, theme, appearance and motion. */
 import { kv } from '../core/kv';
 import { ui } from '../state.svelte';
 
 export type Appearance = 'auto' | 'light' | 'dark';
-/** Columns in focus: a number, or 'auto' for as many as fit. */
+/** The number of columns in view. `auto` is one or two, depending on the width. */
 export type Layout = 'auto' | 1 | 2 | 3;
 export interface Settings {
-  /** Steps of the size control from the theme's own size (`sizeOf`): carried from theme
-   *  to theme, each keeping its own size. */
+  /** Steps of the size control, up or down from the theme's own size (`sizeOf`). They stay when the
+   *  theme changes. */
   step: number;
   layout: Layout;
-  /** The theme's id (themes.svelte.ts); its own options live with it. */
+  /** The theme's id (themes.svelte.ts). The options changed in a theme are stored separately. */
   theme: string;
   appearance: Appearance;
   motion: 'system' | 'reduce';
 }
-/** The sizes the size control steps through. */
+/** The sizes that the size control steps through, in px. */
 export const SIZES = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 26, 28];
-/** The size the text is set at: the theme's own (a phone's: `Theme.size`), three steps up
- *  where the book has a larger screen to itself, then the reader's steps, within the scale.
- *  In its box on a page it is the theme's own on any screen, for one page or two (and
- *  Safari gives a frame its own size as the screen's). Only the layout asks (`metrics`,
- *  which keeps it as `M.fs`). */
+/** The type size in px: the theme's size, which is for a phone, three steps larger if the book
+ *  fills a larger screen, and then the user's steps. In a box on a page the three steps are not
+ *  added. In Safari, `screen` in an iframe has the size of the iframe. */
 export function sizeOf(themeSize: number, step = settings.step): number {
   const larger = !ui.boxed && typeof screen !== 'undefined' && Math.min(screen.width, screen.height) >= 600 ? 3 : 0;
   const i = SIZES.findIndex(s => s >= themeSize);
   return SIZES[Math.max(0, Math.min(SIZES.length - 1, (i < 0 ? SIZES.length - 1 : i) + larger + step))];
 }
-/** (less motion unless asked for: a key or a tap turns the page at once, as a book's page
- *  is simply there; a hand's drag still carries, and "Less motion" off follows the system) */
+/** The defaults. Motion is reduced, so keys and taps turn the page without animation. A drag still
+ *  moves the page with the finger. With `system`, the setting of the operating system applies. */
 const DEFAULTS: Settings = {
   step: 0,
   layout: 'auto',
@@ -38,14 +35,13 @@ const DEFAULTS: Settings = {
   motion: 'reduce',
 };
 
-/** Settings are stored as the changes from DEFAULTS, so "reset" is deleting them; a
- *  setting that no longer exists is left behind as they load. */
+/** The stored settings: those that differ from `DEFAULTS`. Unknown ones are ignored. */
 const changed = (): Partial<Settings> =>
   Object.fromEntries(Object.entries(kv.get('settings', {})).filter(([k]) => k in DEFAULTS));
 export const settings: Settings = $state({ ...DEFAULTS, ...changed() });
 
-/** Other defaults (the page around the book has it set so: hosted.ts): of those that are not what
- *  they were, what the reader has not changed follows. */
+/** Replaces the defaults with those of the host page (hosted.ts). A setting that the user has
+ *  changed keeps its value; the others take the new default. */
 export function startFrom(defaults: Omit<Settings, 'motion'>) {
   const theirs = changed();
   for (const k of Object.keys(defaults) as (keyof typeof defaults)[])

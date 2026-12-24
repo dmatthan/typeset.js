@@ -93,7 +93,9 @@ pub(crate) fn assemble(source: &[u8], name: &str, mut doc: Doc) -> Result<crate:
     let chap = doc.paras.iter().filter_map(|p| if let Para::Heading(l, _) = p { Some(*l) } else { None }).min();
     let (mut sections, places) = chapters(doc.paras, chap, fnv64(name.as_bytes()), &doc.images);
     lead(&mut sections, &places);
-    trim_breaks(&mut sections);
+    for s in &mut sections {
+        trim_breaks(&mut s.blocks);
+    }
     let mut sections = crate::parted(sections);
     // a manuscript with no headings: parts of about 2,600 words, as plain text
     if sections.len() == 1 && chap.is_none() {
@@ -273,14 +275,8 @@ fn lead(sections: &mut [Section], places: &HashMap<u64, u64>) {
     }
 }
 
-/// No break at a chapter's edges.
-fn trim_breaks(sections: &mut [Section]) {
-    for s in sections {
-        while s.blocks.first().is_some_and(|b| b.kind == Kind::Break) {
-            s.blocks.remove(0);
-        }
-        while s.blocks.last().is_some_and(|b| b.kind == Kind::Break) {
-            s.blocks.pop();
-        }
-    }
+/// Removes the scene breaks at the start and the end of a chapter, where they part nothing.
+pub(crate) fn trim_breaks(blocks: &mut Vec<Block>) {
+    blocks.drain(..blocks.iter().take_while(|b| b.kind == Kind::Break).count());
+    blocks.truncate(blocks.iter().rposition(|b| b.kind != Kind::Break).map_or(0, |last| last + 1));
 }

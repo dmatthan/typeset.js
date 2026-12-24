@@ -1,7 +1,5 @@
-/** The look the text is set and painted in: the theme resolved for the appearance (light
- *  or dark), its faces made ready, this browser's way of measuring
- *  calibrated, the parameters the press sets lines with, and the page painted with all of
- *  it. The reader's (`reader.appearance`). */
+/** Resolves the theme for light or dark, prepares its fonts and the calibration, computes the
+ *  parameters for the engine, and sets the styles on the page. */
 import { edges } from '../core/edges';
 import type { LayoutParams } from '../core/types';
 import { metrics, type Look, type Metrics } from './geometry';
@@ -15,12 +13,9 @@ import { ui } from '../state.svelte';
 import type { Reader } from './reader.svelte';
 
 export class Appearance {
-  /** The current theme, resolved for the current appearance (the page's only once its
-   *  text is set: `Reader.commit`). */
+  /** The look on the page. It changes only together with the text (`Reader.commit`). */
   look: Resolved = resolve(themeById(settings.theme), false);
-  /** How this browser positions glyphs (calibrate.ts): advances rounded (to whole px, or
-   *  to 1/60 px: `appUnits`), kerning across word spaces, inline elements shaped apart;
-   *  and how far the best model still missed. */
+  /** How this browser positions glyphs, as measured by calibrate.ts (`Calibration`). */
   round = false;
   appUnits = false;
   spaceKern: 0 | 1 | 2 = 0;
@@ -32,17 +27,16 @@ export class Appearance {
     return matchMedia('(prefers-color-scheme: dark)').matches;
   }
 
-  /** The look the settings ask for now (the page's only once its text is set). */
+  /** The look that the settings ask for now. */
   wanted() {
     return resolve(themeById(settings.theme), this.isDark());
   }
 
-  /** Paints `look` on the page: the appearance on the root, the theme's colours on the
-   *  reader and all it shows (its menus, panels and dialogs: the theme's paper, softened, as
-   *  their surface, so that all of it is of one piece with the page), the type the lines are
-   *  set in (on the root, so calibration probes anywhere are set as the lines are). Only with
-   *  the text set for it (`Reader.commit`), or a look that sets nothing differently (another
-   *  appearance: `themeChanged`). */
+  /** Sets the styles of `look` on the page: the appearance and the type on the root element, and
+   *  the theme's colours on the reader and its menus, panels and dialogs. The type is on the root
+   *  so that a calibration probe anywhere is drawn as the lines are. Call this only in the frame in
+   *  which the text laid out for `look` is displayed (`Reader.commit`), or for a look that needs
+   *  no new layout (`themeChanged`). */
   paint(look: Resolved) {
     const root = document.documentElement,
       stage = this.r.stage;
@@ -55,37 +49,36 @@ export class Appearance {
       if (pal) setVars(el, pal);
       else for (const k of PALETTE) el.style.removeProperty(k);
     }
-    // (dark paper: rich blocks, drawn in ink, are inverted: reader.css)
+    // Rich blocks are drawn in dark ink, so CSS inverts them on dark paper (reader.css).
     stage?.parentElement?.classList.toggle('dark-paper', this.isDark());
     root.classList.toggle('synth-sc', look.synthSc);
     setVars(root, typeVars(look, this.r.M?.fs ?? 20));
     this.paintEdges(0);
   }
 
-  /** The colour around the page follows the surface in view (`core/edges.ts`), over `ms`. */
+  /** Sets the colour around the page (core/edges.ts) to that of the surface in view, over `ms`. */
   paintEdges(ms: number) {
     const c = ui.lightbox ? '#0c0d11' : ui.open ? (this.look.palette?.paper ?? 'var(--paper)') : 'var(--ground)';
     edges(c, ms);
   }
 
-  /** Another appearance (light, dark): the theme's other palette,
-   *  nothing set differently. A theme, a face or an option changes through
-   *  `Reader.settingsChanged`, with the text set for it. */
+  /** Repaints when only the colours have changed, for example between light and dark. A theme, a
+   *  typeface or an option changes the layout too, and goes through `Reader.settingsChanged`. */
   themeChanged() {
     this.paint(this.wanted());
   }
 
-  /** What of `look` the geometry needs (geometry.ts). */
+  /** The parts of `look` that the geometry depends on (geometry.ts). */
   lookGeom(look = this.look): Look {
     const o = look.options;
     return { size: look.size, lineSpacing: o.lineSpacing, margins: o.margins };
   }
 
-  /** What the press sets lines with: `look` at `M`, as this browser measures. */
+  /** The engine's layout parameters for the look `L` at the geometry `M`, in this browser. */
   params(M: Metrics, L = this.look): LayoutParams {
     const o = L.options;
-    // (justified as the theme or the reader says, at any measure: a phone's too, as Apple
-    // Books sets them, hyphenation and the line breaker keeping a short line's spaces even)
+    // Text is justified on narrow columns too, such as a phone's, as in Apple Books. Hyphenation
+    // and the choice of line breaks keep the word spaces even.
     return {
       size: M.fs,
       measure: M.colW,
@@ -108,7 +101,7 @@ export class Appearance {
     };
   }
 
-  /** Measures how this browser sets `look` at `M`, and keeps it for the layouts that follow. */
+  /** Measures how this browser draws `look` at `M`, and keeps the result for the next layouts. */
   async calibrate(look: Resolved, M: Metrics) {
     const cal = await this.calibrateFor(look, M);
     this.round = cal.round;
@@ -117,16 +110,16 @@ export class Appearance {
     this.linkRuns = cal.linkRuns;
   }
 
-  /** Calibrates `look` at `M` on a probe host of its own (the page keeps its style), in
-   *  the document's body: always drawn (the reader is hidden until a book opens, and a
-   *  probe in it measured nothing). */
+  /** Calibrates `look` at `M` in an element of its own, so that the page keeps its style. The
+   *  element is in the body, because the reader is hidden until a book opens, and text in a hidden
+   *  element has no width. */
   private async calibrateFor(look: Resolved, M: Metrics) {
     const host = document.createElement('div');
     host.style.cssText = 'position:absolute;left:0;top:0;visibility:hidden;pointer-events:none';
     setVars(host, typeVars(look, M.fs));
     document.body.append(host);
     try {
-      // (by the theme's upright face alone)
+      // Only the theme's upright typeface is measured.
       const files = await facesReady(look, []);
       return await calibrate(this.r.core, host, { ...this.params(M, look), round: false, appUnits: false }, files);
     } finally {
@@ -134,9 +127,8 @@ export class Appearance {
     }
   }
 
-  /** The sizes either side of this one, measured while nothing else is happening: the
-   *  next step of the size control finds them known (a size not yet measured took 11–30
-   *  ms of its change). */
+  /** Calibrates the next smaller and the next larger size while the browser is idle. Without this,
+   *  the calibration takes 11 to 30 ms of the time that a change of size needs. */
   calibrateNeighbours() {
     const i = SIZES.indexOf(this.r.M.fs);
     const next = [SIZES[i - 1], SIZES[i + 1]].filter((s): s is number => s !== undefined && i >= 0);
@@ -147,7 +139,7 @@ export class Appearance {
     for (const size of sizes) await this.calibrateFor(this.look, this.r.measure(size)).catch(() => {});
   }
 
-  /** Measures this browser's glyph positioning once, before any book is opened. */
+  /** Calibrates the current theme once, before any book is opened. */
   async prewarm() {
     const look = this.wanted();
     this.paint(look);

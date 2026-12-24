@@ -1,13 +1,13 @@
-/** Highlights as W3C Web Annotations (https://www.w3.org/TR/annotation-model/), for other tools: an
- *  AnnotationCollection whose items each name their place in the book by its words, with those on
- *  either side, and in an EPUB by its CFI too. A highlight over several paragraphs has a target
- *  for each: selectors of one target all select the same words. */
+/** Exports highlights as W3C Web Annotations (https://www.w3.org/TR/annotation-model/) for other
+ *  software. The result is an AnnotationCollection. Each item gives its place by its text with some
+ *  context, and in an EPUB also by its CFI. A highlight over several paragraphs has a target for
+ *  each, because all selectors of one target must select the same text. */
 import type { BookData } from '../core/types';
 import type { NoteEntry } from './notebook';
 
 const CFI = 'http://www.idpf.org/epub/linking/cfi/epub-cfi.html';
 
-/** `cfis`: those of each entry's ranges, null where there is none. */
+/** `cfis` are the CFIs of each entry's ranges, null for those that have none. */
 export function toWebAnno(book: BookData, entries: NoteEntry[], cfis: (string | null)[][]): object {
   const iso = (t: number) => new Date(t).toISOString();
   return {

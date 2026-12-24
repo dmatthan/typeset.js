@@ -1,4 +1,4 @@
-/** Small colour helpers: hex ↔ OKLCH, WCAG contrast. */
+/** Colour functions: hex to OKLCH and back, and WCAG contrast. */
 
 type RGB = [number, number, number];
 
@@ -59,7 +59,7 @@ function fromOklchRaw(L: number, C: number, H: number): RGB {
     gam(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s),
   ];
 }
-/** OKLCH to hex, reducing chroma until the colour fits sRGB. */
+/** Converts OKLCH to hex. Reduces the chroma until the colour fits in sRGB. */
 export function fromOklch(L: number, C: number, H: number): string {
   for (let c = C; c >= 0; c -= 0.004) {
     const rgb = fromOklchRaw(L, c, H);
@@ -68,9 +68,9 @@ export function fromOklch(L: number, C: number, H: number): string {
   return rgbToHex(fromOklchRaw(L, 0, H));
 }
 
-/** Moves `fg`'s lightness (keeping its hue, chroma capped) until its contrast with `bg`
- *  lies in [lo, hi]. Contrast grows as the ink moves away from the paper's lightness, so
- *  a binary search on that side finds the nearest lightness that fits. */
+/** Changes the lightness of `fg` until its contrast with `bg` is between `lo` and `hi`. The hue
+ *  stays, and the chroma is at most `maxChroma`. Contrast grows with the distance from the
+ *  lightness of `bg`, so a binary search finds the nearest lightness that fits. */
 export function fitContrast(bg: string, fg: string, lo: number, hi: number, maxChroma = 1): string {
   const f = hexToRgb(fg),
     b = hexToRgb(bg);
@@ -82,8 +82,8 @@ export function fitContrast(bg: string, fg: string, lo: number, hi: number, maxC
   const k = at(L);
   if (k >= lo && k <= hi) return fromOklch(L, c, H);
   const target = k < lo ? lo : hi;
-  // too faint: search from the ink towards black (light paper) or white (dark paper);
-  // too harsh: from the ink towards the paper. `far` always holds an acceptable end.
+  // Too little contrast: search from `fg` towards black, or white on a dark `bg`. Too much: from
+  // `fg` towards `bg`. `far` always has a contrast that fits.
   let near = L,
     far = k < lo ? (lightPaper ? 0 : 1) : toOklch(b)[0];
   for (let i = 0; i < 28; i++) {
@@ -94,8 +94,8 @@ export function fitContrast(bg: string, fg: string, lo: number, hi: number, maxC
   return fromOklch(far, c, H);
 }
 
-/** `a` taken `t` of the way to `b` (0: `a`, 1: `b`), in sRGB: for colours a small step
- *  apart, where the space makes no difference to see. */
+/** Mixes two colours in sRGB: `a` where `t` is 0, `b` where it is 1. Meant for colours that are
+ *  close to each other, for which the colour space makes no visible difference. */
 export function mix(a: string, b: string, t: number): string {
   const x = hexToRgb(a),
     y = hexToRgb(b);

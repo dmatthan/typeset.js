@@ -1,12 +1,12 @@
-/** Marking from the keyboard (V): a cursor over the paragraphs in focus, moved with J and
- *  K; X or Enter highlights the chosen one, N adds a note to it, O opens its picture or
- *  its first note (input.ts has the keys). */
+/** Highlighting with the keyboard (V): a cursor that chooses one of the paragraphs in view. J and K
+ *  move it. X or Enter highlights the paragraph, N adds a note to it, and O opens its picture, note
+ *  or link. input.ts has the keys. */
 import { ui, toast } from '../state.svelte';
 import { F, FIELDS, Flag } from './strip';
 import type { Reader } from './reader.svelte';
 
 export class Cursor {
-  /** The chosen paragraph's place among those in focus; null while there is no cursor. */
+  /** The index of the chosen paragraph among those in view. Null while there is no cursor. */
   private at: number | null = null;
 
   constructor(private r: Reader) {}
@@ -15,7 +15,7 @@ export class Cursor {
     return this.at !== null;
   }
 
-  /** Paragraphs with lines in the focus window, in reading order. */
+  /** The paragraphs with lines in the columns in view, in reading order. */
   private blocks(): { col: number; b: number }[] {
     const r = this.r,
       out: { col: number; b: number }[] = [];
@@ -32,7 +32,7 @@ export class Cursor {
     return out;
   }
 
-  /** The chosen paragraph: its section and block. */
+  /** The section and block of the chosen paragraph. */
   private chosen(): { sec: number; b: number } | null {
     const blocks = this.blocks();
     if (this.at === null || !blocks.length) return null;
@@ -55,7 +55,7 @@ export class Cursor {
       for (const ln of el.querySelectorAll('.pick')) ln.classList.remove('pick');
   }
 
-  /** `d` paragraphs on (or back); 0 shows it again where it is, after the page moved. */
+  /** Moves by `d` paragraphs. 0 marks the chosen paragraph again after the page has moved. */
   move(d: number) {
     const r = this.r,
       blocks = this.blocks();
@@ -74,8 +74,7 @@ export class Cursor {
     }
   }
 
-  /** Opens what the chosen paragraph holds: its picture, its first note, or its first link
-   *  out of the book. */
+  /** Opens the chosen paragraph's picture, else its first note, else its first external link. */
   open() {
     if (!this.active) return;
     const picked = [...document.querySelectorAll<HTMLElement>('.col .pick')];
@@ -94,7 +93,7 @@ export class Cursor {
     else toast('No note, image or link here');
   }
 
-  /** Highlights the chosen paragraph (and opens its note with `note`). */
+  /** Highlights the chosen paragraph, and with `note` opens the dialog for its note. */
   highlight(note: boolean) {
     const r = this.r,
       c = this.chosen();
