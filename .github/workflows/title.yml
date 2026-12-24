@@ -1,5 +1,5 @@
-# A pull request's title in the repository's convention (scripts/title.mjs,
-# CONTRIBUTING.md): pull requests are squash-merged, so the title becomes the commit.
+# Checks the title of a pull request (scripts/title.mjs). Pull requests are squash-merged, so the
+# title becomes the commit message.
 name: Title
 
 on:
@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with: { sparse-checkout: scripts }
-      # (the title through the environment, never into the script's text)
+      # An outsider writes the title, so it is passed as a variable, not inserted into the command.
       - run: node scripts/title.mjs "$TITLE"
         env:
           TITLE: ${{ github.event.pull_request.title }}

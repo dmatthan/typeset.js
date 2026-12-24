@@ -21,7 +21,7 @@
 <!-- (Open has the focus: Enter opens, as a press would; Cancel, tabbed to, cancels) -->
 <Dialog label="Open this link" onclose={close}>
   <div>
-    <p class="eyebrow">{u?.protocol === 'mailto:' ? 'Write to' : 'Leave the book for'}</p>
+    {#if u?.protocol === 'mailto:'}<p class="eyebrow">Email</p>{/if}
     <h2>Open this link?</h2>
     <p class="where addr">{where}</p>
   </div>

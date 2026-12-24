@@ -1,5 +1,5 @@
 /** The keys of a book being read, less what the page around it has turned off (`features`).
- *  Every key is listed in Help. */
+ *  Help.svelte lists them. */
 import { embedOpts, features, tellPage, type Features } from '../core/embed';
 import { shell } from '../core/shell';
 import type { Contents } from '../reader/contents.svelte';
@@ -17,8 +17,7 @@ export interface Keyed {
 }
 
 /** Focus is in a field: its keys are its own. */
-export const typing = (t: EventTarget | null) =>
-  !!(t as Element)?.closest?.('textarea, input:not([type=checkbox]):not([type=radio]), select, [contenteditable]');
+export const typing = (t: EventTarget | null) => !!(t as Element)?.closest?.('textarea, input, [contenteditable]');
 
 /** The book one step bigger (its corner's control, F): from its box,
  *  the page's window (the page fills it with the book); from there, the screen (the
@@ -66,7 +65,7 @@ async function cycleLayout(reader: Reader) {
     settings.layout === 'auto'
       ? `Auto: ${name}`
       : ui.colsReduced
-        ? `${NAMES[(settings.layout as number) - 1]} need a wider window: ${name}`
+        ? `Not enough width for ${NAMES[(settings.layout as number) - 1]}; showing ${name}`
         : name[0].toUpperCase() + name.slice(1),
   );
 }
@@ -87,11 +86,12 @@ const KEYS: Partial<Record<string, { need?: keyof Features; run: (k: Keyed) => v
 };
 
 /** A key while a book is read: true if it was the reader's (its default is then
- *  prevented). In order: a field's keys are its own (Escape leaves it); full screen; an
- *  open dialog, the contents and the selection's menu take their own; then the page's
- *  (turning, choosing a paragraph); then the reader's (`KEYS`). */
+ *  prevented). In order: a picture shown large takes them all (Lightbox.svelte); a field's keys
+ *  are its own (Escape leaves it); full screen; an open dialog, the contents and the selection's
+ *  menu take their own; then the page's (turning, choosing a paragraph); then the reader's
+ *  (`KEYS`). */
 export function readerKey(e: KeyboardEvent, k: Keyed): boolean {
-  if (e.metaKey || e.altKey) return false;
+  if (e.metaKey || e.altKey || ui.lightbox) return false;
   if (e.ctrlKey) {
     const find = (e.key === 'f' || e.key === 'F') && ui.open && features.find;
     if (find) openFind(k);

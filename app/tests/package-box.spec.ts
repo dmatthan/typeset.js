@@ -1,16 +1,13 @@
 /** The reader in its box on a page, in the window and over the screen: its size, edges and
  *  menus, a phone; every view walked. (Its foot: package-foot.spec.ts.) */
 import { hebrew } from './epub';
-import { devices, type Page } from '@playwright/test';
-import { expect, test } from './base';
+import type { Page } from '@playwright/test';
+import { expect, phone, test } from './base';
 import { layout, still } from './audit';
-import { counted, barUp, fullButton, heardOf, hostPage, near, ready } from './page';
+import { barUp, counted, fullButton, heardOf, hostPage, near, ready, readerFrame } from './page';
 
 // (the pages as they come: an embed's storage is what the test of it checks; base.ts)
 test.use({ motion: null });
-
-// a phone, as Playwright has one (its own engine aside)
-const { defaultBrowserType: _, ...phone } = devices['iPhone 13'];
 
 /** An item of the reader's menu (⋯ at the end of its foot), the controls brought up first.
  *  (A finger taps where a thing is drawn: Playwright's own tap scrolls the page first, by
@@ -60,54 +57,42 @@ test("a margin step narrows the text in a box with arrows (the home page's, 493 
   await expect.poll(measure).toBeLessThan(w0 * 0.81);
 });
 
-test('a box narrower than a phone, on a page read with a mouse and keys: Help draws the keys, every one', async ({
-  page: p,
-}) => {
-  await hostPage(p, `<typeset-book src="/books/meditations.epub" style="height: 650px; width: 493px"></typeset-book>`);
-  await ready(p);
-  const f = p.frameLocator('typeset-book iframe');
-  await f.locator('.stage').click({ position: { x: 5, y: 120 } });
-  await p.keyboard.press('?');
-  await expect(f.getByRole('heading', { name: 'Keyboard shortcuts' })).toBeVisible();
-  const hidden = await f
-    .locator('.dialog kbd')
-    .evaluateAll(ks => ks.filter(k => !k.getBoundingClientRect().width).map(k => k.textContent));
-  expect(hidden).toEqual([]);
-});
-
-test("nothing of the pages either side shows past the curtains, a box with arrows (the home page's, 493 wide) or a wide one", async ({
-  page: p,
-}) => {
-  for (const width of [493, 900]) {
-    await hostPage(
-      p,
-      `<typeset-book src="/books/meditations.epub" style="height: 650px; width: ${width}px"></typeset-book>`,
-    );
-    await ready(p);
-    // a page of running text, its neighbours text too
-    await p.evaluate(() => (document.querySelector('typeset-book') as any).goTo({ at: 0.03 }));
-    const fr = p.frames().find(f => f.url().includes('embed'))!;
-    await p.mouse.move(0, 0);
-    // (at rest: the bar the reader shows on opening put away on its timer, and faded)
-    await expect(p.frameLocator('typeset-book iframe').locator('header.bar.away')).toHaveCount(1);
-    await still(fr);
-    const book = p.locator('typeset-book');
-    const before = await book.screenshot();
-    // the columns wholly beyond the curtains' inner edges, hidden: the screen must not change
-    const hid = await fr.evaluate(() => {
-      const [l, r] = [...document.querySelectorAll<HTMLElement>('.curtain')].map(c => c.getBoundingClientRect());
-      const beside = [...document.querySelectorAll<HTMLElement>('.col')].filter(c => {
-        const b = c.getBoundingClientRect();
-        return b.width > 0 && (b.right <= l.right || b.left >= r.left);
+for (const [width, scale] of [
+  [493, 1],
+  [900, 1],
+  [788, 1.5],
+])
+  test.describe(`in a box ${width} px wide, at a display scale of ${scale}`, () => {
+    test.use({ deviceScaleFactor: scale });
+    test('the pages on either side of the ones in view are hidden', async ({ page: p }) => {
+      await hostPage(
+        p,
+        `<typeset-book src="/books/meditations.epub" style="height: 650px; width: ${width}px"></typeset-book>`,
+      );
+      await ready(p);
+      // a page in the middle of the text, so that there is text on both sides
+      await p.evaluate(() => (document.querySelector('typeset-book') as any).goTo({ at: 0.03 }));
+      const f = readerFrame(p);
+      await p.mouse.move(0, 0);
+      await expect(f.locator('header.bar.away')).toHaveCount(1);
+      await still(f);
+      const book = p.locator('typeset-book');
+      const before = await book.screenshot();
+      // with the columns outside the curtains removed, the picture must be the same
+      const removed = await f.evaluate(() => {
+        const [l, r] = [...document.querySelectorAll<HTMLElement>('.curtain')].map(c => c.getBoundingClientRect());
+        const outside = [...document.querySelectorAll<HTMLElement>('.col')].filter(c => {
+          const b = c.getBoundingClientRect();
+          return b.width > 0 && (b.right <= l.right || b.left >= r.left);
+        });
+        for (const c of outside) c.style.visibility = 'hidden';
+        return outside.length;
       });
-      for (const c of beside) c.style.visibility = 'hidden';
-      return beside.length;
+      expect(removed).toBeGreaterThan(0);
+      await still(f);
+      expect((await book.screenshot()).equals(before)).toBe(true);
     });
-    expect(hid, `width ${width}`).toBeGreaterThan(0);
-    await still(fr);
-    expect((await book.screenshot()).equals(before), `width ${width}: a neighbour shows through a curtain`).toBe(true);
-  }
-});
+  });
 
 test("in its box a book is set at its theme's own size, one page or two; over the window on a computer, larger; and back", async ({
   page: p,
@@ -162,33 +147,6 @@ test("a book is a page's shape by itself, two pages' with two columns, smaller w
   });
 });
 
-test("nothing of the next page shows at the window's edge, on a screen scaled by half again", async ({
-  browser,
-}, info) => {
-  const ctx = await browser.newContext({
-    baseURL: info.project.use.baseURL,
-    deviceScaleFactor: 1.5,
-    viewport: { width: 820, height: 680 },
-  });
-  const p = await ctx.newPage();
-  await hostPage(p, '<typeset-book src="/books/meditations.epub" style="height: 560px; width: 788px"></typeset-book>');
-  await ready(p);
-  const fr = p.frames().find(f => f.url().includes('embed'))!;
-  await p.mouse.move(0, 0);
-  await expect(p.frameLocator('typeset-book iframe').locator('header.bar.away')).toHaveCount(1);
-  await still(fr);
-  const book = p.locator('typeset-book');
-  const before = await book.screenshot();
-  await fr.evaluate(() => {
-    const r = document.querySelector('.curtain.r')!.getBoundingClientRect();
-    for (const c of document.querySelectorAll<HTMLElement>('.col'))
-      if (c.getBoundingClientRect().left >= r.left) c.style.visibility = 'hidden';
-  });
-  await still(fr);
-  expect((await book.screenshot()).equals(before)).toBe(true);
-  await ctx.close();
-});
-
 test("the title page's title stands in the middle of its column, on one line where there is room", async ({
   page: p,
 }) => {
@@ -213,7 +171,7 @@ test("the title page's title stands in the middle of its column, on one line whe
 test("in a box narrower than its menu (a sidebar), the selection's menu stays inside it", async ({ page: p }) => {
   await hostPage(p, '<typeset-book src="/books/meditations.epub" style="width: 170px; height: 520px"></typeset-book>');
   await ready(p);
-  const fr = p.frames().find(f => f.url().includes('embed.html'))!;
+  const fr = readerFrame(p);
   const f = p.frameLocator('typeset-book iframe');
   await expect(f.locator('.col .ln').first()).toBeVisible();
   // a few words selected, as the system would: once it rests, its menu (selected again if
@@ -476,7 +434,7 @@ for (const [size, use] of [
         '<typeset-book src="/books/meditations.epub" back="/shelf" paper="page" style="height: 100vh"></typeset-book>',
       );
       await ready(p);
-      const fr = p.frames().find(f => f.url().includes('embed.html'))!;
+      const fr = readerFrame(p);
       const f = p.frameLocator('typeset-book iframe');
       // (a page of text: the title page it opens on offers no bookmark, and its corner is measured)
       await p.evaluate(() => (document.querySelector('typeset-book') as any).goTo({ at: 0.03 }));

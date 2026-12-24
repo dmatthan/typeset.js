@@ -9,29 +9,30 @@
   import { RICH } from '../reader/rich';
 
   let { reader }: { reader: Reader } = $props();
-  const lb = $derived(ui.lightbox!);
+  const { i, rect } = ui.lightbox!;
   // svelte-ignore state_referenced_locally
-  const [iw, ih, alt, mime] = reader.book!.images[ui.lightbox!.i] ?? [1, 1, '', ''];
+  const [iw, ih, alt, mime] = reader.book.images[i] ?? [1, 1, '', ''];
   // a rich block (reader/rich.ts) is ink on transparent, shown on a card of paper; its
   // description is all its text, not a caption
   const rich = mime === RICH;
   // svelte-ignore state_referenced_locally
-  const src = reader.images.src(ui.lightbox!.i);
+  const src = reader.images.src(i);
   let shown = $state(false);
   let leaving = $state(false);
 
-  const vw = window.innerWidth,
-    vh = window.innerHeight;
+  let vw = $state(innerWidth),
+    vh = $state(innerHeight);
   const capH = alt ? 56 : 0;
   // fit the window, and never more than twice the image's own size
-  const k = Math.min((vw * 0.92) / iw, (vh * 0.88 - capH) / ih, 2);
-  const tw = iw * k,
-    th = ih * k,
-    tx = (vw - tw) / 2,
-    ty = (vh - capH - th) / 2;
-  const from = $derived(
-    `translate(${lb.rect.x - tx}px, ${lb.rect.y - ty}px) scale(${lb.rect.w / tw}, ${lb.rect.h / th})`,
-  );
+  const k = $derived(Math.min((vw * 0.92) / iw, (vh * 0.88 - capH) / ih, 2));
+  const tw = $derived(iw * k),
+    th = $derived(ih * k),
+    tx = $derived((vw - tw) / 2),
+    ty = $derived((vh - capH - th) / 2);
+  /** The image on the page, and where it lies there. */
+  const figures = () => [...document.querySelectorAll<HTMLElement>(`.col figure.img[data-i="${i}"]`)];
+  let at = $state.raw(rect);
+  const from = $derived(`translate(${at.x - tx}px, ${at.y - ty}px) scale(${at.width / tw}, ${at.height / th})`);
 
   /** A press begun on the picture: only that puts it away (a touch screen's click for the
    *  tap that opened it comes after, onto the picture, and must not close it again). */
@@ -39,13 +40,17 @@
   function close() {
     if (leaving) return;
     leaving = true;
+    // (the text may have been set again under it, for a window of another size)
+    at =
+      figures()
+        .map(f => f.getBoundingClientRect())
+        .find(r => r.right > 0 && r.left < vw) ?? at;
     shown = false;
     setTimeout(() => (ui.lightbox = null), reduceMotion() ? 0 : 280);
   }
   // the image on the page steps aside while its large self is out, so it seems to lift
   // out of the page and settle back into it
-  // svelte-ignore state_referenced_locally
-  const onPage = [...document.querySelectorAll<HTMLElement>(`.col figure.img[data-i="${ui.lightbox!.i}"]`)];
+  const onPage = figures();
   onMount(() => {
     for (const f of onPage) f.style.visibility = 'hidden';
     requestAnimationFrame(() => requestAnimationFrame(() => (shown = true)));
@@ -63,6 +68,8 @@
     };
   });
 </script>
+
+<svelte:window bind:innerWidth={vw} bind:innerHeight={vh} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <div

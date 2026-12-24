@@ -1,5 +1,5 @@
 /** The text set again (a size, a face, the window): the place kept, the change seen at once. */
-import { type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { expect, laidOut, laidOutWhole, openSample, settled, test, toChapterOne } from './fixtures';
 
 const anchor = (p: Page) =>
@@ -170,6 +170,8 @@ test('set again (a size, a face, the window): the page as it was until the new o
         .map(c => c.getBoundingClientRect())
         .every(b => b.left >= 0 && b.right <= innerWidth);
     });
+  // (it does 140 ms after the last size it heard of, which on a busy machine is the second here)
+  await p.waitForTimeout(200);
   await expect.poll(inside).toBe(true);
   await laidOut(p);
   await expect(p.locator('.hold')).toHaveCount(0);
@@ -275,18 +277,12 @@ test('a change made while the rest of the book is still being set goes first: th
       return layout(id, secs, prm, files);
     };
   });
-  const step = () =>
-    p.evaluate(() => {
-      const v = (window as any).__typeset;
-      v.settings.step += 1;
-      v.reader.settingsChanged();
-    });
   const asked = () => p.evaluate(() => (window as any).__asked as [number, number][]);
   // a step; once the engine is setting the rest of the book for it, another
-  await step();
+  await step(p);
   await p.waitForFunction(() => (window as any).__asked.length >= 2);
   const first = (await asked())[0][0];
-  await step();
+  await step(p);
   await p.evaluate(() => (window as any).__typeset.reader.whole);
   const all = await asked(),
     second = all.find(([s]) => s !== first)![0];

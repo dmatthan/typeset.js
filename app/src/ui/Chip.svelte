@@ -34,22 +34,21 @@
 
 <script lang="ts">
   import Icon from './Icon.svelte';
-  import { copyText } from '../core/clipboard';
+  import { COLOURS } from '../reader/annotations';
+  import type { Contents } from '../reader/contents.svelte';
   import type { Reader } from '../reader/reader.svelte';
-  import { ui, toast } from '../state.svelte';
-  import { chapName } from '../reader/render';
+  import { ui } from '../state.svelte';
   import { insets } from '../reader/geometry';
   import { unselect } from '../reader/selection';
-  import { quoteOf } from '../reader/annotations';
 
-  let { reader }: { reader: Reader } = $props();
+  let { reader, contents }: { reader: Reader; contents: Contents } = $props();
   /** The menu put away, and the selection it was for (the selection changing puts only the
    *  menu away: input.ts). */
   const done = () => {
     ui.chip = null;
     unselect(reader.stage);
   };
-  const ann = $derived(ui.chip?.ann ? (reader.ownNotes?.list.find(a => a.id === ui.chip!.ann) ?? null) : null);
+  const ann = $derived(ui.chip?.ann ? (reader.ownNotes.list.find(a => a.id === ui.chip!.ann) ?? null) : null);
 
   function color(c: number) {
     const chip = ui.chip;
@@ -68,19 +67,10 @@
       ui.dialog = 'note';
     }
   }
-  /** A highlight copied with the book's reference (a selection is copied as anywhere, by the
-   *  system or the keys). */
-  async function copy() {
-    if (!ann) return;
-    const book = reader.book!,
-      sec = reader.strip!.keyIndex.get(ann.ranges[0].key)?.[0] ?? 0;
-    toast(
-      (await copyText(
-        `“${quoteOf(ann)}”\n— ${book.author ? book.author + ', ' : ''}${book.title}, ${chapName(book, sec)}`,
-      ))
-        ? 'Copied with reference'
-        : 'This browser would not copy.',
-    );
+  /** Copies the highlight. (A selection is copied by the browser.) */
+  function copy() {
+    const it = contents.notebook().find(n => n.id === ann?.id);
+    if (it) void contents.copy(contents.citeEntry(it));
     done();
   }
   function remove() {
@@ -99,7 +89,7 @@
       return true;
     }
     if ((k === 'c' || k === 'C') && ui.chip?.ann) {
-      void copy();
+      copy();
       return true;
     }
     if ((k === 'x' || k === 'Delete' || k === 'Backspace') && ui.chip?.ann) {
@@ -145,11 +135,12 @@
     role="toolbar"
     aria-label="Highlight"
   >
-    {#each [1, 2, 3, 4] as n}
+    {#each COLOURS as name, i}
+      {const n = $derived(i + 1)}
       <button
         class={['dot', `h${n}`, { on: ann?.color === n }]}
         onclick={() => color(n)}
-        aria-label="Highlight colour {n}"
+        aria-label="{name[0].toUpperCase() + name.slice(1)} highlight"
       ></button>
     {/each}
     <span class="sep"></span>

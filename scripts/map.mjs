@@ -1,6 +1,5 @@
-// The reader's modules at a glance: each file and what it is, in its own words (the first
-// sentence of its first comment), layer by layer, and then what ships as written. With --check,
-// fails if a file does not say what it is: the map is the code's own, so it cannot go stale.
+// Lists the reader's modules by layer, and the scripts outside app/, each with the first sentence
+// of its opening comment. With --check, fails if a file has no opening comment.
 //
 //   node scripts/map.mjs [--check]
 import { readFileSync, readdirSync } from 'node:fs';
@@ -9,15 +8,14 @@ import { SHIPPED } from './shipped.mjs';
 
 const root = new URL('../app/src/', import.meta.url).pathname;
 const LAYERS = [
-  ['core', 'the platform: the engine, storage, the browser'],
-  ['reader', 'reading: a book laid out, moved, marked'],
-  ['ui', 'the components: they show and ask'],
-  ['.', 'the start'],
+  ['core', 'the engine, storage and the browser'],
+  ['reader', 'the open book: layout, turning, highlights'],
+  ['ui', 'the interface'],
+  ['.', 'the entry point and shared state'],
 ];
 
-/** What a file says it is: the comment it opens with (a component's, its script's first
- *  thing), its first sentence, on one line. */
-function says(text, svelte = false) {
+/** The first sentence of a file's opening comment; in a component, of its script's. */
+function opening(text, svelte = false) {
   const script = svelte && text.match(/<script[^>]*>([\s\S]*?)<\/script>/);
   const head = (script ? script[1] : text).trimStart();
   const m = head.match(/^\/\*\*?([\s\S]*?)\*\/|^((?:[ \t]*\/\/.*\n)+)/);
@@ -38,18 +36,18 @@ for (const [dir, what] of LAYERS) {
     .sort();
   console.log(`\n${dir === '.' ? 'app/src' : dir + '/'}: ${what}`);
   for (const f of files) {
-    const s = says(readFileSync(join(root, dir, f), 'utf8'), f.endsWith('.svelte'));
+    const s = opening(readFileSync(join(root, dir, f), 'utf8'), f.endsWith('.svelte'));
     if (!s) missing.push(join(dir, f));
-    console.log(`  ${f.padEnd(26)} ${s || '(says nothing)'}`);
+    console.log(`  ${f.padEnd(26)} ${s || '(no opening comment)'}`);
   }
 }
-console.log('\noutside app/: the elements, and the scripts of volumen.page (scripts/shipped.mjs)');
+console.log('\noutside app/: the package’s elements and the website’s scripts');
 for (const f of SHIPPED) {
-  const s = says(readFileSync(new URL('../' + f, import.meta.url), 'utf8'));
+  const s = opening(readFileSync(new URL('../' + f, import.meta.url), 'utf8'));
   if (!s) missing.push(f);
-  console.log(`  ${f.padEnd(26)} ${s || '(says nothing)'}`);
+  console.log(`  ${f.padEnd(26)} ${s || '(no opening comment)'}`);
 }
 if (process.argv.includes('--check') && missing.length) {
-  console.error(`\nThese do not say what they are (a comment at their head): ${missing.join(', ')}`);
+  console.error(`\nThese files have no opening comment: ${missing.join(', ')}`);
   process.exit(1);
 }

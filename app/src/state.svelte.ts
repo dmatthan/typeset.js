@@ -62,7 +62,7 @@ export const ui = $state({
   /** A book note shown beside its marker: its index, and where (stage px). */
   bookNote: null as null | { i: number; x: number; y: number; below: boolean },
   /** An image shown large: its index and where it sits on the page (viewport px). */
-  lightbox: null as null | { i: number; rect: { x: number; y: number; w: number; h: number } },
+  lightbox: null as null | { i: number; rect: DOMRect },
   /** Bumps when annotations change (what lists them follows). */
   annVersion: 0,
 });

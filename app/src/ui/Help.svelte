@@ -3,10 +3,9 @@
    *  they do in a few words: only what the page around the book offers. */
   import { features, type Features } from '../core/embed';
   import Dialog from './Dialog.svelte';
-  import { touchUI } from './touch';
   import { ui } from '../state.svelte';
   let { onclose }: { onclose: () => void } = $props();
-  const touch = $derived(touchUI());
+  const touch = $derived(ui.touch);
   /** A row: its keys (alternatives parted by " | ", keys pressed together by a space, a
    *  range as "1–4"), or on a touch screen a gesture; what it does; the
    *  feature it needs, if the page may turn it off. */
@@ -18,10 +17,10 @@
       [
         ['Tap an edge', 'Next or previous page'],
         ['Swipe', 'Turn the page'],
-        ['Tap the middle', 'Controls'],
-        ['Hold a word', 'Select', 'highlights'],
-        ['Tap a note marker', 'The note'],
-        ['Tap a picture', 'Larger'],
+        ['Tap the middle', 'Show or hide the controls'],
+        ['Hold a word', 'Select text', 'highlights'],
+        ['Tap a note marker', 'Open the note'],
+        ['Tap a picture', 'Enlarge the picture'],
       ],
     ],
   ];
@@ -48,7 +47,16 @@
         ['N', 'Add a note'],
         ['C', 'Copy with reference'],
         ['X', 'Remove'],
-        ['V', 'Select a paragraph'],
+      ],
+      'highlights',
+    ],
+    [
+      'A paragraph',
+      [
+        ['V', 'Choose a paragraph'],
+        ['J | K', 'Next or previous paragraph'],
+        ['O', 'Open note, link or picture'],
+        ['X | N', 'Highlight, or add a note'],
       ],
       'highlights',
     ],
@@ -56,7 +64,8 @@
       'Find',
       [
         ['Enter | ⇧ Enter', 'Next or previous match'],
-        ['Esc', 'End the search'],
+        ['N | ⇧ N', 'The same, from the text'],
+        ['Esc', 'Close the search'],
       ],
       'find',
     ],

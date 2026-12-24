@@ -1,62 +1,41 @@
-/** What a reader left in a book, carried to another version of it: the place,
- *  highlights and bookmarks, found again by their words. */
+/** Carries what the user left in an earlier version of a book to the present one: the reading
+ *  position, highlights and bookmarks. The last two find their text again as the book opens. */
+import { keyIndexOf } from '../core/book';
 import { kv } from '../core/kv';
-import type { BookData, Core, NoteAnchor } from '../core/types';
-import type { Annotation } from './annotations';
+import { usedElsewhere } from '../core/source';
+import type { BookData, Core } from '../core/types';
+import { anchorOver, type Annotation } from './annotations';
 import { loadBookmarks, saveBookmarks } from './bookmarks.svelte';
 
-/** Where a block's text is, as an anchor that finds it again in another reading of the
- *  book: its words from `off`, and the words around them. */
-function anchorAt(book: BookData, key: string, off: number): NoteAnchor | null {
-  for (const s of book.sections)
-    for (const b of s.blocks) {
-      if (b.key !== key) continue;
-      const t = b.t;
-      const at = Math.min(Math.max(0, off), Math.max(0, t.length - 1));
-      let e = Math.min(t.length, at + 48);
-      const sp = t.indexOf(' ', e);
-      if (sp > 0 && sp - at < 80) e = sp;
-      if (e <= at) return null;
-      return {
-        key,
-        s: at,
-        e,
-        quote: t.slice(at, e),
-        prefix: t.slice(Math.max(0, at - 32), at),
-        suffix: t.slice(e, e + 32),
-      };
-    }
-  return null;
-}
+/** How much text is used to find a reading position again (characters). */
+const WORDS = 48;
 
-type Place = { key?: string; off?: number };
-
-/** The place kept of `old` (a book as it was before), found again by its words in the book now
- *  kept as `to`; none if they are not there. */
-async function placeAgain(core: Core, old: BookData, to: string) {
-  const pos = kv.get<Place | null>('pos.' + old.id, null);
-  const at = pos?.key && anchorAt(old, pos.key, pos.off ?? 0);
-  if (!at) return;
-  const [found] = await core.place(to, [at]);
+/** Finds the reading position in `old` again in the book stored as `to`, by the text there. */
+async function carryPosition(core: Core, old: BookData, to: string) {
+  const pos = kv.get<{ key?: string; off?: number } | null>('pos.' + old.id, null);
+  const hit = pos?.key ? keyIndexOf(old).get(pos.key) : undefined;
+  if (!hit) return;
+  const { key, t } = old.sections[hit[0]].blocks[hit[1]],
+    off = Math.min(pos!.off ?? 0, Math.max(0, t.length - 1));
+  if (!t) return;
+  const [found] = await core.place(to, [anchorOver(t, key, off, Math.min(t.length, off + WORDS))]);
   if (found && found.how !== 'lost') kv.set('pos.' + to, { key: found.key, off: found.s });
 }
 
-/** The place in a book read again (`old`: as it was read before), found again in it as it is
- *  now. Highlights and bookmarks find their words as it opens. */
-export const carryPlace = (core: Core, old: BookData) => placeAgain(core, old, old.id);
-
-/** One's own in `old`, added to what the book now kept as `to` has: its place unless it has
- *  one. Highlights and bookmarks are copied as they are, and find their words as the book
- *  opens. */
-export async function carryOwn(core: Core, old: BookData, to: string) {
-  const from = old.id;
-  if (!kv.get('pos.' + to, null)) await placeAgain(core, old, to);
-  const ann = kv.get<Annotation[]>('ann.' + to, []);
-  kv.set('ann.' + to, joined(ann, kv.get<Annotation[]>('ann.' + from, [])));
-  saveBookmarks(to, joined(loadBookmarks(to), loadBookmarks(from)));
+/** Carries everything from `old` to the book stored as `id`, which keeps what it already has. Then
+ *  deletes `old`, unless it is the same book or another URL on this site uses it. */
+export async function carryOver(core: Core, old: BookData, id: string) {
+  if (old.id === id) return carryPosition(core, old, id);
+  if (!kv.get('pos.' + id, null)) await carryPosition(core, old, id);
+  const notes = (id: string) => kv.get<Annotation[]>('ann.' + id, []);
+  kv.set('ann.' + id, joined(notes(id), notes(old.id)));
+  saveBookmarks(id, joined(loadBookmarks(id), loadBookmarks(old.id)));
+  if (usedElsewhere(old.id)) return;
+  await core.remove(old.id);
+  for (const k of kv.keys('')) if (k.endsWith('.' + old.id)) kv.del(k);
 }
 
-/** Two lists as one, by id: one in both as the first has it. */
+/** Both lists in one. An item with the same id in both is taken from the first. */
 function joined<T extends { id: string }>(has: T[], add: T[]): T[] {
   const ids = new Set(has.map(a => a.id));
   return [...has, ...add.filter(a => !ids.has(a.id))];

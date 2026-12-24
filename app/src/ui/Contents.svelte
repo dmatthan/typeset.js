@@ -43,15 +43,15 @@
       : notes;
   });
   const fileName = (what: string) =>
-    (reader.book?.title || 'Notes').replace(/[\\/:*?"<>|]+/g, ' ').trim() + ` — ${what}`;
+    (reader.book.title || 'Notes').replace(/[\\/:*?"<>|]+/g, ' ').trim() + ` — ${what}`;
   function exportMd() {
     shell.saveText(fileName('notes.md'), contents.markdown(shown));
-    toast('Highlights exported.');
+    toast('Highlights exported');
   }
   /** The same highlights as W3C Web Annotations, for other tools (reader/webanno.ts). */
   async function exportAnno() {
     shell.saveText(fileName('annotations.json'), await contents.annotations(shown), 'json');
-    toast('Highlights exported as Web Annotations.');
+    toast('Highlights exported as Web Annotations');
   }
   const go = (it: NoteItem) => contents.go(Math.floor(it.col));
   function editNote(id: string) {
@@ -66,8 +66,8 @@
   <aside class="contents" bind:this={panel} tabindex="-1" aria-label="Contents">
     <header>
       <div class="book">
-        <h2>{reader.book?.title}</h2>
-        {#if reader.book?.author}<p>{reader.book.author}</p>{/if}
+        <h2>{reader.book.title}</h2>
+        {#if reader.book.author}<p>{reader.book.author}</p>{/if}
       </div>
       <button class="close" onclick={() => contents.close()} aria-label="Close" title="Close (Esc)">
         <Icon sign="close" size={16} />
@@ -75,14 +75,10 @@
     </header>
 
     {#if features.highlights}
-      <div class="tabs" role="tablist" aria-label="Show">
-        <button role="tab" aria-selected={cs.tab === 'contents'} onclick={() => (cs.tab = 'contents')}>Contents</button>
-        <button role="tab" aria-selected={cs.tab === 'bookmarks'} onclick={() => (cs.tab = 'bookmarks')}>
-          Bookmarks
-        </button>
-        <button role="tab" aria-selected={cs.tab === 'highlights'} onclick={() => (cs.tab = 'highlights')}>
-          Highlights
-        </button>
+      <div class="tabs" role="group" aria-label="Show">
+        <button aria-pressed={cs.tab === 'contents'} onclick={() => (cs.tab = 'contents')}>Contents</button>
+        <button aria-pressed={cs.tab === 'bookmarks'} onclick={() => (cs.tab = 'bookmarks')}> Bookmarks </button>
+        <button aria-pressed={cs.tab === 'highlights'} onclick={() => (cs.tab = 'highlights')}> Highlights </button>
       </div>
     {/if}
 
@@ -92,7 +88,7 @@
           <button
             class={['row', { read: c.read }]}
             aria-current={c.current ? 'true' : undefined}
-            onclick={() => contents.go(reader.strip!.secStart[c.sec])}
+            onclick={() => contents.go(reader.strip.secStart[c.sec])}
           >
             <span class="t" lang={ui.lang}>{c.title}</span>
             <span class="p">{c.page}</span>
@@ -126,9 +122,9 @@
         <input
           class="filter"
           type="search"
-          placeholder="Filter your highlights"
+          placeholder="Filter highlights"
           bind:value={filter}
-          aria-label="Filter the highlights"
+          aria-label="Filter highlights"
         />
         {#if !notes.length}
           <p class="empty">No highlights yet.</p>
@@ -236,7 +232,7 @@
     color: var(--ink-2);
     cursor: pointer;
   }
-  .tabs [aria-selected='true'] {
+  .tabs [aria-pressed='true'] {
     background: var(--surface);
     color: var(--ink);
     box-shadow: 0 0 0 0.5px var(--rule);

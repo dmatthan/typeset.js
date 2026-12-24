@@ -1,7 +1,6 @@
-/** A page of an ordinary site with the reader on it, for the package's specs: typeset.js put
- *  in a folder of the site (served by Python's http.server, nothing of ours) and placed on
- *  its pages. The pages are the repository's examples/. */
-import { type Page } from '@playwright/test';
+/** Helpers for the package's specs, which run on a static site with the reader in a folder
+ *  (scripts/package-site.sh). */
+import type { Page } from '@playwright/test';
 import { expect } from './base';
 
 /** A page of this site (or of another, at `origin`, with the package from OTHER) with `body` on
@@ -32,6 +31,18 @@ export async function kitSite(p: Page) {
   });
 }
 
+/** The reader's own frame, to evaluate in. */
+export const readerFrame = (p: Page) => p.frames().find(f => f.url().includes('/embed.html'))!;
+
+/** The user's place as the slider gives it to a screen reader: "Page 12 of 324, III · …". */
+export const place = (p: Page) =>
+  p
+    .frameLocator('typeset-book iframe')
+    .getByRole('slider', { name: 'Place in the book' })
+    .getAttribute('aria-valuetext')
+    .then(v => v ?? '');
+
+/** The details of the events of a type that the page has received. */
 export const heardOf = (p: Page, type: string) =>
   p.evaluate(t => (window as any).heard.filter((h: any) => h[0] === t).map((h: any) => h[1]), type);
 

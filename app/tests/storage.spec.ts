@@ -1,6 +1,6 @@
 /** What the reader keeps in the browser: with no room for all of it, and with the same site
  *  open in two tabs. */
-import { type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { comeBack, expect, openFile, openSample, test, toChapterOne } from './fixtures';
 
 const BEAGLE = new URL('../../bench/fixtures/beagle.epub', import.meta.url).pathname;
@@ -123,7 +123,7 @@ for (const [how, refuse, why] of [
     p.on('console', m => said.push(m.text()));
     await p.addInitScript(refuse);
     await openFile(p, BEAGLE);
-    await expect.poll(() => said.filter(t => t.includes(`remembers nothing here (${why})`)).length).toBe(1);
+    await expect.poll(() => said.filter(t => t.includes(`could not store the book (${why})`)).length).toBe(1);
     const at = await p.evaluate(async () => {
       const R = (window as any).__typeset.reader;
       await R.whole;

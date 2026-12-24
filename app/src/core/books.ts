@@ -22,7 +22,7 @@ export function hold(read: Read): Promise<void> {
 /** The book as the engine takes it. */
 export async function saved(id: string): Promise<Uint8Array> {
   const b = held.get(id)?.saved ?? (await db.book(id).catch(() => undefined));
-  if (!b) throw new Error('This book is no longer kept in this browser.');
+  if (!b) throw new Error('The stored copy of this book is missing.');
   return b;
 }
 
