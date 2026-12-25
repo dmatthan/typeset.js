@@ -305,8 +305,10 @@
     position: relative;
   }
   /* The element is clipped for the ellipsis. At a line height of 1 that cuts off the bottom of a g
-     or a q. */
+     or a q. It has no height on a page of five rows or fewer, where the head of a chapter, or in a
+     lower box the text, extends into the area above the text. */
   .runhead {
+    max-height: calc((var(--colH) - 5 * var(--lh)) * 9);
     min-width: 0;
     overflow: hidden;
     white-space: nowrap;
