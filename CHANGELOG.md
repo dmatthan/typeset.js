@@ -3,6 +3,15 @@
 Changes that affect sites using typeset.js and their users. Earlier and internal changes are in the
 commit history.
 
+## 0.5.2 (2026-12-25)
+
+One correction, for Safari. After the update, run `npx typeset.js` again for the reader's folder.
+
+### Fixed
+
+- In Safari, a book below the window opens before the user scrolls to it, as in other browsers. Before,
+  it was laid out once it was in view, or about ten seconds after it was loaded.
+
 ## 0.5.1 (2026-12-25)
 
 Corrections to how books are laid out. Nothing in the package's attributes, events or methods has
