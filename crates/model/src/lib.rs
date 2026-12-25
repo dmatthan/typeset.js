@@ -390,7 +390,8 @@ pub struct Rule {
 }
 
 /// A paragraph's first-line indent and the space above it after margins collapse, in em, and
-/// whether the book sets it ragged in an otherwise justified text.
+/// whether the book sets it ragged in an otherwise justified text. A negative indent is a hanging
+/// one: the first line begins at the edge of the text and the others are indented.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub struct Setting {
     pub indent: f32,

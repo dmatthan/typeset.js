@@ -387,10 +387,13 @@ fn set_paras(
                 // that follows another of the same kind.
                 let own = if before == Some(b.kind) { EM_INDENT } else { 0.0 };
                 let indent = b.set.map_or(own, |s| s.indent) * em;
+                // A negative indent is a hanging one: all lines but the first are indented by it,
+                // up to half the measure.
+                let (first, rest) = (indent.max(0.0), (-indent).clamp(0.0, p.measure / 2.0));
                 let (x1, x2, f) = match b.kind {
-                    Kind::Q => (EM_QUOTE * em + indent, EM_QUOTE * em, 0),
+                    Kind::Q => (EM_QUOTE * em + first, EM_QUOTE * em + rest, 0),
                     Kind::Li => (hung, hung, flag::BULLET),
-                    _ => (indent, 0.0, 0),
+                    _ => (first, rest, 0),
                 };
                 Para { space_before: above, ..text(m, 0, (x1, x2), (justify, p.hyphenate), lang, f) }
             }
