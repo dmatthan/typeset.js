@@ -7,6 +7,7 @@ import { openingOf } from './bookmarks.svelte';
 import { passageOf, type NoteEntry } from './notebook';
 import { notesMarkdown } from './notesmd';
 import type { Reader } from './reader.svelte';
+import type { Anchor } from './strip';
 import { chapTitle } from './render';
 import { cfisOf } from './told';
 import { toWebAnno } from './webanno';
@@ -88,10 +89,10 @@ export class Contents {
     return false;
   }
 
-  /** Moves to a column and closes the contents. */
-  go(col: number) {
+  /** Moves to a column, for the passage `at` if one is given, and closes the contents. */
+  go(col: number, at?: Anchor) {
     this.close();
-    void this.r.travelTo(col);
+    void this.r.travelTo(col, true, at);
   }
 
   /** The chapters, each with its first page, whether it is in view, and whether it is read. */

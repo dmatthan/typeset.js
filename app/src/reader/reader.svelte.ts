@@ -109,6 +109,11 @@ export class Reader {
   private resizeT = 0;
   private shownCol = -1;
   private saveT = 0;
+  /** The reading position: the top of the page that the user last moved to, or the passage that a
+   *  jump was for. Every layout displays the page that contains it, and none changes it. */
+  private place: Anchor | null = null;
+  /** The passage that the jump in progress is for. */
+  private bound: Anchor | null = null;
   /** Where the user was before the last jump, and where the jump ended. Both are places in the
    *  text, which a relayout does not change. Cleared when the user moves on from where the jump
    *  ended. */
@@ -193,12 +198,14 @@ export class Reader {
   /** Moves to column `col`: with an animation for up to 6 columns, otherwise with a quick fade,
    *  because the surface does not build all the columns between. After a jump past the columns in
    *  view (from the contents, the progress line, a link or a search), `goBack` returns to where the
-   *  user was. `trip` is false for a move by the host page, after which `goBack` does nothing. */
-  async travelTo(col: number, trip = true) {
+   *  user was. `trip` is false for a move by the host page, after which `goBack` does nothing.
+   *  `to` is the passage that the move is for, if it is for one. */
+  async travelTo(col: number, trip = true, to?: Anchor) {
     col = Math.max(0, Math.min(Math.max(0, this.strip.N - this.M.N), col));
     const d = Math.abs(col - this.cur);
     if (!d) return;
-    this.trip = trip && d >= this.M.N ? { from: this.strip.anchorAt(this.cur)!, to: this.strip.anchorAt(col)! } : null;
+    this.bound = to && this.strip.resolve(to) === col ? to : null;
+    this.trip = trip && d >= this.M.N ? { from: this.place!, to: this.bound ?? this.strip.anchorAt(col)! } : null;
     if (d <= 6) {
       this.go(col);
       return;
@@ -237,6 +244,14 @@ export class Reader {
     ui.cols = M.N;
     ui.colsReduced = M.reduced;
     ui.phone = M.phone;
+  }
+
+  /** Moves to the page that contains `at`, if it is not in view. A new layout then keeps `at` in
+   *  view. */
+  visit(at: Anchor, trip = true) {
+    const col = this.strip.resolve(at);
+    if (this.focusCols().includes(col)) this.place = at;
+    else void this.travelTo(col, trip, at);
   }
 
   /** Centres the current columns while the window is resized. They are moved, not rendered again;
@@ -323,7 +338,7 @@ export class Reader {
     if (!this.wholeLaid) this.whole = new Promise(r => (this.wholeLaid = r));
     // The page numbers keep their old values until the whole book is laid out (Progress.svelte).
     ui.settling = true;
-    const near = anchor ?? strip.anchorAt(this.cur);
+    const near = anchor ?? this.place;
     let sec = 0;
     if (near && 'key' in near) sec = strip.keyIndex.get(near.key)?.[0] ?? 0;
     else if (near && 'sec' in near) sec = Math.max(0, Math.min(book.sections.length - 1, near.sec));
@@ -364,7 +379,7 @@ export class Reader {
     performance.mark('open:first-layout');
     if (gen !== this.gen) return null;
     // Copy the old page, then replace the style and the text, all in the same frame.
-    const at = anchor ?? strip.anchorAt(this.cur),
+    const at = anchor ?? this.place,
       old = this.M;
     if (fade && old && !reduceMotion())
       this.hold.take(
@@ -442,6 +457,8 @@ export class Reader {
     const { strip } = this;
     strip.compose();
     this.cur = Math.min(Math.max(0, strip.N - this.M.N), Math.max(0, strip.resolve(anchor)));
+    this.place = anchor ?? strip.anchorAt(this.cur);
+    this.bound = null;
     this.motion.jump(this.cur);
     this.surface.reset(this.cur);
     this.arrive(this.cur, quiet);
@@ -484,9 +501,8 @@ export class Reader {
       return;
     // The lines stay the same. Only the position and number of the columns in view change.
     if (!force && old && M.fs === old.fs && M.colW === old.colW && M.rows === old.rows && M.headRows === old.headRows) {
-      const at = this.strip.anchorAt(this.cur);
       this.commit(look, M);
-      this.recompose(at, true);
+      this.recompose(this.place, true);
       return;
     }
     try {
@@ -519,7 +535,7 @@ export class Reader {
     if (!this.opened?.strip.layouts.size) return;
     clearTimeout(this.saveT);
     const id = this.book.id;
-    kv.set('pos.' + id, this.strip.anchorAt(this.cur));
+    kv.set('pos.' + id, this.place);
     this.progress.save(id);
   }
 
@@ -569,18 +585,26 @@ export class Reader {
   /** Called when the track comes to rest on a column. */
   private rest(col: number) {
     this.cur = col;
+    this.settle();
     this.surface.rebase(col);
     this.surface.place(col);
     this.arrive(col);
   }
 
+  /** Records the reading position at the end of a movement. */
+  private settle() {
+    const { strip, bound } = this;
+    this.place = bound && strip.resolve(bound) === this.cur ? bound : strip.anchorAt(this.cur);
+    this.bound = null;
+  }
+
   /** Returns to where the user was before the last jump. */
   goBack() {
     if (!this.trip) return;
-    const col = this.strip.resolve(this.trip.from);
+    const { from } = this.trip;
     this.trip = null;
     this.returnTo = null;
-    void this.travelTo(col, false);
+    void this.travelTo(this.strip.resolve(from), false, from);
   }
 
   private arrive(col: number, quiet = false) {
@@ -597,7 +621,7 @@ export class Reader {
     const focus = this.focusCols();
     this.progress.arrive(focus);
     clearTimeout(this.saveT);
-    this.saveT = window.setTimeout(() => kv.set('pos.' + strip.book.id, strip.anchorAt(this.cur)), 400);
+    this.saveT = window.setTimeout(() => kv.set('pos.' + strip.book.id, this.place), 400);
     // The end is reached when the last column in view is the book's last, also in a spread.
     const last = focus[focus.length - 1] ?? col;
     tellProgress(whereabouts(strip, focus.length ? focus : [col]), last >= strip.N - 1, async () => {
@@ -638,6 +662,7 @@ export class Reader {
   /** Moves to a column at once, without animation. */
   jump(col: number) {
     this.cur = Math.max(0, Math.min(Math.max(0, this.strip.N - this.M.N), col));
+    this.settle();
     this.motion.jump(this.cur);
     this.surface.reset(this.cur);
     this.arrive(this.cur);

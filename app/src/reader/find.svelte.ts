@@ -127,11 +127,9 @@ export class Finder {
     if (!this.hits.length) return;
     this.cur = (i + this.hits.length) % this.hits.length;
     this.paintCur();
-    const r = this.reader,
-      col = this.colOf(this.hits[this.cur]);
-    const inView = col >= r.cur && col < r.cur + r.M.N;
-    r.repaint();
-    if (!inView) void r.travelTo(col);
+    const h = this.hits[this.cur];
+    this.reader.repaint();
+    this.reader.visit({ key: h.key, off: h.s });
   }
   next() {
     this.go(this.cur + 1);

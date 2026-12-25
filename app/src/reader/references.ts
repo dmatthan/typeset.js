@@ -48,7 +48,8 @@ export class References {
   /** Moves to the block that a reference names. */
   follow(key: string) {
     ui.bookNote = null;
-    void this.r.travelTo(this.r.strip.resolve({ key, off: 0 }));
+    const at = { key, off: 0 };
+    void this.r.travelTo(this.r.strip.resolve(at), true, at);
   }
 
   /** Shows picture `i` large. The animation starts at its place on the page. */
