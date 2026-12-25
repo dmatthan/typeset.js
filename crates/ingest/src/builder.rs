@@ -321,7 +321,8 @@ pub(crate) fn add_style(block: &mut Block, s: u32, e: u32, add: u8) {
 }
 
 /// Where the opening words of `s` end, and whether they are capitalised ones: as many as it
-/// starts with (Gutenberg's "SYME was…"), otherwise the first word.
+/// starts with (Gutenberg's "SYME was…"), otherwise the first word. One letter ("I", "A") is not
+/// enough alone: as a small capital it looks like a misprint. It takes the next word with it.
 fn lead_in_end(s: &str) -> (usize, bool) {
     let word_end = |from: usize| {
         let ends = |c: char| c.is_whitespace() || matches!(c, ',' | '.' | ';' | ':' | '!' | '?' | '—' | '”' | '’');
@@ -331,16 +332,25 @@ fn lead_in_end(s: &str) -> (usize, bool) {
     loop {
         let end = word_end(at);
         let word = &s[at..end];
-        if word.chars().filter(|c| c.is_alphabetic()).count() < 2 || word.chars().any(char::is_lowercase) {
+        let letters = word.chars().filter(|c| c.is_alphabetic()).count();
+        if letters == 0 || word.chars().any(char::is_lowercase) {
             break;
         }
-        caps = end;
+        if letters > 1 {
+            caps = end;
+        }
         if !s[end..].starts_with(' ') {
             break;
         }
         at = end + 1;
     }
-    if caps > 0 { (caps, true) } else { (word_end(0), false) }
+    let first = word_end(0);
+    match (caps, s[..first].chars().count()) {
+        (0, 1) if s[first..].starts_with(' ') => (word_end(first + 1), false),
+        (0, 1) => (0, false),
+        (0, _) => (first, false),
+        _ => (caps, true),
+    }
 }
 
 /// Each word of `s` in lower case after its first letter.
@@ -405,13 +415,17 @@ mod tests {
             ("Miss Brooke had", &[], "Miss Brooke had", &[(0, 4, sc)]),
             ("“Well, then", &[], "“Well, then", &[(3, 7, sc)]),
             ("Don’t go", &[], "Don’t go", &[(0, 3, sc)]),
-            ("I am", &[], "I am", &[(0, 1, sc)]),
+            // a word of one letter takes the next one with it, or is left as it is
+            ("I am born", &[], "I am born", &[(0, 4, sc)]),
+            ("“I, who", &[], "“I, who", &[]),
             // capitalised words, as many as there are, their capitals kept
             ("THE suburb of Saffron", &[], "The suburb of Saffron", &[(0, 3, sc)]),
             ("“SYME WAS here,” he", &[], "“Syme Was here,” he", &[(3, 11, sc)]),
             ("THE END", &[], "The End", &[(0, 7, sc)]),
             ("THE END, he", &[], "The End, he", &[(0, 7, sc)]),
-            ("IN A HOUSE", &[], "In A HOUSE", &[(0, 2, sc)]),
+            ("IN A HOUSE by", &[], "In A House by", &[(0, 10, sc)]),
+            ("I WAS BORN in", &[], "I Was Born in", &[(0, 10, sc)]),
+            ("THAT I am", &[], "That I am", &[(0, 4, sc)]),
             // (lowered, İ is longer: the text stays as it was)
             ("AİB said", &[], "AİB said", &[(0, 4, sc)]),
             // nothing to set
