@@ -79,6 +79,20 @@ test('a setting changed while a book opens is applied, and the place is kept', a
   expect(now).toBe(col);
 });
 
+test('a book below the window opens before the user scrolls to it', async ({ page: p }) => {
+  // WebKit runs an animation frame only every ten seconds or so in a frame that is out of view.
+  await p.route('**/below.html', r =>
+    r.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><div style="height: 3000px"></div><iframe src="${reading('/sample.epub')}" width="500" height="650"></iframe>`,
+    }),
+  );
+  await p.goto('/below.html');
+  const book = p.frames().find(f => f.url().includes('embed.html'))!;
+  await book.waitForFunction(() => (window as any).__typeset?.reader?.reading, null, { timeout: 6000, polling: 100 });
+  expect(await p.evaluate(() => scrollY)).toBe(0);
+});
+
 test('a stored book is loaded into the engine while its address is still being checked', async ({ page: p }) => {
   await openSample(p);
   await laidOutWhole(p);
