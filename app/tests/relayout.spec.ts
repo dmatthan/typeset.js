@@ -11,7 +11,12 @@ const anchor = (p: Page) =>
 
 /** Waits until the whole book is laid out for a window `w` wide and nothing moves. */
 const laidAt = async (p: Page, w: number) => {
-  await p.waitForFunction(w => (window as any).__typeset.reader.M?.W === w, w);
+  // The width is set as soon as the window changes, and the rest when the text is laid out for it.
+  await p.waitForFunction(w => {
+    const r = (window as any).__typeset.reader,
+      to = r.measure();
+    return r.M.W === w && (['H', 'N', 'fs', 'colW', 'rows'] as const).every(k => r.M[k] === to[k]);
+  }, w);
   await p.evaluate(() => (window as any).__typeset.reader.whole);
   await settled(p);
 };
@@ -261,6 +266,53 @@ test('a change of window or text size keeps the place in the text', async ({ pag
   await fsChanged(p, fs);
   const c = JSON.parse(await anchor(p));
   expect(c.key).toBe(a.key);
+});
+
+test('a window made narrower and wide again shows the page it began with', async ({ page: p }) => {
+  await openSample(p);
+  await toChapterOne(p);
+  const wide = p.viewportSize()!;
+  for (let i = 0; i < 3; i++) {
+    await p.keyboard.press('ArrowRight');
+    await settled(p);
+    const at = await anchor(p);
+    for (const width of [420, 340, 380]) {
+      await p.setViewportSize({ width, height: 600 });
+      await laidAt(p, width);
+    }
+    await p.setViewportSize(wide);
+    await laidAt(p, wide.width);
+    expect(await anchor(p)).toBe(at);
+  }
+});
+
+test('a passage that was gone to stays in view when the window changes', async ({ page: p }) => {
+  await openSample(p);
+  await laidOutWhole(p);
+  const wide = p.viewportSize()!;
+  const last = await p.evaluate(async () => {
+    const { reader } = (window as any).__typeset;
+    reader.finder.query = 'the';
+    await reader.finder.run();
+    return reader.finder.hits.length - 1;
+  });
+  // Results at different heights on their pages.
+  for (const part of [0.2, 0.35, 0.5, 0.65, 0.8]) {
+    await p.evaluate(i => (window as any).__typeset.reader.finder.go(i), Math.round(last * part));
+    const shown = () =>
+      p.evaluate(() => {
+        const { reader } = (window as any).__typeset;
+        return reader.focusCols().includes(reader.finder.colOf(reader.finder.hits[reader.finder.cur]));
+      });
+    await expect.poll(shown).toBe(true);
+    await settled(p);
+    await p.setViewportSize({ width: 420, height: 600 });
+    await laidAt(p, 420);
+    expect(await shown(), `result at ${part} of the book, narrower`).toBe(true);
+    await p.setViewportSize(wide);
+    await laidAt(p, wide.width);
+    expect(await shown(), `result at ${part} of the book, wide again`).toBe(true);
+  }
 });
 
 test("a newer change stops the older one's layout of the rest of the book", async ({ page: p }) => {

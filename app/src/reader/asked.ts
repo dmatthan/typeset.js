@@ -213,8 +213,7 @@ export class Asked {
   }
   /** Moves to a place if it is not in view. */
   show(at: Anchor) {
-    const col = this.r.strip.resolve(at);
-    if (!this.r.focusCols().includes(col)) void this.r.travelTo(col, false);
+    this.r.visit(at, false);
   }
 }
 

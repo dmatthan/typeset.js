@@ -53,7 +53,7 @@
     shell.saveText(fileName('annotations.json'), await contents.annotations(shown), 'json');
     toast('Highlights exported as Web Annotations');
   }
-  const go = (it: NoteItem) => contents.go(Math.floor(it.col));
+  const go = (it: NoteItem) => contents.go(Math.floor(it.col), it.at);
   function editNote(id: string) {
     ui.noteFor = id;
     ui.dialog = 'note';

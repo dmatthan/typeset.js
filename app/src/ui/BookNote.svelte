@@ -20,11 +20,7 @@
     ui.bookNote = null;
   }
   function goHome() {
-    const col = home;
-    if (col != null) {
-      close();
-      void reader.travelTo(col);
-    }
+    if (note?.at) reader.references.follow(note.at);
   }
   function key(e: KeyboardEvent) {
     const go = e.key === 'g' || e.key === 'Enter';
