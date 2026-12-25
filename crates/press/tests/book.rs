@@ -240,6 +240,22 @@ fn a_paragraph_of_a_quotation_is_indented_as_one_of_the_text_is() {
 }
 
 #[test]
+fn a_negative_indent_hangs_the_first_line_and_leaves_none_outside_the_column() {
+    let set = |indent: f32| Some(typeset_model::Setting { indent, above: 0.0, ragged: false });
+    // The indents of the first line and of the second.
+    let lines_at = |kind, indent| {
+        let (l, _) = paras(kind, &[set(indent)]);
+        assert!(l.lines.iter().all(|x| x.x >= 0.0), "{:?}", l.lines);
+        (l.lines[0].x, l.lines[1].x)
+    };
+    assert_eq!(lines_at(Kind::P, -3.0), (0.0, 48.0));
+    let inset = 16.0 * 1.4;
+    assert_eq!(lines_at(Kind::Q, -1.0), (inset, inset + 16.0));
+    // The other lines keep at least half of the measure of 400 px.
+    assert_eq!(lines_at(Kind::P, -20.0), (0.0, 200.0));
+}
+
+#[test]
 fn a_rule_the_book_draws_is_drawn_between_the_rows_of_its_break_at_its_width_and_place() {
     use typeset_model::Rule;
     use typeset_press::fill::flag;
