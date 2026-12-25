@@ -6,6 +6,7 @@ import { join } from 'node:path';
 const TYPES = 'app/src/core/types.ts';
 const STRIP = 'app/src/reader/strip.ts';
 const PAINT = 'app/src/reader/paint.ts';
+const RENDER = 'app/src/reader/render.ts';
 const CSS = 'app/src/styles/reader.css';
 const PRESS = 'crates/press/src/lib.rs';
 const FILL = 'crates/press/src/fill.rs';
@@ -24,6 +25,9 @@ const NUMBERS = [
   ['crates/ingest/src/lib.rs', 'VERSION', TYPES, /IMPORTER_VERSION = (\d+);/g],
   [PRESS, 'FIELDS', STRIP, /FIELDS = (\d+);/g],
   [PRESS, 'HEAD_LEADING', CSS, /\n\.chead \.hline \{[^}]*?\bfont: [^;]*?\/ ([\d.]+) [^;]*;/g],
+  [PRESS, 'HEAD_TRACK', CSS, /\n\.chead \.name \{[^}]*?--ls: ([\d.]+)em;/g],
+  [PRESS, 'HEAD_GAP', CSS, /\n\.chead \.name:not\(:last-child\) \{\s*margin-bottom: ([\d.]+)em;/g],
+  [PRESS, 'TITLE_SIZE', RENDER, /line\('h2', 'title', ([\d.]+),/g],
   [SHAPE, 'SCRIPT_SCALE', PAINT, /'--opsz-s': at\(px \* ([\d.]+)\)/g],
   [SHAPE, 'SCRIPT_SCALE', CSS, /--o: var\(--opsz-s\);\s*font-size: ([\d.]+)em/g],
   [SHAPE, 'CODE_SCALE', CSS, /\ncode \{[^}]*?font-size: ([\d.]+)em/g],

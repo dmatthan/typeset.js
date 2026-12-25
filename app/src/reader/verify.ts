@@ -27,11 +27,9 @@ export function fitColumn(col: HTMLElement, fs: number) {
       if (d > 0) over.push([ln, d]);
     }
   }
-  // Chapter heads and title pages wrap in the browser, but a single word can still be wider than
-  // the column. Its type size is reduced until it fits.
-  const disp = col.querySelectorAll<HTMLElement>(
-    '.chead .title, .chead .label, .chead .part, .leaf .tl-title, .leaf .tl-sub, .leaf .co-finis, .leaf .co-title',
-  );
+  // Title pages wrap in the browser, but a single word can still be wider than the column. Its type
+  // size is reduced until it fits.
+  const disp = col.querySelectorAll<HTMLElement>('.leaf .tl-title, .leaf .tl-sub, .leaf .co-finis, .leaf .co-title');
   if (disp.length) {
     const box = col.getBoundingClientRect();
     const outside = (el: HTMLElement) => {

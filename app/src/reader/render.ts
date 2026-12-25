@@ -306,30 +306,26 @@ function textHTML({ flags, spaces, top, bi, b, x, avail, s, e }: Line, { M, high
   );
 }
 
-/** The head of a chapter, in the `rows` that the engine left above the text. An EPUB's own head has
- *  its lines as the book sets them, with its space below. Otherwise (Word, Markdown) the head is
- *  the chapter's label and title. The head is aligned to the bottom of its rows, so that a line
- *  more than the engine counted extends upwards, not into the text. */
+/** The head of a chapter, in the `rows` that the engine left above the text. First is the name of
+ *  the part that the chapter opens. An EPUB's own head has its lines as the book sets them, with
+ *  its space below. Otherwise (Word, Markdown) the head is the chapter's label and title. The head
+ *  is aligned to the bottom of its rows, so that a line more than the engine counted extends
+ *  upwards, not into the text. */
 function headHTML(book: BookData, si: number, M: Metrics, rows: number): string {
   const s = book.sections[si],
     h = s.h;
-  const part = s.part ? `<div class="part">${esc(s.part)}</div>` : '';
-  if (h) {
-    // `a` is the line's alignment: 0 start, 1 centre, 2 end.
-    const lines = h.lines
-      .map(
-        l =>
-          `<div class="hline a${l.a}" style="--z:${l.z}${opticalStyle(M.fs * l.z)}">${inline(l.b, 0, l.b.t.length)}</div>`,
-      )
-      .join('');
-    return `<header class="chead own" style="height:${rows * M.lh}px;padding-bottom:calc(var(--fs) * ${h.below})">${part}${lines}</header>`;
-  }
-  const label = s.label || (s.title ? '' : `Chapter ${s.num}`);
-  return `<header class="chead" style="height:${rows * M.lh}px">
-    ${part}
-    ${label ? `<div class="label">${esc(label)}</div>` : ''}
-    ${s.title ? `<h2 class="title">${esc(s.title)}</h2>` : ''}
-  </header>`;
+  // `z` is the line's size in em of the text.
+  const line = (tag: string, cls: string, z: number, html: string) =>
+    `<${tag} class="hline ${cls}" style="--z:${z}${opticalStyle(M.fs * z)}">${html}</${tag}>`;
+  const name = (cls: string, text: string) =>
+    text && line('div', `name ${cls}`, 1, `<span class="sc">${esc(text)}</span>`);
+  // `a` is the line's alignment: 0 start, 1 centre, 2 end.
+  const lines = h
+    ? h.lines.map(l => line('div', `a${l.a}`, l.z, inline(l.b, 0, l.b.t.length))).join('')
+    : name('label', s.label || (s.title ? '' : `Chapter ${s.num}`)) +
+      (s.title && line('h2', 'title', 1.5, esc(s.title)));
+  const below = h ? `;padding-bottom:calc(var(--fs) * ${h.below})` : '';
+  return `<header class="chead" style="height:${rows * M.lh}px${below}">${name('part', s.part)}${lines}</header>`;
 }
 
 export function chapName(book: BookData, si: number) {

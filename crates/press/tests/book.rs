@@ -165,6 +165,32 @@ fn a_head_is_measured_in_the_type_it_is_drawn_in() {
 }
 
 #[test]
+fn the_name_of_a_part_is_counted_in_the_head_of_its_first_chapter() {
+    let typo = Typo::plain(16.0, false);
+    let rows = |part: &str, head: Option<Head>, title: &str, head_rows: u32| {
+        let sec = Section {
+            kind: SectionKind::Chapter,
+            part: part.into(),
+            label: "Chapter I".into(),
+            title: title.into(),
+            head,
+            ..front(vec![block(2, Kind::P, "The suburb of Saffron Park.")])
+        };
+        let p = Params { typo, ..params(400.0, head_rows) };
+        press().section(&book_of(sec), 0, &p, None).head_rows
+    };
+    let (short, long) =
+        ("Book I · Miss Brooke", "Chapter I · The Extent of the Empire in the Age of the Antonines, Part I");
+    let own = |part| rows(part, Some(thursday()), "", 7);
+    assert_eq!((own(short) - own(""), own(long) - own("")), (1, 2));
+    // The reader's own head has the rows given, and more only if its lines need them.
+    let house = |part, title, given| rows(part, None, title, given);
+    assert_eq!((house("", "The Two Poets", 4), house(short, "The Two Poets", 7)), (4, 7));
+    assert_eq!(house(short, "The Two Poets", 4), 5);
+    assert_eq!(house("", &"The Two Poets of Saffron Park, ".repeat(3), 4), 7);
+}
+
+#[test]
 fn a_book_without_heads_keeps_the_house_rows_and_a_head_leaves_room_for_text() {
     let (l, p) = lay(None, 400.0);
     assert_eq!((l.head_rows, first_row(&l)), (p.head_rows, p.head_rows));

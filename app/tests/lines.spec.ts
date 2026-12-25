@@ -545,6 +545,29 @@ test("on a phone a book's own head stays in its column and in its rows", async (
   }
 });
 
+test("the name of a part is within the rows of its first chapter's head", async ({ page: p }) => {
+  // On a page of fewer than 16 rows the reader's own head has 4 rows, unless its lines need more.
+  await p.setViewportSize({ width: 390, height: 400 });
+  const text = 'The suburb of Saffron Park lay on the sunset side of London. '.repeat(20);
+  const part = 'Book the First: The Two Poets, and the Secret of a Garden in the Suburbs';
+  const md = `# ${part}\n\n## Chapter I: The Suburb\n\n${text}\n\n## Chapter II: The Garden\n\n${text}`;
+  await openFile(p, { name: 'part.md', buffer: Buffer.from(md) });
+  for (const theme of ['book', 'open']) {
+    const head = await p.evaluate(async t => {
+      const v = (window as any).__typeset;
+      v.settings.theme = t;
+      await v.reader.settingsChanged();
+      const col = v.reader.strip.secStart[v.reader.book.sections.findIndex((s: any) => s.part)];
+      v.reader.jump(col);
+      const el = document.querySelector(`.col[data-col="${col}"] .chead`)!;
+      const top = (e: Element) => e.getBoundingClientRect().top;
+      return { lines: el.children.length, over: top(el) - Math.min(...[...el.children].map(top)) };
+    }, theme);
+    expect(head.lines).toBe(3);
+    expect(head.over, theme).toBeLessThan(1);
+  }
+});
+
 test("a book's own head is aligned as the book sets it, at the start or centred", async ({ page: p }) => {
   test.setTimeout(120000);
   await openFile(p, '../bench/fixtures/original.epub');
@@ -557,7 +580,7 @@ test("a book's own head is aligned as the book sets it, at the start or centred"
       await settled(p);
       const x = await p.evaluate(k => {
         const c = document.querySelector(`.col[data-col="${k}"]`),
-          l = c?.querySelector('.chead.own .hline');
+          l = c?.querySelector('.chead .hline');
         if (!c || !l) return null;
         const cr = c.querySelector('.chead')!.getBoundingClientRect(),
           r = l.getBoundingClientRect();
