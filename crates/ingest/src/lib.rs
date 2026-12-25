@@ -18,7 +18,7 @@ use typeset_model::{Meta, Section};
 /// The version of the importers' output. Raise it with every change after which the same file
 /// gives a different book: the reader then imports again the books it has stored. It is the same
 /// number as `IMPORTER_VERSION` in app/src/core/types.ts (scripts/rules.mjs checks).
-pub const VERSION: u32 = 10;
+pub const VERSION: u32 = 11;
 
 #[derive(Debug)]
 pub enum Error {

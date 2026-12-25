@@ -1,14 +1,15 @@
-//! The blocks the walk sets whole rather than as running text: a figure's caption, a table (its
+//! The blocks the walk sets whole rather than as running text: a caption, a table (its
 //! rows and cells as one block), preformatted text (its lines and spaces as written).
 use super::*;
 
 impl Extractor {
-    /// A figure's caption, in italic, as captions are set (its own styles may still undo it).
+    /// The caption of a figure or a table, in italic, as captions are set (its own styles may
+    /// still undo it).
     pub(super) fn caption(&mut self, e: ElementRef) {
         self.see_id(&e, false);
         let mut b = Text::new();
         self.collect(e, &mut b, style::ITALIC);
-        self.push(Kind::Center, b);
+        self.push(Kind::Caption, b);
         self.flush_para(Ctx::default());
     }
 
@@ -18,6 +19,9 @@ impl Extractor {
     pub(super) fn table(&mut self, e: ElementRef) {
         self.see_id(&e, false);
         let is = |x: &ElementRef, n: &str| x.value().name().eq_ignore_ascii_case(n);
+        if let Some(c) = e.child_elements().find(|c| is(c, "caption")) {
+            self.caption(c);
+        }
         // the rows of this table, not of tables nested in its cells
         let mut rows: Vec<ElementRef> = Vec::new();
         fn rows_of<'a>(el: ElementRef<'a>, out: &mut Vec<ElementRef<'a>>) {

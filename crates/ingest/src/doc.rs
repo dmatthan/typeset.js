@@ -199,7 +199,7 @@ fn chapters(paras: Vec<Para>, chap: Option<u8>, file: u64, images: &[Image]) -> 
                 t.table = Some(shape);
                 t
             }
-            Para::Caption(b) => block(b, Kind::Center, key()),
+            Para::Caption(b) => block(b, Kind::Caption, key()),
             Para::Image(i) => {
                 let alt = images[i as usize].alt.clone();
                 Block { image: Some(i), ..Block::new(key(), Kind::Image, alt, vec![]) }

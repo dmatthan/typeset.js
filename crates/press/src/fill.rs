@@ -99,6 +99,20 @@ pub(crate) struct Para {
     pub(crate) whole: bool,
 }
 
+impl Para {
+    /// The rows that the lines take. The cells of one row of a table share it.
+    fn height(&self) -> u32 {
+        self.lines.iter().filter(|l| l.flags & flag::SAME_ROW == 0).count() as u32
+    }
+    /// The empty rows between this paragraph and the next.
+    fn gap(&self, next: &Para) -> u32 {
+        self.space_after.max(next.space_before)
+    }
+    fn is_picture(&self) -> bool {
+        self.lines.first().is_some_and(|l| l.flags & flag::IMAGE != 0)
+    }
+}
+
 const EM_INDENT: f32 = 1.3;
 /// The gap between a list item's marker and its text, in em. Must match the CSS (`.bul`).
 const MARK_GAP: f32 = 0.45;
@@ -175,7 +189,7 @@ pub(crate) fn bare(block: u32, x: f32, avail: f32, flags: u16) -> PLine {
 
 /// An image, centred, and scaled down if it is larger than the measure or the column. Its height is
 /// rounded up to whole rows. The first line has the size of the image and its number of rows, and
-/// the other lines reserve those rows.
+/// the other lines reserve those rows. `fit_pictures` may scale it down further.
 fn set_image(b: &Block, bi: u32, images: &[Image], p: &Params) -> Para {
     // The greatest height in rows: one fewer than the column has, and at least one.
     let most = p.rows.max(2) - 1;
@@ -305,6 +319,8 @@ fn set_paras(
     let mut out: Vec<Para> = Vec::with_capacity(sec.blocks.len());
     // The reader's own indent applies only to a paragraph that follows another paragraph.
     let mut no_indent = true;
+    // Whether the block before is one that a caption can belong to, or a caption of one.
+    let mut captioned = false;
     let indents = list_indents(m, &sec.blocks, p);
     for (bi, b) in sec.blocks.iter().enumerate() {
         let hung = indents[bi];
@@ -341,6 +357,7 @@ fn set_paras(
                 }
                 out.extend(rows);
                 no_indent = true;
+                captioned = true;
                 continue;
             }
             Kind::Image => set_image(b, bi, images, p),
@@ -351,14 +368,14 @@ fn set_paras(
                 keep_with_next: true,
                 ..text(m, style::BOLD, (0.0, 0.0), (false, false), None, flag::HEAD)
             },
-            Kind::Attrib | Kind::Sign | Kind::Center => {
+            Kind::Attrib | Kind::Sign | Kind::Center | Kind::Caption => {
                 let (add, f) = match b.kind {
                     Kind::Attrib => (0, flag::RIGHT),
                     Kind::Sign => (style::SMALLCAPS, flag::RIGHT),
                     // Centred text has only the styles that the book gives it.
                     _ => (0, flag::CENTER),
                 };
-                let spaced = u32::from(b.kind == Kind::Center);
+                let spaced = u32::from(matches!(b.kind, Kind::Center | Kind::Caption));
                 Para { space_before: spaced, space_after: spaced, ..text(m, add, (0.0, 0.0), (false, false), None, f) }
             }
             Kind::P | Kind::Q | Kind::Li => {
@@ -388,11 +405,59 @@ fn set_paras(
             prev.space_after = 0;
             prev.keep_with_next = true;
         }
+        // A caption is kept with the picture, table or listing above it, or else with the next
+        // block.
+        if b.kind == Kind::Caption {
+            para.whole = true;
+            match out.last_mut() {
+                Some(prev) if captioned => prev.keep_with_next = true,
+                _ => para.keep_with_next = true,
+            }
+        }
+        captioned = matches!(b.kind, Kind::Image | Kind::Pre) || (captioned && b.kind == Kind::Caption);
         if !para.lines.is_empty() {
             out.push(para);
         }
     }
     out
+}
+
+/// Scales down each picture that leaves too little room in its column for what is kept with it: a
+/// heading above it, its captions, and the chapter's head if they are directly below that. The
+/// picture keeps at least half the column. If that is not enough, it is placed without the
+/// chapter's head, and if that is not enough either, it keeps its size and its captions are split.
+fn fit_pictures(paras: &mut [Para], p: &Params, head_rows: u32) {
+    let rows = p.rows.max(1);
+    let mut start = 0;
+    while start < paras.len() {
+        let kept = paras[start..].iter().take_while(|x| x.keep_with_next).count();
+        let end = (start + kept + 1).min(paras.len());
+        let group = &mut paras[start..end];
+        let head = if start == 0 { head_rows } else { 0 };
+        start = end;
+        let Some(i) = group.iter().position(Para::is_picture) else { continue };
+        let height = group[i].height();
+        let others = group.iter().map(Para::height).sum::<u32>() - height
+            + group.windows(2).map(|w| w[0].gap(&w[1])).sum::<u32>();
+        let room = [head + others, others]
+            .map(|taken| rows.saturating_sub(taken))
+            .into_iter()
+            .find(|&room| height <= room || room * 2 >= rows);
+        match room {
+            Some(room) if height > room => {
+                let lines = &mut group[i].lines;
+                let first = &mut lines[0];
+                let h = room as f32 * p.lh;
+                first.avail *= h / first.natural;
+                first.natural = h;
+                first.x = ((p.measure - first.avail) / 2.0).max(0.0);
+                first.spaces = room as u16;
+                lines.truncate(room as usize);
+            }
+            Some(_) => {}
+            None => group[i + 1..].iter_mut().for_each(|caption| caption.whole = false),
+        }
+    }
 }
 
 /// The rows needed to keep the first paragraph with the next one: its height, the space between
@@ -401,20 +466,19 @@ fn set_paras(
 /// first paragraph's height plus two rows. If the total is more than a column has, the result is
 /// that minimum.
 fn with_next(paras: &[Para], rows: u32) -> u32 {
-    let height = |p: &Para| p.lines.iter().filter(|l| l.flags & flag::SAME_ROW == 0).count() as u32;
     let mut need = 0;
     for (p, next) in paras.iter().zip(&paras[1..]) {
-        need += height(p) + p.space_after.max(next.space_before);
+        need += p.height() + p.gap(next);
         if need > rows {
             break;
         }
         if !next.keep_with_next {
-            let all = height(next);
+            let all = next.height();
             need += if next.whole && all <= rows { all } else { all.min(2) };
             break;
         }
     }
-    let least = height(&paras[0]) + 2;
+    let least = paras[0].height() + 2;
     if need > rows { least } else { need.max(least) }
 }
 
@@ -508,7 +572,8 @@ pub fn layout_section(
     lang: Option<&Patterns>,
     head_rows: u32,
 ) -> SectionLayout {
-    let paras = set_paras(m, mono, sec, images, p, lang);
+    let mut paras = set_paras(m, mono, sec, images, p, lang);
+    fit_pictures(&mut paras, p, head_rows);
     pour(paras, p, head_rows)
 }
 

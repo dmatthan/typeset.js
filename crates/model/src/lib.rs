@@ -302,7 +302,7 @@ pub enum Kind {
     Attrib = 5,
     /// Signature, set right in small capitals.
     Sign = 6,
-    /// A centred line or paragraph (a dedication, a caption): its styles are its own.
+    /// A centred line or paragraph (a dedication): its styles are its own.
     Center = 7,
     /// Section break (⁂). Has no text.
     Break = 8,
@@ -313,6 +313,9 @@ pub enum Kind {
     Table = 10,
     /// Preformatted text: its lines and spaces as written, set in a monospaced face.
     Pre = 11,
+    /// The caption of a picture, a table or a listing, above or below it. Centred, in its own
+    /// styles.
+    Caption = 12,
 }
 
 /// A table's shape; its cells are its block's text (see `Kind::Table`).

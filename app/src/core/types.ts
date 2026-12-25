@@ -24,7 +24,7 @@ import type { FontFile } from './fonts';
 
 /** The version of the importer: `typeset_ingest::VERSION` (scripts/rules.mjs checks that they are
  *  equal). A book that an earlier version imported is imported again (core/source.ts). */
-export const IMPORTER_VERSION = 10;
+export const IMPORTER_VERSION = 11;
 /** Whether a stored book was imported by an earlier version of the importer. */
 export const stale = (e: Kept) => (e.importer ?? 0) < IMPORTER_VERSION;
 
@@ -102,6 +102,7 @@ export const enum BlockKind {
   Image = 9,
   Table = 10,
   Pre = 11,
+  Caption = 12,
 }
 export const enum Style {
   Italic = 1,

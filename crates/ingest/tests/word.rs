@@ -122,7 +122,7 @@ fn a_picture_is_in_its_place_at_the_size_it_was_given() {
         p(&run("After.")),
     ];
     let b = read(&body.concat());
-    assert_eq!(told(&b), ["P Seen from the quay.", "Image A harbour", "Center Figure 1: the harbour", "P After."]);
+    assert_eq!(told(&b), ["P Seen from the quay.", "Image A harbour", "Caption Figure 1: the harbour", "P After."]);
     let i = &b.images[blocks(&b)[1].image.unwrap() as usize];
     assert_eq!((b.images.len(), i.mime.as_str(), i.w, i.h, i.alt.as_str()), (1, "image/png", 600, 400, "A harbour"));
 }
