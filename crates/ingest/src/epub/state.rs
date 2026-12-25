@@ -178,7 +178,7 @@ impl Pictures {
 pub(super) struct Spacing {
     /// The bottom margin of the last block that has one to give, in the text's em.
     below: f32,
-    /// The top margin of a list, until its first block.
+    /// The top margin of a list or a quotation, until its first block.
     begun: f32,
     /// How many bytes of text have each line height, in hundredths. 0 stands for the browser's own.
     leadings: HashMap<u32, usize>,
@@ -188,9 +188,10 @@ impl Spacing {
     /// Records the margin below a new block.
     pub(super) fn leave(&mut self, below: f32) {
         self.below = below;
+        self.begun = 0.0;
     }
 
-    /// Begins a list, with the margin above it. `end` has the one below.
+    /// Begins a list or a quotation, with the margin above it. `end` has the one below.
     pub(super) fn begin(&mut self, above: f32) {
         self.begun = self.begun.max(above);
     }
