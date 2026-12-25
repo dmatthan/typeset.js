@@ -43,7 +43,7 @@ fn a_picture_is_kept_however_it_is_framed() {
     assert_eq!(told(&read(FRAMED)), ["300x200"]);
     assert_eq!(
         told(&read(&format!("<figure>{FRAMED}<figcaption>Fig. 1</figcaption></figure>"))),
-        ["300x200", "Center Fig. 1"]
+        ["300x200", "Caption Fig. 1"]
     );
     let picture = r#"<picture><source srcset="p.webp"/><img src="p.png" alt="A hill"/></picture>"#;
     assert_eq!(told(&read(&format!("<p>See {picture}.</p>"))), ["P See .", "300x200 A hill"]);
@@ -108,7 +108,13 @@ fn a_figure_keeps_whatever_it_is_made_of() {
          <figure><table><tr><td>a</td><td>b</td></tr></table></figure>\
          <div><figure><blockquote><p>Said.</p></blockquote><p>By one.</p></figure></div>",
     );
-    assert_eq!(told(&b), ["Center Listing 1", "Pre let x = 1;\n  x", "Table a\tb", "Q Said.", "P By one."]);
+    assert_eq!(told(&b), ["Caption Listing 1", "Pre let x = 1;\n  x", "Table a\tb", "Q Said.", "P By one."]);
+}
+
+#[test]
+fn a_table_keeps_its_caption() {
+    let b = read("<table><caption>Tides at <em>Dover</em></caption><tr><td>a</td><td>b</td></tr></table>");
+    assert_eq!(told(&b), ["Caption Tides at Dover", "Table a\tb"]);
 }
 
 /// Text beside blocks, in no paragraph of its own, is text like any other.

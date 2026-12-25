@@ -345,6 +345,73 @@ fn a_heading_stays_with_what_it_heads() {
     }
 }
 
+/// A picture taller than the page is scaled to leave room for the heading above it and for its
+/// caption, above or below, and they are in one column. It keeps at least half the column.
+#[test]
+fn a_picture_leaves_room_for_its_heading_and_its_caption() {
+    let line = |k: u64| block(k, Kind::P, "A line of text.");
+    let plate = || Block { image: Some(0), ..block(501, Kind::Image, "") };
+    let heading = || block(500, Kind::H, "A Heading");
+    let caption = |k: u64| block(k, Kind::Caption, &"The harbour at dusk, from the south. ".repeat(4));
+    let groups: [(&str, Vec<Block>); 5] = [
+        ("a heading", vec![heading(), plate()]),
+        ("a caption below", vec![plate(), caption(502)]),
+        ("a caption above", vec![caption(502), plate()]),
+        ("a heading and a caption", vec![heading(), plate(), caption(502)]),
+        ("a heading and two captions", vec![heading(), plate(), caption(502), caption(503)]),
+    ];
+    for (what, group) in groups {
+        for above in 0..40 {
+            let mut blocks: Vec<Block> = (0..above).map(|i| line(i + 1)).collect();
+            blocks.extend(group.clone());
+            blocks.push(line(900));
+            let mut book = book_of(front(blocks));
+            book.images =
+                vec![typeset_model::Image { w: 843, h: 1916, mime: "image/png".into(), ..Default::default() }];
+            let l = press().section(&book, 0, &params(400.0, 0), None);
+            let its: Vec<_> = l
+                .lines
+                .iter()
+                .filter(|x| (above as u32..(above as usize + group.len()) as u32).contains(&x.block))
+                .collect();
+            assert!(its.iter().all(|x| x.col == its[0].col), "{what}, after {above} lines: in more than one column");
+            let picture = its.iter().find(|x| x.flags & typeset_press::flag::IMAGE != 0).unwrap();
+            assert!(picture.natural >= 15.0 * 21.0, "{what}: {} px high", picture.natural);
+            assert!((picture.natural / picture.avail - 1916.0 / 843.0).abs() < 0.01, "{what}: out of proportion");
+        }
+    }
+}
+
+/// The picture that begins a chapter is on the page of the chapter's head.
+#[test]
+fn a_picture_that_begins_a_chapter_is_below_its_head() {
+    let plate = Block { image: Some(0), ..block(501, Kind::Image, "") };
+    let mut sec = front(vec![plate, block(502, Kind::P, "A line of text.")]);
+    sec.kind = SectionKind::Chapter;
+    sec.title = "The Harbour".into();
+    let mut book = book_of(sec);
+    book.images = vec![typeset_model::Image { w: 843, h: 1916, mime: "image/png".into(), ..Default::default() }];
+    let l = press().section(&book, 0, &params(400.0, 7), None);
+    assert!(l.head_rows > 0);
+    let picture = l.lines.iter().find(|x| x.flags & typeset_press::flag::IMAGE != 0).unwrap();
+    assert_eq!((picture.col, picture.row), (0, l.head_rows), "not below the head");
+    assert!(picture.row + picture.spaces as u32 <= 30, "past the foot");
+}
+
+/// A caption too long to share a column with its picture is split, and the picture keeps its size.
+#[test]
+fn a_long_caption_is_split() {
+    let plate = Block { image: Some(0), ..block(501, Kind::Image, "") };
+    let caption = block(502, Kind::Caption, &"The harbour at dusk, from the south. ".repeat(60));
+    let mut book = book_of(front(vec![plate, caption]));
+    book.images = vec![typeset_model::Image { w: 400, h: 420, mime: "image/png".into(), ..Default::default() }];
+    let l = press().section(&book, 0, &params(400.0, 0), None);
+    let picture = l.lines.iter().find(|x| x.flags & typeset_press::flag::IMAGE != 0).unwrap();
+    assert_eq!((picture.avail, picture.natural), (400.0, 420.0));
+    let first = l.lines.iter().find(|x| x.block == 1).unwrap();
+    assert_eq!(first.col, 0, "the caption begins away from its picture");
+}
+
 /// A table with many columns at the width of a phone: every cell is inside the measure and has some
 /// width.
 #[test]
