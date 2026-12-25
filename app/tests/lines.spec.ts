@@ -550,7 +550,7 @@ test("the name of a part is within the rows of its first chapter's head", async 
   await p.setViewportSize({ width: 390, height: 400 });
   const text = 'The suburb of Saffron Park lay on the sunset side of London. '.repeat(20);
   const part = 'Book the First: The Two Poets, and the Secret of a Garden in the Suburbs';
-  const md = `# ${part}\n\n## Chapter I: The Suburb\n\n${text}\n\n## Chapter II: The Garden\n\n${text}`;
+  const md = `# ${part}\n\n## Chapter I: The Suburb\n\n${text}\n\n# Book the Second\n\n## Chapter II\n\n${text}`;
   await openFile(p, { name: 'part.md', buffer: Buffer.from(md) });
   for (const theme of ['book', 'open']) {
     const head = await p.evaluate(async t => {
