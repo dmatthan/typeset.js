@@ -65,6 +65,27 @@ test('a right-to-left paragraph is aligned to the right edge', async ({ page: p 
   expect(r.over).toBe(0);
 });
 
+test('a table goes from right to left if most of its cells do', async ({ page: p }) => {
+  // The horizontal place and the direction of each cell of the first table.
+  const cells = async (rows: string[]) => {
+    const table = ['| | |', '|---|---|', ...rows.map(r => `| ${r} |`)].join('\n');
+    const text = `# One\n\n${'Some words before it. '.repeat(20)}\n\n${table}\n`;
+    await openFile(p, { name: 'table.md', buffer: Buffer.from(text) });
+    return p.evaluate(() => {
+      const lines = [...document.querySelectorAll<HTMLElement>('.ln')].filter(l =>
+        /^[חקל]|^Hebrew|^Greek/.test(l.textContent!),
+      );
+      return lines.map(l => ({ x: l.getBoundingClientRect().left, rtl: l.classList.contains('rtl') }));
+    });
+  };
+  const [word, name] = await cells(['חן | Hebrew.', 'Κητος | Greek.', 'Cetus | Latin.']);
+  expect([word!.rtl, name!.rtl]).toEqual([false, false]);
+  expect(word!.x).toBeLessThan(name!.x);
+  const [first, second] = await cells(['חן | קיטוס', 'לויתן | Greek.']);
+  expect([first!.rtl, second!.rtl]).toEqual([true, true]);
+  expect(first!.x).toBeGreaterThan(second!.x);
+});
+
 // Paragraphs as in a bibliography: the first line starts 1.5 em outside the column.
 const outdented = () => {
   const entry = 'A long entry of a list of books, its author first, that runs on to a second line. '.repeat(3);

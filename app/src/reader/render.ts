@@ -158,14 +158,15 @@ function noteDots(anns: Piece[] | undefined, s: number, e: number, top: number, 
 const RTL =
   /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Adlam}\p{Script=Samaritan}\p{Script=Mandaic}]/u;
 const rtlOf = new WeakMap<object, boolean>();
-/** Whether a paragraph is written from right to left, which its first letter decides, as with
- *  HTML's dir="auto". Its lines and its indent are placed from the column's right edge. The
- *  engine's line table is the same in both directions. */
-function rtl(b: { t: string }): boolean {
+/** Whether a block is written from right to left. The first letter of a paragraph decides, as with
+ *  HTML's dir="auto", and most cells of a table. Its lines and its indent are placed from the
+ *  column's right edge. The engine's line table is the same in both directions. */
+function rtl(b: { k: number; t: string }): boolean {
   let v = rtlOf.get(b);
   if (v === undefined) {
-    const first = /\p{L}/u.exec(b.t);
-    v = !!first && RTL.test(first[0]);
+    const parts = b.k === BlockKind.Table ? b.t.split(/[\t\n]/) : [b.t];
+    const firsts = parts.flatMap(t => /\p{L}/u.exec(t) ?? []);
+    v = firsts.filter(c => RTL.test(c)).length > firsts.length / 2;
     rtlOf.set(b, v);
   }
   return v;
