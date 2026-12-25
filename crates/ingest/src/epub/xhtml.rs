@@ -268,6 +268,10 @@ impl Extractor {
             };
             if self.push(kind, b).is_some() {
                 self.listed(ctx, 0.0);
+                if kind == Kind::Q {
+                    let above = self.spacing.above(0.0);
+                    self.last().set = Some(typeset_model::Setting { indent: 0.0, above, ragged: false });
+                }
                 self.spacing.leave(0.0);
             }
         }
@@ -438,17 +442,23 @@ impl Extractor {
         if !has_block_child {
             return self.text(e, name, ctx);
         }
-        if !matches!(name, "ol" | "ul") {
+        let list = matches!(name, "ol" | "ul");
+        if !list && name != "blockquote" {
             self.walk(e, ctx);
             return self.flush_para(ctx);
         }
-        // a browser's own margins are 1 em around a list, and none around one inside another
+        // a browser's own margins are 1 em around a quotation or a list, and none around a list
+        // inside another
         let (p, own) = (self.doc.styles.of(&e), if ctx.item.is_some() { 0.0 } else { 1.0 });
-        self.lists.begin(&e, p.marks);
+        if list {
+            self.lists.begin(&e, p.marks);
+        }
         self.spacing.begin(p.margin_top.unwrap_or(own));
         self.walk(e, ctx);
         self.flush_para(ctx);
-        self.lists.end();
+        if list {
+            self.lists.end();
+        }
         self.spacing.end(p.margin_bottom.unwrap_or(own));
     }
 
@@ -525,11 +535,11 @@ impl Extractor {
         let p = self.doc.styles.of(&e);
         let kind = kind_of(e, ctx, p.align);
         let pushed = self.push(kind, b).is_some();
-        if pushed && kind == Kind::P {
+        if pushed && matches!(kind, Kind::P | Kind::Q) {
             self.setting(e, &p);
         }
         if pushed {
-            let own = if name == "p" { 1.0 } else { 0.0 };
+            let own = if matches!(name, "p" | "blockquote") { 1.0 } else { 0.0 };
             self.listed(ctx, p.margin_top.unwrap_or(own));
             self.spacing.leave(p.margin_bottom.unwrap_or(own));
         }

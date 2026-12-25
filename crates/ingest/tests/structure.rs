@@ -104,6 +104,28 @@ fn standard_ebooks_set_the_first_after_a_head_flush() {
 }
 
 #[test]
+fn a_quotation_has_the_indents_and_the_space_its_book_gives_it() {
+    let sets = |css: Option<&str>| {
+        let body = "<blockquote><p>One.</p><p>Two.</p>Loose.</blockquote><p>After.</p><blockquote>Bare.</blockquote>";
+        let words = format!("<p>{}</p>", "Words of a chapter. ".repeat(80));
+        let b = typeset_ingest::any(&epub_full("T", "One", &(words + body), css), "x.epub").unwrap();
+        let s = b.sections.last().unwrap();
+        (s.blocks.len() - 5..s.blocks.len()).map(|i| set(s, i).unwrap()).collect::<Vec<_>>()
+    };
+    // a browser's own: an em around the quotation and its paragraphs
+    assert_eq!(sets(None), [(0.0, 1.0), (0.0, 1.0), (0.0, 1.0), (0.0, 1.0), (0.0, 1.0)]);
+    let css = "p { margin: 0; text-indent: 1em } p:first-child { text-indent: 0 } blockquote { margin: 2em 1em 3em }";
+    assert_eq!(sets(Some(css)), [(0.0, 2.0), (1.0, 0.0), (0.0, 0.0), (1.0, 3.0), (0.0, 2.0)]);
+    // the space above a quotation is above its heading, not the paragraph after that
+    let headed = "<blockquote><h4>A letter</h4><p>One.</p><p>Two.</p></blockquote>";
+    let words = format!("<p>{}</p>", "Words of a chapter. ".repeat(80));
+    let css = "p, h4 { margin: 0 } blockquote { margin: 2em 0 }";
+    let b = typeset_ingest::any(&epub_full("T", "One", &(words + headed), Some(css)), "x.epub").unwrap();
+    let s = b.sections.last().unwrap();
+    assert_eq!(set(s, s.blocks.len() - 2), Some((0.0, 0.0)));
+}
+
+#[test]
 fn word_and_markdown_have_neither_heads_nor_settings_and_open_in_small_capitals() {
     let md = b"# One\n\nThe first chapter's text, long enough to be one of its own.\n\nAnd a second paragraph.\n";
     let b = typeset_ingest::any(md, "x.md").unwrap();

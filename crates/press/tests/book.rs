@@ -178,9 +178,9 @@ fn a_book_without_heads_keeps_the_house_rows_and_a_head_leaves_room_for_text() {
     assert_eq!(l.head_rows, p.rows - 2);
 }
 
-/// A chapter of paragraphs without a head. Each has the setting given, or the reader's own for
-/// None.
-fn paras(sets: &[Option<typeset_model::Setting>]) -> (SectionLayout, Params) {
+/// A chapter of paragraphs of `kind` without a head. Each has the setting given, or the reader's
+/// own for None.
+fn paras(kind: Kind, sets: &[Option<typeset_model::Setting>]) -> (SectionLayout, Params) {
     let text = sets
         .iter()
         .enumerate()
@@ -188,7 +188,7 @@ fn paras(sets: &[Option<typeset_model::Setting>]) -> (SectionLayout, Params) {
             set: *s,
             ..block(
                 i as u64 + 10,
-                Kind::P,
+                kind,
                 "The suburb of Saffron Park lay on the sunset side of London, as red and ragged as a cloud of sunset.",
             )
         })
@@ -211,7 +211,7 @@ fn a_paragraph_the_book_sets_takes_its_indent_and_its_space_in_whole_rows() {
     let set = |indent: f32, above: f32| Some(typeset_model::Setting { indent, above, ragged: false });
     // A space of a quarter em is less than half a row and is dropped. A space of one em (16 px) is
     // one row of 21 px.
-    let (l, _) = paras(&[set(1.0, 0.25), set(1.0, 0.25), set(0.0, 1.0)]);
+    let (l, _) = paras(Kind::P, &[set(1.0, 0.25), set(1.0, 0.25), set(0.0, 1.0)]);
     let f = firsts(&l);
     assert_eq!(f.iter().map(|x| x.1).collect::<Vec<_>>(), [16.0, 16.0, 0.0]);
     let rows: Vec<u32> = f.iter().map(|x| x.0).collect();
@@ -224,9 +224,19 @@ fn a_paragraph_the_book_sets_takes_its_indent_and_its_space_in_whole_rows() {
 #[test]
 fn paragraphs_no_book_sets_keep_the_house_rule() {
     // The first paragraph is not indented and the second is by 1.3 em, with no space between them.
-    let (l, _) = paras(&[None, None]);
+    let (l, _) = paras(Kind::P, &[None, None]);
     let f = firsts(&l);
     assert_eq!(f.iter().map(|x| x.1).collect::<Vec<_>>(), [0.0, 16.0 * 1.3]);
+}
+
+#[test]
+fn a_paragraph_of_a_quotation_is_indented_as_one_of_the_text_is() {
+    // The whole quotation is inset by 1.4 em.
+    let firsts_at = |sets: &[_]| firsts(&paras(Kind::Q, sets).0).iter().map(|x| x.1).collect::<Vec<_>>();
+    let inset = 16.0 * 1.4;
+    assert_eq!(firsts_at(&[None, None]), [inset, inset + 16.0 * 1.3]);
+    let set = |indent: f32| Some(typeset_model::Setting { indent, above: 0.0, ragged: false });
+    assert_eq!(firsts_at(&[set(0.0), set(1.0)]), [inset, inset + 16.0]);
 }
 
 #[test]
