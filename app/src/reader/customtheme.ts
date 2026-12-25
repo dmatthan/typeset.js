@@ -7,6 +7,7 @@ import { FACES, type Theme } from './themes.svelte';
 
 const FORMAT = 'typeset-theme/1';
 
+const isColour = (v: unknown): v is string => typeof v === 'string' && !!hexToRgb(v);
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object';
 const fields = (v: unknown) => (isObject(v) ? v : {});
 /** A number, limited to the range `lo` to `hi`. */
@@ -29,7 +30,7 @@ function paletteOf(v: unknown, stock: Palette): Palette {
   const given = fields(v);
   const colour = (k: keyof Palette) => {
     const c = given[k];
-    return typeof c === 'string' && hexToRgb(c) ? c.toLowerCase() : stock[k];
+    return isColour(c) ? c.toLowerCase() : stock[k];
   };
   return onto(colour('paper'), { paper: colour('paper'), ink: colour('ink'), accent: colour('accent') });
 }
@@ -68,5 +69,6 @@ export function customTheme(v: unknown): Theme | { error: string } {
     },
     light: paletteOf(v.light, STOCK.light),
     dark: paletteOf(v.dark, STOCK.dark),
+    ownPaper: [v.light, v.dark].some(p => isColour(fields(p).paper)),
   };
 }
