@@ -24,6 +24,9 @@ test('a value that differs between Rust and TypeScript or CSS is reported', () =
     ['CODE_SCALE', 'crates/press/src/shape.rs', 'CODE_SCALE: f32 = 0.82', 'CODE_SCALE: f32 = 0.8'],
     ['SC_SCALE', 'app/src/styles/reader.css', 'font-size: 0.78em', 'font-size: 0.8em'],
     ['HEAD_LEADING', 'crates/press/src/lib.rs', 'HEAD_LEADING: f32 = 1.2', 'HEAD_LEADING: f32 = 1.25'],
+    ['HEAD_TRACK', 'app/src/styles/reader.css', '--ls: 0.06em', '--ls: 0.05em'],
+    ['HEAD_GAP', 'app/src/styles/reader.css', 'margin-bottom: 0.5em', 'margin-bottom: 8px'],
+    ['TITLE_SIZE', 'app/src/reader/render.ts', "'title', 1.5", "'title', 1.4"],
   ]) {
     const bad = changed(...edit);
     assert.equal(bad.length, 1, bad.join('\n'));

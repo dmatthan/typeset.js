@@ -428,36 +428,13 @@ html:not(.touchui) :is(.ln, .hline) a.xr:hover {
   flex-direction: column;
   justify-content: flex-end;
   align-items: center;
-  gap: 8px;
   text-align: center;
 }
-.chead .part,
-.chead .label {
-  font: 400 var(--fs) / 1.3 var(--f-text);
-  font-variant-caps: all-small-caps;
-  letter-spacing: 0.06em;
-  color: var(--ink-2);
-}
-.chead .part {
-  color: var(--ink-3);
-  margin-bottom: 6px;
-}
-.chead .title {
-  margin: 0;
-  max-width: 92%;
-  font: 400 calc(var(--fs) * 1.5) / 1.18 var(--f-text);
-  font-variation-settings: var(--fvs, 'wght' 400) 'wght' 400;
-  font-synthesis: none;
-  text-wrap: balance;
-  color: var(--ink);
-}
-/* The heading of a chapter, with the lines that the book has (`headHTML` in reader/render.ts). Each
-   line is in the face of the text at its own size, centred and balanced. The line height is 1.2,
-   the same as HEAD_LEADING in the press, which counted the rows with it (scripts/rules.mjs). */
-.chead.own {
-  gap: 0;
-}
+/* The lines of a chapter's head (`headHTML` in reader/render.ts). Each is in the face of the text
+   at its own size, centred and balanced. The press counted the rows with the same line height, and
+   the same spacing of the names of the part and the chapter (HEAD_* in crates/press/src/lib.rs). */
 .chead .hline {
+  margin: 0;
   --o: var(--opsz);
   --w: 400;
   --w-sc: 430;
@@ -469,6 +446,17 @@ html:not(.touchui) :is(.ln, .hline) a.xr:hover {
   white-space: pre-line;
   overflow-wrap: anywhere;
   color: var(--ink);
+}
+.chead .name {
+  --ls: 0.06em;
+  letter-spacing: var(--ls);
+  color: var(--ink-2);
+}
+.chead .name:not(:last-child) {
+  margin-bottom: 0.5em;
+}
+.chead .part {
+  color: var(--ink-3);
 }
 .chead .hline.a0 {
   align-self: flex-start;

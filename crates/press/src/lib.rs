@@ -14,11 +14,18 @@ mod table;
 
 pub use fill::{PLine, Params, SectionLayout, flag};
 pub use shape::{Family, Ruler, Typeface, Typo, ignorable};
-use typeset_model::{Book, Head, SectionKind};
+use typeset_model::{Book, HeadLine, Section, SectionKind, style};
 
-/// The line height of a chapter head, as a factor of each line's size. app/src/styles/reader.css
-/// has the same number, which scripts/rules.mjs checks.
+/// The line height of a chapter head, as a factor of each line's size. The reader draws heads with
+/// these four numbers too (reader.css, `headHTML` in render.ts), and scripts/rules.mjs checks that
+/// they match.
 pub const HEAD_LEADING: f32 = 1.2;
+/// The letter spacing of the names of the part and the chapter, which are in small capitals at the
+/// size of the text, and the space below each, in em.
+const HEAD_TRACK: f32 = 0.06;
+const HEAD_GAP: f32 = 0.5;
+/// The size of the title in the reader's own head, in em of the text.
+const TITLE_SIZE: f32 = 1.5;
 
 pub struct Press {
     tf: Typeface,
@@ -49,33 +56,47 @@ impl Press {
             self.measurer = Some((blang.to_string(), shape::Measurer::new(&self.tf, p.typo, blang)));
         }
         let sec = &book.sections[index];
-        // The rows of the chapter head: those of the book's own head, or `p.head_rows` for the
-        // reader's, if the book has none (Word, Markdown). A head leaves at least two rows for text
-        // below it. In a column of fewer than four rows it gets two rows, and if they fill the
-        // column the text starts in the next one.
-        let head_rows = match (sec.kind, &sec.head) {
-            (SectionKind::Front, _) => 0,
-            (_, Some(h)) => self.head_rows(h, p, blang),
-            (_, None) => p.head_rows,
+        // A chapter head leaves at least two rows for text below it. In a column of fewer than four
+        // rows it gets two rows, and if they fill the column the text starts in the next one.
+        let head_rows = match sec.kind {
+            SectionKind::Front => 0,
+            _ => self.head_rows(sec, p, blang),
         }
         .min(p.rows.max(4) - 2);
         let m = &mut self.measurer.as_mut().unwrap().1;
         fill::layout_section(m, &mut self.mono, sec, &book.images, p, lang, head_rows)
     }
 
-    /// The rows taken by a book's own head. Its lines are broken as the browser breaks them, each
-    /// at its own size and in the regular weight, with the line height `HEAD_LEADING`. The space
-    /// above and below is added, and the sum is rounded up to whole rows.
-    fn head_rows(&self, h: &Head, p: &Params, lang: &str) -> u32 {
-        let mut px = (h.above + h.below) * p.typo.size;
-        for l in &h.lines {
-            let size = p.typo.size * l.size;
-            let typo = Typo { size, wght: shape::BODY_WGHT, ls: 0.0, ws: 0.0, ..p.typo };
+    /// The rows taken by a chapter's head: the name of the part that the chapter opens, and the
+    /// book's own head with the space above and below it, or else (Word, Markdown) the reader's
+    /// head, which has at least `p.head_rows` rows. The lines are broken as the browser breaks
+    /// them, each at its own size and in the regular weight, and the sum is rounded up to whole
+    /// rows.
+    fn head_rows(&self, sec: &Section, p: &Params, lang: &str) -> u32 {
+        let em = p.typo.size;
+        let height = |text: &str, spans: &[_], size: f32, ls: f32| {
+            if text.is_empty() {
+                return 0.0;
+            }
+            let typo = Typo { size, wght: shape::BODY_WGHT, ls: ls * size, ws: 0.0, ..p.typo };
             let mut m = shape::Measurer::new(&self.tf, typo, lang);
-            let spans: Vec<_> = l.block.spans().collect();
-            px += brk::count_lines(&mut m, &l.block.text, &spans, p.measure) as f32 * size * HEAD_LEADING;
-        }
-        (px / p.lh).ceil() as u32
+            brk::count_lines(&mut m, text, spans, p.measure) as f32 * size * HEAD_LEADING
+        };
+        let name = |text: &str| match height(text, &[(0, text.len(), style::SMALLCAPS)], em, HEAD_TRACK) {
+            0.0 => 0.0,
+            h => h + HEAD_GAP * em,
+        };
+        let (head, least) = match &sec.head {
+            Some(h) => {
+                let line = |l: &HeadLine| height(&l.block.text, &l.block.spans().collect::<Vec<_>>(), em * l.size, 0.0);
+                ((h.above + h.below) * em + h.lines.iter().map(line).sum::<f32>(), 0)
+            }
+            None => (
+                name(&sec.label) + height(&sec.title, &[(0, sec.title.len(), 0)], em * TITLE_SIZE, 0.0) + p.lh,
+                p.head_rows,
+            ),
+        };
+        (((name(&sec.part) + head) / p.lh).ceil() as u32).max(least)
     }
 
     /// The widths of sample strings in body text, which app/src/reader/calibrate.ts compares with
