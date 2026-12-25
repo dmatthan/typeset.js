@@ -3,6 +3,38 @@
 Changes that affect sites using typeset.js and their users. Earlier and internal changes are in the
 commit history.
 
+## 0.5.1 (2026-12-25)
+
+Corrections to how books are laid out. Nothing in the package's attributes, events or methods has
+changed. After the update, run `npx typeset.js` again for the reader's folder.
+
+### Fixed
+
+Importing:
+
+- The caption of a table is shown. Its text was missing.
+- An opening word of one letter is set in small capitals together with the next word, as in “I am”.
+
+Typesetting:
+
+- A picture is on the same page as its heading and its caption, and is scaled down if they need the
+  room.
+- The paragraphs of a quotation have the indents and spaces of the book's CSS. Without any, each
+  paragraph after the first is indented. Before, nothing separated them.
+- A paragraph with a negative `text-indent` has a hanging indent. Before, its first line began outside
+  the column.
+- The heading of a chapter that opens a part of the book no longer extends into the area of the
+  running head.
+- A table is laid out from right to left only if most of its cells begin with a word in a
+  right-to-left script. Before, the first cell decided.
+
+Reading:
+
+- A change of the box's size or of the type keeps the reading position, and keeps a passage in view
+  that `goTo()`, a search or a link went to.
+- `paper` applies to a theme object that has no colours for the paper.
+- The running head is hidden in a box that has room for five lines or fewer.
+
 ## 0.5.0 (2026-12-24)
 
 ### Upgrading from 0.4.0
