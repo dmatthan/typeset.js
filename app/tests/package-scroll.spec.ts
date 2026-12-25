@@ -39,6 +39,7 @@ test('over a book in its box the wheel scrolls the page, and sideways it turns p
   await expect.poll(() => page(p)).toBe(at + 1);
   expect(await scrolled(p)).toBe(620);
   // A scroll that begins above the book continues when the book moves under the pointer.
+  await p.waitForTimeout(250); // the sideways gesture ends first, as above
   await p.evaluate(() => scrollTo(0, 0));
   await p.mouse.move(400, 500);
   for (let y = 120; y <= 720; y += 120) {
