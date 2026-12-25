@@ -28,6 +28,34 @@ test('in a very small box the text keeps its margins and ends inside the box', a
   expect(bad).toEqual([]);
 });
 
+test('the running head does not cover the text, however low the box is', async ({ page: p }) => {
+  await openSample(p);
+  // A chapter's first column. After a move through the contents, a button is in the title's place.
+  await p.evaluate(() => {
+    const { strip } = (window as any).__typeset.reader;
+    const sec = [...strip.layouts].find(([, l]) => l.headRows)[0];
+    (window as any).__typeset.reader.jump(strip.secStart[sec]);
+  });
+  for (const [height, shown] of [
+    [80, false],
+    [120, false],
+    [200, false],
+    [260, true],
+    [400, true],
+  ] as const) {
+    await p.setViewportSize({ width: 420, height });
+    await expect.poll(() => p.evaluate(() => (window as any).__typeset.reader.M.H)).toBe(height);
+    await laidOut(p);
+    const r = await p.evaluate(() => {
+      const col = document.querySelector(`.col[data-col="${(window as any).__typeset.reader.cur}"]`)!;
+      const text = [...col.querySelectorAll('.chead > *, .ln')].map(e => e.getBoundingClientRect().top);
+      const { height, bottom } = document.querySelector('.runhead')!.getBoundingClientRect();
+      return { shown: height > 0, over: height > 0 && bottom > Math.min(...text) };
+    });
+    expect(r, `${height} px`).toEqual({ shown, over: false });
+  }
+});
+
 test('a right-to-left paragraph is aligned to the right edge', async ({ page: p }) => {
   const he = 'בראשית ברא אלהים את השמים ואת הארץ. והארץ היתה תהו ובהו וחשך על פני תהום ורוח אלהים מרחפת על פני המים. ';
   const txt =
