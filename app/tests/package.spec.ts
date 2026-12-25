@@ -121,6 +121,27 @@ test("a page's paper or theme replaces Book's and adds nothing to the list of th
   await expect(f.locator('.th[aria-pressed="true"] .nm')).toHaveText('Harbour');
 });
 
+test("a theme object without a paper has the page's paper", async ({ page: p }) => {
+  await hostPage(
+    p,
+    '<typeset-book src="/books/meditations.epub" paper="#203040" style="height: 600px"></typeset-book>',
+  );
+  await ready(p);
+  const paper = () => p.locator('typeset-book').evaluate(b => (b as HTMLElement).style.getPropertyValue('--paper'));
+  const theme = (colours: object) =>
+    p.evaluate(
+      c => (document.querySelector('typeset-book') as any).setTheme({ format: 'typeset-theme/1', name: 'M', ...c }),
+      colours,
+    );
+  await expect.poll(paper).toBe('#203040');
+  await theme({ light: { paper: '#eef2f4' }, dark: { paper: '#1b2328' } });
+  await expect.poll(paper).toMatch(/#eef2f4|#1b2328/);
+  await theme({ font: { family: 'Newsreader' }, light: { accent: '#2f6f8f' } });
+  await expect.poll(paper).toBe('#203040');
+  await p.evaluate(() => document.querySelector('typeset-book')!.setAttribute('paper', '#d0e0f0'));
+  await expect.poll(paper).toBe('#d0e0f0');
+});
+
 test("the reader takes the page's paper, and has Back only with the back attribute", async ({ page: p }) => {
   // Without `back` the reader has no Back.
   await hostPage(

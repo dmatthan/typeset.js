@@ -33,9 +33,10 @@ export function useTheme(t: unknown): boolean {
 
 function apply(o: EmbedOptions): boolean {
   const before = JSON.stringify([settings.step, settings.layout, settings.theme, themes.asked]);
-  // The page's paper replaces the paper of a built-in theme, which is then shown light or dark to
-  // match. A theme object has its own paper.
-  const on = o.paper && theme !== themes.mine?.id ? onPaper(themeById(theme), o.paper) : null;
+  // The page's paper replaces the paper of the theme, which is then shown light or dark to match.
+  // It does not replace a paper given in a theme object.
+  const now = themeById(theme);
+  const on = o.paper && !now.ownPaper ? onPaper(now, o.paper) : null;
   themes.paper = on && { of: theme, ...on };
   themes.asked = o.options;
   startFrom({

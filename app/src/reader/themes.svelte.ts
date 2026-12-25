@@ -45,6 +45,8 @@ export interface Theme {
   /** Null for the default colours in tokens.css (the theme Book). */
   light: Palette | null;
   dark: Palette | null;
+  /** For a theme object of the host page (customtheme.ts): it gives a paper itself. */
+  ownPaper?: boolean;
 }
 
 /** The layout options of a built-in theme. The line spacings were chosen so that the space between

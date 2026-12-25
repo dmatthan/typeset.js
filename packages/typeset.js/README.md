@@ -314,7 +314,7 @@ Every field except `format` is optional:
 | `layout.margins` | page margins in steps: `-10` (narrowest) to `10` (widest). Default: `0` |
 | `layout.justify`, `layout.hyphenate` | `true` (default) or `false` |
 | `layout.boldText` | `true` to turn on Bold text. Default: `false` |
-| `light`, `dark` | hex colours for the `paper`, the `ink` and the `accent`. Default: those of Book |
+| `light`, `dark` | hex colours for the `paper`, the `ink` and the `accent`. Default: those of Book, on the element's `paper` if it is set |
 
 The lightness of an ink is changed if its contrast with the paper is below 7:1, and that of an accent
 if it is below 3.2:1.
