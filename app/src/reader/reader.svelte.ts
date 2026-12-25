@@ -2,6 +2,7 @@
  *  do the rest: theme and type (appearance.ts), the paragraphs read (progress.ts), bookmarks
  *  (bookmarks.svelte.ts), notes, links and pictures in the text (references.ts, images.ts),
  *  highlights (marking.ts), search (find.svelte.ts) and the keyboard's cursor (cursor.ts). */
+import { tick } from 'svelte';
 import type { BookData, Core, LayoutParams, Place } from '../core/types';
 import type { FontFile } from '../core/fonts';
 import { flushKV, kv, readAgain } from '../core/kv';
@@ -290,7 +291,9 @@ export class Reader {
       // words. If the engine fails, they keep their old places and the book opens.
       await Promise.all([this.ownNotes.place(this.core), this.bookmarks.place(this.core)]).catch(() => {});
       Object.assign(ui, { title: book.title, rtl: book.rtl, lang: book.lang, open: true });
-      await new Promise(r => requestAnimationFrame(r));
+      // The stage has its size once Svelte has updated the page. An animation frame would not do:
+      // WebKit runs one only every ten seconds or so while the book is out of view.
+      await tick();
       const look = this.take();
       await this.layoutFrom(kv.get<Anchor | null>('pos.' + id, null) ?? (await start?.(book)) ?? null, {
         gen,
