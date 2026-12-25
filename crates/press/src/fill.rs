@@ -317,8 +317,8 @@ fn set_paras(
 ) -> Vec<Para> {
     let em = p.typo.size;
     let mut out: Vec<Para> = Vec::with_capacity(sec.blocks.len());
-    // The reader's own indent applies only to a paragraph that follows another paragraph.
-    let mut no_indent = true;
+    // The kind of the block before.
+    let mut before = None;
     // Whether the block before is one that a caption can belong to, or a caption of one.
     let mut captioned = false;
     let indents = list_indents(m, &sec.blocks, p);
@@ -356,7 +356,7 @@ fn set_paras(
                     last.space_after = 1;
                 }
                 out.extend(rows);
-                no_indent = true;
+                before = Some(b.kind);
                 captioned = true;
                 continue;
             }
@@ -383,18 +383,19 @@ fn set_paras(
                 let justify = p.justify && !b.set.is_some_and(|s| s.ragged);
                 // The space above is rounded to whole rows, so half a row becomes one.
                 let above = b.set.map_or(0, |s| (s.above * em / p.lh).round() as u32);
-                let (x1, x2, f) = match (b.kind, b.set) {
-                    (Kind::Q, _) => (EM_QUOTE * em, EM_QUOTE * em, 0),
-                    (Kind::Li, _) => (hung, hung, flag::BULLET),
-                    // The indent that the book gives.
-                    (_, Some(s)) => (s.indent * em, 0.0, 0),
-                    // The reader's own indent, if the book gives none.
-                    _ => (if no_indent { 0.0 } else { EM_INDENT * em }, 0.0, 0),
+                // The indent that the book gives. If it gives none, the reader indents a paragraph
+                // that follows another of the same kind.
+                let own = if before == Some(b.kind) { EM_INDENT } else { 0.0 };
+                let indent = b.set.map_or(own, |s| s.indent) * em;
+                let (x1, x2, f) = match b.kind {
+                    Kind::Q => (EM_QUOTE * em + indent, EM_QUOTE * em, 0),
+                    Kind::Li => (hung, hung, flag::BULLET),
+                    _ => (indent, 0.0, 0),
                 };
                 Para { space_before: above, ..text(m, 0, (x1, x2), (justify, p.hyphenate), lang, f) }
             }
         };
-        no_indent = b.kind != Kind::P;
+        before = Some(b.kind);
         // An attribution is kept with the verse before it, and the space after the verse is moved
         // to after the attribution.
         if b.kind == Kind::Attrib
